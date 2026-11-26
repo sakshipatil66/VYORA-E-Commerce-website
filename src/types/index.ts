@@ -289,6 +289,7 @@ export interface AdminAnalyticsData {
   startDate?: string;
   endDate?: string;
   kpis: {
+    recordedRevenue: number;
     totalRevenue: number;
     grossRevenue: number;
     cancelledRevenue: number;
@@ -307,6 +308,7 @@ export interface AdminAnalyticsData {
   };
   comparison: {
     revenueChangePercent: number | null;
+    recordedRevenueChangePercent: number | null;
     ordersChangePercent: number | null;
     customersChangePercent: number | null;
     previousRevenue: number;
@@ -320,6 +322,7 @@ export interface AdminAnalyticsData {
     orders: number;
     cancelled: number;
   }[];
+  customerSeries?: { key: string; label: string; customers: number }[];
   categorySales: {
     categoryId: string;
     label: string;

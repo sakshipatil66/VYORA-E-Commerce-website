@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AdminReturnSummary, ReturnRequest, ReturnStatus } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminReturnsProps {
   data: AdminReturnSummary | null;
@@ -263,6 +264,11 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
           <p className="mt-1 text-[11px] text-[#8b7a71]">Inspected &amp; verified by warehouse</p>
         </article>
       </section>
+
+      <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+        <ModuleDistribution title="Return status distribution" items={(['pending', 'approved', 'received', 'inspected', 'refunded', 'rejected'] as const).map((status) => ({ label: humanize(status), value: returns.filter((item) => item.status === status).length }))} />
+        <ModuleDistribution title="Return reasons" items={(['damaged', 'defective', 'wrong_item', 'missing_item', 'other'] as const).map((reason) => ({ label: humanize(reason), value: returns.filter((item) => item.reason === reason).length, color: reason === 'damaged' || reason === 'defective' ? 'bg-rose-600' : 'bg-[#C5A46D]' }))} />
+      </div>
 
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">

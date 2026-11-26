@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AdminCouponSummary, Coupon, StoreCategory } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminCouponsProps {
   data: AdminCouponSummary | null;
@@ -357,6 +358,12 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
           <p className="mt-1 text-[11px] text-[#8d7b72]">Across recorded order usages</p>
         </div>
       </div>
+
+      <ModuleDistribution title="Coupon usage by offer" items={coupons.map((coupon) => ({
+        label: coupon.code,
+        value: usages.filter((usage) => usage.couponCode.toUpperCase() === coupon.code.toUpperCase()).length,
+        color: 'bg-[#C5A46D]'
+      }))} />
 
       {/* Main Coupon Workspace Card */}
       <section className="overflow-hidden rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]">

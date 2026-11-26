@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LoaderCircle, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { AdminStoreCmsContent, StoreCmsContent, api } from '../../lib/api';
+import { ModuleMetrics } from './AdminModuleCharts';
 
 type CmsArea = 'about' | 'contact' | 'faq' | 'shipping' | 'returns' | 'privacy' | 'terms' | 'footer' | 'seo';
 const areaItems: { id: CmsArea; label: string; group: 'Pages' | 'Policies' | 'Shared' }[] = [
@@ -55,6 +56,7 @@ export const AdminCmsContent: React.FC = () => {
 
   return <main className="space-y-5">
     <header className="rounded-[24px] bg-[#3c111a] px-5 py-6 text-white shadow-[0_12px_32px_rgba(49,13,23,.12)] sm:px-7"><p className="text-[9px] font-bold uppercase tracking-[.22em] text-[#dfc47f]">VYORA · Store voice</p><div className="mt-2 flex flex-wrap items-end justify-between gap-4"><div><h1 className="font-serif text-2xl sm:text-3xl">Content Management</h1><p className="mt-1 text-xs text-white/70">Edit the copy, service details and metadata connected to the storefront.</p></div><div className="flex items-center gap-2 text-[10px]"><span className={`rounded-full px-3 py-1.5 ${dirty ? 'bg-amber-100 text-amber-900' : 'bg-white/10 text-white/80'}`}>{dirty ? 'Unsaved changes' : pendingPublish ? 'Draft not published' : 'Published content'}</span></div></div></header>
+    <ModuleMetrics items={[{label:'Editable areas',value:areaItems.length},{label:'Published version',value:record?.published?'Available':'Not published'},{label:'Draft status',value:dirty?'Unsaved':pendingPublish?'Pending publish':'In sync'},{label:'SEO status',value:draft?.seo.title.trim()&&draft?.seo.description.trim()?'Complete':'Needs metadata',detail:'Title and description'}]} />
     {message && <p role={message.error ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-xs ${message.error ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{message.text}</p>}
     {loading ? <div className="flex min-h-64 items-center justify-center gap-2 rounded-2xl border border-[#eadfd5] bg-white text-sm text-[#806d63]"><LoaderCircle className="h-4 w-4 animate-spin"/>Loading saved content…</div> : draft && <div className="grid min-w-0 gap-4 xl:grid-cols-[210px_minmax(0,1fr)]">
       <nav aria-label="CMS content areas" className="h-fit rounded-2xl border border-[#eadfd5] bg-white p-2 sm:p-3">{(['Pages','Policies','Shared'] as const).map((group) => <div key={group} className="mb-3 last:mb-0"><p className="px-3 py-2 text-[9px] font-bold uppercase tracking-[.15em] text-[#a28351]">{group}</p>{areaItems.filter((item) => item.group === group).map((item) => <button key={item.id} type="button" onClick={() => setArea(item.id)} className={`mb-1 w-full rounded-xl px-3 py-2.5 text-left text-xs font-semibold ${area === item.id ? 'bg-[#f6edf0] text-[#5b112b]' : 'text-[#6f5c54] hover:bg-[#fcfaf7]'}`}>{item.label}</button>)}</div>)}</nav>

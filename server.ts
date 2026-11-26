@@ -649,6 +649,39 @@ database.exec(`
     PRIMARY KEY (notification_id, user_id)
   );
   CREATE INDEX IF NOT EXISTS idx_admin_notifications_created ON admin_notifications(created_at DESC);
+  CREATE TABLE IF NOT EXISTS loyalty_ledger (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    delta INTEGER NOT NULL,
+    balance_after INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    actor_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_loyalty_ledger_user ON loyalty_ledger(user_id, created_at DESC);
+  CREATE TABLE IF NOT EXISTS insight_snapshots (
+    id TEXT PRIMARY KEY,
+    granularity TEXT NOT NULL CHECK(granularity IN ('weekly','monthly')),
+    metrics_json TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_insight_snapshots_created ON insight_snapshots(created_at DESC);
+  CREATE TABLE IF NOT EXISTS admin_notification_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    preferences_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS cms_publication_history (
+    id TEXT PRIMARY KEY,
+    content_key TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('draft','publish')),
+    snapshot_json TEXT NOT NULL,
+    actor_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
 `);
 
 app.use(express.json({ limit: '1mb' }));
@@ -941,13 +974,19 @@ const publicUser = (row: Record<string, unknown>): User => ({
 const userById = (id: string) =>
   database.prepare('SELECT * FROM users WHERE id = ?').get(id) as Record<string, unknown> | undefined;
 
-const getSessionUser = (req: Request) => {
+const getSessionToken = (req: Request) => {
+  const authorization = req.get('authorization') || '';
+  if (/^Bearer\s+/i.test(authorization)) return authorization.replace(/^Bearer\s+/i, '').trim();
   const rawCookie = req.headers.cookie || '';
-  const token = rawCookie
+  return rawCookie
     .split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith(`${sessionCookie}=`))
-    ?.slice(sessionCookie.length + 1);
+    ?.slice(sessionCookie.length + 1) || '';
+};
+
+const getSessionUser = (req: Request) => {
+  const token = getSessionToken(req);
   if (!token) return null;
   const session = database
     .prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?')
@@ -1015,11 +1054,16 @@ const requestPermission = (path: string): CmsPermission | null => {
   if (route.startsWith('/staff')) return 'manage_staff';
   if (route.startsWith('/audit-logs')) return 'view_audit_logs';
   if (route.startsWith('/notifications')) return 'manage_notifications';
+  if (route.startsWith('/notification-preferences')) return 'manage_notifications';
+  if (route.startsWith('/loyalty')) return 'manage_customers';
+  if (route.startsWith('/insights')) return 'view_advanced_analytics';
+  if (route.startsWith('/campaign-performance')) return 'manage_campaigns';
   if (route.startsWith('/search')) return 'view_overview';
   if (route.startsWith('/analytics')) return 'view_reports';
   if (route.startsWith('/content/home-banners')) return 'manage_banners';
   if (route.startsWith('/media')) return 'manage_media';
   if (route.startsWith('/content')) return 'manage_cms';
+  if (route.startsWith('/settings')) return 'manage_settings';
   if (route.startsWith('/contact-inquiries')) return 'manage_contact';
   if (route.startsWith('/products')) return 'manage_products';
   if (route.startsWith('/inventory')) return 'manage_inventory';
@@ -1030,6 +1074,7 @@ const requestPermission = (path: string): CmsPermission | null => {
   if (route.startsWith('/refunds')) return 'manage_refunds';
   if (route.startsWith('/customers')) return 'manage_customers';
   if (route.startsWith('/coupons')) return 'manage_coupons';
+  if (route.startsWith('/overview')) return 'view_overview';
   if (route.startsWith('/summary')) return 'view_overview';
   return null;
 };
@@ -1182,7 +1227,7 @@ const mediaReferences = (id: string) => {
   for (const row of database.prepare('SELECT data_json FROM home_banners').all() as { data_json: string }[]) inspect(row.data_json, 'Homepage banner');
   for (const row of database.prepare('SELECT data_json FROM products').all() as { data_json: string }[]) inspect(row.data_json, 'Product');
   for (const row of database.prepare('SELECT image FROM categories WHERE image <> ?').all('') as { image: string }[]) if (row.image === target || row.image.endsWith(target)) locations.push('Category image');
-  for (const row of database.prepare("SELECT id, content_json FROM cms_settings WHERE id IN ('store_content','brand_story')").all() as { id: string; content_json: string }[]) inspect(row.content_json, row.id === 'brand_story' ? 'Brand story' : 'Store content');
+  for (const row of readCmsContentRows()) inspect(row.content_json, row.id === 'brand_story' ? 'Brand story' : 'Store content');
   return [...new Set(locations)];
 };
 
@@ -1272,9 +1317,45 @@ const emptyBrandStory = {
   milestones: [] as { id: string; year: string; title: string; description: string; image: string }[]
 };
 
+const cmsSettingsColumns = new Set(
+  (database.prepare('PRAGMA table_info(cms_settings)').all() as { name: string }[]).map(({ name }) => name)
+);
+const usesLegacyCmsSettingsSchema = cmsSettingsColumns.has('key') && cmsSettingsColumns.has('data_json') && !cmsSettingsColumns.has('id');
 const readCmsSettings = (id: string) => database.prepare(
-  'SELECT content_json FROM cms_settings WHERE id = ?'
+  usesLegacyCmsSettingsSchema
+    ? 'SELECT data_json AS content_json FROM cms_settings WHERE key = ?'
+    : 'SELECT content_json FROM cms_settings WHERE id = ?'
 ).get(id) as { content_json: string } | undefined;
+const writeCmsSettings = (id: string, contentJson: string) => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? 'INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data_json = excluded.data_json'
+    : 'INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = CURRENT_TIMESTAMP'
+).run(id, contentJson);
+const defaultAdminSettings = { lowStockThreshold: 10, storeName: 'VYORA Indian Luxury', supportEmail: 'concierge@vyora.in', supportPhone: '', city: 'Pune', state: 'Maharashtra', timezone: 'Asia/Kolkata', currency: 'INR' };
+const readAdminSettings = () => {
+  const row = readCmsSettings('admin_settings');
+  if (!row) return { ...defaultAdminSettings, updatedAt: null as string | null };
+  try {
+    const parsed = JSON.parse(row.content_json) as Partial<typeof defaultAdminSettings> & { updatedAt?: unknown };
+    const threshold = Number(parsed.lowStockThreshold);
+    return {
+      ...defaultAdminSettings,
+      ...Object.fromEntries(Object.keys(defaultAdminSettings).filter((key) => key !== 'lowStockThreshold').map((key) => [key, typeof parsed[key as keyof typeof defaultAdminSettings] === 'string' ? parsed[key as keyof typeof defaultAdminSettings] : defaultAdminSettings[key as keyof typeof defaultAdminSettings]])),
+      lowStockThreshold: Number.isInteger(threshold) && threshold >= 1 && threshold <= 500 ? threshold : defaultAdminSettings.lowStockThreshold,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null
+    };
+  } catch { return { ...defaultAdminSettings, updatedAt: null }; }
+};
+const readCmsContentRows = () => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? "SELECT key AS id, data_json AS content_json FROM cms_settings WHERE key IN ('store_content','brand_story')"
+    : "SELECT id, content_json FROM cms_settings WHERE id IN ('store_content','brand_story')"
+).all() as { id: string; content_json: string }[];
+const searchCmsSettings = (like: string) => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? 'SELECT key FROM cms_settings WHERE key LIKE ? LIMIT 8'
+    : 'SELECT id AS key FROM cms_settings WHERE id LIKE ? LIMIT 8'
+).all(like) as { key: string }[];
 
 const readStoreCmsRecord = () => {
   const defaultRecord = { draft: defaultStoreCmsContent, published: defaultStoreCmsContent, updatedAt: null as string | null };
@@ -1427,7 +1508,9 @@ app.put('/api/admin/content/settings', ...authenticate((req, res) => {
   const nextRecord = { draft: content, published: publish ? content : previous.published, updatedAt: new Date().toISOString() };
   database.exec('BEGIN IMMEDIATE');
   try {
-    database.prepare(`INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = CURRENT_TIMESTAMP`).run('store_content', JSON.stringify(nextRecord));
+    writeCmsSettings('store_content', JSON.stringify(nextRecord));
+    database.prepare('INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)')
+      .run(randomUUID(), 'store_content', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id);
     recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'store_content', 'store_content', { sections });
     database.exec('COMMIT');
   } catch (error) {
@@ -1461,19 +1544,28 @@ app.get('/api/content/brand-story', (_req, res) => {
 app.put('/api/admin/content/brand-story', ...authenticate((req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const story = req.body?.story as unknown;
-  if (!validBrandStory(story)) fail(400, 'Brand story content is invalid');
-  const serializedStory = JSON.stringify(story);
+  if (!validBrandStory(story)) return fail(400, 'Brand story content is invalid');
+  const validStory = story as typeof emptyBrandStory;
+  const serializedStory = JSON.stringify(validStory);
   if (serializedStory.length > 100000) fail(400, 'Brand story exceeds the allowed size');
   const publish = req.body?.publish === true;
+  if (publish) {
+    const hasTitle = validStory.title.trim().length > 0;
+    const hasBody = validStory.introduction.trim().length > 0 || validStory.mission.trim().length > 0 || validStory.vision.trim().length > 0 ||
+      validStory.values.some((value) => value.trim().length > 0) || validStory.milestones.some((item) => item.title.trim().length > 0 && item.description.trim().length > 0);
+    if (!hasTitle || !hasBody) fail(400, 'Add a story title and meaningful story content before publishing');
+  }
   const previous = readCmsSettings('brand_story');
   let record: { draft: typeof emptyBrandStory; published: typeof emptyBrandStory | null; updatedAt: string | null } = { draft: emptyBrandStory, published: null, updatedAt: null };
   if (previous) {
     try { record = { ...record, ...JSON.parse(previous.content_json) }; } catch { /* replace malformed content with validated draft */ }
   }
-  const nextRecord = { draft: story, published: publish ? story : record.published, updatedAt: new Date().toISOString() };
+  const nextRecord = { draft: validStory, published: publish ? validStory : record.published, updatedAt: new Date().toISOString() };
   database.exec('BEGIN IMMEDIATE');
   try {
-    database.prepare(`INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = CURRENT_TIMESTAMP`).run('brand_story', JSON.stringify(nextRecord));
+    writeCmsSettings('brand_story', JSON.stringify(nextRecord));
+    database.prepare('INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)')
+      .run(randomUUID(), 'brand_story', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id);
     recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'brand_story', 'brand_story');
     database.exec('COMMIT');
   } catch (error) {
@@ -1503,6 +1595,18 @@ app.get('/api/admin/contact-inquiries', ...authenticate((req, res) => {
   res.json({ inquiries });
 }));
 
+app.patch('/api/admin/contact-inquiries/:inquiryId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const status = req.body?.status;
+  if (!['new', 'in_progress', 'resolved'].includes(status)) fail(400, 'Choose a valid inquiry status');
+  const existing = database.prepare('SELECT id FROM contact_inquiries WHERE id = ?').get(req.params.inquiryId) as { id: string } | undefined;
+  if (!existing) fail(404, 'Contact inquiry was not found');
+  database.prepare('UPDATE contact_inquiries SET status = ? WHERE id = ?').run(status, req.params.inquiryId);
+  recordAdminActivity(req, 'contact_inquiry.status_updated', 'contact_inquiry', req.params.inquiryId, { status });
+  const inquiry = database.prepare('SELECT id, name, email, subject, message, status, created_at AS createdAt FROM contact_inquiries WHERE id = ?').get(req.params.inquiryId);
+  res.json({ inquiry });
+}));
+
 const staffMemberFromRow = (row: Record<string, unknown>) => {
   const role = staffRoleSet.has(String(row.staff_role) as StaffRole) ? String(row.staff_role) as StaffRole : 'super_admin';
   let requested: CmsPermission[] = [];
@@ -1530,7 +1634,7 @@ const requireSuperAdmin = (req: AuthenticatedRequest) => {
 
 app.get('/api/admin/staff', ...authenticate((req, res) => {
   requireSuperAdmin(req);
-  res.json({ staff: staffRows().map(staffMemberFromRow), roles: Object.keys(rolePermissionDefaults), permissions: allStaffPermissions });
+  res.json({ staff: staffRows().map(staffMemberFromRow), roles: Object.keys(rolePermissionDefaults), permissions: allStaffPermissions, rolePermissions: rolePermissionDefaults });
 }));
 app.post('/api/admin/staff', ...authenticate(async (req, res) => {
   requireSuperAdmin(req);
@@ -1600,6 +1704,7 @@ const insertAdminNotification = (eventKey: string, type: string, severity: strin
     .run(randomUUID(), eventKey, type, severity, title, message, targetTab, entityId, createdAt || new Date().toISOString());
 };
 const collectAdminNotifications = () => {
+  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
   const orderRows = database.prepare("SELECT id, status, created_at FROM orders WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;status:string;created_at:string}[];
   for (const row of orderRows) insertAdminNotification(`order:${row.id}`, 'new_order', 'info', 'New order received', `Order ${row.id} was placed.`, 'orders', row.id, row.created_at);
   const customers = database.prepare("SELECT id, created_at FROM users WHERE role='customer' AND created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;created_at:string}[];
@@ -1609,7 +1714,7 @@ const collectAdminNotifications = () => {
   const products = database.prepare('SELECT id,name,stock,low_stock_threshold,updated_at FROM products WHERE COALESCE(is_active,1)=1').all() as {id:string;name:string;stock:number;low_stock_threshold:number;updated_at:string}[];
   for (const row of products) {
     const out = row.stock <= 0;
-    const low = !out && row.stock <= (row.low_stock_threshold || 10);
+    const low = !out && row.stock <= (row.low_stock_threshold || defaultLowStockThreshold);
     if (out || low) insertAdminNotification(`stock:${row.id}:${out?'out':'low'}:${row.updated_at}`, out?'out_of_stock':'low_stock', out?'critical':'warning', out?'Product out of stock':'Low stock alert', `${row.name}: ${row.stock} remaining.`, 'inventory', row.id, row.updated_at);
   }
   const returns = database.prepare("SELECT id,order_id,status,created_at FROM return_requests WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;order_id:string;status:string;created_at:string}[];
@@ -1637,6 +1742,109 @@ app.post('/api/admin/notifications/read-all', ...authenticate((req, res) => {
   res.json({ success: true });
 }));
 
+const notificationPreferenceDefaults = { orders: true, inventory: true, customers: true, returns: true, refunds: true, inquiries: true };
+app.get('/api/admin/notification-preferences', ...authenticate((req, res) => {
+  const row = database.prepare('SELECT preferences_json, updated_at FROM admin_notification_preferences WHERE user_id=?').get(req.user!.id) as { preferences_json: string; updated_at: string } | undefined;
+  let preferences = notificationPreferenceDefaults;
+  if (row) {
+    try { preferences = { ...notificationPreferenceDefaults, ...JSON.parse(row.preferences_json) }; } catch { /* keep safe defaults */ }
+  }
+  res.json({ preferences, updatedAt: row?.updated_at ?? null });
+}));
+app.put('/api/admin/notification-preferences', ...authenticate((req, res) => {
+  const input = req.body?.preferences;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Notification preferences must be an object');
+  const preferences = { ...notificationPreferenceDefaults };
+  for (const key of Object.keys(notificationPreferenceDefaults) as (keyof typeof notificationPreferenceDefaults)[]) {
+    if (typeof input[key] !== 'boolean') fail(400, `Notification preference ${key} must be true or false`);
+    preferences[key] = input[key];
+  }
+  const updatedAt = new Date().toISOString();
+  database.prepare(`INSERT INTO admin_notification_preferences(user_id,preferences_json,updated_at) VALUES(?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET preferences_json=excluded.preferences_json,updated_at=excluded.updated_at`)
+    .run(req.user!.id, JSON.stringify(preferences), updatedAt);
+  recordAdminActivity(req, 'update', 'notification_preferences', req.user!.id);
+  res.json({ preferences, updatedAt });
+}));
+
+app.get('/api/admin/loyalty', ...authenticate((req, res) => {
+  const customers = database.prepare(`SELECT id,name,email,phone,club_tier,club_points,created_at FROM users
+    WHERE role='customer' ORDER BY club_points DESC, created_at DESC LIMIT 500`).all() as {id:string;name:string;email:string;phone:string;club_tier:string;club_points:number;created_at:string}[];
+  const ledger = database.prepare(`SELECT l.id,l.user_id AS userId,u.name AS customerName,u.email AS customerEmail,l.delta,l.balance_after AS balanceAfter,l.reason,l.note,l.actor_id AS actorId,l.created_at AS createdAt
+    FROM loyalty_ledger l JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200`).all();
+  res.json({ customers: customers.map((c) => ({ id:c.id,name:c.name,email:c.email.endsWith('@phone.vyora.invalid')?'':c.email,phone:c.phone,tier:c.club_tier,points:Number(c.club_points||0),joined:c.created_at })), ledger });
+}));
+app.post('/api/admin/loyalty/adjust', ...authenticate((req, res) => {
+  const customerId = typeof req.body?.customerId === 'string' ? req.body.customerId : '';
+  const delta = Number(req.body?.delta);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  if (!customerId || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000 || reason.length < 3 || reason.length > 120 || note.length > 500) fail(400, 'Enter a customer, a point change between -100,000 and 100,000, and a reason.');
+  const customer = database.prepare("SELECT id,club_points FROM users WHERE id=? AND role='customer'").get(customerId) as {id:string;club_points:number}|undefined;
+  if (!customer) return fail(404, 'Customer account not found');
+  const balance = Math.max(0, Number(customer.club_points||0) + delta);
+  if (balance - Number(customer.club_points||0) !== delta) fail(400, 'Points cannot be reduced below zero');
+  const id = randomUUID();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('UPDATE users SET club_points=?,updated_at=? WHERE id=?').run(balance,new Date().toISOString(),customerId);
+    database.prepare('INSERT INTO loyalty_ledger(id,user_id,delta,balance_after,reason,note,actor_id) VALUES(?,?,?,?,?,?,?)').run(id,customerId,delta,balance,reason,note,req.user!.id);
+    recordAdminActivity(req, 'adjust_points', 'customer_loyalty', customerId, { delta, reason });
+    database.exec('COMMIT');
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
+  res.status(201).json({ entry:{ id,userId:customerId,delta,balanceAfter:balance,reason,note,actorId:req.user!.id,createdAt:new Date().toISOString() } });
+}));
+app.patch('/api/admin/loyalty/:customerId/tier', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_customers');
+  const tier = req.body?.tier;
+  if (!['Silver', 'Gold', 'Platinum'].includes(tier)) fail(400, 'Choose Silver, Gold, or Platinum');
+  const result = database.prepare("UPDATE users SET club_tier=?,updated_at=? WHERE id=? AND role='customer'").run(tier, new Date().toISOString(), req.params.customerId);
+  if (!result.changes) fail(404, 'Customer account not found');
+  recordAdminActivity(req, 'loyalty.tier_updated', 'customer_loyalty', req.params.customerId, { tier });
+  res.json({ customerId: req.params.customerId, tier });
+}));
+
+const buildBusinessInsight = () => {
+  const rows = database.prepare('SELECT data_json,created_at FROM orders ORDER BY created_at DESC').all() as {data_json:string;created_at:string}[];
+  const orders = rows.map((row) => hydrateOrder(row.data_json,row.created_at));
+  const monthly = new Map<string,{month:string;revenue:number;orders:number}>();
+  const now = new Date();
+  for(let i=11;i>=0;i-=1){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-i,1));const key=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;monthly.set(key,{month:key,revenue:0,orders:0});}
+  for(const order of orders){const time=parseOrderTimeMs(order);if(!time)continue;const d=new Date(time);const key=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;const m=monthly.get(key);if(m){m.orders+=1;if(order.status!=='cancelled')m.revenue+=Number(order.total||0);}}
+  const series=Array.from(monthly.values());const recent=series.slice(-6);const n=recent.length;const meanX=(n-1)/2;const meanY=n?recent.reduce((s,p)=>s+p.revenue,0)/n:0;const denom=recent.reduce((s,_,i)=>s+(i-meanX)**2,0);const slope=denom?recent.reduce((s,p,i)=>s+(i-meanX)*(p.revenue-meanY),0)/denom:0;
+  const forecast=Array.from({length:3},(_,i)=>{const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+i+1,1));return {month:`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`,forecastRevenue:Math.max(0,Math.round(meanY+slope*(n-meanX+i+1)))};});
+  const current=series[series.length-1]||{revenue:0,orders:0};const previous=series[series.length-2]||{revenue:0,orders:0};
+  const recognizedOrders=orders.filter((order)=>order.status!=='cancelled');
+  const allTimeRevenue=recognizedOrders.reduce((sum,order)=>sum+Number(order.total||0),0);
+  return {generatedAt:new Date().toISOString(),source:'SQLite order records; linear trend projection',metrics:{allTimeRevenue,allTimeOrders:orders.length,averageOrderValue:recognizedOrders.length?allTimeRevenue/recognizedOrders.length:0,latestMonthRevenue:current.revenue,previousMonthRevenue:previous.revenue,latestMonthOrders:current.orders},monthly:series,forecast,observations:orders.length?[]:['No order records are available yet; projections will appear after recorded sales.']};
+};
+app.get('/api/admin/insights', ...authenticate((req, res) => {
+  const insights=buildBusinessInsight();
+  const snapshots=database.prepare('SELECT id,granularity,metrics_json AS metrics,created_by AS createdBy,created_at AS createdAt FROM insight_snapshots ORDER BY created_at DESC LIMIT 30').all() as {id:string;granularity:string;metrics:string;createdBy:string;createdAt:string}[];
+  res.json({ insights, snapshots:snapshots.map((s)=>({...s,metrics:JSON.parse(s.metrics)})) });
+}));
+app.post('/api/admin/insights/snapshots', ...authenticate((req, res) => {
+  const granularity=req.body?.granularity;
+  if(granularity!=='weekly'&&granularity!=='monthly') fail(400,'Snapshot cadence must be weekly or monthly');
+  const insights=buildBusinessInsight();const id=randomUUID();
+  database.prepare('INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)').run(id,granularity,JSON.stringify(insights),req.user!.id);
+  recordAdminActivity(req,'save_snapshot','business_insights',id,{granularity});
+  res.status(201).json({snapshot:{id,granularity,metrics:insights,createdBy:req.user!.id,createdAt:new Date().toISOString()}});
+}));
+
+app.get('/api/admin/campaign-performance', ...authenticate((req, res) => {
+  const rows=database.prepare(`SELECT coupon_code AS code,COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS discountGiven,COALESCE(SUM(order_total),0) AS attributedOrderValue,COUNT(DISTINCT user_id) AS customers,MAX(used_at) AS lastUsedAt FROM coupon_usages GROUP BY coupon_code ORDER BY redemptions DESC`).all();
+  const summary=database.prepare('SELECT COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS discountGiven,COALESCE(SUM(order_total),0) AS attributedOrderValue,COUNT(DISTINCT user_id) AS customers FROM coupon_usages').get();
+  res.json({campaigns:rows,summary,attributionSource:'Coupon redemption records linked to orders'});
+}));
+
+app.get('/api/admin/content/publications', ...authenticate((req, res) => {
+  const history=database.prepare('SELECT id,content_key AS contentKey,action,actor_id AS actorId,created_at AS createdAt FROM cms_publication_history ORDER BY created_at DESC LIMIT 100').all();
+  const bannerRows=database.prepare('SELECT id,data_json FROM home_banners ORDER BY position').all() as {id:string;data_json:string}[];
+  const now=Date.now();const schedules=bannerRows.map((row)=>{const banner=JSON.parse(row.data_json) as Record<string,unknown>;const starts=typeof banner.startsAt==='string'?Date.parse(banner.startsAt):NaN;const ends=typeof banner.endsAt==='string'?Date.parse(banner.endsAt):NaN;const state=banner.active===false?'paused':Number.isFinite(starts)&&starts>now?'scheduled':Number.isFinite(ends)&&ends<=now?'expired':'live';return {id:row.id,title:banner.title||row.id,state,startsAt:banner.startsAt||null,endsAt:banner.endsAt||null};});
+  res.json({history,schedules});
+}));
+
 app.get('/api/admin/search', ...authenticate((req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   if (query.length < 2) return res.json({ results: [] });
@@ -1650,7 +1858,7 @@ app.get('/api/admin/search', ...authenticate((req, res) => {
   if (permissions.has('manage_customers')) for (const row of database.prepare("SELECT id,name FROM users WHERE role='customer' AND (name LIKE ? OR id LIKE ?) LIMIT 8").all(like,like) as {id:string;name:string}[]) results.push({type:'Customer',id:row.id,label:row.name,detail:row.id,targetTab:'customers'});
   if (permissions.has('manage_coupons')) for (const row of database.prepare('SELECT code FROM coupons WHERE code LIKE ? LIMIT 8').all(like) as {code:string}[]) results.push({type:'Coupon',id:row.code,label:row.code,targetTab:'coupons'});
   if (permissions.has('manage_contact')) for (const row of database.prepare('SELECT id,subject,status FROM contact_inquiries WHERE subject LIKE ? OR id LIKE ? LIMIT 8').all(like,like) as {id:string;subject:string;status:string}[]) results.push({type:'Inquiry',id:row.id,label:row.subject||'Contact inquiry',detail:row.status,targetTab:'contact'});
-  if (permissions.has('manage_cms')) for (const row of database.prepare('SELECT key FROM cms_settings WHERE key LIKE ? LIMIT 8').all(like) as {key:string}[]) results.push({type:'CMS content',id:row.key,label:row.key,targetTab:'siteContent'});
+  if (permissions.has('manage_cms')) for (const row of searchCmsSettings(like)) results.push({type:'CMS content',id:row.key,label:row.key,targetTab:'siteContent'});
   res.json({results:results.slice(0,30)});
 }));
 
@@ -1777,11 +1985,15 @@ const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) 
     handler(req, res).catch(next);
   };
 
-const isHttpsRequest = (req: Request) =>
-  req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+const isHttpsRequest = (req: Request) => req.secure;
 
-const cookieAttributes = (req: Request) =>
-  isHttpsRequest(req) ? 'SameSite=None; Secure' : 'SameSite=Lax';
+// Same-site Vite/API traffic uses Lax. Cross-site deployments must opt in explicitly;
+// Partitioned is only valid with Secure + SameSite=None.
+const cookieAttributes = (req: Request) => {
+  const crossSiteCookie = process.env.SESSION_COOKIE_SAMESITE?.toLowerCase() === 'none';
+  if (crossSiteCookie && isHttpsRequest(req)) return 'SameSite=None; Secure; Partitioned';
+  return isHttpsRequest(req) ? 'SameSite=Lax; Secure' : 'SameSite=Lax';
+};
 
 const setSessionCookie = (req: Request, res: Response, token: string) => {
   res.setHeader(
@@ -1795,11 +2007,16 @@ const clearSessionCookie = (req: Request, res: Response) => {
 };
 
 const issueSession = (userId: string, req: Request, res: Response) => {
+  const previousToken = getSessionToken(req);
+  if (previousToken) {
+    database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(previousToken));
+  }
   const token = randomBytes(32).toString('hex');
   database
     .prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .run(hashToken(token), userId, Date.now() + sessionLifetimeMs);
   setSessionCookie(req, res, token);
+  return token;
 };
 
 const authAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -2053,8 +2270,8 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
   database.prepare(
     'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(id, name, email || `${identity}@phone.vyora.invalid`, phone, hash, role, 'Silver', '[]');
-  issueSession(id, req, res);
-  res.status(201).json({ user: publicUser(userById(id)!) });
+  const sessionToken = issueSession(id, req, res);
+  res.status(201).json({ user: publicUser(userById(id)!), sessionToken });
 }));
 
 app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
@@ -2080,8 +2297,8 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
     database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.success', 'admin_account', String(row.id), '{}', String(req.ip || ''));
   }
-  issueSession(String(row.id), req, res);
-  res.json({ user: publicUser(userById(String(row.id))!) });
+  const sessionToken = issueSession(String(row.id), req, res);
+  res.json({ user: publicUser(userById(String(row.id))!), sessionToken });
 }));
 
 app.get('/api/auth/me', ...authenticate((req, res) => res.json({ user: req.user })));
@@ -2097,15 +2314,13 @@ app.post('/api/auth/password', ...authenticate(async (req, res) => {
   const newHash = await passwordHash(newPassword);
   database.prepare('UPDATE users SET password_hash=?, updated_at=? WHERE id=?').run(newHash, new Date().toISOString(), req.user!.id);
   database.prepare('DELETE FROM sessions WHERE user_id=?').run(req.user!.id);
-  issueSession(req.user!.id, req, res);
+  const sessionToken = issueSession(req.user!.id, req, res);
   if (req.user!.role === 'admin') recordAdminActivity(req, 'password.changed', 'admin_account', req.user!.id);
-  res.json({ success: true });
+  res.json({ success: true, sessionToken });
 }));
 
 app.post('/api/auth/logout', (req, res) => {
-  const rawCookie = req.headers.cookie || '';
-  const token = rawCookie.split(';').map((part) => part.trim())
-    .find((part) => part.startsWith(`${sessionCookie}=`))?.slice(sessionCookie.length + 1);
+  const token = getSessionToken(req);
   if (token) database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
   clearSessionCookie(req, res);
   res.json({ success: true });
@@ -3076,15 +3291,15 @@ app.get('/api/admin/summary', ...authenticate((req, res) => {
   const products = productRows.map(hydrateProductRow);
   const customers = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'customer'")
     .get() as { count: number };
-  const nonCancelled = orders.filter((order) => order.status !== 'cancelled');
+  const recordedRevenue = orders.reduce((total, order) => total + Number(order.total || 0), 0);
   res.json({
     customers: customers.count,
     products: products.length,
     orders: orders.length,
-    revenue: nonCancelled.reduce((total, order) => total + order.total, 0),
+    revenue: recordedRevenue,
     recentOrders: effectiveStaffPermissions(req.user!).includes('manage_orders') ? orders.slice(0, 6) : [],
     lowStock: products
-      .filter((product) => product.stockQuantity <= (product.lowStockThreshold ?? 10))
+      .filter((product) => product.stockQuantity < 15)
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
       .slice(0, 8)
   });
@@ -3187,6 +3402,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
   const activeOrders = periodOrders.filter(({ order }) => order.status !== 'cancelled');
   const cancelledInPeriod = periodOrders.filter(({ order }) => order.status === 'cancelled');
 
+  const recordedRevenue = periodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
   const totalRevenue = activeOrders.reduce((sum, { order }) => sum + order.total, 0);
   const grossRevenue = activeOrders.reduce(
     (sum, { order }) => sum + order.subtotal + order.discount,
@@ -3201,15 +3417,23 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
   const deliveredOrders = periodOrders.filter(({ order }) => order.status === 'delivered').length;
   const cancelledOrders = cancelledInPeriod.length;
 
+  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
   const lowStockList = products
-    .filter((product) => product.stockQuantity > 0 && product.stockQuantity <= (product.lowStockThreshold ?? 10))
+    .filter((product) => {
+      const threshold = Number.isInteger(product.lowStockThreshold)
+        ? Number(product.lowStockThreshold)
+        : defaultLowStockThreshold;
+      return product.stockQuantity > 0 && product.stockQuantity <= threshold;
+    })
     .sort((a, b) => a.stockQuantity - b.stockQuantity);
   const outOfStockCount = products.filter((product) => product.stockQuantity === 0).length;
 
   let previousRevenue = 0;
+  let previousRecordedRevenue = 0;
   let previousOrdersCount = 0;
   let previousCustomersCount = 0;
   let revenueChangePercent: number | null = null;
+  let recordedRevenueChangePercent: number | null = null;
   let ordersChangePercent: number | null = null;
   let customersChangePercent: number | null = null;
 
@@ -3242,8 +3466,9 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
       const ms = parseOrderTimeMs(order);
       return ms >= prevStart && ms <= prevEnd;
     });
-    const prevActive = prevPeriodOrders.filter(({ order }) => order.status !== 'cancelled');
-    previousRevenue = prevActive.reduce((sum, { order }) => sum + order.total, 0);
+    const previousActiveOrders = prevPeriodOrders.filter(({ order }) => order.status !== 'cancelled');
+    previousRevenue = previousActiveOrders.reduce((sum, { order }) => sum + order.total, 0);
+    previousRecordedRevenue = prevPeriodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
     previousOrdersCount = prevPeriodOrders.length;
     previousCustomersCount = customerRows.filter((customer) => {
       const iso = sqliteTimestampToIso(customer.created_at);
@@ -3258,6 +3483,9 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
 
     revenueChangePercent = previousRevenue > 0
       ? Math.round(((totalRevenue - previousRevenue) / previousRevenue) * 1000) / 10
+      : null;
+    recordedRevenueChangePercent = previousRecordedRevenue > 0
+      ? Math.round(((recordedRevenue - previousRecordedRevenue) / previousRecordedRevenue) * 1000) / 10
       : null;
     ordersChangePercent = previousOrdersCount > 0
       ? Math.round(((periodOrders.length - previousOrdersCount) / previousOrdersCount) * 1000) / 10
@@ -3321,15 +3549,23 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     const info = makeBucketInfo(new Date(ms));
     const entry = buckets.get(info.key) || { ...info, revenue: 0, orders: 0, cancelled: 0 };
     entry.orders += 1;
-    if (order.status === 'cancelled') {
-      entry.cancelled += 1;
-    } else {
-      entry.revenue += order.total;
-    }
+    entry.revenue += Number(order.total || 0);
+    if (order.status === 'cancelled') entry.cancelled += 1;
     buckets.set(info.key, entry);
   }
 
   const revenueSeries = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+  const customerBuckets = new Map<string, { key: string; label: string; customers: number }>();
+  for (const customer of customerRows) {
+    const iso = sqliteTimestampToIso(customer.created_at);
+    const createdAt = iso ? Date.parse(iso) : Number.NaN;
+    if (!Number.isFinite(createdAt) || !inRange(createdAt)) continue;
+    const bucket = makeBucketInfo(new Date(createdAt));
+    const item = customerBuckets.get(bucket.key) || { ...bucket, customers: 0 };
+    item.customers += 1;
+    customerBuckets.set(bucket.key, item);
+  }
+  const customerSeries = Array.from(customerBuckets.values()).sort((a, b) => a.key.localeCompare(b.key));
 
   // Category-wise sales & best-sellers from non-cancelled orders in period
   const categoryStats = new Map<string, { categoryId: string; label: string; unitsSold: number; revenue: number; orderIds: Set<string> }>();
@@ -3407,6 +3643,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     startDate: queryStart || undefined,
     endDate: queryEnd || undefined,
     kpis: {
+      recordedRevenue,
       totalRevenue,
       grossRevenue,
       cancelledRevenue,
@@ -3425,6 +3662,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     },
     comparison: {
       revenueChangePercent,
+      recordedRevenueChangePercent,
       ordersChangePercent,
       customersChangePercent,
       previousRevenue,
@@ -3432,12 +3670,13 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
       previousCustomers: previousCustomersCount
     },
     revenueSeries,
+    customerSeries,
     categorySales,
     bestSellers,
     recentOrders: periodOrders.slice(0, 6).map(({ order }) => order),
     recentCustomers,
     lowStock: products
-      .filter((product) => product.stockQuantity <= (product.lowStockThreshold ?? 10))
+      .filter((product) => product.stockQuantity < 15)
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
       .slice(0, 10)
   };
@@ -3446,6 +3685,85 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
   if (!effectiveStaffPermissions(req.user!).includes('manage_customers')) payload.recentCustomers = [];
 
   res.json(payload);
+}));
+
+// The current Inner dashboard consumes this stable, unfiltered overview contract.
+// Every metric comes from the same live SQLite tables used by the other admin APIs.
+app.get('/api/admin/overview', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'view_overview');
+  const orderRows = database.prepare('SELECT data_json, created_at FROM orders ORDER BY created_at DESC')
+    .all() as { data_json: string; created_at: string }[];
+  const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
+  const productRows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+  ).all() as ProductDbRow[];
+  const products = productRows.map(hydrateProductRow);
+  const customerRows = database.prepare(`
+    SELECT id, name, email, phone, club_tier, created_at
+    FROM users WHERE role = 'customer' ORDER BY created_at DESC
+  `).all() as { id: string; name: string; email: string; phone: string; club_tier: string; created_at: string }[];
+  const customerOrderRows = database.prepare(`
+    SELECT user_id, data_json, created_at FROM orders WHERE user_id IS NOT NULL
+  `).all() as { user_id: string; data_json: string; created_at: string }[];
+  const customerSpend = new Map<string, { orders: number; spend: number; lastOrder: string | null }>();
+  for (const row of customerOrderRows) {
+    const order = hydrateOrder(row.data_json, row.created_at);
+    const current = customerSpend.get(row.user_id) || { orders: 0, spend: 0, lastOrder: null };
+    current.orders += 1;
+    if (order.status !== 'cancelled') current.spend += Number(order.total || 0);
+    const time = parseOrderTimeMs(order);
+    if (!current.lastOrder || time > Date.parse(current.lastOrder)) current.lastOrder = order.createdAt || order.date;
+    customerSpend.set(row.user_id, current);
+  }
+  const categories = database.prepare('SELECT id, label FROM categories ORDER BY label COLLATE NOCASE')
+    .all() as { id: string; label: string }[];
+  const categoryCounts = new Map<string, number>();
+  for (const product of products) categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1);
+  const monthMap = new Map<string, { month: string; orders: number; revenue: number }>();
+  const now = new Date();
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const monthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
+    const key = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, '0')}`;
+    monthMap.set(key, { month: monthDate.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' }) + ` ${monthDate.getUTCFullYear()}`, orders: 0, revenue: 0 });
+  }
+  for (const order of orders) {
+    const timestamp = parseOrderTimeMs(order);
+    if (!timestamp) continue;
+    const date = new Date(timestamp);
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    const month = monthMap.get(key);
+    if (month) {
+      month.orders += 1;
+      month.revenue += Number(order.total || 0);
+    }
+  }
+  const pending = orders.filter((order) => ['placed', 'confirmed'].includes(order.status)).length;
+  res.json({
+    stats: {
+      revenue: orders.reduce((sum, order) => sum + Number(order.total || 0), 0),
+      orders: orders.length,
+      customers: customerRows.length,
+      products: products.length,
+      lowStock: products.filter((product) => product.stockQuantity < 15).length,
+      pending
+    },
+    monthlySales: Array.from(monthMap.values()),
+    categories: categories.map((category) => ({ id: category.id, label: category.label, products: categoryCounts.get(category.id) || 0 })),
+    customers: customerRows.map((customer) => {
+      const activity = customerSpend.get(customer.id) || { orders: 0, spend: 0, lastOrder: null };
+      return {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email.endsWith('@phone.vyora.invalid') ? '' : customer.email,
+        phone: customer.phone || '',
+        tier: ['Silver', 'Gold', 'Platinum'].includes(customer.club_tier) ? customer.club_tier : 'Silver',
+        joined: sqliteTimestampToIso(customer.created_at) || customer.created_at,
+        orders: activity.orders,
+        spend: activity.spend,
+        lastOrder: activity.lastOrder
+      };
+    })
+  });
 }));
 
 const normalizeAndValidateSku = (rawSku: unknown, category: string, excludeProductId?: string): string => {
@@ -3768,8 +4086,9 @@ app.get('/api/admin/inventory', ...authenticate((req, res) => {
 
   const totalUnits = products.reduce((sum, item) => sum + item.stockQuantity, 0);
   const activeSkus = products.filter((item) => item.isActive !== false).length;
+  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
   const lowStockCount = products.filter(
-    (item) => item.stockQuantity > 0 && item.stockQuantity <= (item.lowStockThreshold ?? 10)
+    (item) => item.stockQuantity > 0 && item.stockQuantity <= (item.lowStockThreshold || defaultLowStockThreshold)
   ).length;
   const outOfStockCount = products.filter((item) => item.stockQuantity === 0).length;
 
@@ -3883,6 +4202,29 @@ app.get('/api/admin/inventory/logs', ...authenticate((req, res) => {
   res.json({ logs: rows.map(mapInventoryLogRow) });
 }));
 
+app.get('/api/admin/settings', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_settings');
+  res.json(readAdminSettings());
+}));
+
+app.put('/api/admin/settings', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_settings');
+  const threshold = Number(req.body?.lowStockThreshold);
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 500) fail(400, 'Low-stock threshold must be a whole number from 1 to 500');
+  const storeName = typeof req.body?.storeName === 'string' ? req.body.storeName.trim() : defaultAdminSettings.storeName;
+  const supportEmail = typeof req.body?.supportEmail === 'string' ? req.body.supportEmail.trim().toLowerCase() : defaultAdminSettings.supportEmail;
+  const supportPhone = typeof req.body?.supportPhone === 'string' ? req.body.supportPhone.trim() : defaultAdminSettings.supportPhone;
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : defaultAdminSettings.city;
+  const state = typeof req.body?.state === 'string' ? req.body.state.trim() : defaultAdminSettings.state;
+  const timezone = typeof req.body?.timezone === 'string' ? req.body.timezone.trim() : defaultAdminSettings.timezone;
+  if (storeName.length < 2 || storeName.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail) || supportEmail.length > 254 || supportPhone.length > 30 || city.length > 100 || state.length > 100 || timezone.length > 80) fail(400, 'Check the store name and contact details');
+  const updatedAt = new Date().toISOString();
+  const settings = { lowStockThreshold: threshold, storeName, supportEmail, supportPhone, city, state, timezone, currency: 'INR' as const, updatedAt };
+  writeCmsSettings('admin_settings', JSON.stringify(settings));
+  recordAdminActivity(req, 'settings.updated', 'admin_settings', 'low_stock_threshold', { lowStockThreshold: threshold });
+  res.json(settings);
+}));
+
 app.post('/api/admin/categories', ...authenticate((req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const id = typeof req.body.id === 'string' ? req.body.id.trim().toLowerCase() : '';
@@ -3900,6 +4242,7 @@ app.post('/api/admin/categories', ...authenticate((req, res) => {
     if ((error as Error).message.includes('UNIQUE')) fail(409, 'A category with that identifier already exists');
     throw error;
   }
+  recordAdminActivity(req, 'category.created', 'category', id, { label });
   res.status(201).json({ category: { id, label, description, image } });
 }));
 
@@ -3915,6 +4258,7 @@ app.put('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
     'UPDATE categories SET label = ?, description = ?, image = ? WHERE id = ?'
   ).run(label, description, image, req.params.categoryId);
   if (Number(result.changes) === 0) fail(404, 'Category not found');
+  recordAdminActivity(req, 'category.updated', 'category', req.params.categoryId, { label });
   res.json({ category: { id: req.params.categoryId, label, description, image } });
 }));
 
@@ -3923,8 +4267,19 @@ app.delete('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
   const productCount = database.prepare('SELECT COUNT(*) AS count FROM products WHERE category = ?')
     .get(req.params.categoryId) as { count: number };
   if (productCount.count > 0) fail(409, 'Move or delete this category’s products before removing it');
+  const referencedCoupon = (database.prepare('SELECT code, data_json FROM coupons').all() as { code: string; data_json: string }[]).find((row) => {
+    try { const coupon = JSON.parse(row.data_json) as { applicableCategories?: unknown }; return Array.isArray(coupon.applicableCategories) && coupon.applicableCategories.includes(req.params.categoryId); }
+    catch { return false; }
+  });
+  if (referencedCoupon) fail(409, `Remove this category from coupon ${referencedCoupon.code} before deleting it`);
+  const referencedBanner = (database.prepare('SELECT id, data_json FROM home_banners').all() as { id: string; data_json: string }[]).find((row) => {
+    try { const banner = JSON.parse(row.data_json) as { category?: unknown; secondaryCategory?: unknown }; return banner.category === req.params.categoryId || banner.secondaryCategory === req.params.categoryId; }
+    catch { return false; }
+  });
+  if (referencedBanner) fail(409, `Remove this category from homepage campaign ${referencedBanner.id} before deleting it`);
   const result = database.prepare('DELETE FROM categories WHERE id = ?').run(req.params.categoryId);
   if (Number(result.changes) === 0) fail(404, 'Category not found');
+  recordAdminActivity(req, 'category.deleted', 'category', req.params.categoryId);
   res.json({ success: true });
 }));
 
@@ -5552,20 +5907,18 @@ app.get('/api/admin/shipments', ...authenticate((req, res) => {
     }))
   );
 
-  const nonCancelled = shipments.filter((o) => o.status !== 'cancelled');
+  const normalizedStatuses = shipments.map((order) => order.status === 'cancelled' || order.status === 'delivered'
+    ? order.status
+    : order.shipment?.shipmentStatus || 'pending');
+  const countStatus = (statuses: string[]) => normalizedStatuses.filter((status) => statuses.includes(status)).length;
   const stats = {
     totalOrders: shipments.length,
-    pendingDispatch: nonCancelled.filter((o) => {
-      const s = o.shipment?.shipmentStatus || 'pending';
-      return s === 'pending' || s === 'packed';
-    }).length,
-    inTransit: nonCancelled.filter((o) => {
-      const s = o.shipment?.shipmentStatus || 'pending';
-      return s === 'dispatched' || s === 'shipped' || s === 'in_transit';
-    }).length,
-    outForDelivery: nonCancelled.filter((o) => o.shipment?.shipmentStatus === 'out_for_delivery').length,
-    delivered: nonCancelled.filter((o) => o.shipment?.shipmentStatus === 'delivered' || o.status === 'delivered').length,
-    failed: nonCancelled.filter((o) => o.shipment?.shipmentStatus === 'failed').length
+    pendingDispatch: countStatus(['pending', 'packed']),
+    inTransit: countStatus(['dispatched', 'shipped', 'in_transit']),
+    outForDelivery: countStatus(['out_for_delivery']),
+    delivered: countStatus(['delivered']),
+    failed: countStatus(['failed']),
+    cancelled: countStatus(['cancelled'])
   };
 
   res.json({ shipments, stats });

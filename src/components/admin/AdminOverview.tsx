@@ -50,6 +50,7 @@ interface AdminOverviewProps {
   canAddProduct?: boolean;
   canReviewOrders?: boolean;
   canViewLowStock?: boolean;
+  recentActivity?: React.ReactNode;
 }
 
 const money = (amount: number) =>
@@ -81,6 +82,22 @@ const rangeOptions: { id: AnalyticsRange; label: string }[] = [
 ];
 
 const csvCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+
+const smoothCurve = (points: { x: number; y: number }[]) => points.reduce((path, point, index) => {
+  if (index === 0) return `M ${point.x} ${point.y}`;
+  const previous = points[index - 1];
+  const before = points[Math.max(0, index - 2)];
+  const next = points[index + 1] || point;
+  const controlOneX = previous.x + (point.x - before.x) / 6;
+  const controlOneY = previous.y + (point.y - before.y) / 6;
+  const controlTwoX = point.x - (next.x - previous.x) / 6;
+  const controlTwoY = point.y - (next.y - previous.y) / 6;
+  const lowY = Math.min(previous.y, point.y);
+  const highY = Math.max(previous.y, point.y);
+  const boundedControlOneY = Math.max(lowY, Math.min(highY, controlOneY));
+  const boundedControlTwoY = Math.max(lowY, Math.min(highY, controlTwoY));
+  return `${path} C ${controlOneX} ${boundedControlOneY}, ${controlTwoX} ${boundedControlTwoY}, ${point.x} ${point.y}`;
+}, '');
 
 const granularityOptions: { id: AnalyticsGranularity; label: string }[] = [
   { id: 'daily', label: 'Daily' },
@@ -130,7 +147,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   allowedQuickTabs = [],
   canAddProduct = true,
   canReviewOrders = true,
-  canViewLowStock = true
+  canViewLowStock = true,
+  recentActivity
 }) => {
   const kpis = analytics?.kpis;
   const comparison = analytics?.comparison;
@@ -140,11 +158,30 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   const recentOrders = analytics?.recentOrders || [];
   const recentCustomers = analytics?.recentCustomers || [];
   const lowStock = analytics?.lowStock || [];
+  const [activeRevenuePoint, setActiveRevenuePoint] = React.useState<number | null>(null);
 
   const maxBucketRevenue = Math.max(1, ...series.map((bucket) => bucket.revenue));
+  const maxBucketOrders = Math.max(1, ...series.map((bucket) => bucket.orders));
+  const revenueLabelInterval = series.length > 24 ? Math.ceil(series.length / 6) : series.length > 14 ? 3 : 1;
+  const chartPoints = series.map((bucket, index) => ({
+    ...bucket,
+    x: series.length < 2 ? 514 : 48 + (index * 932) / (series.length - 1),
+    y: 190 - (bucket.revenue / maxBucketRevenue) * 158
+  }));
+  const orderPoints = chartPoints.map((point) => ({ ...point, y: 190 - (point.orders / maxBucketOrders) * 158 }));
+  const revenueLinePath = smoothCurve(chartPoints);
+  const ordersLinePath = smoothCurve(orderPoints);
+  const revenueAreaPath = chartPoints.length > 1 ? `${revenueLinePath} L 980 190 L 48 190 Z` : '';
   const totalSeriesRevenue = series.reduce((sum, bucket) => sum + bucket.revenue, 0);
   const totalSeriesOrders = series.reduce((sum, bucket) => sum + bucket.orders, 0);
-  const maxCategoryRevenue = Math.max(1, ...categorySales.map((cat) => cat.revenue));
+  const categoryColors = ['#5B112B', '#C5A46D', '#9B5D68', '#758C78', '#8B79A5', '#C47D42'];
+  const categoryTotal = categorySales.reduce((sum, item) => sum + item.revenue, 0);
+  const categorySegments = categorySales.filter((item) => item.revenue > 0).reduce<Array<{ item: typeof categorySales[number]; color: string; offset: number; length: number }>>((segments, item, index) => {
+    const length = categoryTotal ? item.revenue / categoryTotal * 100 : 0;
+    const offset = segments.length ? segments[segments.length - 1].offset + segments[segments.length - 1].length : 0;
+    segments.push({ item, color: categoryColors[index % categoryColors.length], offset, length });
+    return segments;
+  }, []);
 
   const exportReport = () => {
     if (!analytics) return;
@@ -155,6 +192,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       ['End date', analytics.endDate || ''],
       [],
       ['Metric', 'Value'],
+      ['Gross sales (recorded order value)', analytics.kpis.recordedRevenue],
       ['Net revenue', analytics.kpis.totalRevenue],
       ['Gross revenue', analytics.kpis.grossRevenue],
       ['Discounts', analytics.kpis.totalDiscounts],
@@ -178,80 +216,63 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const pipelineTiles = [
+  const cardClass =
+    'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
+  const primaryKpis = [
     {
-      label: 'Pending',
-      value: kpis?.pendingOrders ?? 0,
+      label: 'Total Revenue',
+      value: money(kpis?.totalRevenue ?? 0),
+      note: `Gross sales ${money(kpis?.recordedRevenue ?? 0)} · cancellations excluded`,
+      icon: TrendingUp,
+      tone: 'bg-[#f5eee0] text-[#987235]',
+      delta: comparison?.revenueChangePercent ?? null
+    },
+    {
+      label: 'Total Orders',
+      value: (kpis?.totalOrders ?? 0).toLocaleString('en-IN'),
+      note: `${(kpis?.pendingOrders ?? 0) + (kpis?.processingOrders ?? 0) + (kpis?.shippedOrders ?? 0)} in active fulfillment`,
+      icon: ShoppingBag,
+      tone: 'bg-[#f6e9eb] text-[#853c4a]',
+      delta: comparison?.ordersChangePercent ?? null
+    },
+    {
+      label: 'Total Customers',
+      value: (kpis?.totalCustomers ?? 0).toLocaleString('en-IN'),
+      note: 'Registered customer accounts',
+      icon: Users,
+      tone: 'bg-[#eeeaf4] text-[#705a8d]',
+      delta: comparison?.customersChangePercent ?? null
+    },
+    {
+      label: 'Total Products',
+      value: (kpis?.totalProducts ?? 0).toLocaleString('en-IN'),
+      note: `${kpis?.outOfStockProducts ?? 0} out of stock`,
+      icon: Package,
+      tone: 'bg-[#eaf0e9] text-[#4d7450]'
+    },
+    {
+      label: 'Pending Orders',
+      value: (kpis?.pendingOrders ?? 0).toLocaleString('en-IN'),
+      note: 'Orders awaiting fulfillment',
       icon: Clock,
-      tone: 'text-amber-800 bg-amber-50 border-amber-200/70',
+      tone: 'bg-[#f6e9eb] text-[#853c4a]',
       onClick: () => onNavigateOrders('placed')
     },
     {
-      label: 'Processing',
-      value: kpis?.processingOrders ?? 0,
-      icon: Layers,
-      tone: 'text-sky-800 bg-sky-50 border-sky-200/70',
-      onClick: () => onNavigateOrders('processing')
-    },
-    {
-      label: 'Shipped',
-      value: kpis?.shippedOrders ?? 0,
-      icon: Truck,
-      tone: 'text-indigo-800 bg-indigo-50 border-indigo-200/70',
-      onClick: () => onNavigateOrders('shipped')
-    },
-    {
-      label: 'Delivered',
-      value: kpis?.deliveredOrders ?? 0,
-      icon: CheckCircle2,
-      tone: 'text-emerald-800 bg-emerald-50 border-emerald-200/70',
-      onClick: () => onNavigateOrders('delivered')
-    },
-    {
-      label: 'Cancelled',
-      value: kpis?.cancelledOrders ?? 0,
-      icon: XCircle,
-      tone: 'text-rose-800 bg-rose-50 border-rose-200/70',
-      onClick: () => onNavigateOrders('cancelled')
-    },
-    {
-      label: 'Low Stock',
-      value: kpis?.lowStockProducts ?? 0,
+      label: 'Inventory Alerts',
+      value: ((kpis?.lowStockProducts ?? 0) + (kpis?.outOfStockProducts ?? 0)).toLocaleString('en-IN'),
+      note: 'Products at or below their stock threshold',
       icon: CircleAlert,
-      tone: 'text-orange-800 bg-orange-50 border-orange-200/70',
+      tone: 'bg-[#fbf0e1] text-[#a76b30]',
       onClick: () => onNavigateProducts('low')
-    },
-    {
-      label: 'Out of Stock',
-      value: kpis?.outOfStockProducts ?? 0,
-      icon: PackageX,
-      tone: 'text-red-800 bg-red-50 border-red-200/70',
-      onClick: () => onNavigateProducts('out')
     }
   ];
 
-  const cardClass =
-    'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
-
   return (
-    <div className="space-y-6">
-      {/* Atelier Hero Banner */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#3c111a] px-6 py-7 text-white sm:px-9 sm:py-8">
-        <div className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full border border-[#ddbd78]/20" />
-        <div className="pointer-events-none absolute -right-1 top-4 h-48 w-48 rounded-full border border-[#ddbd78]/15" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.21em] text-[#dfc47f]">
-              <Sparkles className="h-3.5 w-3.5" /> The atelier, in focus
-            </p>
-            <h2 className="mt-2.5 max-w-xl font-serif text-3xl leading-tight sm:text-[36px]">
-              A considered view of your store.
-            </h2>
-            <p className="mt-2 max-w-lg text-xs leading-5 text-[#f0dfda]/75">
-              Live revenue, order fulfillment pipeline, category performance, and inventory health from your database.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 sm:max-w-[580px] sm:justify-end">
+    <div className="space-y-5">
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a88243]">Atelier · live operations</p><h2 className="mt-1 font-serif text-2xl text-[#32101E] sm:text-3xl">Store overview</h2><p className="mt-1 text-xs text-[#88786e]">Sales, customers and catalog health from your store records.</p></div>
+        <div className="flex flex-wrap gap-2">
             {canAddProduct && <button
               type="button"
               onClick={onStartNewProduct}
@@ -263,14 +284,13 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             {canReviewOrders && <button
               type="button"
               onClick={() => onNavigateOrders('all')}
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+              className="inline-flex items-center gap-2 rounded-full border border-[#eadfd5] px-4 py-2.5 text-xs font-semibold text-[#5b112b] hover:bg-[#f8f2ec]"
             >
               Review orders
               <ArrowRight className="h-3.5 w-3.5" />
             </button>}
-            {canViewLowStock && <button type="button" onClick={() => onNavigateProducts('low')} className="rounded-full border border-white/20 px-3 py-2 text-[10px] font-semibold text-white hover:bg-white/10">Low stock</button>}
-            {allowedQuickTabs.map((target) => <button key={target} type="button" onClick={() => onOpenTab?.(target)} className="rounded-full border border-white/20 px-3 py-2 text-[10px] font-semibold text-white hover:bg-white/10">{{ reports:'Reports',content:'Story Builder',media:'Upload media',contact:'Contact inquiries' }[target]}</button>)}
-          </div>
+            {canViewLowStock && <button type="button" onClick={() => onNavigateProducts('low')} className="rounded-full border border-[#eadfd5] px-3 py-2 text-[10px] font-semibold text-[#5b112b] hover:bg-[#f8f2ec]">Low stock</button>}
+            {allowedQuickTabs.map((target) => <button key={target} type="button" onClick={() => onOpenTab?.(target)} className="rounded-full border border-[#eadfd5] px-3 py-2 text-[10px] font-semibold text-[#5b112b] hover:bg-[#f8f2ec]">{{ reports:'Reports',content:'Story Builder',media:'Upload media',contact:'Contact inquiries' }[target]}</button>)}
         </div>
       </section>
 
@@ -348,138 +368,30 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       </section>
 
       {/* Primary KPI Row */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className={`${cardClass} p-5`}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
-                Net Revenue
-              </p>
-              <p className="mt-2.5 font-serif text-[28px] leading-none text-[#341016] tabular-nums">
-                {loading && !kpis ? '—' : money(kpis?.totalRevenue ?? 0)}
-              </p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#f5eee0] text-[#987235]">
-              <TrendingUp className="h-[18px] w-[18px]" />
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <DeltaBadge value={comparison?.revenueChangePercent ?? null} />
-            <span className="text-[10px] text-[#8c7b72]">Excludes cancelled</span>
-          </div>
-          <p className="mt-2 text-[11px] text-[#8b7b72]">
-            Gross {money(kpis?.grossRevenue ?? 0)} · Discounts {money(kpis?.totalDiscounts ?? 0)}
-            {(kpis?.cancelledRevenue ?? 0) > 0 && ` · Cancelled ${money(kpis?.cancelledRevenue ?? 0)}`}
-          </p>
-        </div>
-
-        <div className={`${cardClass} p-5`}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
-                Total Orders
-              </p>
-              <p className="mt-2.5 font-serif text-[28px] leading-none text-[#341016] tabular-nums">
-                {loading && !kpis ? '—' : kpis?.totalOrders ?? 0}
-              </p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#f6e9eb] text-[#853c4a]">
-              <ShoppingBag className="h-[18px] w-[18px]" />
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <DeltaBadge value={comparison?.ordersChangePercent ?? null} />
-            <span className="text-[10px] text-[#8c7b72]">
-              AOV {money(kpis?.avgOrderValue ?? 0)}
-            </span>
-          </div>
-          <p className="mt-2 text-[11px] text-[#8b7b72]">
-            {(kpis?.pendingOrders ?? 0) + (kpis?.processingOrders ?? 0) + (kpis?.shippedOrders ?? 0)}{' '}
-            in active fulfillment
-          </p>
-        </div>
-
-        <div className={`${cardClass} p-5`}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
-                Total Customers
-              </p>
-              <p className="mt-2.5 font-serif text-[28px] leading-none text-[#341016] tabular-nums">
-                {loading && !kpis ? '—' : kpis?.totalCustomers ?? 0}
-              </p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#eeeaf4] text-[#705a8d]">
-              <Users className="h-[18px] w-[18px]" />
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <DeltaBadge value={comparison?.customersChangePercent ?? null} />
-            <span className="text-[10px] text-[#8c7b72]">New signups</span>
-          </div>
-          <p className="mt-2 text-[11px] text-[#8b7b72]">
-            Registered customer accounts
-          </p>
-        </div>
-
-        <div className={`${cardClass} p-5`}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
-                Total Products
-              </p>
-              <p className="mt-2.5 font-serif text-[28px] leading-none text-[#341016] tabular-nums">
-                {loading && !kpis ? '—' : kpis?.totalProducts ?? 0}
-              </p>
-            </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#eaf0e9] text-[#4d7450]">
-              <Package className="h-[18px] w-[18px]" />
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] font-semibold">
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">
-              {kpis?.lowStockProducts ?? 0} low stock
-            </span>
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">
-              {kpis?.outOfStockProducts ?? 0} out of stock
-            </span>
-          </div>
-          <p className="mt-2 text-[11px] text-[#8b7b72]">
-            Live items in catalog
-          </p>
-        </div>
-      </section>
-
-      {/* Fulfillment & Inventory Status Strip */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {pipelineTiles.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <button
-              key={tile.label}
-              type="button"
-              onClick={tile.onClick}
-              className="group rounded-2xl border border-[#eadfd5] bg-white p-3.5 text-left transition hover:border-[#cfb8a7] hover:shadow-xs"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8a786e]">
-                  {tile.label}
-                </span>
-                <span className={`grid h-6 w-6 place-items-center rounded-lg border ${tile.tone}`}>
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
+      <section className="admin-kpi-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {primaryKpis.map(({ label, value, note, icon: Icon, tone, delta, onClick }) => {
+          const content = <>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#897970]">{label}</p>
+                <p className="mt-2 font-serif text-2xl leading-none text-[#32101E] tabular-nums">{loading && !kpis ? '—' : value}</p>
               </div>
-              <p className="mt-2 font-serif text-2xl text-[#341016] tabular-nums group-hover:text-[#5b112b]">
-                {loading && !kpis ? '—' : tile.value}
-              </p>
-            </button>
-          );
+              <span className={`admin-kpi-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="h-[18px] w-[18px]" /></span>
+            </div>
+            <div className="mt-2 flex min-h-5 flex-wrap items-center gap-2">
+              {delta !== undefined && <DeltaBadge value={delta} />}
+              <span className="text-[10px] leading-4 text-[#897970]">{note}</span>
+            </div>
+          </>;
+          return onClick
+            ? <button key={label} type="button" onClick={onClick} className={`${cardClass} w-full p-5 text-left transition hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_12px_28px_rgba(50,16,30,0.08)]`}>{content}</button>
+            : <article key={label} className={`${cardClass} p-4 transition-shadow hover:shadow-[0_12px_28px_rgba(50,16,30,0.08)]`}>{content}</article>;
         })}
       </section>
 
-      {/* Revenue Trends + Category Sales */}
-      <section className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-        <div className={`${cardClass} p-5 sm:p-6`}>
+      {/* Revenue, category mix and live activity */}
+      <section className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_.9fr_.95fr]">
+        <div className={`${cardClass} admin-chart-surface p-5 sm:p-6`}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
@@ -499,39 +411,24 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               No orders recorded in this date window.
             </div>
           ) : (
-            <div className="mt-7 overflow-x-auto pb-2">
-              <div className="flex h-52 min-w-[420px] items-end gap-2 border-b border-l border-[#eee4dc] px-3 sm:gap-3">
-                {series.map((bucket, index) => {
-                  const height = bucket.revenue > 0 ? Math.max(8, (bucket.revenue / maxBucketRevenue) * 100) : 3;
-                  const isLast = index === series.length - 1;
-                  return (
-                    <div
-                      key={bucket.key}
-                      className="group relative flex h-full flex-1 flex-col items-center justify-end"
-                    >
-                      <div className="pointer-events-none absolute -top-2 z-10 hidden -translate-y-full whitespace-nowrap rounded-lg bg-[#2e1015] px-2.5 py-1.5 text-[10px] text-white shadow-lg group-hover:block">
-                        <p className="font-semibold text-[#e2c47d]">{bucket.label}</p>
-                        <p>{money(bucket.revenue)}</p>
-                        <p className="text-white/75">
-                          {bucket.orders} order{bucket.orders === 1 ? '' : 's'}
-                          {bucket.cancelled > 0 ? ` · ${bucket.cancelled} cancelled` : ''}
-                        </p>
-                      </div>
-                      <span className="mb-1 text-[9px] font-semibold text-[#7a6158] opacity-0 transition group-hover:opacity-100">
-                        {bucket.revenue > 0 ? money(bucket.revenue) : '—'}
-                      </span>
-                      <div
-                        className={`w-full max-w-[36px] rounded-t-md transition-all ${
-                          isLast ? 'bg-[#7a2639]' : 'bg-[#ddc9c0] group-hover:bg-[#aa6a72]'
-                        }`}
-                        style={{ height: `${height}%` }}
-                      />
-                      <span className="mt-2 truncate text-[9px] text-[#928178] max-w-[54px]">
-                        {bucket.label}
-                      </span>
-                    </div>
-                  );
-                })}
+            <div className="mt-5 min-w-0 pb-2">
+              <div className="min-w-0">
+                <div className="mb-2 flex flex-wrap items-center gap-3 text-[10px] text-[#78665d]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]"/>Revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#C5A46D]"/>Orders</span></div>
+                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && <div aria-live="polite" className="mb-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-[#3c111a] px-3 py-2 text-[10px] text-white"><span className="text-[#f2dfb4]">{chartPoints[activeRevenuePoint].label}</span><span className="font-semibold">{money(chartPoints[activeRevenuePoint].revenue)} revenue</span><span>{chartPoints[activeRevenuePoint].orders} orders</span></div>}
+                <svg viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label={`${humanize(granularity)} revenue trend; ${totalSeriesOrders} orders and ${money(totalSeriesRevenue)} recorded order value`} className="h-[170px] w-full overflow-visible sm:h-[230px]">
+                  <defs><linearGradient id="overviewRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8D4054" stopOpacity=".5"/><stop offset="100%" stopColor="#C5A46D" stopOpacity=".16"/></linearGradient></defs>
+                  {[0, 1, 2, 3, 4].map((step) => {
+                    const y = 32 + step * 39.5;
+                    return <g key={step}><line x1="48" x2="980" y1={y} y2={y} stroke="#eee4dc" strokeDasharray={step === 4 ? undefined : '3 5'}/><text x="40" y={y + 4} textAnchor="end" fill="#9a877d" className="text-[24px] sm:text-[11px]">{money(maxBucketRevenue * (4 - step) / 4)}</text></g>;
+                  })}
+                  {revenueAreaPath && <path d={revenueAreaPath} fill="url(#overviewRevenueFill)"/>}
+                  {chartPoints.length > 1 && <path d={revenueLinePath} fill="none" stroke="#5B112B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>}
+                  {chartPoints.length > 1 && <path d={ordersLinePath} fill="none" stroke="#C5A46D" strokeWidth="2.5" strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round"/>}
+                  {chartPoints.map((point, index) => <circle key={point.key} cx={point.x} cy={point.y} r={point.revenue ? 4 : 2.5} fill={point.revenue ? '#C5A46D' : '#dfd1c7'} stroke="#fff" strokeWidth="2" tabIndex={0} role="img" aria-label={`${point.label}: ${money(point.revenue)} revenue`} onMouseEnter={() => setActiveRevenuePoint(index)} onMouseLeave={() => setActiveRevenuePoint((active) => active === index ? null : active)} onFocus={() => setActiveRevenuePoint(index)} onBlur={() => setActiveRevenuePoint((active) => active === index ? null : active)}><title>{`${point.label}: ${money(point.revenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title></circle>)}
+                </svg>
+                <div className="-mt-1 flex justify-between gap-2 border-t border-[#eee4dc] px-2 pt-2 text-[9px] text-[#897970]">
+                  {chartPoints.filter((_, index) => index % revenueLabelInterval === 0 || index === chartPoints.length - 1).map((point) => <span key={point.key} className="truncate">{point.label}</span>)}
+                </div>
               </div>
             </div>
           )}
@@ -541,13 +438,13 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               {totalSeriesOrders} total order{totalSeriesOrders === 1 ? '' : 's'} in selected view
             </span>
             <span className="font-semibold text-[#6d343d]">
-              {money(totalSeriesRevenue)} net period revenue
+              {money(totalSeriesRevenue)} recorded order value
             </span>
           </div>
         </div>
 
         {/* Category-wise Sales */}
-        <div className={`${cardClass} p-5 sm:p-6`}>
+        <div className={`${cardClass} admin-chart-surface p-5 sm:p-6`}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
@@ -555,38 +452,12 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               </p>
               <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Category-wise sales</h3>
             </div>
-            <BarChart3 className="h-5 w-5 text-[#a88243]" />
+            <span className="text-[10px] font-semibold text-[#8b7a71]">{money(categoryTotal)} total</span>
           </div>
 
-          <div className="mt-5 space-y-3.5">
-            {categorySales.length === 0 ? (
-              <p className="py-12 text-center text-xs text-[#928178]">
-                No completed category sales in this period yet.
-              </p>
-            ) : (
-              categorySales.slice(0, 6).map((cat) => (
-                <div key={cat.categoryId}>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#45312b] truncate">{cat.label}</span>
-                    <span className="font-mono text-[11px] font-semibold text-[#5b112b]">
-                      {money(cat.revenue)}
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-[#f1eae4]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#5b112b] to-[#a88243]"
-                      style={{ width: `${Math.max(5, (cat.revenue / maxCategoryRevenue) * 100)}%` }}
-                    />
-                  </div>
-                  <div className="mt-1 flex justify-between text-[10px] text-[#938279]">
-                    <span>{cat.unitsSold} unit{cat.unitsSold === 1 ? '' : 's'} sold</span>
-                    <span>{cat.ordersCount} order{cat.ordersCount === 1 ? '' : 's'}</span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0 -rotate-90"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71] text-[7px]">CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] text-[9px] font-semibold">{money(categoryTotal)}</text></svg><div className="min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="hidden shrink-0 text-[#8b7a71] sm:inline">{money(item.revenue)}</span></div>)}</div></div>}
         </div>
+        {recentActivity || <div className={`${cardClass} p-5`}><h3 className="font-serif text-xl text-[#3b191e]">Recent activity</h3><p className="mt-3 text-xs text-[#928178]">Activity is not available for your current permissions.</p></div>}
       </section>
 
       {/* Best-Selling Products + Low Stock Watch */}

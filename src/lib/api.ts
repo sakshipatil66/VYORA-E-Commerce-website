@@ -129,6 +129,35 @@ export interface AdminMediaAsset {
   usage: string[];
 }
 
+export interface AdminLoyaltyData {
+  customers: { id: string; name: string; email: string; phone: string; tier: string; points: number; joined: string }[];
+  ledger: { id: string; userId: string; customerName: string; customerEmail: string; delta: number; balanceAfter: number; reason: string; note: string; actorId: string; createdAt: string }[];
+}
+export interface AdminInsightData {
+  insights: { generatedAt: string; source: string; metrics: { allTimeRevenue: number; allTimeOrders: number; averageOrderValue: number; latestMonthRevenue: number; previousMonthRevenue: number; latestMonthOrders: number }; monthly: { month: string; revenue: number; orders: number }[]; forecast: { month: string; forecastRevenue: number }[]; observations: string[] };
+  snapshots: { id: string; granularity: 'weekly' | 'monthly'; metrics: unknown; createdBy: string; createdAt: string }[];
+}
+export interface AdminCampaignPerformance {
+  campaigns: { code: string; redemptions: number; discountGiven: number; attributedOrderValue: number; customers: number; lastUsedAt: string | null }[];
+  summary: { redemptions: number; discountGiven: number; attributedOrderValue: number; customers: number };
+  attributionSource: string;
+}
+export interface AdminNotificationPreferences {
+  preferences: { orders: boolean; inventory: boolean; customers: boolean; returns: boolean; refunds: boolean; inquiries: boolean };
+  updatedAt: string | null;
+}
+export interface AdminGeneralSettings { lowStockThreshold: number; storeName: string; supportEmail: string; supportPhone: string; city: string; state: string; timezone: string; currency: 'INR'; updatedAt: string | null }
+export interface AdminPublishingData {
+  history: { id: string; contentKey: string; action: 'draft' | 'publish'; actorId: string; createdAt: string }[];
+  schedules: { id: string; title: string; state: 'paused' | 'scheduled' | 'expired' | 'live'; startsAt: string | null; endsAt: string | null }[];
+}
+export interface AdminFulfillmentData {
+  errors: string[];
+  returns: { id: string; orderId: string; customerName: string; status: string; reason: string; estimatedRefundAmount: number; createdAt: string; items: { productName: string; requestedQuantity: number; inspectionStatus: string }[] }[];
+  refunds: { id: string; orderId: string; customerName: string; status: string; method: string; amount: number; currency: string; createdAt: string; updatedAt: string }[];
+  shipments: (Order & { shipment?: { shipmentStatus: string; courierName: string; trackingNumber: string; estimatedDeliveryDate: string; shipmentHistory: { shipmentStatus: string; createdAt: string; notes: string }[] } })[];
+}
+
 const uploadMediaFile = (path: string, file: File, onProgress?: (progress: number) => void): Promise<{ asset: AdminMediaAsset }> => new Promise((resolve, reject) => {
   const xhr = new XMLHttpRequest();
   xhr.open(path.endsWith('/replace') ? 'PUT' : 'POST', path);
@@ -185,6 +214,7 @@ export const api = {
   submitContactInquiry: (data: { name: string; email: string; subject: string; message: string }) =>
     request<{ success: boolean; inquiryId: string }>('/contact/inquiries', json(data)),
   adminContactInquiries: () => request<{ inquiries: ContactInquiry[] }>('/admin/contact-inquiries'),
+  updateContactInquiry: (id: string, status: ContactInquiry['status']) => request<{ inquiry: ContactInquiry }>(`/admin/contact-inquiries/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   cmsContent: () => request<{ content: StoreCmsContent }>('/content/settings'),
   adminCmsContent: () => request<AdminStoreCmsContent>('/admin/content/settings'),
   saveCmsContent: (content: StoreCmsContent, publish = false) => request<{ content: StoreCmsContent; draft: StoreCmsContent; published: StoreCmsContent | null; updatedAt: string | null }>('/admin/content/settings', {
@@ -401,6 +431,35 @@ export const api = {
       ...(params.endDate ? { endDate: params.endDate } : {})
     });
     return request<AdminAnalyticsData>(`/admin/analytics?${query.toString()}`);
+  },
+  adminLoyalty: () => request<AdminLoyaltyData>('/admin/loyalty'),
+  adjustAdminLoyalty: (data: { customerId: string; delta: number; reason: string; note?: string }) =>
+    request<{ entry: AdminLoyaltyData['ledger'][number] }>('/admin/loyalty/adjust', json(data)),
+  updateAdminLoyaltyTier: (customerId: string, tier: 'Silver' | 'Gold' | 'Platinum') =>
+    request<{ customerId: string; tier: 'Silver' | 'Gold' | 'Platinum' }>(`/admin/loyalty/${encodeURIComponent(customerId)}/tier`, { method: 'PATCH', body: JSON.stringify({ tier }) }),
+  adminInsights: () => request<AdminInsightData>('/admin/insights'),
+  saveAdminInsightSnapshot: (granularity: 'weekly' | 'monthly') =>
+    request<{ snapshot: AdminInsightData['snapshots'][number] }>('/admin/insights/snapshots', json({ granularity })),
+  adminCampaignPerformance: () => request<AdminCampaignPerformance>('/admin/campaign-performance'),
+  adminNotificationPreferences: () => request<AdminNotificationPreferences>('/admin/notification-preferences'),
+  saveAdminNotificationPreferences: (preferences: AdminNotificationPreferences['preferences']) =>
+    request<AdminNotificationPreferences>('/admin/notification-preferences', { method: 'PUT', body: JSON.stringify({ preferences }) }),
+  adminSettings: () => request<AdminGeneralSettings>('/admin/settings'),
+  saveAdminSettings: (settings: Omit<AdminGeneralSettings, 'updatedAt' | 'currency'>) =>
+    request<AdminGeneralSettings>('/admin/settings', { method: 'PUT', body: JSON.stringify(settings) }),
+  adminPublishing: () => request<AdminPublishingData>('/admin/content/publications'),
+  adminFulfillment: async () => {
+    const results = await Promise.allSettled([
+      request<{ returns: AdminFulfillmentData['returns'] }>('/admin/returns'),
+      request<{ refunds: AdminFulfillmentData['refunds'] }>('/admin/refunds'),
+      request<{ shipments: AdminFulfillmentData['shipments'] }>('/admin/shipments')
+    ]);
+    return {
+      returns: results[0].status === 'fulfilled' ? results[0].value.returns : [],
+      refunds: results[1].status === 'fulfilled' ? results[1].value.refunds : [],
+      shipments: results[2].status === 'fulfilled' ? results[2].value.shipments : [],
+      errors: results.flatMap((result) => result.status === 'rejected' ? [result.reason instanceof Error ? result.reason.message : 'A fulfillment request failed'] : [])
+    };
   },
   adminStaff: () => request<{ staff: StaffMember[]; roles: string[]; permissions: CmsPermission[] }>('/admin/staff'),
   createAdminStaff: (data: { name: string; email: string; phone?: string; password: string; staffRole: StaffMember['staffRole'] }) =>

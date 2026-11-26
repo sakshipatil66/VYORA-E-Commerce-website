@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { AdminCustomer, AdminCustomerDetail, OrderStatus } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminCustomersProps {
   customers: AdminCustomer[];
@@ -204,6 +205,11 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
   const activeCount = stats?.activeCustomers ?? customers.filter((c) => c.isActive).length;
   const inactiveCount = stats?.inactiveCustomers ?? customers.filter((c) => !c.isActive).length;
   const totalLtv = stats?.totalLifetimeValue ?? customers.reduce((s, c) => s + c.lifetimeSpent, 0);
+  const customerGrowth = Object.entries(customers.reduce<Record<string, number>>((totals, customer) => {
+    const date = new Date(customer.createdAt);
+    if (!Number.isNaN(date.getTime())) { const key = date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }); totals[key] = (totals[key] || 0) + 1; }
+    return totals;
+  }, {})).map(([label, value]) => ({ label, value, color: 'bg-[#C5A46D]' }));
 
   return (
     <div className="space-y-5">
@@ -253,6 +259,8 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
           <p className="mt-1 text-[11px] text-[#8d7b72]">Net completed &amp; active spend</p>
         </div>
       </div>
+
+      <ModuleDistribution title="Customer registrations by month" items={customerGrowth} />
 
       {/* Main Directory Card */}
       <section className="overflow-hidden rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]">

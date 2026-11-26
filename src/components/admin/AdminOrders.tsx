@@ -26,6 +26,7 @@ import {
   ShipmentStatus
 } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { ModuleDistribution, ModuleMetrics } from './AdminModuleCharts';
 
 interface AdminOrdersProps {
   orders: Order[];
@@ -217,6 +218,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const visibleOrders = filteredOrders.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const orderStatuses: OrderStatus[] = ['placed', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'];
+  const statusCounts = orderStatuses.map((status) => ({ label: humanize(status), value: orders.filter((order) => order.status === status).length }));
+  const activeOrders = orders.filter((order) => order.status !== 'cancelled');
 
   const resetFilters = () => {
     setSearch('');
@@ -292,6 +296,16 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
               {filteredOrders.length} order{filteredOrders.length === 1 ? '' : 's'}
             </span>
           </div>
+        </div>
+
+        <div className="space-y-4 px-4 pb-4 sm:px-6">
+          <ModuleMetrics items={[
+            { label: 'Total orders', value: orders.length },
+            { label: 'Pending', value: orders.filter((order) => order.status === 'placed').length },
+            { label: 'Processing', value: orders.filter((order) => ['confirmed', 'processing', 'packed'].includes(order.status)).length },
+            { label: 'Delivered · Cancelled', value: `${orders.filter((order) => order.status === 'delivered').length} · ${orders.filter((order) => order.status === 'cancelled').length}`, detail: `${activeOrders.length} orders excluding cancellations` }
+          ]} />
+          <ModuleDistribution title="Order status distribution" items={statusCounts} />
         </div>
 
         {/* Multi-criteria Filter Bar */}

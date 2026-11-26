@@ -1,0 +1,235 @@
+.vyora-admin-shell {
+  --admin-ink: #32101e;
+  --admin-sidebar: #32101e;
+  --admin-wine: #5b112b;
+  --admin-rose: #742d49;
+  --admin-gold: #c5a46d;
+  --admin-canvas: #f6f1ec;
+  --admin-card: #ffffff;
+  --admin-card-soft: #fbf8f5;
+  --admin-icon-rose: #f3e7eb;
+  --admin-icon-gold: #f5efe5;
+  --admin-border: #ebe5e1;
+  --admin-copy: #766a65;
+  background-color: var(--admin-canvas);
+  color: var(--admin-ink);
+}
+
+.vyora-admin-shell main {
+  min-width: 0;
+  background-color: var(--admin-canvas);
+  color: var(--admin-ink);
+}
+
+.vyora-admin-shell main article {
+  min-width: 0;
+}
+
+/* The approved Overview reference uses a warm canvas, white cards and a wine sidebar. */
+.vyora-admin-shell .admin-sidebar {
+  background-color: var(--admin-sidebar) !important;
+  border-color: var(--admin-gold) !important;
+  color: #ffffff;
+}
+
+.vyora-admin-shell .admin-sidebar .font-serif,
+.vyora-admin-shell .admin-sidebar .text-\[9px\],
+.vyora-admin-shell .admin-sidebar .text-\[10px\],
+.vyora-admin-shell .admin-sidebar .text-\[11px\],
+.vyora-admin-shell .admin-sidebar .text-\[12px\],
+.vyora-admin-shell .admin-sidebar .text-\[13px\] {
+  color: #fffaf7 !important;
+}
+
+.vyora-admin-shell .admin-sidebar .admin-nav-heading {
+  color: var(--admin-gold) !important;
+}
+
+.vyora-admin-shell .admin-sidebar > div:first-child p {
+  color: #fffaf7 !important;
+}
+
+.vyora-admin-shell .admin-sidebar button {
+  color: #fffaf7 !important;
+}
+
+.vyora-admin-shell .admin-sidebar button:hover {
+  background-color: rgb(116 45 73 / 38%) !important;
+  color: #ffffff !important;
+}
+
+.vyora-admin-shell .admin-sidebar button[aria-current="page"] {
+  background-color: var(--admin-wine) !important;
+  color: var(--admin-gold) !important;
+  box-shadow: inset 3px 0 0 var(--admin-gold), 0 8px 18px rgb(0 0 0 / 12%);
+}
+
+.vyora-admin-shell .admin-sidebar .admin-sidebar-note {
+  border-color: rgb(197 164 109 / 32%) !important;
+  background-color: #3d1a27 !important;
+}
+
+.vyora-admin-shell .admin-sidebar .admin-sidebar-note p {
+  color: #f0dfda !important;
+}
+
+.vyora-admin-shell .admin-sidebar .admin-sidebar-note a,
+.vyora-admin-shell .admin-sidebar .admin-sidebar-note svg {
+  color: var(--admin-gold) !important;
+}
+
+.vyora-admin-shell .admin-topbar {
+  background-color: #fffefe !important;
+  border-color: var(--admin-border) !important;
+}
+
+.vyora-admin-shell main .admin-hero {
+  background-color: var(--admin-wine) !important;
+  background-image: linear-gradient(112deg, #32101e 0%, #5b112b 58%, #742d49 100%) !important;
+}
+
+.vyora-admin-shell main article[class*="rounded-2xl"][class*="border"]:not([class*="border-l-"]),
+.vyora-admin-shell main section[class*="rounded-2xl"][class*="border"],
+.vyora-admin-shell main header[class*="rounded-2xl"][class*="border"] {
+  border-color: var(--admin-border);
+  box-shadow: 0 8px 24px rgb(50 16 30 / 4%);
+}
+
+.vyora-admin-shell main article[class*="rounded-2xl"][class*="border"]:not([class*="border-l-"]),
+.vyora-admin-shell main [class~="bg-white"],
+.vyora-admin-shell main [class*="bg-[#fffdfa]"],
+.vyora-admin-shell main [class*="bg-[#FFFEFB]"],
+.vyora-admin-shell main [class*="bg-[#FFFEFC]"] {
+  background-color: var(--admin-card) !important;
+}
+
+.vyora-admin-shell main .admin-kpi-grid > * {
+  border-color: var(--admin-border) !important;
+  background-color: var(--admin-card) !important;
+}
+
+.vyora-admin-shell main .admin-kpi-grid > :first-child {
+  border-color: #dbc6a9 !important;
+  box-shadow: 0 8px 24px rgb(50 16 30 / 5%), inset 0 -3px 0 var(--admin-gold) !important;
+}
+
+.vyora-admin-shell main .admin-kpi-grid .admin-kpi-icon {
+  background-color: var(--admin-icon-rose) !important;
+  color: var(--admin-wine) !important;
+}
+
+.vyora-admin-shell main .admin-kpi-grid > :nth-child(4n) .admin-kpi-icon {
+  background-color: var(--admin-icon-gold) !important;
+  color: #997755 !important;
+}
+
+.vyora-admin-shell main .admin-chart-surface {
+  border-color: var(--admin-border) !important;
+  background-color: var(--admin-card) !important;
+}
+
+.vyora-admin-shell main .admin-chart-bar {
+  background-color: var(--admin-wine) !important;
+}
+
+.vyora-admin-shell main .admin-chart-bar-muted {
+  background-color: #b97991 !important;
+  opacity: 1;
+}
+
+.vyora-admin-shell main .admin-alert-card {
+  background-color: var(--admin-card) !important;
+}
+
+.vyora-admin-shell main .admin-alert-critical {
+  border-left-color: var(--admin-wine) !important;
+}
+
+.vyora-admin-shell main .admin-alert-warning {
+  border-left-color: var(--admin-gold) !important;
+}
+
+.vyora-admin-shell main .admin-alert-success,
+.vyora-admin-shell main .admin-alert-info {
+  border-left-color: var(--admin-rose) !important;
+}
+
+.vyora-admin-shell main .admin-severity-critical,
+.vyora-admin-shell main .admin-severity-success,
+.vyora-admin-shell main .admin-severity-info {
+  background-color: var(--admin-icon-rose) !important;
+  color: var(--admin-wine) !important;
+}
+
+.vyora-admin-shell main .admin-severity-warning {
+  background-color: var(--admin-icon-gold) !important;
+  color: #76552d !important;
+}
+
+.vyora-admin-shell main table {
+  border-color: var(--admin-border);
+}
+
+.vyora-admin-shell main thead {
+  background-color: var(--admin-card-soft);
+  color: var(--admin-wine);
+}
+
+.vyora-admin-shell main th {
+  border-color: var(--admin-border);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+.vyora-admin-shell main tbody tr {
+  border-color: var(--admin-border);
+}
+
+.vyora-admin-shell main tbody tr:nth-child(odd) {
+  background-color: var(--admin-card-soft);
+}
+
+.vyora-admin-shell main tbody tr:hover {
+  background-color: #f3e7eb;
+}
+
+.vyora-admin-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.vyora-admin-shell main select,
+.vyora-admin-shell main textarea {
+  border-color: var(--admin-border);
+  border-radius: 0.75rem;
+  background-color: var(--admin-card);
+  color: #49352f;
+}
+
+.vyora-admin-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.vyora-admin-shell main select:focus,
+.vyora-admin-shell main textarea:focus {
+  border-color: var(--admin-rose);
+  outline: 2px solid rgb(116 45 73 / 12%);
+  outline-offset: 1px;
+}
+
+.vyora-admin-shell button:focus-visible,
+.vyora-admin-shell a:focus-visible,
+.vyora-admin-shell input:focus-visible,
+.vyora-admin-shell select:focus-visible,
+.vyora-admin-shell textarea:focus-visible {
+  outline: 2px solid var(--admin-gold);
+  outline-offset: 2px;
+}
+
+.vyora-admin-shell main button,
+.vyora-admin-shell aside button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .vyora-admin-shell main {
+    overflow-wrap: anywhere;
+  }
+
+  .vyora-admin-shell main [class*="overflow-x-auto"] {
+    max-width: 100%;
+  }
+}

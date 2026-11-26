@@ -17,6 +17,7 @@ import {
   OrderShipmentInfo,
   ShipmentStatus
 } from '../../types';
+import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminShippingProps {
   data: AdminShipmentSummary | null;
@@ -89,6 +90,26 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
   const orders = data?.shipments || [];
   const stats = data?.stats;
+  const shipmentCounts = useMemo(() => {
+    const counts: Record<string, number> = { pending: 0, packed: 0, dispatched: 0, shipped: 0, in_transit: 0, out_for_delivery: 0, delivered: 0, failed: 0, cancelled: 0 };
+    const now = Date.now();
+    let delayed = 0;
+    for (const order of orders) {
+      const rawStatus = order.status === 'cancelled' || order.status === 'delivered'
+        ? order.status
+        : order.shipment?.shipmentStatus || 'pending';
+      const status: ShipmentStatus = rawStatus in counts ? rawStatus as ShipmentStatus : 'pending';
+      counts[status] += 1;
+      const eta = order.shipment?.estimatedDeliveryDate || order.estimatedDeliveryDate || '';
+      const parsedEta = Date.parse(eta);
+      // A date-only ETA is due through the end of that calendar day. Only dispatched shipments can be late.
+      const etaDeadline = /^\d{4}-\d{2}-\d{2}$/.test(eta) ? parsedEta + 86400000 - 1 : parsedEta;
+      const activeInTransit = status === 'dispatched' || status === 'shipped' || status === 'in_transit' || status === 'out_for_delivery';
+      if (activeInTransit && Number.isFinite(etaDeadline) && etaDeadline < now) delayed += 1;
+    }
+    return { counts, delayed, total: orders.length };
+  }, [orders]);
+  const delayedCount = shipmentCounts.delayed;
 
   const selectedOrder = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) || null,
@@ -154,43 +175,66 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
   return (
     <>
       {/* KPI Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
+        <article className={`${cardClass} p-5`}>
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Shipments</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">{loading && !stats ? '—' : shipmentCounts.total}</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Linked to store orders</p>
+        </article>
         <article className={`${cardClass} p-5`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending Dispatch</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
-            {loading && !stats ? '—' : stats?.pendingDispatch ?? 0}
+            {loading && !stats ? '—' : shipmentCounts.counts.pending + shipmentCounts.counts.packed}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Pending &amp; packed orders</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">In Transit</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Dispatched</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-700">
-            {loading && !stats ? '—' : stats?.inTransit ?? 0}
+            {loading && !stats ? '—' : shipmentCounts.counts.dispatched + shipmentCounts.counts.shipped}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">Shipped / courier transit</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Handed to the courier</p>
+        </article>
+        <article className={`${cardClass} p-5`}>
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">In Transit</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-blue-700">
+            {loading && !stats ? '—' : shipmentCounts.counts.in_transit}
+          </p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Courier transit status</p>
         </article>
         <article className={`${cardClass} p-5`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Out For Delivery</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-indigo-700">
-            {loading && !stats ? '—' : stats?.outForDelivery ?? 0}
+            {loading && !stats ? '—' : shipmentCounts.counts.out_for_delivery}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Last-mile courier run</p>
         </article>
         <article className={`${cardClass} p-5`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Delivered</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
-            {loading && !stats ? '—' : stats?.delivered ?? 0}
+            {loading && !stats ? '—' : shipmentCounts.counts.delivered}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Confirmed deliveries</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Failed Attempts</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Delayed Shipments</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-rose-700">
-            {loading && !stats ? '—' : stats?.failed ?? 0}
+            {loading && !stats ? '—' : delayedCount}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">Requires re-attempt or hold</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Past ETA and not delivered</p>
         </article>
       </section>
+
+      <ModuleDistribution title={`Shipment status distribution · ${shipmentCounts.total} total (delayed overlaps active statuses)`} items={[
+        { label: 'Pending', value: shipmentCounts.counts.pending, color: 'bg-amber-500' },
+        { label: 'Packed', value: shipmentCounts.counts.packed, color: 'bg-violet-600' },
+        { label: 'Dispatched', value: shipmentCounts.counts.dispatched + shipmentCounts.counts.shipped, color: 'bg-sky-600' },
+        { label: 'In transit', value: shipmentCounts.counts.in_transit, color: 'bg-blue-700' },
+        { label: 'Out for delivery', value: shipmentCounts.counts.out_for_delivery, color: 'bg-indigo-600' },
+        { label: 'Delivered', value: shipmentCounts.counts.delivered, color: 'bg-emerald-600' },
+        { label: 'Failed', value: shipmentCounts.counts.failed, color: 'bg-orange-600' },
+        { label: 'Cancelled', value: shipmentCounts.counts.cancelled, color: 'bg-neutral-500' }
+      ]} />
 
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">

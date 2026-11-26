@@ -19,6 +19,7 @@ import {
   ReturnRequest
 } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminRefundsProps {
   data: AdminRefundSummary | null;
@@ -284,6 +285,18 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
   const cardClass =
     'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
+  const refundStatuses = (['pending', 'processing', 'successful', 'manually_completed', 'failed'] as const).map((status) => ({
+    label: humanize(status), value: refunds.filter((refund) => refund.status === status).length,
+    color: status === 'failed' ? 'bg-rose-600' : status === 'successful' || status === 'manually_completed' ? 'bg-emerald-600' : 'bg-[#742D49]'
+  }));
+  const monthlyRefunds = Object.entries(refunds.reduce<Record<string, number>>((totals, refund) => {
+    const date = new Date(refund.completedAt || refund.createdAt);
+    if (!Number.isNaN(date.getTime())) {
+      const month = date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+      totals[month] = (totals[month] || 0) + refund.amount;
+    }
+    return totals;
+  }, {})).map(([label, value]) => ({ label, value: Math.round(value), color: 'bg-[#C5A46D]' }));
 
   return (
     <>
@@ -324,6 +337,11 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
           </p>
         </article>
       </section>
+
+      <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+        <ModuleDistribution title="Refund status distribution" items={refundStatuses} />
+        <ModuleDistribution title="Refund value by recorded month" items={monthlyRefunds} unit="₹" />
+      </div>
 
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">

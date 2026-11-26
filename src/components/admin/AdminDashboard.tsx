@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Bell,
   BadgePercent,
   BarChart3,
   Activity,
@@ -7,6 +8,8 @@ import {
   BookOpen,
   Boxes,
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Flower2,
   ImagePlus,
@@ -72,11 +75,15 @@ import { AdminCmsContent } from './AdminCmsContent';
 import { AdminReports } from './AdminReports';
 import { AdminOperations } from './AdminOperations';
 import { AdminNotificationButton, AdminGlobalSearch } from './AdminHeaderTools';
+import { AdminNotifications } from './AdminNotifications';
 import { AdminContactInquiries } from './AdminContactInquiries';
 import { AdminSecuritySettings } from './AdminSecuritySettings';
+import { AdminGeneralSettingsPanel, AdminLoyalty, AdminInsights, AdminCampaignPerformance, AdminNotificationPreferences, AdminPublishingWorkflow, AdminFulfillment } from './AdminBusinessModules';
+import './admin-theme.css';
 
 type AdminTab =
   | 'overview'
+  | 'notifications'
   | 'products'
   | 'inventory'
   | 'orders'
@@ -93,7 +100,12 @@ type AdminTab =
   | 'operations'
   | 'activity'
   | 'contact'
-  | 'security';
+  | 'settings'
+  | 'loyalty'
+  | 'insights'
+  | 'campaign-performance'
+  | 'fulfillment'
+  | 'publishing';
 type ProductDraft = Omit<Product, 'id'>;
 
 const createDraftSku = (categoryId: string) => {
@@ -133,9 +145,10 @@ const emptyProduct = (categoryId: string): ProductDraft => ({
 const tabItems: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
-  { id: 'operations', label: 'Admin operations', icon: UserCog },
+  { id: 'operations', label: 'Staff & permissions', icon: UserCog },
   { id: 'activity', label: 'Activity logs', icon: Activity },
-  { id: 'security', label: 'Security settings', icon: ShieldCheck },
+  { id: 'notifications', label: 'Smart alerts', icon: Bell },
+  { id: 'settings', label: 'General settings', icon: ShieldCheck },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'inventory', label: 'Inventory', icon: Layers },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
@@ -148,7 +161,21 @@ const tabItems: { id: AdminTab; label: string; icon: React.FC<{ className?: stri
   { id: 'content', label: 'Story Builder', icon: BookOpen },
   { id: 'media', label: 'Media Library', icon: ImagePlus },
   { id: 'siteContent', label: 'Content Manager', icon: Pencil },
-  { id: 'contact', label: 'Contact inquiries', icon: Mail }
+  { id: 'contact', label: 'Contact inquiries', icon: Mail },
+  { id: 'loyalty', label: 'VIP & loyalty', icon: Users },
+  { id: 'insights', label: 'Business insights', icon: BarChart3 },
+  { id: 'campaign-performance', label: 'Campaign performance', icon: BadgePercent },
+  { id: 'fulfillment', label: 'Fulfillment overview', icon: Truck },
+  { id: 'publishing', label: 'Publishing workflow', icon: BookOpen }
+];
+
+const adminNavGroups: { label: string; tabs: AdminTab[] }[] = [
+  { label: 'Workspace', tabs: ['overview', 'reports', 'notifications'] },
+  { label: 'Catalog', tabs: ['products', 'categories', 'inventory'] },
+  { label: 'Orders & service', tabs: ['orders', 'shipping', 'returns', 'refunds', 'fulfillment'] },
+  { label: 'Customers & growth', tabs: ['customers', 'coupons', 'loyalty', 'campaign-performance', 'insights'] },
+  { label: 'Storefront', tabs: ['content', 'siteContent', 'media', 'contact', 'publishing'] },
+  { label: 'Administration', tabs: ['operations', 'activity', 'settings'] }
 ];
 
 const ProductEditor: React.FC<{
@@ -248,7 +275,7 @@ const ProductEditor: React.FC<{
     await onSave(product);
   };
 
-  const fieldClass = 'mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-sm text-[#30231f] outline-none transition focus:border-[#8c3448] focus:ring-2 focus:ring-[#8c3448]/10';
+  const fieldClass = 'mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm text-[#30231f] outline-none transition focus:border-[#742D49] focus:ring-2 focus:ring-[#742D49]/10';
   const labelClass = 'text-[11px] font-semibold uppercase tracking-[.11em] text-[#79675e]';
 
   return (
@@ -256,8 +283,8 @@ const ProductEditor: React.FC<{
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">Catalog studio</p>
-            <h2 className="mt-1 font-serif text-2xl text-[#341016]">{initial.name ? 'Edit product' : 'Add a product'}</h2>
+            <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#C5A46D]">Catalog studio</p>
+            <h2 className="mt-1 font-serif text-2xl text-[#32101E]">{initial.name ? 'Edit product' : 'Add a product'}</h2>
             <p className="mt-1 text-xs text-[#897970]">Product changes are saved to the live catalog.</p>
           </div>
           <button type="button" aria-label="Close dialog" onClick={onClose} className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]">
@@ -274,7 +301,7 @@ const ProductEditor: React.FC<{
               <button
                 type="button"
                 onClick={() => change('sku', createDraftSku(draft.category))}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold normal-case tracking-normal text-[#7a1438] hover:underline"
+                className="inline-flex items-center gap-1 text-[10px] font-semibold normal-case tracking-normal text-[#742D49] hover:underline"
               >
                 <Sparkles className="h-3 w-3" />
                 Auto-generate
@@ -341,13 +368,13 @@ const ProductEditor: React.FC<{
                 setDraft((current) => ({ ...current, images, primaryImage: current.primaryImage.startsWith('data:') ? current.primaryImage : images[0] || '' }));
               }} />
           </label>
-          <div className="sm:col-span-2 rounded-xl border border-dashed border-[#d6c6b8] bg-[#fcf9f6] p-4">
+          <div className="sm:col-span-2 rounded-xl border border-dashed border-[#d6c6b8] bg-[#F6F1EC] p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-semibold text-[#45312c]">Upload a product image</p>
                 <p className="mt-1 text-xs text-[#887970]">JPG, PNG, WebP or GIF · 350 KB max</p>
               </div>
-              <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[#d8c6b8] px-4 py-2 text-xs font-semibold text-[#5b112b] hover:bg-white">
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[#d8c6b8] px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-white">
                 Choose image
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleUpload} />
               </label>
@@ -358,7 +385,7 @@ const ProductEditor: React.FC<{
                 <button type="button" onClick={() => setDraft((current) => {
                   const images = current.images.filter((image) => image !== current.primaryImage);
                   return { ...current, images, primaryImage: images[0] || '' };
-                })} className="text-xs font-medium text-[#985568] hover:text-[#5b112b]">Remove image</button>
+                })} className="text-xs font-medium text-[#742D49] hover:text-[#5B112B]">Remove image</button>
               </div>
             )}
             {imageError && <p className="mt-2 text-xs text-rose-700">{imageError}</p>}
@@ -367,12 +394,12 @@ const ProductEditor: React.FC<{
             <textarea rows={3} className={fieldClass} value={draft.highlights.join('\n')} onChange={(event) => change('highlights', event.target.value.split('\n'))} />
           </label>
           <div className="sm:col-span-2 flex flex-wrap gap-5">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#3b191e]">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#32101E]">
               <input
                 type="checkbox"
                 checked={draft.isActive !== false}
                 onChange={(event) => change('isActive', event.target.checked)}
-                className="accent-[#6c2134]"
+                className="accent-[#742D49]"
               />
               Active &amp; visible on storefront
             </label>
@@ -382,16 +409,16 @@ const ProductEditor: React.FC<{
               ['isNewArrival', 'New arrival']
             ] as const).map(([key, label]) => (
               <label key={key} className="inline-flex items-center gap-2 text-xs text-[#594842]">
-                <input type="checkbox" checked={Boolean(draft[key])} onChange={(event) => change(key, event.target.checked)} className="accent-[#6c2134]" />
+                <input type="checkbox" checked={Boolean(draft[key])} onChange={(event) => change(key, event.target.checked)} className="accent-[#742D49]" />
                 {label}
               </label>
             ))}
           </div>
         </div>
         {formError && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">{formError}</p>}
-        <div className="flex justify-end gap-2 border-t border-[#eee4dc] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[#E8DDD5] pt-4">
           <button type="button" onClick={onClose} className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]">Cancel</button>
-          <button disabled={saving} type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#42101f] disabled:cursor-wait disabled:opacity-60">
+          <button disabled={saving} type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#32101E] disabled:cursor-wait disabled:opacity-60">
             {saving ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
             {saving ? 'Saving…' : 'Save product'}
           </button>
@@ -424,12 +451,23 @@ export const AdminDashboard: React.FC = () => {
     return currentUser.permissions?.includes(permission) ?? false;
   };
   const tabPermission: Record<AdminTab, CmsPermission> = {
-    overview:'view_overview',reports:'view_reports',operations:'manage_staff',activity:'view_audit_logs',security:'view_overview',products:'manage_products',inventory:'manage_inventory',
+    overview:'view_overview',reports:'view_reports',operations:'manage_staff',activity:'view_audit_logs',notifications:'manage_notifications',settings:'manage_settings',products:'manage_products',inventory:'manage_inventory',
     orders:'manage_orders',shipping:'manage_shipping',returns:'manage_returns',refunds:'manage_refunds',customers:'manage_customers',
-    categories:'manage_categories',coupons:'manage_coupons',content:'manage_cms',media:'manage_media',siteContent:'manage_cms',contact:'manage_contact'
+    categories:'manage_categories',coupons:'manage_coupons',content:'manage_cms',media:'manage_media',siteContent:'manage_cms',contact:'manage_contact',
+    loyalty:'manage_customers',insights:'view_advanced_analytics','campaign-performance':'manage_campaigns',fulfillment:'manage_orders',publishing:'manage_cms'
   };
-  const visibleTabItems = tabItems.filter((item) => canAccess(tabPermission[item.id]));
+  const canAccessTab = (id: AdminTab) => id === 'fulfillment'
+    ? canAccess('manage_orders') || canAccess('manage_shipping') || canAccess('manage_returns') || canAccess('manage_refunds')
+    : canAccess(tabPermission[id]);
+  const visibleNavigationGroups = adminNavGroups
+    .map((group) => ({
+      ...group,
+      items: tabItems.filter((item) => group.tabs.includes(item.id) && canAccessTab(item.id))
+    }))
+    .filter((group) => group.items.length > 0);
   const [tab, setTab] = useState<AdminTab>('overview');
+  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
+  const setNotificationCount = useCallback((count: number) => setNotificationUnreadCount(count), []);
   const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
   const [adminProducts, setAdminProducts] = useState<Product[]>(products);
   const [inventoryData, setInventoryData] = useState<AdminInventorySummary | null>(null);
@@ -461,6 +499,7 @@ export const AdminDashboard: React.FC = () => {
   const [orderStatusPreset, setOrderStatusPreset] = useState('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [productModal, setProductModal] = useState<ProductDraft | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [savingProduct, setSavingProduct] = useState(false);
@@ -925,59 +964,60 @@ export const AdminDashboard: React.FC = () => {
     (inventoryData?.summary.lowStockCount ?? 0) + (inventoryData?.summary.outOfStockCount ?? 0);
   const pendingReturnsCount = returnSummary?.stats.pendingReturns ?? 0;
 
-  const cardClass = 'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
+  const cardClass = 'min-w-0 rounded-2xl border border-[#E8DDD5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
 
   return (
-    <div className="min-h-screen bg-[#f8f4ef] text-[#2e2522] lg:flex">
+    <div className="vyora-admin-shell min-h-screen bg-[#F6F1EC] text-[#32101E] lg:flex">
       {mobileMenuOpen && <button aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-30 bg-[#1a0b0d]/45 lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-[#eadfd5] bg-[#fffdfa] px-4 py-5 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex items-center gap-3 px-2">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#5b112b] text-[#e2c47d]"><Flower2 className="h-5 w-5" /></div>
-          <div>
-            <p className="font-serif text-lg font-bold tracking-[.14em] text-[#45141e]">VYORA</p>
+      <aside className={`admin-sidebar fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-[#E8DDD5] bg-[#fffdfa] px-4 py-5 transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[260px]'} ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className={`flex items-center gap-3 px-2 ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#5B112B] text-[#C5A46D]"><Flower2 className="h-5 w-5" /></div>
+          <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
+            <p className="font-serif text-lg font-bold tracking-[.14em] text-[#32101E]">VYORA</p>
             <p className="text-[9px] uppercase tracking-[.2em] text-[#9b8174]">Atelier · Admin</p>
           </div>
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className="ml-auto rounded-lg p-2 text-[#8e7c73] lg:hidden"><X className="h-4 w-4" /></button>
         </div>
 
-        <div className="mt-9 px-3 text-[9px] font-bold uppercase tracking-[.19em] text-[#a18f84]">Store workspace</div>
-        <nav className="mt-3 space-y-1 overflow-y-auto pr-1">
-          {visibleTabItems.map(({ id, label, icon: Icon }) => (
-            <button type="button" key={id} onClick={() => chooseTab(id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-semibold transition ${tab === id ? 'bg-[#5b112b] text-white shadow-md shadow-[#5b112b]/15' : 'text-[#71615a] hover:bg-[#f7f0eb] hover:text-[#4c1b27]'}`}>
-              <Icon className="h-4 w-4" />
-              <span>{label}</span>
-              {id === 'orders' && <span className={`ml-auto rounded-full px-2 py-0.5 text-[9px] ${tab === id ? 'bg-white/15' : 'bg-[#f3ebe4]'}`}>{orders.length}</span>}
-              {id === 'returns' && pendingReturnsCount > 0 && (
-                <span className={`ml-auto rounded-full px-2 py-0.5 text-[9px] font-bold ${tab === id ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>
-                  {pendingReturnsCount}
-                </span>
-              )}
-              {id === 'inventory' && inventoryAlertCount > 0 && (
-                <span className={`ml-auto rounded-full px-2 py-0.5 text-[9px] font-bold ${tab === id ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>
-                  {inventoryAlertCount}
-                </span>
-              )}
-            </button>
+        <nav aria-label="Admin navigation" className="mt-7 flex-1 space-y-5 overflow-y-auto pr-1">
+          {visibleNavigationGroups.map((group) => (
+            <div key={group.label}>
+              <p className={`admin-nav-heading mb-2 px-3 text-[9px] font-bold uppercase tracking-[.19em] text-[#A18F84] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
+              <div className="space-y-1">
+                {group.items.map(({ id, label, icon: Icon }) => {
+                  const badge = id === 'notifications' ? notificationUnreadCount : id === 'orders' ? orders.length : id === 'returns' ? pendingReturnsCount : id === 'inventory' ? inventoryAlertCount : 0;
+                  const badgeLabel = id === 'notifications' ? `${badge} unread` : id === 'orders' ? `${badge} orders` : id === 'returns' ? `${badge} pending returns` : `${badge} inventory alerts`;
+                  return <button type="button" key={id} title={sidebarCollapsed ? label : undefined} aria-label={`${label}${badge > 0 ? `, ${badgeLabel}` : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => chooseTab(id)}
+                    className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${tab === id ? 'bg-[#5B112B] text-white shadow-md shadow-[#5B112B]/15' : 'text-[#71615a] hover:bg-[#f7f0eb] hover:text-[#4c1b27]'}`}>
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className={`min-w-0 flex-1 truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
+                    {badge > 0 && <span className={`${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 text-[9px] font-bold ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'inventory' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
+                  </button>;
+                })}
+              </div>
+            </div>
           ))}
         </nav>
-        <div className="mt-auto rounded-2xl border border-[#eadfd5] bg-[#fbf7f2] p-4">
+        <div className={`admin-sidebar-note mt-auto rounded-2xl border border-[#E8DDD5] bg-[#fbf7f2] p-4 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
           <div className="flex items-center gap-2 text-[#8d6a35]"><ShieldCheck className="h-4 w-4" /><span className="text-[10px] font-bold uppercase tracking-[.1em]">Private workspace</span></div>
           <p className="mt-2 text-[11px] leading-5 text-[#817269]">Catalog and order controls are available to verified store administrators only.</p>
           <button type="button" onClick={() => { setActivePage('shop'); window.scrollTo({ top: 0 }); }}
-            className="mt-3 inline-flex items-center gap-2 text-[11px] font-semibold text-[#5b112b] hover:underline">
+            className="mt-3 inline-flex items-center gap-2 text-[11px] font-semibold text-[#5B112B] hover:underline">
             View storefront <ExternalLink className="h-3 w-3" />
           </button>
         </div>
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-[#eadfd5] bg-[#fffdfa]/95 px-4 backdrop-blur sm:px-7 lg:px-9">
+        <header className="admin-topbar sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-[#E8DDD5] bg-[#fffdfa]/95 px-4 backdrop-blur sm:px-7 lg:px-9">
           <div className="flex items-center gap-3">
-            <button type="button" aria-label="Open menu" onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#eadfd5] p-2 text-[#634e46] lg:hidden"><Menu className="h-4 w-4" /></button>
+            <button type="button" aria-label="Open menu" onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E8DDD5] p-2 text-[#634e46] lg:hidden"><Menu className="h-4 w-4" /></button>
+            <button type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} className="hidden rounded-lg border border-[#E8DDD5] p-2 text-[#806f65] transition hover:bg-[#F6F1EC] lg:grid lg:place-items-center">
+              {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            </button>
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-[.19em] text-[#a28351]">VYORA · Store management</p>
-              <h1 className="font-serif text-[17px] leading-tight text-[#3e171e]">{tabItems.find((item) => item.id === tab)?.label}</h1>
+              <p className="text-[9px] font-bold uppercase tracking-[.19em] text-[#C5A46D]">{adminNavGroups.find((group) => group.tabs.includes(tab))?.label || 'Store workspace'} · VYORA</p>
+              <h1 className="font-serif text-[17px] leading-tight text-[#32101E]">{tabItems.find((item) => item.id === tab)?.label}</h1>
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
@@ -994,7 +1034,7 @@ export const AdminDashboard: React.FC = () => {
               }
               chooseTab(destination);
             }} />
-            <AdminNotificationButton user={currentUser} onNavigate={(destination) => {
+            <AdminNotificationButton user={currentUser} unreadCount={notificationUnreadCount} onNavigate={(destination) => {
               const next = destination as AdminTab;
               if (tabPermission[next] && canAccess(tabPermission[next])) chooseTab(next);
             }} />
@@ -1007,19 +1047,31 @@ export const AdminDashboard: React.FC = () => {
               <p className="mt-0.5 text-[10px] text-[#9a897f]">{currentUser?.email}</p>
             </div>
             <button type="button" onClick={() => void logout()} title="Sign out" aria-label="Sign out"
-              className="inline-flex items-center gap-2 rounded-full border border-[#eadfd5] px-3 py-2 text-[11px] font-semibold text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
+              className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] px-3 py-2 text-[11px] font-semibold text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
               <LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </header>
 
         <main className="mx-auto max-w-[1480px] space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
+          {canAccess('manage_notifications') && <AdminNotifications
+            mode={tab === 'notifications' ? 'full' : 'hidden'}
+            onUnreadCountChange={setNotificationCount}
+            onNavigate={(target) => chooseTab(target as AdminTab)}
+            canNavigate={(target) => canAccessTab(target as AdminTab)}
+          />}
           {tab === 'content' && <AdminStoryBuilder />}
           {tab === 'media' && <AdminMediaLibrary />}
           {tab === 'siteContent' && <AdminCmsContent />}
           {tab === 'operations' && <AdminOperations key={tab} currentUser={currentUser} initialView="staff" />}
           {tab === 'activity' && <AdminOperations key={tab} currentUser={currentUser} initialView="activity" />}
-          {tab === 'security' && <AdminSecuritySettings />}
+          {tab === 'settings' && <div className="space-y-5"><AdminGeneralSettingsPanel /><AdminNotificationPreferences /><AdminSecuritySettings /></div>}
+
+          {tab === 'loyalty' && <AdminLoyalty />}
+          {tab === 'insights' && <AdminInsights analytics={analytics} />}
+          {tab === 'campaign-performance' && <AdminCampaignPerformance />}
+          {tab === 'fulfillment' && <AdminFulfillment />}
+          {tab === 'publishing' && <AdminPublishingWorkflow />}
           {tab === 'contact' && <AdminContactInquiries />}
           {tab === 'reports' && (
             <AdminReports
@@ -1071,6 +1123,12 @@ export const AdminDashboard: React.FC = () => {
               canAddProduct={canAccess('manage_products')}
               canReviewOrders={canAccess('manage_orders')}
               canViewLowStock={canAccess('manage_products') || canAccess('manage_inventory')}
+              recentActivity={canAccess('manage_notifications') ? <AdminNotifications
+                mode="preview"
+                onUnreadCountChange={setNotificationCount}
+                onNavigate={(target) => chooseTab(target as AdminTab)}
+                canNavigate={(target) => canAccessTab(target as AdminTab)}
+              /> : undefined}
             />
           )}
 
@@ -1156,15 +1214,15 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'categories' && (
             <section className={cardClass}>
               <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Curated categories</h2><p className="mt-1 text-xs text-[#8e7d74]">Category updates appear in storefront navigation and product filters.</p></div>
-                <button type="button" onClick={() => startCategory()} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#5b112b] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#42101f]"><Plus className="h-3.5 w-3.5" />Add category</button>
+                <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#32101E]">Curated categories</h2><p className="mt-1 text-xs text-[#8e7d74]">Category updates appear in storefront navigation and product filters.</p></div>
+                <button type="button" onClick={() => startCategory()} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#32101E]"><Plus className="h-3.5 w-3.5" />Add category</button>
               </div>
-              <div className="grid gap-4 border-t border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 border-t border-[#E8DDD5] bg-[#F6F1EC] p-4 sm:grid-cols-2 xl:grid-cols-3">
                 {categories.map((category) => {
                   const catalogSource = adminProducts.length ? adminProducts : products;
                   const productCount = catalogSource.filter((product) => product.category === category.id).length;
                   return (
-                  <article key={category.id} className="overflow-hidden rounded-2xl border border-[#eee4dc] bg-white">
+                  <article key={category.id} className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white">
                     {category.image ? <img src={category.image} alt="" className="h-32 w-full bg-[#f5efea] object-cover" /> : <div className="grid h-32 place-items-center bg-gradient-to-br from-[#f7eee6] to-[#ead9d0] text-[#9b7770]"><Tag className="h-7 w-7" /></div>}
                     <div className="p-4">
                       <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-serif text-lg text-[#45252a]">{category.label}</h3><p className="mt-1 text-[10px] text-[#a08d82]">/{category.id} · {productCount} products</p></div><div className="flex gap-1">
@@ -1218,22 +1276,22 @@ export const AdminDashboard: React.FC = () => {
         <Modal onClose={() => setCategoryDraft(null)}>
           <form onSubmit={(event) => void saveCategoryForm(event)} className="space-y-4">
             <div className="flex items-start justify-between">
-              <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#341016]">{editingCategoryId ? 'Edit category' : 'New category'}</h2></div>
+              <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#C5A46D]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#32101E]">{editingCategoryId ? 'Edit category' : 'New category'}</h2></div>
               <button type="button" aria-label="Close dialog" onClick={() => setCategoryDraft(null)} className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X className="h-4 w-4" /></button>
             </div>
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Category name *
-              <input autoFocus required minLength={2} maxLength={100} value={categoryDraft.label} onChange={(event) => setCategoryDraft({ ...categoryDraft, label: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-sm outline-none focus:border-[#8c3448]" />
+              <input autoFocus required minLength={2} maxLength={100} value={categoryDraft.label} onChange={(event) => setCategoryDraft({ ...categoryDraft, label: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </label>
             {!editingCategoryId && <p className="text-[10px] text-[#928178]">Store URL key: {categoryDraft.label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'category-name'}</p>}
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Description
-              <textarea rows={3} maxLength={1000} value={categoryDraft.description} onChange={(event) => setCategoryDraft({ ...categoryDraft, description: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-sm outline-none focus:border-[#8c3448]" />
+              <textarea rows={3} maxLength={1000} value={categoryDraft.description} onChange={(event) => setCategoryDraft({ ...categoryDraft, description: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </label>
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Category image URL
-              <input type="url" maxLength={2000} value={categoryDraft.image} onChange={(event) => setCategoryDraft({ ...categoryDraft, image: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-sm outline-none focus:border-[#8c3448]" />
+              <input type="url" maxLength={2000} value={categoryDraft.image} onChange={(event) => setCategoryDraft({ ...categoryDraft, image: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </label>
-            <div className="flex justify-end gap-2 border-t border-[#eee4dc] pt-4">
+            <div className="flex justify-end gap-2 border-t border-[#E8DDD5] pt-4">
               <button type="button" onClick={() => setCategoryDraft(null)} className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]">Cancel</button>
-              <button disabled={savingCategory} type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{savingCategory ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}Save category</button>
+              <button disabled={savingCategory} type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{savingCategory ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}Save category</button>
             </div>
           </form>
         </Modal>
