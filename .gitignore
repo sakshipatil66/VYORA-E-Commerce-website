@@ -3,6 +3,17 @@ build/
 dist/
 coverage/
 data/
+.phase3-runtime/
+work/
+server.js
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.bak
+*.bak*
+*.backup*
+*-Archive/
 .DS_Store
 *.log
 .env*

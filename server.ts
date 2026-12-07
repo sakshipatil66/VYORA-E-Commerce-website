@@ -145,12 +145,14 @@ if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) 
   throw new Error('Production mode cannot open an isolated test database.');
 }
 if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-  throw new Error('Production startup requires DATABASE_PATH to be set to the configured persistent database mount.');
+  console.warn('[startup] DATABASE_PATH is not set in production; using ephemeral local path:', databasePath);
 }
 mkdirSync(dirname(databasePath), { recursive: true });
 
 const database = new DatabaseSync(databasePath);
 database.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
   PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
@@ -669,9 +671,11 @@ for (const { category } of existingCategories) {
 }
 
 const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-if (configuredAdminEmail) {
+if (configuredAdminEmail && testDatabaseMode) {
   database.prepare("UPDATE users SET role = 'admin' WHERE email = ? COLLATE NOCASE")
     .run(configuredAdminEmail);
+} else if (configuredAdminEmail) {
+  console.info('[startup] ADMIN_EMAIL is configured; automatic admin promotion for unverified accounts is disabled outside test mode. Use make-admin.mjs to promote a verified account.');
 }
 database.prepare("UPDATE users SET staff_role='super_admin' WHERE role='admin' AND staff_role IS NULL").run();
 
@@ -775,7 +779,68 @@ database.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
+  CREATE TABLE IF NOT EXISTS payment_rollback_refunds (
+    id TEXT PRIMARY KEY,
+    razorpay_order_id TEXT NOT NULL UNIQUE,
+    payment_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    amount_paise INTEGER NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK(status IN ('processing', 'refunded', 'failed')),
+    gateway_refund_id TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_payment_rollback_refunds_status ON payment_rollback_refunds(status, updated_at DESC);
 `);
+
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (req.path === '/webhooks/razorpay' || req.path === '/webhooks/whatsapp') return next();
+  const authHeader = req.get('authorization') || '';
+  if (/^Bearer\s+/i.test(authHeader)) return next();
+  const rawCookie = req.headers.cookie || '';
+  const hasSessionCookie = rawCookie
+    .split(';')
+    .some((part) => part.trim().startsWith(`${sessionCookie}=`));
+  if (!hasSessionCookie) return next();
+
+  const expectedHosts = new Set(
+    [req.get('x-forwarded-host'), req.get('host')]
+      .flatMap((value) => (value ? value.split(',').map((host) => host.trim().toLowerCase()) : []))
+      .filter(Boolean)
+  );
+  const originHeader = req.get('origin');
+  const refererHeader = req.get('referer');
+  if (originHeader) {
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      if (expectedHosts.has(originHost)) return next();
+    } catch { /* rejected below */ }
+    return res.status(403).json({ error: 'Cross-site request blocked.' });
+  }
+  if (refererHeader) {
+    try {
+      const refererHost = new URL(refererHeader).host.toLowerCase();
+      if (expectedHosts.has(refererHost)) return next();
+    } catch { /* rejected below */ }
+    return res.status(403).json({ error: 'Cross-site request blocked.' });
+  }
+  if (req.get('x-requested-with')) return next();
+  return res.status(403).json({ error: 'Cross-site request blocked.' });
+});
 
 app.use(express.json({ limit: '1mb', verify: (req, _res, buffer) => {
   (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
@@ -790,9 +855,11 @@ app.post('/api/webhooks/razorpay', (req, res) => {
   const signature = req.header('x-razorpay-signature') || '';
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
   if (!rawBody || !signature) return res.status(400).json({ error: 'Missing webhook signature.' });
+  if (!/^[a-f0-9]{64}$/i.test(signature)) {
+    return res.status(401).json({ error: 'Invalid webhook signature.' });
+  }
   const expected = createHmac('sha256', secret).update(rawBody).digest();
-  let received: Buffer;
-  try { received = Buffer.from(signature, 'hex'); } catch { return res.status(400).json({ error: 'Invalid signature.' }); }
+  const received = Buffer.from(signature, 'hex');
   if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
     return res.status(401).json({ error: 'Invalid webhook signature.' });
   }
@@ -2484,9 +2551,11 @@ const isHttpsRequest = (req: Request) => req.secure;
 // Same-site Vite/API traffic uses Lax. Cross-site deployments must opt in explicitly;
 // Partitioned is only valid with Secure + SameSite=None.
 const cookieAttributes = (req: Request) => {
-  const crossSiteCookie = process.env.SESSION_COOKIE_SAMESITE?.toLowerCase() === 'none';
-  if (crossSiteCookie && isHttpsRequest(req)) return 'SameSite=None; Secure; Partitioned';
-  return isHttpsRequest(req) ? 'SameSite=Lax; Secure' : 'SameSite=Lax';
+  const sameSiteSetting = process.env.SESSION_COOKIE_SAMESITE?.toLowerCase();
+  if (isHttpsRequest(req)) {
+    return sameSiteSetting === 'lax' ? 'SameSite=Lax; Secure' : 'SameSite=None; Secure; Partitioned';
+  }
+  return 'SameSite=Lax';
 };
 
 const setSessionCookie = (req: Request, res: Response, token: string) => {
@@ -2787,7 +2856,7 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
 
   const id = randomUUID();
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const role = email && adminEmail && email === adminEmail ? 'admin' : 'customer';
+  const role = testDatabaseMode && email && adminEmail && email === adminEmail ? 'admin' : 'customer';
   const hash = await passwordHash(password);
   database.prepare(
     'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -3465,12 +3534,81 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   } catch (error) {
     database.exec('ROLLBACK');
     if (paymentIntent && paymentClaimed) {
-      try {
-        await razorpayRequest(`/payments/${encodeURIComponent(String(req.body.razorpay_payment_id))}/refund`, 'POST', {
-          amount: paymentIntent.amount_paise
-        });
-      } catch (refundError) {
-        console.error('Could not automatically refund a captured payment after order creation failed:', refundError);
+      const rollbackPaymentId = String(req.body.razorpay_payment_id || '');
+      const rollbackIdempotencyKey = `order-rollback-${paymentIntent.razorpay_order_id}`;
+      const rollbackNow = new Date().toISOString();
+      const existingRollback = database.prepare(
+        'SELECT status FROM payment_rollback_refunds WHERE razorpay_order_id = ?'
+      ).get(paymentIntent.razorpay_order_id) as { status: string } | undefined;
+
+      if (existingRollback?.status !== 'refunded') {
+        database.prepare(`
+          INSERT INTO payment_rollback_refunds (
+            id, razorpay_order_id, payment_id, user_id, amount_paise,
+            idempotency_key, status, gateway_refund_id, last_error, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'processing', '', '', ?, ?)
+          ON CONFLICT(razorpay_order_id) DO UPDATE SET
+            status = CASE WHEN payment_rollback_refunds.status = 'refunded' THEN 'refunded' ELSE 'processing' END,
+            updated_at = excluded.updated_at
+        `).run(
+          `RBR-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`,
+          paymentIntent.razorpay_order_id,
+          rollbackPaymentId,
+          req.user!.id,
+          paymentIntent.amount_paise,
+          rollbackIdempotencyKey,
+          rollbackNow,
+          rollbackNow
+        );
+
+        try {
+          const rollbackResult = await razorpayRequest(
+            `/payments/${encodeURIComponent(rollbackPaymentId)}/refund`,
+            'POST',
+            {
+              amount: paymentIntent.amount_paise,
+              notes: {
+                razorpayOrderId: paymentIntent.razorpay_order_id,
+                reason: 'Automatic rollback after order creation failure'
+              }
+            },
+            { 'X-Refund-Idempotency': rollbackIdempotencyKey }
+          ) as { id?: unknown };
+          const gatewayRefundId = typeof rollbackResult?.id === 'string' ? rollbackResult.id : '';
+          const finishedAt = new Date().toISOString();
+          database.prepare(`
+            UPDATE payment_rollback_refunds
+            SET status = 'refunded', gateway_refund_id = ?, last_error = '', updated_at = ?
+            WHERE razorpay_order_id = ?
+          `).run(gatewayRefundId, finishedAt, paymentIntent.razorpay_order_id);
+          database.prepare(`
+            UPDATE payment_intents SET status = 'refunded', payment_id = ?
+            WHERE razorpay_order_id = ?
+          `).run(rollbackPaymentId, paymentIntent.razorpay_order_id);
+        } catch (refundError) {
+          const failedAt = new Date().toISOString();
+          const redactedError = redactNotificationError(refundError);
+          database.prepare(`
+            UPDATE payment_rollback_refunds
+            SET status = 'failed', last_error = ?, updated_at = ?
+            WHERE razorpay_order_id = ?
+          `).run(redactedError, failedAt, paymentIntent.razorpay_order_id);
+          database.prepare(`
+            UPDATE payment_intents SET status = 'refund_failed', payment_id = ?
+            WHERE razorpay_order_id = ?
+          `).run(rollbackPaymentId, paymentIntent.razorpay_order_id);
+          database.prepare(`
+            INSERT OR IGNORE INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+            VALUES (?, ?, 'refund_failed', 'critical', 'Automatic rollback refund failed', ?, 'refunds', ?, ?)
+          `).run(
+            randomUUID(),
+            `rollback-refund-failed:${paymentIntent.razorpay_order_id}`,
+            `Order creation failed after payment ${rollbackPaymentId}; automatic rollback refund requires manual reconciliation.`,
+            paymentIntent.razorpay_order_id,
+            failedAt
+          );
+          console.error('Could not automatically refund a captured payment after order creation failed:', redactedError);
+        }
       }
     }
     throw error;
@@ -6239,6 +6377,13 @@ app.get('/api/admin/refunds', ...authenticate((req, res) => {
   });
 }));
 
+const computeOrderNetItemsRatio = (order: Order | null | undefined): number => {
+  if (!order || !Array.isArray(order.items) || order.items.length === 0) return 1;
+  const orderItemsSubtotal = order.items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  if (orderItemsSubtotal <= 0) return 1;
+  return Math.max(0, orderItemsSubtotal - Number(order.couponDiscount || 0)) / orderItemsSubtotal;
+};
+
 const syncReturnRefundCompletion = (
   returnId: string | null | undefined,
   refundAmount: number,
@@ -6251,12 +6396,22 @@ const syncReturnRefundCompletion = (
     .get(returnId) as ReturnRequestDbRow | undefined;
   if (!rrRow) return;
 
+  const orderRow = database.prepare('SELECT data_json, created_at FROM orders WHERE id = ?')
+    .get(rrRow.order_id) as { data_json: string; created_at: string } | undefined;
+  const order = orderRow ? hydrateOrder(orderRow.data_json, orderRow.created_at) : null;
+  const netItemsRatio = computeOrderNetItemsRatio(order);
+
   const itemRows = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
     .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
   const quantityKey = rrRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+  const grossVerifiedAmount = itemRows.reduce(
+    (sum, item) => sum + Number(item.unit_price || 0) * Number(item[quantityKey] || 0),
+    0
+  );
+  const netVerifiedCap = Math.round(grossVerifiedAmount * netItemsRatio * 100) / 100;
   const verifiedReturnAmount = Math.min(
     Number(rrRow.estimated_refund_amount || 0),
-    itemRows.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item[quantityKey] || 0), 0)
+    netVerifiedCap
   );
   const newRefundedTotal = Math.min(
     verifiedReturnAmount,
@@ -6465,9 +6620,15 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
       const returnItems = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
         .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
       const returnQuantityKey = retRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+      const netItemsRatio = computeOrderNetItemsRatio(order);
+      const grossReturnValue = returnItems.reduce(
+        (sum, item) => sum + Number(item.unit_price || 0) * Number(item[returnQuantityKey] || 0),
+        0
+      );
+      const netReturnCap = Math.round(grossReturnValue * netItemsRatio * 100) / 100;
       const returnRefundCap = Math.min(
         Number(retRow.estimated_refund_amount || 0),
-        returnItems.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item[returnQuantityKey] || 0), 0)
+        netReturnCap
       );
       const committedForReturn = Number((database.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'").get(returnId) as { total: number }).total || 0);
       const remainingForReturn = Math.max(0, Math.round((returnRefundCap - committedForReturn) * 100) / 100);

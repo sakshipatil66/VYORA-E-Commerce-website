@@ -175,10 +175,15 @@ export interface AdminFulfillmentData {
   shipments: (Order & { shipment?: { shipmentStatus: string; courierName: string; trackingNumber: string; estimatedDeliveryDate: string; shipmentHistory: { shipmentStatus: string; createdAt: string; notes: string }[] } })[];
 }
 
+let memorySessionToken: string | null = null;
+
 const uploadMediaFile = (path: string, file: File, onProgress?: (progress: number) => void): Promise<{ asset: AdminMediaAsset }> => new Promise((resolve, reject) => {
   const xhr = new XMLHttpRequest();
   xhr.open(path.endsWith('/replace') ? 'PUT' : 'POST', path);
   xhr.withCredentials = true;
+  if (memorySessionToken) {
+    xhr.setRequestHeader('Authorization', `Bearer ${memorySessionToken}`);
+  }
   const extension = file.name.split('.').pop()?.toLowerCase() || '';
   const fallbackTypes: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif' };
   xhr.setRequestHeader('Content-Type', file.type || fallbackTypes[extension] || 'application/octet-stream');
@@ -202,11 +207,15 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     credentials: 'same-origin',
     headers: {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(memorySessionToken ? { Authorization: `Bearer ${memorySessionToken}` } : {}),
       ...init.headers
     }
   });
-  const payload = await response.json().catch(() => ({})) as { error?: string } & T;
+  const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
   if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
+  if (typeof payload.sessionToken === 'string' && payload.sessionToken) {
+    memorySessionToken = payload.sessionToken;
+  }
   return payload;
 };
 
@@ -249,7 +258,13 @@ export const api = {
     request<{ user: User }>('/auth/login', json({ identity, password })),
   signup: (name: string, email: string, phone: string, password: string) =>
     request<{ user: User }>('/auth/signup', json({ name, email, phone, password })),
-  logout: () => request<{ success: boolean }>('/auth/logout', json({})),
+  logout: async () => {
+    try {
+      return await request<{ success: boolean }>('/auth/logout', json({}));
+    } finally {
+      memorySessionToken = null;
+    }
+  },
   updateProfile: (user: Pick<User, 'name' | 'phone' | 'addresses'>) =>
     request<{ user: User }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(user) }),
   cart: () => request<{ items: CartItem[] }>('/cart'),
