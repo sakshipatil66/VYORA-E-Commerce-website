@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { Package, RefreshCw, RotateCcw, Truck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Ban, Download, Package, RefreshCw, RotateCcw, Truck, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { api } from '../../lib/api';
+import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import { Order } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import {
@@ -26,17 +28,44 @@ export const MyOrdersPage: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'active' | 'delivered'>('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [returnTargetOrder, setReturnTargetOrder] = useState<Order | null>(null);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState<Order | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelDetail, setCancelDetail] = useState('');
+  const [cancellationRequests, setCancellationRequests] = useState<{ id: string; order_id: string; reason: string; status: string; admin_note: string; created_at: string }[]>([]);
+  const [savingCancellation, setSavingCancellation] = useState(false);
+
+  const refreshCancellationRequests = async () => {
+    const response = await api.cancellationRequests();
+    setCancellationRequests(response.requests);
+  };
+
+  useEffect(() => { void refreshCancellationRequests().catch(() => undefined); }, []);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([refreshOrders(), refreshReturns()]);
+      await Promise.all([refreshOrders(), refreshReturns(), refreshCancellationRequests()]);
       addToast('Your order and return history is up to date.');
     } catch (error) {
       addToast(`Could not refresh orders: ${(error as Error).message}`, 'warning');
     } finally {
       setIsRefreshing(false);
     }
+  };
+
+  const submitCancellationRequest = async () => {
+    if (!cancelTargetOrder || !cancelReason) return;
+    const reason = `${cancelReason}${cancelDetail.trim() ? `: ${cancelDetail.trim()}` : ''}`;
+    if (reason.length < 8) { addToast('Please add a little more detail to your reason.', 'warning'); return; }
+    setSavingCancellation(true);
+    try {
+      await api.createCancellationRequest(cancelTargetOrder.id, reason);
+      await refreshCancellationRequests();
+      addToast('Cancellation request sent for review. Your order remains active until it is approved.');
+      setCancelTargetOrder(null); setCancelReason(''); setCancelDetail('');
+    } catch (error) {
+      addToast(`Could not submit cancellation request: ${(error as Error).message}`, 'warning');
+    } finally { setSavingCancellation(false); }
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -135,6 +164,8 @@ export const MyOrdersPage: React.FC = () => {
           {filteredOrders.map((ord) => {
             const orderReturns = returns.filter((r) => r.orderId === ord.id);
             const eligibility = getOrderReturnEligibility(ord, returns);
+            const cancelRequest = cancellationRequests.find((request) => request.order_id === ord.id && ['pending', 'approved', 'rejected'].includes(request.status));
+            const canRequestCancellation = ['placed', 'confirmed', 'processing', 'packed'].includes(ord.status);
             const courier = ord.shipment?.courierName || ord.courierName;
             const tracking = ord.shipment?.trackingNumber || ord.trackingNumber;
             const actualDel = ord.shipment?.actualDeliveryDate || ord.shipment?.deliveredDate;
@@ -179,6 +210,11 @@ export const MyOrdersPage: React.FC = () => {
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Request Return</span>
+                      </button>
+                    )}
+                    {canRequestCancellation && !cancelRequest && (
+                      <button type="button" onClick={() => setCancelTargetOrder(ord)} className="py-1 px-3 text-xs font-semibold text-[#742D49] hover:text-white bg-white hover:bg-[#742D49] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans">
+                        <Ban className="w-3.5 h-3.5" /><span>Request Cancellation</span>
                       </button>
                     )}
                     <button
@@ -260,6 +296,13 @@ export const MyOrdersPage: React.FC = () => {
                     ))}
                   </div>
                 )}
+                {cancelRequest && (
+                  <div className="mx-5 mb-3 rounded-xl bg-[#F8F3EF] px-4 py-3 text-xs text-[#5B112B]">
+                    <span className="font-semibold">Cancellation {cancelRequest.status}</span>
+                    <span className="ml-2 text-neutral-600">{cancelRequest.reason}</span>
+                    {cancelRequest.admin_note && <p className="mt-1 text-neutral-600">Store note: {cancelRequest.admin_note}</p>}
+                  </div>
+                )}
 
                 {/* Footer Strip */}
                 <div className="bg-[#FAF7F5]/50 px-5 py-3 border-t border-[#F3ECE7] flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
@@ -268,12 +311,17 @@ export const MyOrdersPage: React.FC = () => {
                     {courier ? ` · ${courier}` : ''}
                     {tracking ? ` (AWB: ${tracking})` : ''}
                   </span>
-                  <button
-                    onClick={() => handleReorder(ord)}
-                    className="font-semibold text-[#7A1438] hover:text-[#5B112B] underline"
-                  >
-                    Buy Again
-                  </button>
+                  <div className="flex items-center gap-4">
+                    <button type="button" onClick={() => { downloadOrderReceipt(ord); addToast(`Receipt for order ${ord.id} downloaded.`); }} className="inline-flex items-center gap-1.5 font-semibold text-[#5B112B] hover:text-[#32101E]">
+                      <Download className="h-3.5 w-3.5" /> Receipt
+                    </button>
+                    <button
+                      onClick={() => handleReorder(ord)}
+                      className="font-semibold text-[#7A1438] hover:text-[#5B112B] underline"
+                    >
+                      Buy Again
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -288,6 +336,27 @@ export const MyOrdersPage: React.FC = () => {
           onSubmit={createReturnRequest}
           onClose={() => setReturnTargetOrder(null)}
         />
+      )}
+
+      {cancelTargetOrder && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#24151a]/55 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCancelTargetOrder(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#9A7555]">Order {cancelTargetOrder.id}</p><h2 id="cancel-order-title" className="mt-1 font-serif text-xl text-[#32101E]">Request cancellation</h2></div>
+              <button type="button" onClick={() => setCancelTargetOrder(null)} aria-label="Close" className="rounded-full p-2 text-neutral-500 hover:bg-[#F6F1EC]"><X className="h-4 w-4" /></button>
+            </div>
+            <p className="mt-3 text-sm text-neutral-600">Your order stays active until the store reviews this request. Approved paid orders may require a separate refund.</p>
+            <label className="mt-5 block text-xs font-semibold text-[#4e3438]">Reason
+              <select value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[#e8ddd5] bg-white px-3 py-2.5 text-sm">
+                <option value="">Choose a reason</option><option>Ordered by mistake</option><option>Delivery is taking too long</option><option>Found another option</option><option>Need to change order details</option><option>Other</option>
+              </select>
+            </label>
+            <label className="mt-3 block text-xs font-semibold text-[#4e3438]">Additional details <span className="font-normal text-neutral-500">(optional)</span>
+              <textarea value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} maxLength={300} rows={3} className="mt-1.5 w-full resize-y rounded-xl border border-[#e8ddd5] px-3 py-2.5 text-sm" placeholder="Add context for our team" />
+            </label>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setCancelTargetOrder(null)} className="rounded-full px-4 py-2 text-xs font-semibold text-neutral-600 hover:bg-[#F6F1EC]">Keep order</button><button type="button" onClick={() => void submitCancellationRequest()} disabled={savingCancellation || !cancelReason} className="rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{savingCancellation ? 'Submitting…' : 'Send request'}</button></div>
+          </section>
+        </div>
       )}
     </div>
   );

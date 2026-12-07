@@ -1,7 +1,8 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, Check, ExternalLink, Inbox, RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
 import { AdminNotificationSummary } from '../../types';
+import { AdminNotificationChannels } from './AdminNotificationChannels';
 
 type Props = {
   onUnreadCountChange: (count: number) => void;
@@ -107,7 +108,7 @@ export const AdminNotifications: React.FC<Props> = ({ onUnreadCountChange, onNav
         {loading ? (
           <div className="p-5 text-xs text-[#88786e]">Loading alerts…</div>
         ) : recent.length ? (
-          <div className="divide-y divide-[#E8DDD5]">
+          <div className="space-y-1">
             {recent.map(item => (
               <button key={item.id} type="button" onClick={() => item.isRead ? (canNavigate(item.targetTab) && onNavigate(item.targetTab)) : void markRead(item.id)} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[#F6F1EC] sm:px-5">
                 <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.isRead ? 'bg-[#E8DDD5]' : 'bg-[#742D49]'}`} />
@@ -128,6 +129,7 @@ export const AdminNotifications: React.FC<Props> = ({ onUnreadCountChange, onNav
 
   return (
     <section className="space-y-5">
+      <AdminNotificationChannels />
       <header className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8DDD5] bg-white p-4 shadow-[0_5px_22px_rgba(50,16,30,0.045)] sm:flex-row sm:items-center sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#F5EEE8] text-[#742D49]"><Bell size={19} /></span>

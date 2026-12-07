@@ -33,6 +33,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   const [totalSlides, setTotalSlides] = useState(1);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
 
   const recalculateMetrics = useCallback(() => {
     const el = trackRef.current;
@@ -96,6 +97,34 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
     };
   }, [recalculateMetrics]);
 
+  // Independent autoplay for each product carousel
+  useEffect(() => {
+    if (isPaused || totalSlides <= 1) return;
+
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      const el = trackRef.current;
+      if (!el) return;
+
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (maxScroll <= 4) return;
+
+      if (el.scrollLeft >= maxScroll - 12) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        const step = Math.max(260, el.clientWidth * 0.92);
+        el.scrollBy({ left: step, behavior: 'smooth' });
+      }
+    }, 5000);
+
+    return () => window.clearInterval(timer);
+  }, [isPaused, totalSlides, productSignature]);
   const scrollBySlide = (direction: -1 | 1) => {
     const el = trackRef.current;
     if (!el) return;
@@ -157,7 +186,19 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   );
 
   return (
-    <div className={`${wrapperClasses} min-w-0 w-full`}>
+    <div
+      className={`${wrapperClasses} min-w-0 w-full`}
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocusCapture={() => setIsPaused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setIsPaused(false);
+        }
+      }}
+      onTouchStart={() => setIsPaused(true)}
+      onTouchEnd={() => setIsPaused(false)}
+    >
       {/* Carousel Header */}
       <div
         className={`mb-6 min-w-0 ${

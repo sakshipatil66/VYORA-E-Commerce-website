@@ -125,6 +125,10 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
       dispatchDate: order.shipment?.dispatchDate || '',
       estimatedDeliveryDate: order.shipment?.estimatedDeliveryDate || order.estimatedDeliveryDate || '',
       actualDeliveryDate: order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate || '',
+      packageWeightGrams: order.shipment?.packageWeightGrams,
+      packageLengthCm: order.shipment?.packageLengthCm,
+      packageWidthCm: order.shipment?.packageWidthCm,
+      packageHeightCm: order.shipment?.packageHeightCm,
       notes: order.shipment?.notes || ''
     });
   };
@@ -154,15 +158,51 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedOrder) return;
+    if (!selectedOrder || saving) return;
+
+    const nextStatus = draft.shipmentStatus || 'pending';
+    const packageValues = [
+      draft.packageWeightGrams,
+      draft.packageLengthCm,
+      draft.packageWidthCm,
+      draft.packageHeightCm
+    ];
+    const hasPackageDetails = packageValues.some((value) => value !== undefined);
+    const hasCompletePackageDetails = packageValues.every(
+      (value) => value !== undefined && Number.isFinite(value) && value > 0
+    );
+
+    if (hasPackageDetails && !hasCompletePackageDetails) {
+      window.alert('Please enter all four package measurements with values greater than zero, or leave all four blank.');
+      return;
+    }
+
+    const requiresCourierDetails = [
+      'dispatched',
+      'shipped',
+      'in_transit',
+      'out_for_delivery',
+      'delivered'
+    ].includes(nextStatus);
+
+    if (requiresCourierDetails && (!draft.courierName?.trim() || !draft.trackingNumber?.trim())) {
+      window.alert('Please enter the Courier Partner and AWB / Tracking Number before updating this shipment status.');
+      return;
+    }
+
     setSaving(true);
-    const ok = await onUpdateShipment(selectedOrder.id, draft);
-    setSaving(false);
-    if (ok) {
-      setSelectedOrderId(null);
+    try {
+      const ok = await onUpdateShipment(selectedOrder.id, draft);
+      if (ok) {
+        setSelectedOrderId(null);
+      }
+    } catch (error) {
+      console.error('Shipment update failed:', error);
+      window.alert('Shipment update failed. Please try again.');
+    } finally {
+      setSaving(false);
     }
   };
-
   const currentStatus: ShipmentStatus = selectedOrder?.shipment?.shipmentStatus || 'pending';
   const selectableStatuses: ShipmentStatus[] = [
     currentStatus,
@@ -456,6 +496,37 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                     className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                 </label>
+
+                <div className="sm:col-span-2 rounded-xl border border-[#e7dbd0] bg-[#fdfbf9] p-3.5">
+  <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Package Details</p>
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {([
+      ['packageWeightGrams', 'Packed Weight (grams)', '1'],
+      ['packageLengthCm', 'Length (cm)', '0.1'],
+      ['packageWidthCm', 'Width (cm)', '0.1'],
+      ['packageHeightCm', 'Height (cm)', '0.1']
+    ] as const).map(([key, label, step]) => (
+      <label key={key} className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+        {label}
+        <input
+          type="number"
+          min="1"
+          step={step}
+          disabled={selectedOrder.status === 'cancelled'}
+          value={draft[key] ?? ''}
+          onChange={(e) => setDraft((prev) => ({
+            ...prev,
+            [key]: e.target.value ? Number(e.target.value) : undefined
+          }))}
+          placeholder="Enter value"
+          className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-white px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+        />
+      </label>
+    ))}
+  </div>
+  <p className="mt-2 text-[10px] text-[#8d7c72]">Enter final packed parcel measurements, not product dimensions.</p>
+</div>
+
 
                 <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Shipment Status

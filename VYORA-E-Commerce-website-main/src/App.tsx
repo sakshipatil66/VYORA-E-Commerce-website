@@ -11,36 +11,38 @@ import { QuickViewModal } from './components/common/QuickViewModal';
 import { CompareDrawer } from './components/common/CompareDrawer';
 import { ProductCarousel } from './components/common/ProductCarousel';
 
-// Home sections
-import { HeroCarousel } from './components/home/HeroCarousel';
-import { MarqueeBanner } from './components/home/MarqueeBanner';
-import { CategoryStrip } from './components/home/CategoryStrip';
-import { FeaturedCollections } from './components/home/FeaturedCollections';
-import { FlashSaleSection } from './components/home/FlashSaleSection';
-import { EditorialSection } from './components/home/EditorialSection';
-import { CustomerReviews } from './components/home/CustomerReviews';
-import { NewsletterSection } from './components/home/NewsletterSection';
+// Load storefront modules when their page or section is first visited.
+const HeroCarousel = React.lazy(() => import('./components/home/HeroCarousel').then((module) => ({ default: module.HeroCarousel })));
+const MarqueeBanner = React.lazy(() => import('./components/home/MarqueeBanner').then((module) => ({ default: module.MarqueeBanner })));
+const CategoryStrip = React.lazy(() => import('./components/home/CategoryStrip').then((module) => ({ default: module.CategoryStrip })));
+const FeaturedCollections = React.lazy(() => import('./components/home/FeaturedCollections').then((module) => ({ default: module.FeaturedCollections })));
+const FlashSaleSection = React.lazy(() => import('./components/home/FlashSaleSection').then((module) => ({ default: module.FlashSaleSection })));
+const EditorialSection = React.lazy(() => import('./components/home/EditorialSection').then((module) => ({ default: module.EditorialSection })));
+const CustomerReviews = React.lazy(() => import('./components/home/CustomerReviews').then((module) => ({ default: module.CustomerReviews })));
+const NewsletterSection = React.lazy(() => import('./components/home/NewsletterSection').then((module) => ({ default: module.NewsletterSection })));
 
 // Pages
-import { ShopPage } from './components/shop/ShopPage';
-import { SearchResultsPage } from './components/shop/SearchResultsPage';
-import { ProductDetailPage } from './components/pdp/ProductDetailPage';
-import { CheckoutPage } from './components/checkout/CheckoutPage';
-import { OrderConfirmationPage } from './components/orders/OrderConfirmationPage';
-import { OrderTrackingPage } from './components/orders/OrderTrackingPage';
-import { MyOrdersPage } from './components/orders/MyOrdersPage';
-import { WishlistPage } from './components/shop/WishlistPage';
-import { UserProfilePage } from './components/account/UserProfilePage';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { OffersPage } from './components/info/OffersPage';
-import { AboutPage } from './components/info/AboutPage';
-import { ContactPage } from './components/info/ContactPage';
-import { FAQPage } from './components/info/FAQPage';
-import { PolicyPage } from './components/info/PolicyPage';
+const ShopPage = React.lazy(() => import('./components/shop/ShopPage').then((module) => ({ default: module.ShopPage })));
+const SearchResultsPage = React.lazy(() => import('./components/shop/SearchResultsPage').then((module) => ({ default: module.SearchResultsPage })));
+const ProductDetailPage = React.lazy(() => import('./components/pdp/ProductDetailPage').then((module) => ({ default: module.ProductDetailPage })));
+const CheckoutPage = React.lazy(() => import('./components/checkout/CheckoutPage').then((module) => ({ default: module.CheckoutPage })));
+const OrderConfirmationPage = React.lazy(() => import('./components/orders/OrderConfirmationPage').then((module) => ({ default: module.OrderConfirmationPage })));
+const OrderTrackingPage = React.lazy(() => import('./components/orders/OrderTrackingPage').then((module) => ({ default: module.OrderTrackingPage })));
+const MyOrdersPage = React.lazy(() => import('./components/orders/MyOrdersPage').then((module) => ({ default: module.MyOrdersPage })));
+const WishlistPage = React.lazy(() => import('./components/shop/WishlistPage').then((module) => ({ default: module.WishlistPage })));
+const UserProfilePage = React.lazy(() => import('./components/account/UserProfilePage').then((module) => ({ default: module.UserProfilePage })));
+const AdminDashboard = React.lazy(() => import('./components/admin/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
+import { AdminLoginPage } from './components/admin/AdminLoginPage';
+import { AdminErrorBoundary } from './components/admin/AdminErrorBoundary';
+const OffersPage = React.lazy(() => import('./components/info/OffersPage').then((module) => ({ default: module.OffersPage })));
+const AboutPage = React.lazy(() => import('./components/info/AboutPage').then((module) => ({ default: module.AboutPage })));
+const ContactPage = React.lazy(() => import('./components/info/ContactPage').then((module) => ({ default: module.ContactPage })));
+const FAQPage = React.lazy(() => import('./components/info/FAQPage').then((module) => ({ default: module.FAQPage })));
+const PolicyPage = React.lazy(() => import('./components/info/PolicyPage').then((module) => ({ default: module.PolicyPage })));
 
 import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight } from 'lucide-react';
 import { CategoryId, Product } from './types';
-import { CATEGORY_METADATA, ORDERED_CATEGORIES } from './data/categories';
+import { CATEGORY_METADATA, mergeCategoryRecords } from './data/categories';
 import { formatEstimatedDate, formatLocationLabel } from './data/locations';
 
 type TrendingTabId = 'all' | 'fashion' | 'jewellery' | 'beauty' | 'electronics' | 'lifestyle';
@@ -73,7 +75,8 @@ const CategoryProductSlidesBlock: React.FC<{
   onViewAll: (catId: CategoryId) => void;
 }> = ({ categoryId, products, index, onViewAll }) => {
   const [subTab, setSubTab] = useState<CategoryCarouselTab>('all');
-  const meta = CATEGORY_METADATA[categoryId];
+  const { categories } = useStore();
+  const meta = mergeCategoryRecords(categories).find((category) => category.id === categoryId) || CATEGORY_METADATA.all;
 
   // Strictly scoped to this single category — never mixes unrelated products!
   const categoryItems = useMemo(
@@ -152,6 +155,7 @@ const CategoryProductSlidesBlock: React.FC<{
 const HomePageContent: React.FC = () => {
   const {
     products,
+    categories,
     setActivePage,
     openCategoryPage,
     recentlyViewedIds,
@@ -159,6 +163,7 @@ const HomePageContent: React.FC = () => {
     selectedLocation,
     requestLocationPicker
   } = useStore();
+  const categoryOptions = useMemo(() => mergeCategoryRecords(categories), [categories]);
   const [activeTab, setActiveTab] = useState<TrendingTabId>('all');
 
   // 1. Trending Products (Multi-slide carousel)
@@ -375,7 +380,7 @@ const HomePageContent: React.FC = () => {
         </div>
 
         <div className="space-y-8">
-          {ORDERED_CATEGORIES.map((cat, idx) => (
+          {categoryOptions.map((cat, idx) => (
             <CategoryProductSlidesBlock
               key={cat.id}
               categoryId={cat.id}
@@ -509,17 +514,48 @@ const MainLayout: React.FC = () => {
   const needsAuthentication = protectedPages.includes(activePage);
 
   useEffect(() => {
+    const syncAdminRoute = () => {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (path === '/admin/login') setActivePage('admin_login');
+      else if (path === '/admin' || path.startsWith('/admin/')) setActivePage('admin');
+    };
+    syncAdminRoute();
+    window.addEventListener('popstate', syncAdminRoute);
+    return () => window.removeEventListener('popstate', syncAdminRoute);
+  }, [setActivePage]);
+
+  useEffect(() => {
+    if (activePage === 'admin_login') {
+      if (window.location.pathname !== '/admin/login') window.history.replaceState({}, '', '/admin/login');
+    } else if (activePage === 'admin') {
+      if (window.location.pathname !== '/admin') window.history.replaceState({}, '', '/admin');
+    } else if (window.location.pathname.startsWith('/admin')) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [activePage]);
+
+  useEffect(() => {
     if (needsAuthentication && !currentUser) {
-      setAuthReturnPage(activePage);
-      setActivePage('login');
-      setIsAuthModalOpen(true);
-    } else if (activePage === 'admin' && currentUser?.role !== 'admin') {
+      if (activePage === 'admin') {
+        setAuthReturnPage('admin');
+        setActivePage('admin_login');
+        setIsAuthModalOpen(false);
+      } else {
+        setAuthReturnPage(activePage);
+        setActivePage('login');
+        setIsAuthModalOpen(true);
+      }
+    } else if (activePage === 'admin' && currentUser?.role !== 'admin' && currentUser?.role !== 'super_admin') {
       setActivePage('home');
       addToast('Administrator access is required', 'warning');
+    } else if (activePage === 'admin_login' && (currentUser?.role === 'admin' || currentUser?.role === 'super_admin')) {
+      setActivePage('admin');
     }
   }, [activePage, currentUser, needsAuthentication, setAuthReturnPage, setActivePage, setIsAuthModalOpen, addToast]);
 
   const renderCurrentPage = () => {
+    if (activePage === 'admin_login') return <AdminLoginPage />;
+    if (activePage === 'admin' && !currentUser) return <AdminLoginPage />;
     if (needsAuthentication && !currentUser) {
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
@@ -535,7 +571,7 @@ const MainLayout: React.FC = () => {
         </div>
       );
     }
-    if (activePage === 'admin' && currentUser?.role !== 'admin') {
+    if (activePage === 'admin' && currentUser?.role !== 'admin' && currentUser?.role !== 'super_admin') {
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
           <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Administrator access required</h1>
@@ -579,7 +615,7 @@ const MainLayout: React.FC = () => {
       case 'profile':
         return <UserProfilePage />;
       case 'admin':
-        return <AdminDashboard />;
+        return <AdminErrorBoundary><React.Suspense fallback={<div className="min-h-[50vh] bg-[#F6F1EC] p-8 text-center text-sm text-neutral-600">Loading VYORA admin workspace…</div>}><AdminDashboard /></React.Suspense></AdminErrorBoundary>;
       case 'offers':
         return <OffersPage />;
       case 'about':
@@ -604,16 +640,16 @@ const MainLayout: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF7F5] text-neutral-900">
       {/* Slim Dismissible Privilege Bar */}
-      {activePage !== 'admin' && <AnnouncementBar />}
+      {!['admin', 'admin_login'].includes(activePage) && <AnnouncementBar />}
 
       {/* Sticky 3-Zone Header */}
-      {activePage !== 'admin' && <Header />}
+      {!['admin', 'admin_login'].includes(activePage) && <Header />}
 
       {/* Main Dynamic Viewport */}
-      <main className="flex-1">{renderCurrentPage()}</main>
+      <main className="flex-1"><React.Suspense fallback={<div className="min-h-[40vh] p-8 text-center text-sm text-neutral-600">Loading VYORA…</div>}>{renderCurrentPage()}</React.Suspense></main>
 
       {/* Luxury Multi-Column Footer */}
-   {activePage !== 'admin' && <Footer />}
+   {!['admin', 'admin_login'].includes(activePage) && <Footer />}
       {/* Global Interactive Overlays */}
       <SearchModal />
       <CartDrawer />

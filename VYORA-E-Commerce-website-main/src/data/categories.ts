@@ -338,6 +338,30 @@ export const ORDERED_CATEGORIES: CategoryMeta[] = [
   CATEGORY_METADATA.gifting
 ];
 
+export function mergeCategoryRecords(records: { id: string; label: string; description: string; image: string }[]): CategoryMeta[] {
+  return records.map((record) => {
+    const canonical = CATEGORY_METADATA[record.id as keyof typeof CATEGORY_METADATA];
+    const label = record.label.trim() || canonical?.label || record.id;
+    if (canonical) return {
+      ...canonical,
+      label,
+      shortLabel: record.label.trim() || canonical.shortLabel,
+      description: record.description.trim() || canonical.description,
+      bannerImage: record.image.trim() || canonical.bannerImage
+    };
+    return {
+      id: record.id as CategoryId,
+      label,
+      shortLabel: label,
+      eyebrow: 'VYORA Collection',
+      description: record.description.trim(),
+      bannerImage: record.image.trim(),
+      assuranceBadge: 'Authenticity Assured',
+      keywords: [record.id.toLowerCase(), label.toLowerCase()]
+    };
+  });
+}
+
 export function isWomensFashionProduct(product: Product): boolean {
   return (
     product.category === 'fashion' &&

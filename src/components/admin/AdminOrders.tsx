@@ -27,6 +27,7 @@ import {
 } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution, ModuleMetrics } from './AdminModuleCharts';
+import { api } from '../../lib/api';
 
 interface AdminOrdersProps {
   orders: Order[];
@@ -144,6 +145,29 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const [shipmentDraft, setShipmentDraft] = useState<OrderShipmentInfo>({});
   const [savingShipment, setSavingShipment] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+  const [cancellationRequests, setCancellationRequests] = useState<{ id: string; order_id: string; reason: string; status: string; created_at: string; customer_name?: string; customer_email?: string }[]>([]);
+  const [cancellationAction, setCancellationAction] = useState('');
+  const [rejectCancellationTarget, setRejectCancellationTarget] = useState<{ id: string; order_id: string } | null>(null);
+
+  const refreshCancellationRequests = async () => {
+    const result = await api.adminCancellationRequests();
+    setCancellationRequests(result.requests);
+  };
+
+  useEffect(() => { void refreshCancellationRequests().catch(() => undefined); }, []);
+
+  const decideCancellation = async (requestId: string, orderId: string, decision: 'approve' | 'reject', note = '') => {
+    if (decision === 'reject' && note.trim().length < 3) return;
+    setCancellationAction(requestId);
+    try {
+      await api.decideCancellationRequest(requestId, decision, note);
+      if (decision === 'approve') await onUpdateStatus(orderId, 'cancelled');
+      await refreshCancellationRequests();
+      if (decision === 'reject') setRejectCancellationTarget(null);
+    } catch (error) {
+      window.alert(`Could not ${decision} cancellation: ${(error as Error).message}`);
+    } finally { setCancellationAction(''); }
+  };
 
   useEffect(() => {
     setStatusFilter(initialStatusFilter);
@@ -297,6 +321,21 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             </span>
           </div>
         </div>
+
+        {cancellationRequests.some((request) => request.status === 'pending') && (
+          <div className="mx-4 mb-4 rounded-2xl bg-[#faf5f1] p-4 sm:mx-6">
+            <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#9A7555]">Customer requests</p>
+            <h3 className="mt-1 font-serif text-lg text-[#32101E]">Pending cancellations</h3>
+            <div className="mt-3 grid gap-2">
+              {cancellationRequests.filter((request) => request.status === 'pending').map((request) => (
+                <div key={request.id} className="flex flex-col gap-3 rounded-xl bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 text-xs"><p className="font-semibold text-[#32101E]">Order #{request.order_id} · {request.customer_name || request.customer_email || 'Customer'}</p><p className="mt-1 text-neutral-600">{request.reason}</p></div>
+                  <div className="flex shrink-0 gap-2"><button type="button" disabled={Boolean(cancellationAction)} onClick={() => setRejectCancellationTarget({ id: request.id, order_id: request.order_id })} className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6b4b50] hover:bg-[#f8eeee] disabled:opacity-50">Decline</button><button type="button" disabled={Boolean(cancellationAction)} onClick={() => void decideCancellation(request.id, request.order_id, 'approve')} className="rounded-full bg-[#5B112B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{cancellationAction === request.id ? 'Saving…' : 'Approve cancellation'}</button></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="space-y-4 px-4 pb-4 sm:px-6">
           <ModuleMetrics items={[
@@ -897,7 +936,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                   <Package className="h-3.5 w-3.5 text-[#7a1438]" /> Items ·{' '}
                   {liveSelectedOrder.items.length}
                 </p>
-                <div className="max-h-60 divide-y divide-[#eee4dc] overflow-y-auto rounded-xl border border-[#eee4dc]">
+                <div className="max-h-60 space-y-1 overflow-y-auto rounded-xl border border-[#eee4dc]">
                   {liveSelectedOrder.items.map((item, index) => {
                     const catalogProduct = products.find((p) => p.id === item.productId);
                     const img = item.image || catalogProduct?.primaryImage;
@@ -1184,6 +1223,21 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
         onCancel={() => {
           if (!cancelling) setCancelTargetOrder(null);
         }}
+      />
+      <AdminConfirmModal
+        open={Boolean(rejectCancellationTarget)}
+        title="Decline cancellation request?"
+        description="The customer will see that their cancellation was declined. Add a short explanation for their order history."
+        confirmLabel="Decline request"
+        cancelLabel="Keep request open"
+        tone="danger"
+        inputLabel="Reason for declining"
+        inputPlaceholder="Explain why this order cannot be cancelled"
+        inputRequired
+        inputMinLength={3}
+        busy={Boolean(cancellationAction)}
+        onConfirm={(note) => { if (rejectCancellationTarget) void decideCancellation(rejectCancellationTarget.id, rejectCancellationTarget.order_id, 'reject', note); }}
+        onCancel={() => { if (!cancellationAction) setRejectCancellationTarget(null); }}
       />
     </>
   );

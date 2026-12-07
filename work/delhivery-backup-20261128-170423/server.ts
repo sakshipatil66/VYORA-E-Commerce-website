@@ -1,0 +1,6247 @@
+import dotenv from 'dotenv';
+import express, { NextFunction, Request, Response } from 'express';
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash, createHmac, randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { existsSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { INITIAL_PRODUCTS } from './src/data/products';
+import { INITIAL_COUPONS } from './src/data/coupons';
+import { findLocationByCityOrState } from './src/data/locations';
+import {
+  Address,
+  AdminAnalyticsData,
+  AdminCouponSummary,
+  AdminCustomer,
+  AdminCustomerDetail,
+  AnalyticsGranularity,
+  AnalyticsRange,
+  CartItem,
+  Coupon,
+  CouponUsageRecord,
+  InventoryAdjustmentReason,
+  InventoryLog,
+  Order,
+  OrderShipmentInfo,
+  OrderStatus,
+  Product,
+  RefundMethod,
+  RefundRecord,
+  RefundStatus,
+  RefundableOrderSummary,
+  ReturnItem,
+  ReturnItemInspectionStatus,
+  ReturnReason,
+  ReturnRequest,
+  ReturnStatus,
+  ReturnStatusEvent,
+  ShipmentHistoryEvent,
+  ShipmentStatus,
+  CmsPermission,
+  StaffRole,
+  User
+} from './src/types';
+
+const scrypt = promisify(scryptCallback);
+const app = express();
+const serverDirectory = dirname(fileURLToPath(import.meta.url));
+const envPath = join(serverDirectory, '.env');
+const envFilePresent = existsSync(envPath);
+const envResult = envFilePresent ? dotenv.config({ path: envPath }) : null;
+if (envResult?.error && (envResult.error as NodeJS.ErrnoException).code !== 'ENOENT') {
+  throw envResult.error;
+}
+const envFileValues = envResult?.parsed || {};
+const environmentValue = (name: string) =>
+  process.env[name]?.trim() || envFileValues[name]?.trim() || '';
+const configuredKeyId = environmentValue('RAZORPAY_KEY_ID');
+const configuredKeySecret = environmentValue('RAZORPAY_KEY_SECRET');
+const razorpayCredentialDiagnostics = {
+  envFileLoaded: Boolean(envFilePresent && !envResult?.error),
+  keyIdPresent: Boolean(configuredKeyId),
+  keySecretPresent: Boolean(configuredKeySecret),
+  keyIdSource: process.env.RAZORPAY_KEY_ID?.trim()
+    ? 'process'
+    : envFileValues.RAZORPAY_KEY_ID?.trim() ? 'project .env' : 'missing',
+  keySecretSource: process.env.RAZORPAY_KEY_SECRET?.trim()
+    ? 'process'
+    : envFileValues.RAZORPAY_KEY_SECRET?.trim() ? 'project .env' : 'missing'
+};
+console.info('[startup] API environment diagnostics', {
+  serverDirectory,
+  workingDirectory: process.cwd(),
+  envPath,
+  envFilePresent,
+  envFileLoaded: razorpayCredentialDiagnostics.envFileLoaded,
+  keyIdInEnvFile: Boolean(envFileValues.RAZORPAY_KEY_ID?.trim()),
+  keySecretInEnvFile: Boolean(envFileValues.RAZORPAY_KEY_SECRET?.trim()),
+  keyIdPresent: razorpayCredentialDiagnostics.keyIdPresent,
+  keySecretPresent: razorpayCredentialDiagnostics.keySecretPresent,
+  keyIdOverriddenByProcess: Boolean(
+    envFileValues.RAZORPAY_KEY_ID?.trim() &&
+    process.env.RAZORPAY_KEY_ID?.trim() &&
+    envFileValues.RAZORPAY_KEY_ID.trim() !== process.env.RAZORPAY_KEY_ID.trim()
+  ),
+  keySecretOverriddenByProcess: Boolean(
+    envFileValues.RAZORPAY_KEY_SECRET?.trim() &&
+    process.env.RAZORPAY_KEY_SECRET?.trim() &&
+    envFileValues.RAZORPAY_KEY_SECRET.trim() !== process.env.RAZORPAY_KEY_SECRET.trim()
+  )
+});
+const port = Number(process.env.PORT || process.env.API_PORT) || 3000;
+app.set('trust proxy', 1);
+const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
+const sessionCookie = 'vyora_session';
+const testDatabaseMode = environmentValue('VYORA_TEST_MODE') === '1';
+const requestedDatabasePath = environmentValue('DATABASE_PATH');
+const databasePath = requestedDatabasePath ? resolve(requestedDatabasePath) : join(process.cwd(), 'data', 'vyora.sqlite');
+const resolvedDatabasePath = resolve(databasePath);
+const productionDatabasePath = resolve(serverDirectory, 'data', 'vyora.sqlite');
+const isolatedTestDatabaseDirectory = resolve(serverDirectory, 'data', 'isolated-test');
+const isolatedTestPath = relative(isolatedTestDatabaseDirectory, resolvedDatabasePath);
+const databasePathIsInsideTestDirectory = isolatedTestPath === '' ||
+  (!isolatedTestPath.startsWith(`..${sep}`) && isolatedTestPath !== '..' && !isAbsolute(isolatedTestPath));
+if (process.env.NODE_ENV === 'test' && !testDatabaseMode) {
+  throw new Error('Refusing to start tests without VYORA_TEST_MODE=1 and an isolated DATABASE_PATH.');
+}
+if (testDatabaseMode && (
+  process.env.NODE_ENV === 'production' ||
+  !requestedDatabasePath ||
+  resolvedDatabasePath === productionDatabasePath ||
+  !databasePathIsInsideTestDirectory ||
+  !resolvedDatabasePath.endsWith('.sqlite')
+)) {
+  throw new Error(`VYORA_TEST_MODE requires DATABASE_PATH to be a .sqlite file inside ${isolatedTestDatabaseDirectory}.`);
+}
+if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) {
+  throw new Error('Production mode cannot open an isolated test database.');
+}
+mkdirSync(dirname(databasePath), { recursive: true });
+
+const database = new DatabaseSync(databasePath);
+database.exec(`
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    phone TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'customer',
+    club_tier TEXT NOT NULL DEFAULT 'Silver',
+    club_points INTEGER NOT NULL DEFAULT 0,
+    addresses_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    category TEXT NOT NULL,
+    name TEXT NOT NULL,
+    price REAL NOT NULL,
+    stock INTEGER NOT NULL,
+    data_json TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY COLLATE NOCASE,
+    label TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    image TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS coupons (
+    code TEXT PRIMARY KEY COLLATE NOCASE,
+    data_json TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS cart_items (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    product_id TEXT NOT NULL REFERENCES products(id),
+    quantity INTEGER NOT NULL CHECK(quantity > 0),
+    selected_size TEXT,
+    selected_color TEXT,
+    PRIMARY KEY (user_id, item_id)
+  );
+  CREATE TABLE IF NOT EXISTS wishlists (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, product_id)
+  );
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL,
+    data_json TEXT NOT NULL,
+    idempotency_key TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS payment_intents (
+    razorpay_order_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    amount_paise INTEGER NOT NULL,
+    data_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    order_id TEXT,
+    payment_id TEXT
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique ON users(phone) WHERE phone <> '';
+`);
+const paymentIntentColumns = database.prepare('PRAGMA table_info(payment_intents)').all() as { name: string }[];
+if (!paymentIntentColumns.some((column) => column.name === 'payment_id')) {
+  database.exec('ALTER TABLE payment_intents ADD COLUMN payment_id TEXT');
+}
+const orderColumns = database.prepare('PRAGMA table_info(orders)').all() as { name: string }[];
+if (!orderColumns.some((column) => column.name === 'idempotency_key')) {
+  database.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT');
+}
+database.exec('CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key_unique ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
+
+// Phase 3: Idempotent product columns & inventory_logs schema migrations
+database.exec(`
+  CREATE TABLE IF NOT EXISTS inventory_logs (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    sku TEXT NOT NULL DEFAULT '',
+    product_name TEXT NOT NULL,
+    previous_quantity INTEGER NOT NULL,
+    adjusted_quantity INTEGER NOT NULL,
+    new_quantity INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    admin_id TEXT NOT NULL DEFAULT '',
+    admin_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_inventory_logs_created_at ON inventory_logs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_inventory_logs_product_id ON inventory_logs(product_id);
+`);
+
+const productColumns = database.prepare('PRAGMA table_info(products)').all() as { name: string }[];
+if (!productColumns.some((column) => column.name === 'sku')) {
+  database.exec('ALTER TABLE products ADD COLUMN sku TEXT');
+}
+if (!productColumns.some((column) => column.name === 'is_active')) {
+  database.exec('ALTER TABLE products ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+}
+if (!productColumns.some((column) => column.name === 'low_stock_threshold')) {
+  database.exec('ALTER TABLE products ADD COLUMN low_stock_threshold INTEGER NOT NULL DEFAULT 10');
+}
+if (!productColumns.some((column) => column.name === 'updated_at')) {
+  database.exec("ALTER TABLE products ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+}
+
+const initialProductCount = database.prepare('SELECT COUNT(*) AS count FROM products').get() as { count: number };
+if (initialProductCount.count === 0) {
+  const nowIso = new Date().toISOString();
+  const insertProduct = database.prepare(
+    'INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  for (const product of INITIAL_PRODUCTS) {
+    const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
+    const enriched: Product = {
+      ...product,
+      sku,
+      isActive: true,
+      lowStockThreshold: 10,
+      updatedAt: nowIso
+    };
+    insertProduct.run(
+      product.id,
+      product.category,
+      product.name,
+      product.discountPrice,
+      product.stockQuantity,
+      sku,
+      1,
+      10,
+      nowIso,
+      JSON.stringify(enriched)
+    );
+  }
+}
+
+const insertMissingMensProduct = database.prepare(
+  'INSERT OR IGNORE INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+);
+for (const product of INITIAL_PRODUCTS.filter(({ id }) => id.startsWith('vyo-men-'))) {
+  const nowIso = new Date().toISOString();
+  const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
+  const enriched: Product = {
+    ...product,
+    sku,
+    isActive: true,
+    lowStockThreshold: 10,
+    updatedAt: nowIso
+  };
+  insertMissingMensProduct.run(
+    product.id,
+    product.category,
+    product.name,
+    product.discountPrice,
+    product.stockQuantity,
+    sku,
+    1,
+    10,
+    nowIso,
+    JSON.stringify(enriched)
+  );
+}
+
+// Backfill SKUs, visibility, thresholds & updated_at cleanly for existing products
+(() => {
+  const rows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY rowid ASC'
+  ).all() as {
+    id: string;
+    stock: number;
+    sku: string | null;
+    is_active: number | null;
+    low_stock_threshold: number | null;
+    updated_at: string | null;
+    data_json: string;
+  }[];
+  const usedSkus = new Set<string>(
+    rows.map((r) => (r.sku || '').trim().toUpperCase()).filter(Boolean)
+  );
+  const needsMigration = rows.some(
+    (r) => !r.sku || !r.sku.trim() || !r.updated_at || !r.updated_at.trim()
+  );
+  if (needsMigration) {
+    const nowIso = new Date().toISOString();
+    const updateStmt = database.prepare(
+      'UPDATE products SET sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?'
+    );
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      for (const row of rows) {
+        const parsed = JSON.parse(row.data_json) as Product;
+        let sku = (row.sku || parsed.sku || '').trim().toUpperCase();
+        if (!sku) {
+          const base = `VY-${row.id.replace(/^vyo-/i, '').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase() || 'ITEM'}`;
+          sku = base.slice(0, 36);
+          let suffix = 2;
+          while (usedSkus.has(sku)) {
+            sku = `${base.slice(0, 32)}-${suffix}`;
+            suffix += 1;
+          }
+          usedSkus.add(sku);
+        }
+        const isActive = row.is_active === null || row.is_active === undefined ? true : row.is_active !== 0;
+        const threshold =
+          row.low_stock_threshold !== null && row.low_stock_threshold !== undefined
+            ? row.low_stock_threshold
+            : 10;
+        const updatedAt = row.updated_at && row.updated_at.trim()
+          ? row.updated_at.trim()
+          : parsed.updatedAt || nowIso;
+        const nextProduct: Product = {
+          ...parsed,
+          sku,
+          isActive,
+          lowStockThreshold: threshold,
+          stockQuantity: row.stock,
+          inStock: row.stock > 0,
+          updatedAt
+        };
+        updateStmt.run(sku, isActive ? 1 : 0, threshold, updatedAt, JSON.stringify(nextProduct), row.id);
+      }
+      database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+})();
+
+database.exec('CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique ON products(sku COLLATE NOCASE) WHERE sku IS NOT NULL AND sku <> \'\'');
+
+// Phase 4: Idempotent users, coupons & coupon_usages migrations
+database.exec(`
+  CREATE TABLE IF NOT EXISTS coupon_usages (
+    id TEXT PRIMARY KEY,
+    coupon_code TEXT NOT NULL COLLATE NOCASE,
+    order_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    customer_name TEXT NOT NULL DEFAULT '',
+    customer_email TEXT NOT NULL DEFAULT '',
+    discount_amount REAL NOT NULL DEFAULT 0,
+    order_total REAL NOT NULL DEFAULT 0,
+    used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_coupon_usages_code ON coupon_usages(coupon_code COLLATE NOCASE);
+  CREATE INDEX IF NOT EXISTS idx_coupon_usages_user ON coupon_usages(user_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_usages_order_code ON coupon_usages(order_id, coupon_code COLLATE NOCASE);
+`);
+
+// Phase 5: Idempotent returns, return items, refund records & shipment history tables
+database.exec(`
+  CREATE TABLE IF NOT EXISTS return_requests (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    return_window_days INTEGER NOT NULL DEFAULT 7,
+    delivered_at TEXT,
+    eligible_until TEXT,
+    estimated_refund_amount REAL NOT NULL DEFAULT 0,
+    refunded_amount REAL NOT NULL DEFAULT 0,
+    timeline_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    approved_at TEXT,
+    rejected_at TEXT,
+    received_at TEXT,
+    inspected_at TEXT,
+    refunded_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id);
+  CREATE INDEX IF NOT EXISTS idx_return_requests_user ON return_requests(user_id);
+  CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status);
+
+  CREATE TABLE IF NOT EXISTS return_items (
+    id TEXT PRIMARY KEY,
+    return_id TEXT NOT NULL REFERENCES return_requests(id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    product_id TEXT NOT NULL,
+    product_name TEXT NOT NULL,
+    sku TEXT NOT NULL DEFAULT '',
+    unit_price REAL NOT NULL DEFAULT 0,
+    ordered_quantity INTEGER NOT NULL,
+    requested_quantity INTEGER NOT NULL,
+    received_quantity INTEGER NOT NULL DEFAULT 0,
+    restockable_quantity INTEGER NOT NULL DEFAULT 0,
+    damaged_quantity INTEGER NOT NULL DEFAULT 0,
+    inspection_status TEXT NOT NULL DEFAULT 'pending_inspection',
+    restocked INTEGER NOT NULL DEFAULT 0,
+    restocked_at TEXT,
+    inspected_by TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_return_items_return ON return_items(return_id);
+  CREATE INDEX IF NOT EXISTS idx_return_items_order ON return_items(order_id);
+
+  CREATE TABLE IF NOT EXISTS refund_records (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    return_id TEXT REFERENCES return_requests(id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    method TEXT NOT NULL,
+    status TEXT NOT NULL,
+    amount REAL NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    payment_id TEXT NOT NULL DEFAULT '',
+    gateway_refund_id TEXT NOT NULL DEFAULT '',
+    gateway_status TEXT NOT NULL DEFAULT '',
+    reference_id TEXT NOT NULL DEFAULT '',
+    idempotency_key TEXT NOT NULL UNIQUE,
+    notes TEXT NOT NULL DEFAULT '',
+    processed_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_refund_records_order ON refund_records(order_id);
+  CREATE INDEX IF NOT EXISTS idx_refund_records_return ON refund_records(return_id);
+  CREATE INDEX IF NOT EXISTS idx_refund_records_status ON refund_records(status);
+
+  CREATE TABLE IF NOT EXISTS order_cancellation_requests (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_cancel_requests_user ON order_cancellation_requests(user_id, created_at DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_cancel_requests_pending_order ON order_cancellation_requests(order_id) WHERE status = 'pending';
+
+  CREATE TABLE IF NOT EXISTS shipment_history (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    shipment_status TEXT NOT NULL,
+    courier_name TEXT NOT NULL DEFAULT '',
+    tracking_number TEXT NOT NULL DEFAULT '',
+    dispatch_date TEXT NOT NULL DEFAULT '',
+    estimated_delivery_date TEXT NOT NULL DEFAULT '',
+    actual_delivery_date TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_shipment_history_order ON shipment_history(order_id, created_at DESC);
+`);
+
+ // Phase 6: CMS settings, homepage banners & contact inquiries
+database.exec(`
+  CREATE TABLE IF NOT EXISTS cms_settings (
+    id TEXT PRIMARY KEY,
+    content_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS home_banners (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL DEFAULT 0,
+    data_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_home_banners_position ON home_banners(position);
+  CREATE TABLE IF NOT EXISTS contact_inquiries (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    subject TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_contact_inquiries_created ON contact_inquiries(created_at DESC);
+  CREATE TABLE IF NOT EXISTS media_assets (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL UNIQUE,
+    original_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    alt_text TEXT NOT NULL DEFAULT '',
+    content BLOB NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
+`);
+const userColumns = database.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+if (!userColumns.some((column) => column.name === 'is_active')) {
+  database.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+}
+if (!userColumns.some((column) => column.name === 'updated_at')) {
+  database.exec("ALTER TABLE users ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+}
+if (!userColumns.some((column) => column.name === 'staff_role')) {
+  database.exec('ALTER TABLE users ADD COLUMN staff_role TEXT');
+}
+if (!userColumns.some((column) => column.name === 'permissions_json')) {
+  database.exec("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
+}
+if (!userColumns.some((column) => column.name === 'last_login_at')) {
+  database.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
+}
+database.prepare("UPDATE users SET updated_at = COALESCE(NULLIF(created_at, ''), ?) WHERE updated_at = ''")
+  .run(new Date().toISOString());
+
+const couponColumns = database.prepare('PRAGMA table_info(coupons)').all() as { name: string }[];
+if (!couponColumns.some((column) => column.name === 'is_active')) {
+  database.exec('ALTER TABLE coupons ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+}
+if (!couponColumns.some((column) => column.name === 'starts_at')) {
+  database.exec('ALTER TABLE coupons ADD COLUMN starts_at TEXT');
+}
+if (!couponColumns.some((column) => column.name === 'expires_at')) {
+  database.exec('ALTER TABLE coupons ADD COLUMN expires_at TEXT');
+}
+if (!couponColumns.some((column) => column.name === 'usage_limit')) {
+  database.exec('ALTER TABLE coupons ADD COLUMN usage_limit INTEGER');
+}
+if (!couponColumns.some((column) => column.name === 'per_user_limit')) {
+  database.exec('ALTER TABLE coupons ADD COLUMN per_user_limit INTEGER');
+}
+if (!couponColumns.some((column) => column.name === 'used_count')) {
+  database.exec('ALTER TABLE coupons ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0');
+}
+if (!couponColumns.some((column) => column.name === 'created_at')) {
+  database.exec("ALTER TABLE coupons ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
+}
+if (!couponColumns.some((column) => column.name === 'updated_at')) {
+  database.exec("ALTER TABLE coupons ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+}
+
+const initialCouponCount = database.prepare('SELECT COUNT(*) AS count FROM coupons').get() as { count: number };
+if (initialCouponCount.count === 0) {
+  const nowIso = new Date().toISOString();
+  const insertCoupon = database.prepare(`
+    INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const coupon of INITIAL_COUPONS) {
+    const enriched: Coupon = {
+      ...coupon,
+      isActive: true,
+      startsAt: null,
+      expiresAt: null,
+      usageLimit: null,
+      perUserLimit: null,
+      applicableCategories: [],
+      usedCount: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    insertCoupon.run(coupon.code, JSON.stringify(enriched), 1, null, null, null, null, 0, nowIso, nowIso);
+  }
+} else {
+  // Backfill created_at / updated_at / used_count on existing coupons if empty
+  const existingCouponRows = database.prepare(
+    'SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at FROM coupons'
+  ).all() as {
+    code: string;
+    data_json: string;
+    is_active: number | null;
+    starts_at: string | null;
+    expires_at: string | null;
+    usage_limit: number | null;
+    per_user_limit: number | null;
+    used_count: number | null;
+    created_at: string | null;
+    updated_at: string | null;
+  }[];
+  const needsCouponBackfill = existingCouponRows.some((r) => !r.created_at || !r.updated_at);
+  if (needsCouponBackfill) {
+    const nowIso = new Date().toISOString();
+    const upd = database.prepare(
+      'UPDATE coupons SET is_active = ?, created_at = ?, updated_at = ?, data_json = ? WHERE code = ?'
+    );
+    for (const r of existingCouponRows) {
+      const parsed = JSON.parse(r.data_json) as Coupon;
+      const isActive = r.is_active === null || r.is_active === undefined ? parsed.isActive !== false : r.is_active !== 0;
+      const createdAt = r.created_at || parsed.createdAt || nowIso;
+      const updatedAt = r.updated_at || parsed.updatedAt || nowIso;
+      const nextPayload: Coupon = {
+        ...parsed,
+        code: r.code.toUpperCase(),
+        isActive,
+        startsAt: r.starts_at ?? parsed.startsAt ?? null,
+        expiresAt: r.expires_at ?? parsed.expiresAt ?? null,
+        usageLimit: r.usage_limit ?? parsed.usageLimit ?? null,
+        perUserLimit: r.per_user_limit ?? parsed.perUserLimit ?? null,
+        applicableCategories: Array.isArray(parsed.applicableCategories) ? parsed.applicableCategories : [],
+        usedCount: Number(r.used_count ?? parsed.usedCount ?? 0),
+        createdAt,
+        updatedAt
+      };
+      upd.run(isActive ? 1 : 0, createdAt, updatedAt, JSON.stringify(nextPayload), r.code);
+    }
+  }
+}
+
+const existingCategories = database.prepare('SELECT DISTINCT category FROM products').all() as { category: string }[];
+const insertCategory = database.prepare(
+  'INSERT OR IGNORE INTO categories (id, label, description, image) VALUES (?, ?, ?, ?)'
+);
+for (const { category } of existingCategories) {
+  insertCategory.run(category, '', '', '');
+}
+
+const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+if (configuredAdminEmail) {
+  database.prepare("UPDATE users SET role = 'admin' WHERE email = ? COLLATE NOCASE")
+    .run(configuredAdminEmail);
+}
+database.prepare("UPDATE users SET staff_role='super_admin' WHERE role='admin' AND staff_role IS NULL").run();
+
+// Phase 6: Admin Activity Log
+database.exec(`
+  CREATE TABLE IF NOT EXISTS audit_logs (
+    id TEXT PRIMARY KEY,
+    actor_id TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    actor_role TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_entity TEXT NOT NULL,
+    target_id TEXT NOT NULL DEFAULT '',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    ip_address TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
+  ON audit_logs(created_at DESC);
+
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_id
+  ON audit_logs(actor_id);
+
+  CREATE TABLE IF NOT EXISTS admin_notifications (
+    id TEXT PRIMARY KEY,
+    event_key TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    target_tab TEXT NOT NULL,
+    entity_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS admin_notification_reads (
+    notification_id TEXT NOT NULL REFERENCES admin_notifications(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (notification_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_admin_notifications_created ON admin_notifications(created_at DESC);
+  CREATE TABLE IF NOT EXISTS loyalty_ledger (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    delta INTEGER NOT NULL,
+    balance_after INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    actor_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_loyalty_ledger_user ON loyalty_ledger(user_id, created_at DESC);
+  CREATE TABLE IF NOT EXISTS insight_snapshots (
+    id TEXT PRIMARY KEY,
+    granularity TEXT NOT NULL CHECK(granularity IN ('weekly','monthly')),
+    metrics_json TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_insight_snapshots_created ON insight_snapshots(created_at DESC);
+  CREATE TABLE IF NOT EXISTS admin_notification_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    preferences_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS cms_publication_history (
+    id TEXT PRIMARY KEY,
+    content_key TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('draft','publish')),
+    snapshot_json TEXT NOT NULL,
+    actor_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
+`);
+
+app.use(express.json({ limit: '1mb', verify: (req, _res, buffer) => {
+  (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
+} }));
+
+// Razorpay retries webhooks. Verify the exact raw bytes and apply refund events idempotently.
+app.post('/api/webhooks/razorpay', (req, res) => {
+  const secret = environmentValue('RAZORPAY_WEBHOOK_SECRET');
+  if (testDatabaseMode || !secret) return res.status(503).json({ error: 'Razorpay webhooks are unavailable.' });
+  const signature = req.header('x-razorpay-signature') || '';
+  const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+  if (!rawBody || !signature) return res.status(400).json({ error: 'Missing webhook signature.' });
+  const expected = createHmac('sha256', secret).update(rawBody).digest();
+  let received: Buffer;
+  try { received = Buffer.from(signature, 'hex'); } catch { return res.status(400).json({ error: 'Invalid signature.' }); }
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    return res.status(401).json({ error: 'Invalid webhook signature.' });
+  }
+  const event = String(req.body?.event || '');
+  if (!['refund.processed', 'refund.failed'].includes(event)) return res.status(200).json({ received: true, ignored: true });
+  const entity = req.body?.payload?.refund?.entity;
+  const gatewayId = typeof entity?.id === 'string' ? entity.id : '';
+  if (!gatewayId) return res.status(400).json({ error: 'Refund event has no refund ID.' });
+  const refund = database.prepare('SELECT * FROM refund_records WHERE gateway_refund_id = ?').get(gatewayId) as RefundRecordDbRow | undefined;
+  if (!refund) return res.status(200).json({ received: true, unmatched: true });
+  const nextStatus: RefundStatus = event === 'refund.processed' ? 'successful' : 'failed';
+  const now = new Date().toISOString();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const current = database.prepare('SELECT status, return_id, amount FROM refund_records WHERE id = ?').get(refund.id) as {status:string;return_id:string|null;amount:number};
+    if (current.status !== 'successful' && current.status !== 'manually_completed') {
+      database.prepare(`UPDATE refund_records SET status = ?, gateway_status = ?, updated_at = ?, completed_at = CASE WHEN ? = 'successful' THEN COALESCE(completed_at, ?) ELSE completed_at END WHERE id = ?`)
+        .run(nextStatus, event === 'refund.processed' ? 'processed' : 'failed', now, nextStatus, now, refund.id);
+      if (nextStatus === 'successful') syncReturnRefundCompletion(current.return_id, Number(current.amount), refund.id, 'Razorpay webhook', now);
+    }
+    database.exec('COMMIT');
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
+  res.status(200).json({ received: true });
+});
+
+type AuthenticatedRequest = Request & { user?: User };
+type ApiError = Error & { status?: number; expose?: boolean };
+
+const fail = (status: number, message: string, expose = false): never => {
+  const error = new Error(message) as ApiError;
+  error.status = status;
+  error.expose = expose;
+  throw error;
+};
+
+const getRazorpayCredentials = () => {
+  if (testDatabaseMode) {
+    return { credentials: null, error: 'Razorpay requests are disabled in the isolated VYORA test environment.' };
+  }
+  const keyId = configuredKeyId;
+  const keySecret = configuredKeySecret;
+  if (!keyId && !keySecret) {
+    return { credentials: null, error: 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the project .env file using Razorpay Test Mode credentials.' };
+  }
+  if (!keyId) {
+    return { credentials: null, error: 'RAZORPAY_KEY_ID is missing from the project .env file.' };
+  }
+  if (!keySecret) {
+    return { credentials: null, error: 'RAZORPAY_KEY_SECRET is missing from the project .env file.' };
+  }
+  if (!/^rzp_test_[A-Za-z0-9]+$/.test(keyId)) {
+    return { credentials: null, error: 'RAZORPAY_KEY_ID must be a valid Razorpay Test Mode key beginning with rzp_test_.' };
+  }
+  return { credentials: { keyId, keySecret }, error: null };
+};
+
+const razorpayRequest = async (path: string, method: 'GET' | 'POST', body?: unknown) => {
+  const { credentials, error } = getRazorpayCredentials();
+  if (!credentials) return fail(503, error || 'Razorpay Test Mode credentials are not configured.');
+
+  const redactCredentials = (value: string) => value
+    .replaceAll(credentials.keyId, '[redacted]')
+    .replaceAll(credentials.keySecret, '[redacted]');
+  let response: Awaited<ReturnType<typeof fetch>>;
+  try {
+    response = await fetch(`https://api.razorpay.com/v1${path}`, {
+      method,
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${credentials.keyId}:${credentials.keySecret}`).toString('base64')}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {})
+      },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+  } catch (requestError) {
+    const detail = requestError instanceof Error ? requestError.message : String(requestError);
+    const safeDetail = redactCredentials(detail);
+    console.error('[razorpay] API request could not be completed', {
+      method,
+      path,
+      keyIdPresent: true,
+      keySecretPresent: true,
+      error: safeDetail
+    });
+    return fail(502, `Could not connect to Razorpay: ${safeDetail}`, true);
+  }
+
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = await response.json() as Record<string, unknown>;
+  } catch {
+    if (!response.ok) {
+      console.error('[razorpay] API returned a non-JSON error response', {
+        status: response.status,
+        method,
+        path,
+        keyIdPresent: true,
+        keySecretPresent: true
+      });
+      return fail(502, `Razorpay returned HTTP ${response.status} with a non-JSON error response.`, true);
+    }
+    return fail(502, 'Razorpay returned an unreadable success response.', true);
+  }
+
+  if (!response.ok) {
+    const gatewayError = payload.error && typeof payload.error === 'object'
+      ? payload.error as Record<string, unknown>
+      : {};
+    const details = ['code', 'description', 'source', 'step', 'reason', 'field']
+      .flatMap((key) => typeof gatewayError[key] === 'string' ? [`${key}: ${gatewayError[key]}`] : [])
+      .join('; ');
+    const safeDetails = redactCredentials(details || 'Razorpay did not provide an error description.');
+    console.error('[razorpay] API request failed', {
+      status: response.status,
+      method,
+      path,
+      keyIdPresent: true,
+      keySecretPresent: true,
+      error: safeDetails
+    });
+    const credentialHint = response.status === 401 || response.status === 403
+      ? ' Check that the Test Mode key ID and secret are a matching pair.'
+      : '';
+    fail(502, `Razorpay API error (HTTP ${response.status}): ${safeDetails}.${credentialHint}`, true);
+  }
+  return payload;
+};
+
+const sqliteTimestampToIso = (ts?: string | null): string | undefined => {
+  if (!ts) return undefined;
+  const trimmed = ts.trim();
+  if (!trimmed) return undefined;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(trimmed)) {
+    return `${trimmed.replace(' ', 'T')}Z`;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
+};
+
+type CouponDbRow = {
+  code: string;
+  data_json: string;
+  is_active: number | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  usage_limit: number | null;
+  per_user_limit: number | null;
+  used_count: number | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+const hydrateCouponRow = (row: CouponDbRow): Coupon => {
+  const parsed = JSON.parse(row.data_json) as Coupon;
+  const isActive =
+    row.is_active !== null && row.is_active !== undefined
+      ? row.is_active !== 0
+      : parsed.isActive !== false;
+  return {
+    ...parsed,
+    code: row.code.toUpperCase(),
+    isActive,
+    startsAt: row.starts_at ?? parsed.startsAt ?? null,
+    expiresAt: row.expires_at ?? parsed.expiresAt ?? null,
+    usageLimit: row.usage_limit ?? parsed.usageLimit ?? null,
+    perUserLimit: row.per_user_limit ?? parsed.perUserLimit ?? null,
+    applicableCategories: Array.isArray(parsed.applicableCategories) ? parsed.applicableCategories : [],
+    usedCount: Number(row.used_count ?? parsed.usedCount ?? 0),
+    createdAt: sqliteTimestampToIso(row.created_at) || parsed.createdAt,
+    updatedAt: sqliteTimestampToIso(row.updated_at) || parsed.updatedAt
+  };
+};
+
+const isCouponCurrentlyOfferValid = (coupon: Coupon, nowMs = Date.now()): boolean => {
+  if (coupon.isActive === false) return false;
+  if (coupon.startsAt) {
+    const startMs = Date.parse(coupon.startsAt);
+    if (!Number.isNaN(startMs) && nowMs < startMs) return false;
+  }
+  if (coupon.expiresAt) {
+    const endMs = Date.parse(coupon.expiresAt);
+    if (!Number.isNaN(endMs) && nowMs > endMs) return false;
+  }
+  if (
+    coupon.usageLimit !== null &&
+    coupon.usageLimit !== undefined &&
+    (coupon.usedCount ?? 0) >= coupon.usageLimit
+  ) {
+    return false;
+  }
+  return true;
+};
+
+const evaluateCouponForCart = (
+  rawCode: string,
+  cartLines: { category: string; lineTotal: number }[],
+  userId?: string,
+  nowMs = Date.now()
+): { coupon: Coupon; couponDiscount: number; eligibleSubtotal: number } => {
+  const code = rawCode.trim().toUpperCase();
+  const row = database.prepare(`
+    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+    FROM coupons WHERE code = ? COLLATE NOCASE
+  `).get(code) as CouponDbRow | undefined;
+  if (!row) return fail(400, 'This coupon code is not valid');
+
+  const coupon = hydrateCouponRow(row);
+  if (coupon.isActive === false) fail(400, 'This coupon is currently inactive');
+
+  if (coupon.startsAt) {
+    const startsMs = Date.parse(coupon.startsAt);
+    if (!Number.isNaN(startsMs) && nowMs < startsMs) {
+      fail(400, 'This coupon is not active yet');
+    }
+  }
+  if (coupon.expiresAt) {
+    const expiresMs = Date.parse(coupon.expiresAt);
+    if (!Number.isNaN(expiresMs) && nowMs > expiresMs) {
+      fail(400, 'This coupon has expired');
+    }
+  }
+  if (
+    coupon.usageLimit !== null &&
+    coupon.usageLimit !== undefined &&
+    (coupon.usedCount ?? 0) >= coupon.usageLimit
+  ) {
+    fail(409, 'This coupon has reached its maximum redemption limit');
+  }
+
+  if (userId && coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
+    const usedByUser = database.prepare(
+      'SELECT COUNT(*) AS count FROM coupon_usages WHERE coupon_code = ? COLLATE NOCASE AND user_id = ?'
+    ).get(coupon.code, userId) as { count: number };
+    if (Number(usedByUser.count) >= coupon.perUserLimit) {
+      fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
+    }
+  }
+
+  const allowedCats = coupon.applicableCategories || [];
+  const eligibleLines = allowedCats.length > 0
+    ? cartLines.filter((line) => allowedCats.includes(line.category))
+    : cartLines;
+
+  if (allowedCats.length > 0 && eligibleLines.length === 0) {
+    fail(400, `This coupon applies only to selected categories (${allowedCats.join(', ')})`);
+  }
+
+  const eligibleSubtotal = eligibleLines.reduce((sum, line) => sum + line.lineTotal, 0);
+  if (eligibleSubtotal < coupon.minOrderValue) {
+    fail(400, `This coupon requires a minimum order of ₹${coupon.minOrderValue}`);
+  }
+
+  const rawDiscount = coupon.discountType === 'percentage'
+    ? Math.min((eligibleSubtotal * coupon.discountValue) / 100, coupon.maxDiscount ?? Number.POSITIVE_INFINITY)
+    : coupon.discountValue;
+  const couponDiscount = Math.round(Math.min(rawDiscount, eligibleSubtotal) * 100) / 100;
+
+  return { coupon, couponDiscount, eligibleSubtotal };
+};
+
+const calculateCheckoutAmountPaise = (userId: string, checkout: Record<string, unknown>) => {
+  const rows = database.prepare(`
+    SELECT c.quantity, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
+    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
+  `).all(userId) as { quantity: number; data_json: string; stock: number; is_active: number }[];
+  if (rows.length === 0) fail(400, 'Your cart is empty');
+  if (rows.some((row) => row.is_active === 0)) fail(409, 'An item in your bag is no longer available');
+  if (rows.some((row) => row.quantity > row.stock)) fail(409, 'A cart item no longer has enough stock');
+
+  const cartLines = rows.map((row) => {
+    const prod = JSON.parse(row.data_json) as Product;
+    return { category: prod.category, lineTotal: prod.discountPrice * row.quantity };
+  });
+  const subtotal = cartLines.reduce((sum, line) => sum + line.lineTotal, 0);
+  const couponCode = typeof checkout.couponCode === 'string' ? checkout.couponCode.trim().toUpperCase() : '';
+  const couponDiscount = couponCode
+    ? evaluateCouponForCart(couponCode, cartLines, userId).couponDiscount
+    : 0;
+  const deliveryFee = checkout.deliverySpeed === 'express' ? 149 : subtotal > 999 ? 0 : 99;
+  const giftWrapFee = checkout.giftWrap === true ? 99 : 0;
+  return Math.round(Math.max(0, subtotal - couponDiscount + deliveryFee + giftWrapFee) * 100);
+};
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+const passwordHash = async (password: string, salt = randomBytes(16).toString('hex')) => {
+  const derived = (await scrypt(password, salt, 64)) as Buffer;
+  return `${salt}:${derived.toString('hex')}`;
+};
+
+const verifyPassword = async (password: string, stored: string) => {
+  const [salt, expectedHex] = stored.split(':');
+  if (!salt || !expectedHex) return false;
+  const expected = Buffer.from(expectedHex, 'hex');
+  const actual = (await scrypt(password, salt, expected.length)) as Buffer;
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+};
+
+const publicUser = (row: Record<string, unknown>): User => ({
+  id: String(row.id),
+  name: String(row.name),
+  email: String(row.email).endsWith('@phone.vyora.invalid') ? '' : String(row.email),
+  phone: String(row.phone || ''),
+  role: row.role === 'admin' ? 'admin' : 'customer',
+  staffRole: row.role === 'admin' ? String(row.staff_role || 'super_admin') as StaffRole : null,
+  permissions: (() => { try { const value = JSON.parse(String(row.permissions_json || '[]')); return Array.isArray(value) ? value as CmsPermission[] : []; } catch { return []; } })(),
+  clubTier: row.club_tier === 'Platinum' || row.club_tier === 'Gold' ? row.club_tier : 'Silver',
+  clubPoints: Number(row.club_points || 0),
+  addresses: JSON.parse(String(row.addresses_json || '[]')) as Address[],
+  isActive: row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0,
+  createdAt: sqliteTimestampToIso(String(row.created_at || '')),
+  updatedAt: sqliteTimestampToIso(String(row.updated_at || '')),
+  lastLoginAt: sqliteTimestampToIso(String(row.last_login_at || '')) || undefined
+});
+
+const userById = (id: string) =>
+  database.prepare('SELECT * FROM users WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+
+const getSessionToken = (req: Request) => {
+  const authorization = req.get('authorization') || '';
+  if (/^Bearer\s+/i.test(authorization)) return authorization.replace(/^Bearer\s+/i, '').trim();
+  const rawCookie = req.headers.cookie || '';
+  return rawCookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${sessionCookie}=`))
+    ?.slice(sessionCookie.length + 1) || '';
+};
+
+const getSessionUser = (req: Request) => {
+  const token = getSessionToken(req);
+  if (!token) return null;
+  const session = database
+    .prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?')
+    .get(hashToken(token), Date.now()) as { user_id: string } | undefined;
+  if (!session) return null;
+  const row = userById(session.user_id);
+  if (!row || Number(row.is_active ?? 1) === 0) {
+    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(session.user_id);
+    return null;
+  }
+  return publicUser(row);
+};
+
+const requireAuth = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+  const user = getSessionUser(req);
+  if (!user) return next(Object.assign(new Error('Please sign in to continue'), { status: 401 }));
+  req.user = user;
+  next();
+};
+
+const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  if (req.user?.role !== 'admin') {
+    return res.status(403).json({ error: 'Administrator access is required' });
+  }
+  next();
+};
+
+const authenticate = (handler: (req: AuthenticatedRequest, res: Response) => unknown) =>
+  [requireAuth, (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      Promise.resolve(handler(req, res)).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  }];
+
+const allStaffPermissions: CmsPermission[] = [
+  'view_overview','manage_products','manage_inventory','manage_categories','manage_orders','manage_shipping',
+  'manage_returns','manage_refunds','manage_customers','manage_coupons','view_reports','manage_notifications',
+  'manage_staff','view_audit_logs','view_advanced_analytics','manage_reviews','manage_banners','manage_seo',
+  'manage_campaigns','manage_cms','manage_media','manage_contact','manage_settings'
+];
+const rolePermissionDefaults: Record<StaffRole, CmsPermission[]> = {
+  super_admin: allStaffPermissions,
+  admin: allStaffPermissions.filter((permission) => permission !== 'manage_staff' && permission !== 'manage_settings'),
+  order_manager: ['view_overview','manage_orders','manage_shipping','manage_returns','manage_refunds','manage_customers','manage_contact','manage_notifications'],
+  inventory_manager: ['view_overview','manage_products','manage_inventory','manage_returns','view_reports','manage_notifications'],
+  customer_support: ['view_overview','manage_orders','manage_customers','manage_returns','manage_contact','manage_notifications'],
+  content_manager: ['view_overview','manage_cms','manage_banners','manage_media','manage_seo','view_reports'],
+  analyst: ['view_overview','view_reports','view_advanced_analytics']
+};
+const staffRoleSet = new Set<StaffRole>(Object.keys(rolePermissionDefaults) as StaffRole[]);
+const effectiveStaffPermissions = (user: User): CmsPermission[] => {
+  if (user.role !== 'admin') return [];
+  const role = user.staffRole && staffRoleSet.has(user.staffRole) ? user.staffRole : 'super_admin';
+  const cap = rolePermissionDefaults[role];
+  if (!user.permissions?.length) return role === 'super_admin' ? cap : [];
+  return cap.filter((permission) => user.permissions!.includes(permission));
+};
+const assertStaffPermission = (req: AuthenticatedRequest, permission: CmsPermission) => {
+  if (!req.user || !effectiveStaffPermissions(req.user).includes(permission)) fail(403, 'Your staff role does not allow this action');
+};
+const requestPermission = (path: string): CmsPermission | null => {
+  const route = path.replace(/^\/api\/admin/, '') || '/';
+  if (route.startsWith('/staff')) return 'manage_staff';
+  if (route.startsWith('/cancellation-requests')) return 'manage_orders';
+  if (route.startsWith('/audit-logs')) return 'view_audit_logs';
+  if (route.startsWith('/notifications')) return 'manage_notifications';
+  if (route.startsWith('/notification-preferences')) return 'manage_notifications';
+  if (route.startsWith('/loyalty')) return 'manage_customers';
+  if (route.startsWith('/insights')) return 'view_advanced_analytics';
+  if (route.startsWith('/campaign-performance')) return 'manage_campaigns';
+  if (route.startsWith('/search')) return 'view_overview';
+  if (route.startsWith('/analytics')) return 'view_reports';
+  if (route.startsWith('/content/home-banners')) return 'manage_banners';
+  if (route.startsWith('/media')) return 'manage_media';
+  if (route.startsWith('/content')) return 'manage_cms';
+  if (route.startsWith('/settings')) return 'manage_settings';
+  if (route.startsWith('/contact-inquiries')) return 'manage_contact';
+  if (route.startsWith('/products')) return 'manage_products';
+  if (route.startsWith('/inventory')) return 'manage_inventory';
+  if (route.startsWith('/categories')) return 'manage_categories';
+  if (route.startsWith('/orders')) return 'manage_orders';
+  if (route.startsWith('/shipments')) return 'manage_shipping';
+  if (route.startsWith('/returns')) return 'manage_returns';
+  if (route.startsWith('/refunds')) return 'manage_refunds';
+  if (route.startsWith('/customers')) return 'manage_customers';
+  if (route.startsWith('/coupons')) return 'manage_coupons';
+  if (route.startsWith('/overview')) return 'view_overview';
+  if (route.startsWith('/summary')) return 'view_overview';
+  return null;
+};
+app.use('/api/admin', requireAuth, (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  const permission = requestPermission(req.originalUrl.split('?')[0]);
+  if (!permission || !effectiveStaffPermissions(req.user!).includes(permission)) {
+    return res.status(403).json({ error: 'Your staff role does not allow this action.' });
+  }
+  next();
+});
+
+const recordAdminActivity = (
+  req: AuthenticatedRequest,
+  action: string,
+  targetEntity: string,
+  targetId = '',
+  metadata: Record<string, unknown> = {}
+) => {
+  const actor = req.user;
+
+  if (!actor || actor.role !== 'admin') return;
+
+  database.prepare(`
+    INSERT INTO audit_logs (
+      id, actor_id, actor_name, actor_role,
+      action, target_entity, target_id, metadata_json, ip_address
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    randomUUID(),
+    actor.id,
+    actor.name || 'Administrator',
+    actor.staffRole || actor.role,
+    action,
+    targetEntity,
+    targetId,
+    JSON.stringify(metadata),
+    req.ip || ''
+  );
+};
+
+const defaultStoreCmsContent = {
+  about: { eyebrow: '', title: '', description: '', promiseTitle: '', promiseDescription: '' },
+  contact: { eyebrow: '', title: '', description: '', email: '', hours: '', location: '', conciergeTitle: '', conciergeDescription: '' },
+  faq: { eyebrow: '', title: '', description: '', items: [] as { category: string; question: string; answer: string }[] },
+  policies: {
+    shipping: { title: '', summary: '', body: '' },
+    returns: { title: '', summary: '', body: '' },
+    privacy: { title: '', summary: '', body: '' },
+    terms: { title: '', summary: '', body: '' }
+  },
+  footer: { description: '', email: '', newsletterTitle: '', newsletterDescription: '' },
+  seo: { title: 'VYORA | Curated Indian Luxury', description: '', keywords: '', ogTitle: '', ogDescription: '' },
+  storySections: [] as { id: string; kind: string; eyebrow: string; heading: string; description: string; image: string; ctaLabel: string; category: string; active: boolean }[]
+};
+
+const MEDIA_UPLOAD_LIMIT = 10 * 1024 * 1024;
+const mediaFormats = {
+  jpg: { mime: 'image/jpeg', extension: 'jpg' },
+  jpeg: { mime: 'image/jpeg', extension: 'jpg' },
+  png: { mime: 'image/png', extension: 'png' },
+  webp: { mime: 'image/webp', extension: 'webp' },
+  avif: { mime: 'image/avif', extension: 'avif' }
+} as const;
+
+const imageDimensions = (content: Buffer, mimeType: string): { width: number; height: number } | null => {
+  if (mimeType === 'image/png' && content.length >= 24 && content.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    return { width: content.readUInt32BE(16), height: content.readUInt32BE(20) };
+  }
+  if (mimeType === 'image/jpeg' && content.length >= 4 && content[0] === 0xff && content[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 4 < content.length) {
+      if (content[offset] !== 0xff) { offset += 1; continue; }
+      const marker = content[offset + 1];
+      const length = content.readUInt16BE(offset + 2);
+      if (length < 2 || offset + 2 + length > content.length) break;
+      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+        return { width: content.readUInt16BE(offset + 7), height: content.readUInt16BE(offset + 5) };
+      }
+      offset += 2 + length;
+    }
+  }
+  if (mimeType === 'image/webp' && content.length >= 30 && content.toString('ascii', 0, 4) === 'RIFF' && content.toString('ascii', 8, 12) === 'WEBP') {
+    const chunk = content.toString('ascii', 12, 16);
+    if (chunk === 'VP8X') return { width: 1 + content.readUIntLE(24, 3), height: 1 + content.readUIntLE(27, 3) };
+    if (chunk === 'VP8L' && content[20] === 0x2f) {
+      const bits = content.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (chunk === 'VP8 ' && content.length >= 30 && content[23] === 0x9d && content[24] === 0x01 && content[25] === 0x2a) {
+      return { width: content.readUInt16LE(26) & 0x3fff, height: content.readUInt16LE(28) & 0x3fff };
+    }
+  }
+  if (mimeType === 'image/avif' && content.length >= 16 && content.toString('ascii', 4, 8) === 'ftyp') {
+    const brands = content.toString('ascii', 8, Math.min(content.length, 64));
+    if (!brands.includes('avif') && !brands.includes('avis')) return null;
+    const marker = content.indexOf('ispe', 0, 'ascii');
+    if (marker >= 0 && marker + 16 <= content.length) return { width: content.readUInt32BE(marker + 8), height: content.readUInt32BE(marker + 12) };
+  }
+  return null;
+};
+
+const validateMediaBytes = (raw: unknown, mimeHeader: string, originalName: string) => {
+  if (!Buffer.isBuffer(raw) || !raw.length) fail(400, 'Choose an image file to upload');
+  const content = raw as Buffer;
+  if (content.length > MEDIA_UPLOAD_LIMIT) fail(413, 'Images must be 10 MB or smaller');
+  const extension = originalName.split('.').pop()?.toLowerCase() || '';
+  const format = mediaFormats[extension as keyof typeof mediaFormats];
+  if (!Object.prototype.hasOwnProperty.call(mediaFormats, extension) || mimeHeader.toLowerCase() !== format.mime) fail(415, 'Use a JPG, PNG, WebP, or AVIF image with a matching file extension');
+  const dimensions = imageDimensions(content, format.mime) ?? fail(415, 'The image file is invalid or its dimensions are unsupported');
+  if (dimensions.width < 1 || dimensions.height < 1 || dimensions.width > 50000 || dimensions.height > 50000 || dimensions.width * dimensions.height > 100_000_000) fail(415, 'The image dimensions are unsupported');
+  return { content, ...format, ...dimensions };
+};
+
+const cleanUploadedName = (value: string) => {
+  const basename = value.replaceAll('\\', '/').split('/').pop() || 'image';
+  return basename.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 180) || 'image';
+};
+
+const sqliteBlob = (content: Buffer): NodeJS.ArrayBufferView => {
+  const bytes = new Uint8Array(new ArrayBuffer(content.length));
+  bytes.set(content);
+  return bytes;
+};
+
+const mediaAssetUrl = (id: string) => `/api/media/${encodeURIComponent(id)}`;
+
+const mediaReferences = (id: string) => {
+  const locations: string[] = [];
+  const target = mediaAssetUrl(id);
+  const visit = (value: unknown, location: string): void => {
+    if (typeof value === 'string') {
+      if (value === target || value.endsWith(target)) locations.push(location);
+      return;
+    }
+    if (Array.isArray(value)) { value.forEach((item, index) => visit(item, `${location} ${index + 1}`)); return; }
+    if (!value || typeof value !== 'object') return;
+    const record = value as Record<string, unknown>;
+    const label = ['title', 'name', 'heading'].map((key) => record[key]).find((item) => typeof item === 'string' && item.trim()) as string | undefined;
+    const childLocation = label ? `${location}: ${label}` : location;
+    for (const [key, child] of Object.entries(record)) {
+      if (key === 'image' || key === 'images' || key === 'primaryImage') visit(child, childLocation);
+      else if (child && typeof child === 'object') visit(child, childLocation);
+    }
+  };
+  const inspect = (json: string | undefined, label: string) => {
+    if (!json) return;
+    try { visit(JSON.parse(json), label); } catch { /* malformed legacy content cannot block safe deletion */ }
+  };
+  for (const row of database.prepare('SELECT data_json FROM home_banners').all() as { data_json: string }[]) inspect(row.data_json, 'Homepage banner');
+  for (const row of database.prepare('SELECT data_json FROM products').all() as { data_json: string }[]) inspect(row.data_json, 'Product');
+  for (const row of database.prepare('SELECT image FROM categories WHERE image <> ?').all('') as { image: string }[]) if (row.image === target || row.image.endsWith(target)) locations.push('Category image');
+  for (const row of readCmsContentRows()) inspect(row.content_json, row.id === 'brand_story' ? 'Brand story' : 'Store content');
+  return [...new Set(locations)];
+};
+
+const mediaSummary = (row: { id: string; filename: string; original_name: string; mime_type: string; size_bytes: number; width: number; height: number; alt_text: string; created_at: string; updated_at: string }) => ({
+  id: row.id, filename: row.filename, originalName: row.original_name, mimeType: row.mime_type,
+  sizeBytes: row.size_bytes, width: row.width, height: row.height, altText: row.alt_text,
+  url: mediaAssetUrl(row.id), createdAt: row.created_at, updatedAt: row.updated_at,
+  usage: mediaReferences(row.id)
+});
+
+const mediaUpload = express.raw({ type: 'image/*', limit: MEDIA_UPLOAD_LIMIT });
+const authenticatedMediaHandler = (handler: (req: AuthenticatedRequest, res: Response) => unknown) => authenticate(handler)[1];
+const uploadNameFromRequest = (req: Request) => {
+  try { return cleanUploadedName(decodeURIComponent(String(req.headers['x-upload-filename'] || 'image'))); }
+  catch { return fail(400, 'The uploaded filename is invalid'); }
+};
+
+app.get('/api/media/:id', (req, res) => {
+  const row = database.prepare('SELECT mime_type, content FROM media_assets WHERE id = ?').get(req.params.id) as { mime_type: string; content: Uint8Array } | undefined;
+  if (!row) return res.status(404).json({ error: 'Image not found' });
+  res.setHeader('Content-Type', row.mime_type);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+  return res.status(200).send(Buffer.from(row.content));
+});
+
+app.get('/api/admin/media', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets ORDER BY created_at DESC, id DESC').all() as Parameters<typeof mediaSummary>[0][];
+  res.json({ assets: rows.map(mediaSummary) });
+}));
+
+app.post('/api/admin/media', requireAuth, requireAdmin, mediaUpload, authenticatedMediaHandler((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const originalName = uploadNameFromRequest(req);
+  const validated = validateMediaBytes(req.body, String(req.headers['content-type'] || '').split(';')[0], originalName);
+  const id = randomUUID();
+  const filename = `${id}.${validated.extension}`;
+  database.prepare('INSERT INTO media_assets (id, filename, original_name, mime_type, size_bytes, width, height, content) VALUES ($id, $filename, $originalName, $mime, $size, $width, $height, $content)')
+    .run({ $id: id, $filename: filename, $originalName: originalName, $mime: validated.mime, $size: validated.content.length, $width: validated.width, $height: validated.height, $content: sqliteBlob(validated.content) });
+  recordAdminActivity(req, 'upload', 'media_asset', id, { filename, sizeBytes: validated.content.length });
+  const row = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?').get(id) as Parameters<typeof mediaSummary>[0];
+  res.status(201).json({ asset: mediaSummary(row) });
+}));
+
+app.patch('/api/admin/media/:id', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const altText = req.body?.altText;
+  if (typeof altText !== 'string' || altText.length > 500) fail(400, 'Alt text must be 500 characters or fewer');
+  const result = database.prepare('UPDATE media_assets SET alt_text = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(altText.trim(), req.params.id);
+  if (!result.changes) fail(404, 'Image not found');
+  recordAdminActivity(req, 'update', 'media_asset', req.params.id, { field: 'alt_text' });
+  const row = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?').get(req.params.id) as Parameters<typeof mediaSummary>[0];
+  res.json({ asset: mediaSummary(row) });
+}));
+
+app.put('/api/admin/media/:id/replace', requireAuth, requireAdmin, mediaUpload, authenticatedMediaHandler((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const originalName = uploadNameFromRequest(req);
+  const validated = validateMediaBytes(req.body, String(req.headers['content-type'] || '').split(';')[0], originalName);
+  const replacementFilename = `${req.params.id}.${validated.extension}`;
+  const result = database.prepare('UPDATE media_assets SET filename = $filename, original_name = $originalName, mime_type = $mime, size_bytes = $size, width = $width, height = $height, content = $content, updated_at = CURRENT_TIMESTAMP WHERE id = $id')
+    .run({ $filename: replacementFilename, $originalName: originalName, $mime: validated.mime, $size: validated.content.length, $width: validated.width, $height: validated.height, $content: sqliteBlob(validated.content), $id: req.params.id });
+  if (!result.changes) fail(404, 'Image not found');
+  recordAdminActivity(req, 'replace', 'media_asset', req.params.id, { filename: replacementFilename, sizeBytes: validated.content.length });
+  const row = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?').get(req.params.id) as Parameters<typeof mediaSummary>[0];
+  res.json({ asset: mediaSummary(row) });
+}));
+
+app.delete('/api/admin/media/:id', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const row = database.prepare('SELECT id FROM media_assets WHERE id = ?').get(req.params.id);
+  if (!row) fail(404, 'Image not found');
+  const usage = mediaReferences(req.params.id);
+  if (usage.length) return res.status(409).json({ error: 'This image is still used by saved content. Replace or remove those image references before deleting it.', usage });
+  database.prepare('DELETE FROM media_assets WHERE id = ?').run(req.params.id);
+  recordAdminActivity(req, 'delete', 'media_asset', req.params.id);
+  res.json({ success: true });
+}));
+
+const emptyBrandStory = {
+  title: '',
+  introduction: '',
+  mission: '',
+  vision: '',
+  values: [] as string[],
+  milestones: [] as { id: string; year: string; title: string; description: string; image: string }[]
+};
+
+const cmsSettingsColumns = new Set(
+  (database.prepare('PRAGMA table_info(cms_settings)').all() as { name: string }[]).map(({ name }) => name)
+);
+const usesLegacyCmsSettingsSchema = cmsSettingsColumns.has('key') && cmsSettingsColumns.has('data_json') && !cmsSettingsColumns.has('id');
+const readCmsSettings = (id: string) => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? 'SELECT data_json AS content_json FROM cms_settings WHERE key = ?'
+    : 'SELECT content_json FROM cms_settings WHERE id = ?'
+).get(id) as { content_json: string } | undefined;
+const writeCmsSettings = (id: string, contentJson: string) => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? 'INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data_json = excluded.data_json'
+    : 'INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = CURRENT_TIMESTAMP'
+).run(id, contentJson);
+const defaultAdminSettings = { lowStockThreshold: 10, storeName: 'VYORA Indian Luxury', supportEmail: 'concierge@vyora.in', supportPhone: '', city: 'Pune', state: 'Maharashtra', timezone: 'Asia/Kolkata', currency: 'INR' };
+const readAdminSettings = () => {
+  const row = readCmsSettings('admin_settings');
+  if (!row) return { ...defaultAdminSettings, updatedAt: null as string | null };
+  try {
+    const parsed = JSON.parse(row.content_json) as Partial<typeof defaultAdminSettings> & { updatedAt?: unknown };
+    const threshold = Number(parsed.lowStockThreshold);
+    return {
+      ...defaultAdminSettings,
+      ...Object.fromEntries(Object.keys(defaultAdminSettings).filter((key) => key !== 'lowStockThreshold').map((key) => [key, typeof parsed[key as keyof typeof defaultAdminSettings] === 'string' ? parsed[key as keyof typeof defaultAdminSettings] : defaultAdminSettings[key as keyof typeof defaultAdminSettings]])),
+      lowStockThreshold: Number.isInteger(threshold) && threshold >= 1 && threshold <= 500 ? threshold : defaultAdminSettings.lowStockThreshold,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null
+    };
+  } catch { return { ...defaultAdminSettings, updatedAt: null }; }
+};
+const readCmsContentRows = () => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? "SELECT key AS id, data_json AS content_json FROM cms_settings WHERE key IN ('store_content','brand_story')"
+    : "SELECT id, content_json FROM cms_settings WHERE id IN ('store_content','brand_story')"
+).all() as { id: string; content_json: string }[];
+const searchCmsSettings = (like: string) => database.prepare(
+  usesLegacyCmsSettingsSchema
+    ? 'SELECT key FROM cms_settings WHERE key LIKE ? LIMIT 8'
+    : 'SELECT id AS key FROM cms_settings WHERE id LIKE ? LIMIT 8'
+).all(like) as { key: string }[];
+
+const readStoreCmsRecord = () => {
+  const defaultRecord = { draft: defaultStoreCmsContent, published: defaultStoreCmsContent, updatedAt: null as string | null };
+  const row = readCmsSettings('store_content');
+  if (!row) return defaultRecord;
+  try {
+    const parsed = JSON.parse(row.content_json) as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object' && 'draft' in parsed) {
+      return {
+        draft: (parsed.draft || defaultStoreCmsContent) as typeof defaultStoreCmsContent,
+        published: (parsed.published || null) as typeof defaultStoreCmsContent | null,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null
+      };
+    }
+    // Existing Phase 3 records were live content; retain their public behavior.
+    return { draft: parsed as typeof defaultStoreCmsContent, published: parsed as typeof defaultStoreCmsContent, updatedAt: null };
+  } catch {
+    return defaultRecord;
+  }
+};
+
+const validBrandStory = (value: unknown): value is typeof emptyBrandStory => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const story = value as Record<string, unknown>;
+  const textFields = ['title', 'introduction', 'mission', 'vision'];
+  if (textFields.some((field) => typeof story[field] !== 'string' || (story[field] as string).length > (field === 'introduction' ? 4000 : 500))) return false;
+  if (!Array.isArray(story.values) || story.values.length > 20 || story.values.some((item) => typeof item !== 'string' || item.length > 100)) return false;
+  if (!Array.isArray(story.milestones) || story.milestones.length > 50) return false;
+  return story.milestones.every((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const milestone = item as Record<string, unknown>;
+    return typeof milestone.id === 'string' && milestone.id.length <= 80 &&
+      typeof milestone.year === 'string' && milestone.year.length <= 24 &&
+      typeof milestone.title === 'string' && milestone.title.trim().length > 0 && milestone.title.length <= 160 &&
+      typeof milestone.description === 'string' && milestone.description.length <= 1200 &&
+      typeof milestone.image === 'string' && milestone.image.length <= 2000 &&
+      (milestone.imageAlt === undefined || (typeof milestone.imageAlt === 'string' && milestone.imageAlt.length <= 500));
+  });
+};
+
+app.get('/api/content/home-banners', (_req, res) => {
+  const rows = database.prepare('SELECT data_json FROM home_banners ORDER BY position ASC, rowid ASC').all() as { data_json: string }[];
+  const now = Date.now();
+  const banners = rows.map((row) => JSON.parse(row.data_json) as Record<string, unknown>)
+    .filter((banner) => {
+      if (banner.active !== true) return false;
+      const startsAt = typeof banner.startsAt === 'string' ? Date.parse(banner.startsAt) : Number.NaN;
+      const endsAt = typeof banner.endsAt === 'string' ? Date.parse(banner.endsAt) : Number.NaN;
+      return (!Number.isFinite(startsAt) || startsAt <= now) && (!Number.isFinite(endsAt) || endsAt >= now);
+    });
+  res.json({ banners });
+});
+
+app.get('/api/content/settings', (_req, res) => {
+  const record = readStoreCmsRecord();
+  res.json({ content: record.published || defaultStoreCmsContent });
+});
+
+app.get('/api/admin/content/settings', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  res.json(readStoreCmsRecord());
+}));
+
+app.get('/api/admin/content/home-banners', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare('SELECT data_json FROM home_banners ORDER BY position ASC, rowid ASC').all() as { data_json: string }[];
+  const banners = rows.map((row) => JSON.parse(row.data_json));
+  res.json({ banners });
+}));
+app.put('/api/admin/content/home-banners', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const banners = req.body?.banners as unknown;
+  const categories = new Set(['all', ...(database.prepare('SELECT id FROM categories').all() as { id: string }[]).map((row) => row.id)]);
+  if (!Array.isArray(banners) || banners.length > 12) fail(400, 'Provide no more than 12 homepage banners');
+  const bannerList = banners as unknown[];
+  const ids = new Set<string>();
+  for (const raw of bannerList) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(400, 'Homepage banner details are invalid');
+    const banner = raw as Record<string, unknown>;
+    const id = typeof banner.id === 'string' ? banner.id : '';
+    if (!id.trim() || id.length > 100 || ids.has(id)) fail(400, 'Each homepage banner needs a unique identifier');
+    ids.add(id);
+    const textLimits: Record<string, number> = { kicker: 100, edition: 100, title: 140, subtitle: 600, image: 2000, ctaText: 80, secondaryCta: 80, ...(banner.imageAlt === undefined ? {} : { imageAlt: 500 }) };
+    for (const [field, maxLength] of Object.entries(textLimits)) {
+      if (typeof banner[field] !== 'string' || (banner[field] as string).length > maxLength) fail(400, `Homepage banner ${field} is invalid`);
+    }
+    for (const field of ['startsAt', 'endsAt']) {
+      if (banner[field] !== undefined && banner[field] !== '' && (typeof banner[field] !== 'string' || (banner[field] as string).length > 40 || !Number.isFinite(Date.parse(banner[field] as string)))) {
+        fail(400, `Homepage banner ${field} must be a valid date and time`);
+      }
+    }
+    if (typeof banner.startsAt === 'string' && banner.startsAt && typeof banner.endsAt === 'string' && banner.endsAt && Date.parse(banner.endsAt) <= Date.parse(banner.startsAt)) {
+      fail(400, 'Homepage banner end time must be after its start time');
+    }
+    if (!(banner.title as string).trim() || !(banner.image as string).trim() || !categories.has(String(banner.category)) || !categories.has(String(banner.secondaryCategory)) || typeof banner.active !== 'boolean') {
+      fail(400, 'Homepage banner title, image, categories, or visibility are invalid');
+    }
+  }
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('DELETE FROM home_banners').run();
+    const insert = database.prepare('INSERT INTO home_banners (id, position, data_json) VALUES (?, ?, ?)');
+    bannerList.forEach((banner, index) => insert.run(String((banner as Record<string, unknown>).id), index, JSON.stringify(banner)));
+    recordAdminActivity(req, 'update', 'home_banners', '', { count: bannerList.length });
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  res.json({ banners: bannerList });
+}));
+
+app.put('/api/admin/content/settings', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const content = req.body?.content;
+  if (!content || typeof content !== 'object' || Array.isArray(content)) fail(400, 'CMS content must be a valid object');
+  const sections = ['about', 'contact', 'faq', 'policies', 'footer', 'seo'];
+  if (sections.some((section) => !(content as Record<string, unknown>)[section] || typeof (content as Record<string, unknown>)[section] !== 'object' || Array.isArray((content as Record<string, unknown>)[section]))) fail(400, 'One or more CMS sections are missing or invalid');
+  const cms = content as Record<string, unknown>;
+  const requireTextFields = (object: unknown, fields: string[], maxLength: number) => {
+    if (!object || typeof object !== 'object' || Array.isArray(object)) return false;
+    const value = object as Record<string, unknown>;
+    return fields.every((field) => typeof value[field] === 'string' && (value[field] as string).length <= maxLength);
+  };
+  if (!requireTextFields(cms.about, ['eyebrow', 'title', 'description', 'promiseTitle', 'promiseDescription'], 5000) ||
+    !requireTextFields(cms.contact, ['eyebrow', 'title', 'description', 'email', 'hours', 'location', 'conciergeTitle', 'conciergeDescription'], 2000) ||
+    !requireTextFields(cms.faq, ['eyebrow', 'title', 'description'], 1000) ||
+    !requireTextFields(cms.footer, ['description', 'email', 'newsletterTitle', 'newsletterDescription'], 2000) ||
+    !requireTextFields(cms.seo, ['title', 'description', 'keywords', 'ogTitle', 'ogDescription'], 1000)) fail(400, 'CMS text fields are invalid or too long');
+  const faq = cms.faq as { items?: unknown };
+  if (!Array.isArray(faq.items) || faq.items.length > 100 || faq.items.some((item: unknown) => !item || typeof item !== 'object' || !requireTextFields(item, ['category', 'question', 'answer'], 4000))) fail(400, 'FAQ entries are invalid');
+  const policies = cms.policies as Record<string, unknown>;
+  for (const policyKey of ['shipping', 'returns', 'privacy', 'terms']) {
+    if (!requireTextFields(policies[policyKey], ['title', 'summary', 'body'], 25000)) fail(400, `The ${policyKey} policy is invalid`);
+  }
+  const storySections = (content as Record<string, unknown>).storySections;
+  const allowedStoryKinds = new Set(['featured-collections', 'category-highlights', 'editorial', 'promotion', 'featured-products', 'testimonial']);
+  if (storySections !== undefined && (!Array.isArray(storySections) || storySections.length > 30 || storySections.some((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
+    const section = item as Record<string, unknown>;
+    return typeof section.id !== 'string' || section.id.length > 100 || !allowedStoryKinds.has(String(section.kind)) ||
+      typeof section.eyebrow !== 'string' || section.eyebrow.length > 120 ||
+      typeof section.heading !== 'string' || section.heading.trim().length === 0 || section.heading.length > 180 ||
+      typeof section.description !== 'string' || section.description.length > 2000 ||
+      typeof section.image !== 'string' || section.image.length > 2000 ||
+      (section.imageAlt !== undefined && (typeof section.imageAlt !== 'string' || section.imageAlt.length > 500)) ||
+      typeof section.ctaLabel !== 'string' || section.ctaLabel.length > 80 ||
+      typeof section.category !== 'string' || section.category.length > 80 ||
+      typeof section.active !== 'boolean';
+  }))) fail(400, 'Story Builder sections are invalid');
+  const serialized = JSON.stringify(content);
+  if (serialized.length > 200000) fail(400, 'CMS content exceeds the allowed size');
+  const previous = readStoreCmsRecord();
+  const publish = req.body?.publish === true;
+  const nextRecord = { draft: content, published: publish ? content : previous.published, updatedAt: new Date().toISOString() };
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    writeCmsSettings('store_content', JSON.stringify(nextRecord));
+    database.prepare('INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)')
+      .run(randomUUID(), 'store_content', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id);
+    recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'store_content', 'store_content', { sections });
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  res.json({ content, ...nextRecord });
+}));
+
+app.get('/api/admin/content/brand-story', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const row = readCmsSettings('brand_story');
+  let record: { draft: typeof emptyBrandStory; published: typeof emptyBrandStory | null; updatedAt: string | null } = { draft: emptyBrandStory, published: null, updatedAt: null };
+  if (row) {
+    try { record = { ...record, ...JSON.parse(row.content_json) }; } catch { /* use safe empty content */ }
+  }
+  res.json(record);
+}));
+
+app.get('/api/content/brand-story', (_req, res) => {
+  const row = readCmsSettings('brand_story');
+  if (!row) return res.json({ story: null });
+  try {
+    const record = JSON.parse(row.content_json) as { published?: typeof emptyBrandStory | null };
+    return res.json({ story: record.published || null });
+  } catch {
+    return res.json({ story: null });
+  }
+});
+
+app.put('/api/admin/content/brand-story', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const story = req.body?.story as unknown;
+  if (!validBrandStory(story)) return fail(400, 'Brand story content is invalid');
+  const validStory = story as typeof emptyBrandStory;
+  const serializedStory = JSON.stringify(validStory);
+  if (serializedStory.length > 100000) fail(400, 'Brand story exceeds the allowed size');
+  const publish = req.body?.publish === true;
+  if (publish) {
+    const hasTitle = validStory.title.trim().length > 0;
+    const hasBody = validStory.introduction.trim().length > 0 || validStory.mission.trim().length > 0 || validStory.vision.trim().length > 0 ||
+      validStory.values.some((value) => value.trim().length > 0) || validStory.milestones.some((item) => item.title.trim().length > 0 && item.description.trim().length > 0);
+    if (!hasTitle || !hasBody) fail(400, 'Add a story title and meaningful story content before publishing');
+  }
+  const previous = readCmsSettings('brand_story');
+  let record: { draft: typeof emptyBrandStory; published: typeof emptyBrandStory | null; updatedAt: string | null } = { draft: emptyBrandStory, published: null, updatedAt: null };
+  if (previous) {
+    try { record = { ...record, ...JSON.parse(previous.content_json) }; } catch { /* replace malformed content with validated draft */ }
+  }
+  const nextRecord = { draft: validStory, published: publish ? validStory : record.published, updatedAt: new Date().toISOString() };
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    writeCmsSettings('brand_story', JSON.stringify(nextRecord));
+    database.prepare('INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)')
+      .run(randomUUID(), 'brand_story', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id);
+    recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'brand_story', 'brand_story');
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  res.json(nextRecord);
+}));
+
+app.post('/api/contact/inquiries', (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (name.length < 2 || name.length > 100) fail(400, 'Enter a name between 2 and 100 characters');
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  if (!subject || subject.length > 150) fail(400, 'Enter an inquiry subject');
+  if (message.length < 10 || message.length > 5000) fail(400, 'Your message must be between 10 and 5000 characters');
+  const id = randomUUID();
+  database.prepare('INSERT INTO contact_inquiries (id, name, email, subject, message) VALUES (?, ?, ?, ?, ?)').run(id, name, email, subject, message);
+  res.status(201).json({ success: true, inquiryId: id });
+});
+
+app.get('/api/admin/contact-inquiries', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const inquiries = database.prepare('SELECT id, name, email, subject, message, status, created_at AS createdAt FROM contact_inquiries ORDER BY created_at DESC LIMIT 200').all();
+  res.json({ inquiries });
+}));
+
+app.patch('/api/admin/contact-inquiries/:inquiryId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const status = req.body?.status;
+  if (!['new', 'in_progress', 'resolved'].includes(status)) fail(400, 'Choose a valid inquiry status');
+  const existing = database.prepare('SELECT id FROM contact_inquiries WHERE id = ?').get(req.params.inquiryId) as { id: string } | undefined;
+  if (!existing) fail(404, 'Contact inquiry was not found');
+  database.prepare('UPDATE contact_inquiries SET status = ? WHERE id = ?').run(status, req.params.inquiryId);
+  recordAdminActivity(req, 'contact_inquiry.status_updated', 'contact_inquiry', req.params.inquiryId, { status });
+  const inquiry = database.prepare('SELECT id, name, email, subject, message, status, created_at AS createdAt FROM contact_inquiries WHERE id = ?').get(req.params.inquiryId);
+  res.json({ inquiry });
+}));
+
+const staffMemberFromRow = (row: Record<string, unknown>) => {
+  const role = staffRoleSet.has(String(row.staff_role) as StaffRole) ? String(row.staff_role) as StaffRole : 'super_admin';
+  let requested: CmsPermission[] = [];
+  try { const parsed = JSON.parse(String(row.permissions_json || '[]')); if (Array.isArray(parsed)) requested = parsed.filter((p): p is CmsPermission => allStaffPermissions.includes(p)); } catch { requested = []; }
+  const permissions = requested.length ? rolePermissionDefaults[role].filter((p) => requested.includes(p)) : role === 'super_admin' ? rolePermissionDefaults[role] : [];
+  return {
+    id: String(row.id), name: String(row.name), email: String(row.email), phone: String(row.phone || ''),
+    staffRole: role, permissions, isActive: Number(row.is_active ?? 1) !== 0,
+    lastLoginAt: sqliteTimestampToIso(String(row.last_login_at || '')) || undefined,
+    activityCount: Number(row.activity_count || 0), lastActivityAt: sqliteTimestampToIso(String(row.last_activity_at || '')) || undefined,
+    createdAt: sqliteTimestampToIso(String(row.created_at || '')) || String(row.created_at || ''),
+    updatedAt: sqliteTimestampToIso(String(row.updated_at || '')) || undefined
+  };
+};
+const staffRows = () => database.prepare(`
+  SELECT u.id, u.name, u.email, u.phone, u.staff_role, u.permissions_json, u.is_active,
+         u.last_login_at, u.created_at, u.updated_at,
+         COUNT(a.id) AS activity_count, MAX(a.created_at) AS last_activity_at
+  FROM users u LEFT JOIN audit_logs a ON a.actor_id = u.id
+  WHERE u.role = 'admin' GROUP BY u.id ORDER BY u.created_at ASC
+`).all() as Record<string, unknown>[];
+const requireSuperAdmin = (req: AuthenticatedRequest) => {
+  if (req.user?.role !== 'admin' || (req.user.staffRole || 'super_admin') !== 'super_admin') fail(403, 'Super Admin access is required');
+};
+
+app.get('/api/admin/staff', ...authenticate((req, res) => {
+  requireSuperAdmin(req);
+  res.json({ staff: staffRows().map(staffMemberFromRow), roles: Object.keys(rolePermissionDefaults), permissions: allStaffPermissions, rolePermissions: rolePermissionDefaults });
+}));
+app.post('/api/admin/staff', ...authenticate(async (req, res) => {
+  requireSuperAdmin(req);
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const staffRole = req.body.staffRole as StaffRole;
+  if (name.length < 2 || name.length > 100) fail(400, 'Name must be 2–100 characters');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) fail(400, 'Enter a valid administrator email');
+  if (phone && !/^\d{10,15}$/.test(phone)) fail(400, 'Enter a valid phone number');
+  if (password.length < 12 || password.length > 1024) fail(400, 'Initial password must be at least 12 characters');
+  if (!staffRoleSet.has(staffRole)) fail(400, 'Choose a valid staff role');
+  if (database.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email)) fail(409, 'An account already uses that email');
+  const id = randomUUID();
+  const hash = await passwordHash(password);
+  const now = new Date().toISOString();
+  database.prepare(`INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, 'Silver', '[]', ?, ?)`)
+    .run(id, name, email, phone, hash, staffRole, JSON.stringify(rolePermissionDefaults[staffRole]), now, now);
+  recordAdminActivity(req, 'staff.created', 'admin_account', id, { staffRole });
+  res.status(201).json({ staff: staffMemberFromRow(staffRows().find((row) => row.id === id)!) });
+}));
+app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
+  requireSuperAdmin(req);
+  const target = database.prepare('SELECT id, name, email, phone, role, staff_role, permissions_json, is_active FROM users WHERE id = ? AND role = \'admin\'').get(req.params.staffId) as { id:string;name:string;email:string;phone:string|null;role:string;staff_role:string|null;permissions_json:string|null;is_active:number|null } | undefined;
+  if (!target) return fail(404, 'Administrator account not found');
+  const nextRole = (req.body.staffRole ?? target.staff_role ?? 'super_admin') as StaffRole;
+  if (!staffRoleSet.has(nextRole)) fail(400, 'Choose a valid staff role');
+  const isActive = typeof req.body.isActive === 'boolean' ? req.body.isActive : Number(target.is_active ?? 1) !== 0;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : String(target.name);
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : String(target.email);
+  const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : String(target.phone || '');
+  if (name.length < 2 || name.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || (phone && !/^\d{10,15}$/.test(phone))) fail(400, 'Administrator details are invalid');
+  const supplied = req.body.permissions;
+  let permissions: CmsPermission[] = [];
+  if (supplied !== undefined) {
+    if (!Array.isArray(supplied) || supplied.some((p: unknown) => !allStaffPermissions.includes(p as CmsPermission))) fail(400, 'Permission list is invalid');
+    permissions = Array.from(new Set(supplied as CmsPermission[]));
+    if (permissions.some((p) => !rolePermissionDefaults[nextRole].includes(p))) fail(400, 'Selected permissions exceed this role’s allowed access');
+    if (nextRole === 'super_admin' && permissions.length !== rolePermissionDefaults.super_admin.length) fail(400, 'Super Admin retains the complete permission set');
+  } else {
+    try { permissions = JSON.parse(String(target.permissions_json || '[]')) as CmsPermission[]; } catch { permissions = []; }
+    if (nextRole !== target.staff_role) permissions = rolePermissionDefaults[nextRole];
+  }
+  const currentRole = String(target.staff_role || 'super_admin');
+  const currentActive = Number(target.is_active ?? 1) !== 0;
+  if (target.id === req.user!.id && (nextRole !== 'super_admin' || !isActive)) {
+    const otherRoot = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin' AND staff_role='super_admin' AND is_active=1 AND id<>?").get(String(target.id)) as { count: number };
+    if (!otherRoot.count) fail(409, 'You cannot remove your own access as the final active Super Admin');
+  }
+  if ((currentRole === 'super_admin' && currentActive) && (nextRole !== 'super_admin' || !isActive)) {
+    const roots = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin' AND staff_role='super_admin' AND is_active=1 AND id<>?").get(String(target.id)) as { count: number };
+    if (!roots.count) fail(409, 'At least one active Super Admin account must remain');
+  }
+  const collision = database.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id <> ?').get(email, target.id);
+  if (collision) fail(409, 'Another account already uses that email');
+  database.prepare('UPDATE users SET name=?, email=?, phone=?, staff_role=?, permissions_json=?, is_active=?, updated_at=? WHERE id=?')
+    .run(name, email, phone, nextRole, JSON.stringify(permissions), isActive ? 1 : 0, new Date().toISOString(), target.id);
+  if (!isActive) database.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+  recordAdminActivity(req, 'staff.updated', 'admin_account', String(target.id), { staffRole: nextRole, isActive, permissionCount: permissions.length });
+  const row = staffRows().find((item) => item.id === target!.id)!;
+  res.json({ staff: staffMemberFromRow(row) });
+}));
+
+const insertAdminNotification = (eventKey: string, type: string, severity: string, title: string, message: string, targetTab: string, entityId: string, createdAt?: string) => {
+  database.prepare(`INSERT OR IGNORE INTO admin_notifications (id,event_key,type,severity,title,message,target_tab,entity_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+    .run(randomUUID(), eventKey, type, severity, title, message, targetTab, entityId, createdAt || new Date().toISOString());
+};
+const collectAdminNotifications = () => {
+  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
+  const orderRows = database.prepare("SELECT id, status, created_at FROM orders WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;status:string;created_at:string}[];
+  for (const row of orderRows) insertAdminNotification(`order:${row.id}`, 'new_order', 'info', 'New order received', `Order ${row.id} was placed.`, 'orders', row.id, row.created_at);
+  const customers = database.prepare("SELECT id, created_at FROM users WHERE role='customer' AND created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;created_at:string}[];
+  for (const row of customers) insertAdminNotification(`customer:${row.id}`, 'new_customer', 'info', 'New customer account', 'A new customer account was created.', 'customers', row.id, row.created_at);
+  const inquiries = database.prepare("SELECT id, subject, created_at FROM contact_inquiries WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;subject:string;created_at:string}[];
+  for (const row of inquiries) insertAdminNotification(`inquiry:${row.id}`, 'contact_inquiry', 'info', 'New contact inquiry', row.subject || 'A customer sent a message.', 'contact', row.id, row.created_at);
+  const products = database.prepare('SELECT id,name,stock,low_stock_threshold,updated_at FROM products WHERE COALESCE(is_active,1)=1').all() as {id:string;name:string;stock:number;low_stock_threshold:number;updated_at:string}[];
+  for (const row of products) {
+    const out = row.stock <= 0;
+    const low = !out && row.stock <= (row.low_stock_threshold || defaultLowStockThreshold);
+    if (out || low) insertAdminNotification(`stock:${row.id}:${out?'out':'low'}:${row.updated_at}`, out?'out_of_stock':'low_stock', out?'critical':'warning', out?'Product out of stock':'Low stock alert', `${row.name}: ${row.stock} remaining.`, 'inventory', row.id, row.updated_at);
+  }
+  const returns = database.prepare("SELECT id,order_id,status,created_at FROM return_requests WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;order_id:string;status:string;created_at:string}[];
+  for (const row of returns) insertAdminNotification(`return:${row.id}:${row.status}`, 'return_requested', 'warning', 'Return request updated', `Return ${row.id} for order ${row.order_id} is ${row.status}.`, 'returns', row.id, row.created_at);
+  const refundRows = database.prepare("SELECT id,order_id,status,updated_at FROM refund_records WHERE updated_at >= datetime('now','-30 days') ORDER BY updated_at DESC LIMIT 100").all() as {id:string;order_id:string;status:string;updated_at:string}[];
+  for (const row of refundRows) insertAdminNotification(`refund:${row.id}:${row.status}`, 'refund_status', row.status === 'failed'?'critical':'info', 'Refund status updated', `Refund for order ${row.order_id}: ${row.status}.`, 'refunds', row.id, row.updated_at);
+};
+app.get('/api/admin/notifications', ...authenticate((req, res) => {
+  collectAdminNotifications();
+  const rows = database.prepare(`SELECT n.*, CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS is_read FROM admin_notifications n LEFT JOIN admin_notification_reads r ON r.notification_id=n.id AND r.user_id=? ORDER BY n.created_at DESC LIMIT 100`).all(req.user!.id) as Record<string, unknown>[];
+  const permissions = new Set(effectiveStaffPermissions(req.user!));
+  const targetPermission: Record<string,CmsPermission> = {orders:'manage_orders',customers:'manage_customers',contact:'manage_contact',inventory:'manage_inventory',returns:'manage_returns',refunds:'manage_refunds'};
+  const visibleRows = rows.filter((row) => permissions.has(targetPermission[String(row.target_tab)]));
+  res.json({ notifications: visibleRows.map((row) => ({ id: row.id, eventKey: row.event_key, type: row.type, severity: row.severity, title: row.title, message: row.message, targetTab: row.target_tab, entityId: row.entity_id, isRead: Boolean(row.is_read), createdAt: row.created_at })), unreadCount: visibleRows.filter((row) => !row.is_read).length });
+}));
+app.patch('/api/admin/notifications/:notificationId/read', ...authenticate((req, res) => {
+  const exists = database.prepare('SELECT id FROM admin_notifications WHERE id=?').get(req.params.notificationId);
+  if (!exists) fail(404, 'Notification not found');
+  database.prepare('INSERT OR IGNORE INTO admin_notification_reads (notification_id,user_id) VALUES (?,?)').run(req.params.notificationId, req.user!.id);
+  res.json({ success: true });
+}));
+app.post('/api/admin/notifications/read-all', ...authenticate((req, res) => {
+  collectAdminNotifications();
+  database.prepare('INSERT OR IGNORE INTO admin_notification_reads (notification_id,user_id) SELECT id, ? FROM admin_notifications').run(req.user!.id);
+  res.json({ success: true });
+}));
+
+const notificationPreferenceDefaults = { orders: true, inventory: true, customers: true, returns: true, refunds: true, inquiries: true };
+app.get('/api/admin/notification-preferences', ...authenticate((req, res) => {
+  const row = database.prepare('SELECT preferences_json, updated_at FROM admin_notification_preferences WHERE user_id=?').get(req.user!.id) as { preferences_json: string; updated_at: string } | undefined;
+  let preferences = notificationPreferenceDefaults;
+  if (row) {
+    try { preferences = { ...notificationPreferenceDefaults, ...JSON.parse(row.preferences_json) }; } catch { /* keep safe defaults */ }
+  }
+  res.json({ preferences, updatedAt: row?.updated_at ?? null });
+}));
+app.put('/api/admin/notification-preferences', ...authenticate((req, res) => {
+  const input = req.body?.preferences;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Notification preferences must be an object');
+  const preferences = { ...notificationPreferenceDefaults };
+  for (const key of Object.keys(notificationPreferenceDefaults) as (keyof typeof notificationPreferenceDefaults)[]) {
+    if (typeof input[key] !== 'boolean') fail(400, `Notification preference ${key} must be true or false`);
+    preferences[key] = input[key];
+  }
+  const updatedAt = new Date().toISOString();
+  database.prepare(`INSERT INTO admin_notification_preferences(user_id,preferences_json,updated_at) VALUES(?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET preferences_json=excluded.preferences_json,updated_at=excluded.updated_at`)
+    .run(req.user!.id, JSON.stringify(preferences), updatedAt);
+  recordAdminActivity(req, 'update', 'notification_preferences', req.user!.id);
+  res.json({ preferences, updatedAt });
+}));
+
+app.get('/api/admin/loyalty', ...authenticate((req, res) => {
+  const customers = database.prepare(`SELECT id,name,email,phone,club_tier,club_points,created_at FROM users
+    WHERE role='customer' ORDER BY club_points DESC, created_at DESC LIMIT 500`).all() as {id:string;name:string;email:string;phone:string;club_tier:string;club_points:number;created_at:string}[];
+  const ledger = database.prepare(`SELECT l.id,l.user_id AS userId,u.name AS customerName,u.email AS customerEmail,l.delta,l.balance_after AS balanceAfter,l.reason,l.note,l.actor_id AS actorId,l.created_at AS createdAt
+    FROM loyalty_ledger l JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200`).all();
+  res.json({ customers: customers.map((c) => ({ id:c.id,name:c.name,email:c.email.endsWith('@phone.vyora.invalid')?'':c.email,phone:c.phone,tier:c.club_tier,points:Number(c.club_points||0),joined:c.created_at })), ledger });
+}));
+app.post('/api/admin/loyalty/adjust', ...authenticate((req, res) => {
+  const customerId = typeof req.body?.customerId === 'string' ? req.body.customerId : '';
+  const delta = Number(req.body?.delta);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  if (!customerId || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000 || reason.length < 3 || reason.length > 120 || note.length > 500) fail(400, 'Enter a customer, a point change between -100,000 and 100,000, and a reason.');
+  const customer = database.prepare("SELECT id,club_points FROM users WHERE id=? AND role='customer'").get(customerId) as {id:string;club_points:number}|undefined;
+  if (!customer) return fail(404, 'Customer account not found');
+  const balance = Math.max(0, Number(customer.club_points||0) + delta);
+  if (balance - Number(customer.club_points||0) !== delta) fail(400, 'Points cannot be reduced below zero');
+  const id = randomUUID();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('UPDATE users SET club_points=?,updated_at=? WHERE id=?').run(balance,new Date().toISOString(),customerId);
+    database.prepare('INSERT INTO loyalty_ledger(id,user_id,delta,balance_after,reason,note,actor_id) VALUES(?,?,?,?,?,?,?)').run(id,customerId,delta,balance,reason,note,req.user!.id);
+    recordAdminActivity(req, 'adjust_points', 'customer_loyalty', customerId, { delta, reason });
+    database.exec('COMMIT');
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
+  res.status(201).json({ entry:{ id,userId:customerId,delta,balanceAfter:balance,reason,note,actorId:req.user!.id,createdAt:new Date().toISOString() } });
+}));
+app.patch('/api/admin/loyalty/:customerId/tier', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_customers');
+  const tier = req.body?.tier;
+  if (!['Silver', 'Gold', 'Platinum'].includes(tier)) fail(400, 'Choose Silver, Gold, or Platinum');
+  const result = database.prepare("UPDATE users SET club_tier=?,updated_at=? WHERE id=? AND role='customer'").run(tier, new Date().toISOString(), req.params.customerId);
+  if (!result.changes) fail(404, 'Customer account not found');
+  recordAdminActivity(req, 'loyalty.tier_updated', 'customer_loyalty', req.params.customerId, { tier });
+  res.json({ customerId: req.params.customerId, tier });
+}));
+
+const buildBusinessInsight = () => {
+  const rows = database.prepare('SELECT data_json,created_at FROM orders ORDER BY created_at DESC').all() as {data_json:string;created_at:string}[];
+  const orders = rows.map((row) => hydrateOrder(row.data_json,row.created_at));
+  const monthly = new Map<string,{month:string;revenue:number;orders:number}>();
+  const now = new Date();
+  for(let i=11;i>=0;i-=1){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-i,1));const key=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;monthly.set(key,{month:key,revenue:0,orders:0});}
+  for(const order of orders){const time=parseOrderTimeMs(order);if(!time)continue;const d=new Date(time);const key=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;const m=monthly.get(key);if(m){m.orders+=1;if(order.status!=='cancelled')m.revenue+=Number(order.total||0);}}
+  const series=Array.from(monthly.values());const recent=series.slice(-6);const n=recent.length;const meanX=(n-1)/2;const meanY=n?recent.reduce((s,p)=>s+p.revenue,0)/n:0;const denom=recent.reduce((s,_,i)=>s+(i-meanX)**2,0);const slope=denom?recent.reduce((s,p,i)=>s+(i-meanX)*(p.revenue-meanY),0)/denom:0;
+  const forecast=Array.from({length:3},(_,i)=>{const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+i+1,1));return {month:`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`,forecastRevenue:Math.max(0,Math.round(meanY+slope*(n-meanX+i+1)))};});
+  const current=series[series.length-1]||{revenue:0,orders:0};const previous=series[series.length-2]||{revenue:0,orders:0};
+  const recognizedOrders=orders.filter((order)=>order.status!=='cancelled');
+  const allTimeRevenue=recognizedOrders.reduce((sum,order)=>sum+Number(order.total||0),0);
+  return {generatedAt:new Date().toISOString(),source:'SQLite order records; linear trend projection',metrics:{allTimeRevenue,allTimeOrders:orders.length,averageOrderValue:recognizedOrders.length?allTimeRevenue/recognizedOrders.length:0,latestMonthRevenue:current.revenue,previousMonthRevenue:previous.revenue,latestMonthOrders:current.orders},monthly:series,forecast,observations:orders.length?[]:['No order records are available yet; projections will appear after recorded sales.']};
+};
+app.get('/api/admin/insights', ...authenticate((req, res) => {
+  const insights=buildBusinessInsight();
+  const snapshots=database.prepare('SELECT id,granularity,metrics_json AS metrics,created_by AS createdBy,created_at AS createdAt FROM insight_snapshots ORDER BY created_at DESC LIMIT 30').all() as {id:string;granularity:string;metrics:string;createdBy:string;createdAt:string}[];
+  res.json({ insights, snapshots:snapshots.map((s)=>({...s,metrics:JSON.parse(s.metrics)})) });
+}));
+app.post('/api/admin/insights/snapshots', ...authenticate((req, res) => {
+  const granularity=req.body?.granularity;
+  if(granularity!=='weekly'&&granularity!=='monthly') fail(400,'Snapshot cadence must be weekly or monthly');
+  const insights=buildBusinessInsight();const id=randomUUID();
+  database.prepare('INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)').run(id,granularity,JSON.stringify(insights),req.user!.id);
+  recordAdminActivity(req,'save_snapshot','business_insights',id,{granularity});
+  res.status(201).json({snapshot:{id,granularity,metrics:insights,createdBy:req.user!.id,createdAt:new Date().toISOString()}});
+}));
+
+app.get('/api/admin/campaign-performance', ...authenticate((req, res) => {
+  const rows=database.prepare(`SELECT coupon_code AS code,COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS discountGiven,COALESCE(SUM(order_total),0) AS attributedOrderValue,COUNT(DISTINCT user_id) AS customers,MAX(used_at) AS lastUsedAt FROM coupon_usages GROUP BY coupon_code ORDER BY redemptions DESC`).all();
+  const summary=database.prepare('SELECT COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS discountGiven,COALESCE(SUM(order_total),0) AS attributedOrderValue,COUNT(DISTINCT user_id) AS customers FROM coupon_usages').get();
+  res.json({campaigns:rows,summary,attributionSource:'Coupon redemption records linked to orders'});
+}));
+
+app.get('/api/admin/content/publications', ...authenticate((req, res) => {
+  const history=database.prepare('SELECT id,content_key AS contentKey,action,actor_id AS actorId,created_at AS createdAt FROM cms_publication_history ORDER BY created_at DESC LIMIT 100').all();
+  const bannerRows=database.prepare('SELECT id,data_json FROM home_banners ORDER BY position').all() as {id:string;data_json:string}[];
+  const now=Date.now();const schedules=bannerRows.map((row)=>{const banner=JSON.parse(row.data_json) as Record<string,unknown>;const starts=typeof banner.startsAt==='string'?Date.parse(banner.startsAt):NaN;const ends=typeof banner.endsAt==='string'?Date.parse(banner.endsAt):NaN;const state=banner.active===false?'paused':Number.isFinite(starts)&&starts>now?'scheduled':Number.isFinite(ends)&&ends<=now?'expired':'live';return {id:row.id,title:banner.title||row.id,state,startsAt:banner.startsAt||null,endsAt:banner.endsAt||null};});
+  res.json({history,schedules});
+}));
+
+app.get('/api/admin/search', ...authenticate((req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+  if (query.length < 2) return res.json({ results: [] });
+  const safeQuery = query.replace(/[\\%_]/g, '');
+  if (safeQuery.length < 2) return res.json({ results: [] });
+  const like = `%${safeQuery}%`;
+  const permissions = new Set(effectiveStaffPermissions(req.user!));
+  const results: {type:string;id:string;label:string;detail?:string;targetTab:string}[] = [];
+  if (permissions.has('manage_products')) for (const row of database.prepare('SELECT id,name,sku FROM products WHERE name LIKE ? OR id LIKE ? OR sku LIKE ? LIMIT 8').all(like,like,like) as {id:string;name:string;sku:string|null}[]) results.push({type:'Product',id:row.id,label:row.name,detail:row.sku||row.id,targetTab:'products'});
+  if (permissions.has('manage_orders')) for (const row of database.prepare('SELECT id,status FROM orders WHERE id LIKE ? ORDER BY created_at DESC LIMIT 8').all(like) as {id:string;status:string}[]) results.push({type:'Order',id:row.id,label:`Order ${row.id}`,detail:row.status,targetTab:'orders'});
+  if (permissions.has('manage_customers')) for (const row of database.prepare("SELECT id,name FROM users WHERE role='customer' AND (name LIKE ? OR id LIKE ?) LIMIT 8").all(like,like) as {id:string;name:string}[]) results.push({type:'Customer',id:row.id,label:row.name,detail:row.id,targetTab:'customers'});
+  if (permissions.has('manage_coupons')) for (const row of database.prepare('SELECT code FROM coupons WHERE code LIKE ? LIMIT 8').all(like) as {code:string}[]) results.push({type:'Coupon',id:row.code,label:row.code,targetTab:'coupons'});
+  if (permissions.has('manage_contact')) for (const row of database.prepare('SELECT id,subject,status FROM contact_inquiries WHERE subject LIKE ? OR id LIKE ? LIMIT 8').all(like,like) as {id:string;subject:string;status:string}[]) results.push({type:'Inquiry',id:row.id,label:row.subject||'Contact inquiry',detail:row.status,targetTab:'contact'});
+  if (permissions.has('manage_cms')) for (const row of searchCmsSettings(like)) results.push({type:'CMS content',id:row.key,label:row.key,targetTab:'siteContent'});
+  res.json({results:results.slice(0,30)});
+}));
+
+app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') {
+    fail(403, 'Administrator access is required');
+  }
+
+  const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+  const pageSize = Math.min(
+    100,
+    Math.max(1, Number.parseInt(String(req.query.pageSize || '20'), 10) || 20)
+  );
+
+  const action = String(req.query.action || '').trim();
+  const entity = String(req.query.entity || '').trim();
+  const actorId = String(req.query.actorId || '').trim();
+
+  const conditions: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (action) {
+    conditions.push('action = ?');
+    params.push(action);
+  }
+
+  if (entity) {
+    conditions.push('target_entity = ?');
+    params.push(entity);
+  }
+
+  if (actorId) {
+    conditions.push('actor_id = ?');
+    params.push(actorId);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const totalRow = database
+    .prepare(`SELECT COUNT(*) AS total FROM audit_logs ${where}`)
+    .get(...params) as { total: number };
+
+  const rows = database
+    .prepare(`
+      SELECT id, actor_id, actor_name, actor_role, action,
+             target_entity, target_id, metadata_json, ip_address, created_at
+      FROM audit_logs
+      ${where}
+      ORDER BY created_at DESC
+      LIMIT ? OFFSET ?
+    `)
+    .all(...params, pageSize, (page - 1) * pageSize) as Array<{
+      id: string;
+      actor_id: string;
+      actor_name: string;
+      actor_role: string;
+      action: string;
+      target_entity: string;
+      target_id: string;
+      metadata_json: string;
+      ip_address: string;
+      created_at: string;
+    }>;
+
+  const logs = rows.map((row) => {
+    let metadata: Record<string, unknown> = {};
+
+    try {
+      const parsed: unknown = JSON.parse(row.metadata_json || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        metadata = parsed as Record<string, unknown>;
+      }
+    } catch {
+      metadata = {};
+    }
+
+    return {
+      id: row.id,
+      actorId: row.actor_id,
+      actorName: row.actor_name,
+      actorRole: row.actor_role,
+      action: row.action,
+      targetEntity: row.target_entity,
+      targetId: row.target_id,
+      result: row.action === 'login.failed' ? 'failure' : 'success',
+      metadata,
+      ipAddress: row.ip_address || '',
+      createdAt: row.created_at
+    };
+  });
+
+  const actors = database.prepare(`
+    SELECT DISTINCT actor_id AS id, actor_name AS name
+    FROM audit_logs
+    ORDER BY actor_name
+  `).all() as Array<{ id: string; name: string }>;
+
+  const actions = (
+    database.prepare(`
+      SELECT DISTINCT action FROM audit_logs ORDER BY action
+    `).all() as Array<{ action: string }>
+  ).map((row) => row.action);
+
+  const entities = (
+    database.prepare(`
+      SELECT DISTINCT target_entity FROM audit_logs ORDER BY target_entity
+    `).all() as Array<{ target_entity: string }>
+  ).map((row) => row.target_entity);
+
+  res.json({
+    logs,
+    total: Number(totalRow.total || 0),
+    page,
+    pageSize,
+    actors,
+    actions,
+    entities
+  });
+}));
+
+
+const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    handler(req, res).catch(next);
+  };
+
+const isHttpsRequest = (req: Request) => req.secure;
+
+// Same-site Vite/API traffic uses Lax. Cross-site deployments must opt in explicitly;
+// Partitioned is only valid with Secure + SameSite=None.
+const cookieAttributes = (req: Request) => {
+  const crossSiteCookie = process.env.SESSION_COOKIE_SAMESITE?.toLowerCase() === 'none';
+  if (crossSiteCookie && isHttpsRequest(req)) return 'SameSite=None; Secure; Partitioned';
+  return isHttpsRequest(req) ? 'SameSite=Lax; Secure' : 'SameSite=Lax';
+};
+
+const setSessionCookie = (req: Request, res: Response, token: string) => {
+  res.setHeader(
+    'Set-Cookie',
+    `${sessionCookie}=${token}; HttpOnly; ${cookieAttributes(req)}; Path=/; Max-Age=${Math.floor(sessionLifetimeMs / 1000)}`
+  );
+};
+
+const clearSessionCookie = (req: Request, res: Response) => {
+  res.setHeader('Set-Cookie', `${sessionCookie}=; HttpOnly; ${cookieAttributes(req)}; Path=/; Max-Age=0`);
+};
+
+const issueSession = (userId: string, req: Request, res: Response) => {
+  const previousToken = getSessionToken(req);
+  if (previousToken) {
+    database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(previousToken));
+  }
+  const token = randomBytes(32).toString('hex');
+  database
+    .prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run(hashToken(token), userId, Date.now() + sessionLifetimeMs);
+  setSessionCookie(req, res, token);
+  return token;
+};
+
+const authAttempts = new Map<string, { count: number; resetAt: number }>();
+const authRateLimit = (req: Request, _res: Response, next: NextFunction) => {
+  const key = req.ip || 'unknown';
+  const now = Date.now();
+  const current = authAttempts.get(key);
+  if (!current || current.resetAt < now) {
+    authAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return next();
+  }
+  current.count += 1;
+  if (current.count > 20) return next(Object.assign(new Error('Too many sign-in attempts. Try again later.'), { status: 429 }));
+  next();
+};
+
+type ProductDbRow = {
+  id: string;
+  stock: number;
+  sku: string | null;
+  is_active: number | null;
+  low_stock_threshold: number | null;
+  updated_at: string | null;
+  data_json: string;
+};
+
+const hydrateProductRow = (row: ProductDbRow): Product => {
+  const parsed = JSON.parse(row.data_json) as Product;
+  const threshold =
+    row.low_stock_threshold !== null && row.low_stock_threshold !== undefined
+      ? Number(row.low_stock_threshold)
+      : (parsed.lowStockThreshold ?? 10);
+  const isActive =
+    row.is_active !== null && row.is_active !== undefined
+      ? row.is_active !== 0
+      : parsed.isActive !== false;
+  const updatedAt = row.updated_at || parsed.updatedAt || undefined;
+  return {
+    ...parsed,
+    sku: row.sku || parsed.sku || '',
+    isActive,
+    lowStockThreshold: threshold,
+    stockQuantity: Number(row.stock),
+    inStock: Number(row.stock) > 0,
+    updatedAt
+  };
+};
+
+const generateUniqueSku = (category: string): string => {
+  const prefix = category.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'ITEM';
+  for (let i = 0; i < 20; i++) {
+    const suffix = randomBytes(3).toString('hex').toUpperCase();
+    const candidate = `VY-${prefix}-${suffix}`;
+    const exists = database.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE').get(candidate);
+    if (!exists) return candidate;
+  }
+  return `VY-${prefix}-${Date.now().toString(36).toUpperCase()}`;
+};
+
+const recordInventoryLog = (entry: {
+  productId: string;
+  sku: string;
+  productName: string;
+  previousQuantity: number;
+  adjustedQuantity: number;
+  newQuantity: number;
+  reason: InventoryAdjustmentReason;
+  note?: string;
+  adminId?: string;
+  adminName?: string;
+  createdAt?: string;
+}): InventoryLog => {
+  const id = `INV-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+  const createdAt = entry.createdAt || new Date().toISOString();
+  database.prepare(`
+    INSERT INTO inventory_logs (
+      id, product_id, sku, product_name, previous_quantity, adjusted_quantity,
+      new_quantity, reason, note, admin_id, admin_name, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    entry.productId,
+    entry.sku,
+    entry.productName,
+    entry.previousQuantity,
+    entry.adjustedQuantity,
+    entry.newQuantity,
+    entry.reason,
+    entry.note || '',
+    entry.adminId || '',
+    entry.adminName || '',
+    createdAt
+  );
+  return {
+    id,
+    productId: entry.productId,
+    sku: entry.sku,
+    productName: entry.productName,
+    previousQuantity: entry.previousQuantity,
+    adjustedQuantity: entry.adjustedQuantity,
+    newQuantity: entry.newQuantity,
+    reason: entry.reason,
+    note: entry.note || undefined,
+    adminId: entry.adminId || undefined,
+    adminName: entry.adminName || undefined,
+    createdAt
+  };
+};
+
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', testMode: testDatabaseMode }));
+
+app.get('/api/products', (_req, res) => {
+  const rows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE COALESCE(is_active, 1) = 1'
+  ).all() as ProductDbRow[];
+  res.json(rows.map(hydrateProductRow));
+});
+
+app.get('/api/categories', (_req, res) => {
+  const rows = database.prepare('SELECT id, label, description, image FROM categories ORDER BY rowid').all();
+  res.json({ categories: rows });
+});
+
+app.get('/api/coupons', (_req, res) => {
+  const rows = database.prepare(`
+    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+    FROM coupons ORDER BY created_at DESC, rowid ASC
+  `).all() as CouponDbRow[];
+  const nowMs = Date.now();
+  const validOffers = rows
+    .map(hydrateCouponRow)
+    .filter((coupon) => isCouponCurrentlyOfferValid(coupon, nowMs));
+  res.json({ coupons: validOffers });
+});
+
+app.post('/api/coupons/validate', (req, res) => {
+  try {
+    const code = typeof req.body.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+    if (!code) fail(400, 'Enter a coupon code');
+
+    const rawItems = Array.isArray(req.body.items) ? req.body.items as { productId?: string; quantity?: number }[] : [];
+    const cartLines: { category: string; lineTotal: number }[] = [];
+    for (const item of rawItems) {
+      if (!item || typeof item.productId !== 'string') continue;
+      const qty = Number(item.quantity);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 99) continue;
+      const prodRow = database.prepare(
+        'SELECT data_json, COALESCE(is_active, 1) AS is_active FROM products WHERE id = ?'
+      ).get(item.productId) as { data_json: string; is_active: number } | undefined;
+      if (!prodRow || prodRow.is_active === 0) continue;
+      const product = JSON.parse(prodRow.data_json) as Product;
+      cartLines.push({
+        category: product.category,
+        lineTotal: product.discountPrice * qty
+      });
+    }
+
+    const sessionUser = getSessionUser(req);
+    const result = evaluateCouponForCart(code, cartLines, sessionUser?.id);
+    res.json({
+      valid: true,
+      coupon: result.coupon,
+      discountAmount: result.couponDiscount,
+      eligibleSubtotal: result.eligibleSubtotal
+    });
+  } catch (error) {
+    const err = error as ApiError;
+    res.status(err.status || 400).json({ error: err.message || 'This coupon could not be applied' });
+  }
+});
+
+app.get('/api/payments/config', (_req, res) => {
+  const { credentials, error } = getRazorpayCredentials();
+  res.json({
+    configured: Boolean(credentials),
+    keyId: credentials?.keyId || null,
+    diagnostics: razorpayCredentialDiagnostics,
+    ...(error ? { error } : {})
+  });
+});
+
+app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
+  const paymentMethod = req.body.paymentMethod;
+  const deliverySpeed = req.body.deliverySpeed;
+  const address = req.body.address as Address;
+  if (!['UPI', 'Card', 'Netbanking', 'Wallet'].includes(paymentMethod)) fail(400, 'Choose an online payment method');
+  if (!['standard', 'express'].includes(deliverySpeed)) fail(400, 'Choose a valid delivery speed');
+  const addressFields = ['fullName', 'phone', 'pincode', 'city', 'state', 'street'] as const;
+  if (!address || typeof address !== 'object' ||
+      addressFields.some((field) => typeof address[field] !== 'string' || !address[field].trim()) ||
+      !['Home', 'Work'].includes(address.type) ||
+      !/^\d{10,15}$/.test(address.phone.replace(/\D/g, '')) || !/^\d{6}$/.test(address.pincode)) {
+    fail(400, 'A complete delivery address with a valid phone number and 6-digit postal code is required');
+  }
+
+  const { credentials, error } = getRazorpayCredentials();
+  if (!credentials) {
+    return res.status(503).json({ error: `Online payments are unavailable. ${error} After updating .env, restart the API.` });
+  }
+  const checkout = {
+    address,
+    paymentMethod,
+    deliverySpeed,
+    couponCode: typeof req.body.couponCode === 'string' ? req.body.couponCode : undefined,
+    giftWrap: req.body.giftWrap === true
+  };
+  const amountPaise = calculateCheckoutAmountPaise(req.user!.id, checkout);
+  if (amountPaise < 100) fail(400, 'Online payment requires a minimum order total of ₹1');
+
+  const gatewayOrder = await razorpayRequest('/orders', 'POST', {
+    amount: amountPaise,
+    currency: 'INR',
+    receipt: `VYO-${randomUUID()}`,
+    notes: { userId: req.user!.id, paymentMethod }
+  });
+  const razorpayOrderId = String(gatewayOrder.id || '');
+  if (!razorpayOrderId) fail(502, 'Razorpay did not return a payment order. Please try again.');
+  database.prepare(`
+    INSERT INTO payment_intents (razorpay_order_id, user_id, amount_paise, data_json)
+    VALUES (?, ?, ?, ?)
+  `).run(razorpayOrderId, req.user!.id, amountPaise, JSON.stringify(checkout));
+  res.status(201).json({
+    razorpayOrderId,
+    amount: amountPaise,
+    currency: 'INR',
+    keyId: credentials.keyId
+  });
+}));
+
+app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (name.length < 2 || name.length > 100) fail(400, 'Enter your full name');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  if (phone && !/^\d{10,15}$/.test(phone)) fail(400, 'Enter a valid phone number');
+  if (!email && !phone) fail(400, 'Enter an email address or phone number');
+  if (password.length < 8 || password.length > 1024) fail(400, 'Password must be between 8 and 1024 characters');
+
+  const identity = email || phone;
+  const duplicate = database
+    .prepare('SELECT id FROM users WHERE (? <> \'\' AND email = ?) OR (? <> \'\' AND phone = ?)')
+    .get(email, email, phone, phone);
+  if (duplicate) fail(409, 'An account with that email or phone number already exists');
+
+  const id = randomUUID();
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const role = email && adminEmail && email === adminEmail ? 'admin' : 'customer';
+  const hash = await passwordHash(password);
+  database.prepare(
+    'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, name, email || `${identity}@phone.vyora.invalid`, phone, hash, role, 'Silver', '[]');
+  const sessionToken = issueSession(id, req, res);
+  res.status(201).json({ user: publicUser(userById(id)!), sessionToken });
+}));
+
+app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
+  const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!identity || !password || password.length > 1024) fail(400, 'Enter your email/phone and password');
+  const normalizedEmail = identity.toLowerCase();
+  const normalizedPhone = identity.replace(/\D/g, '');
+  const row = database.prepare(
+    'SELECT * FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
+  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as Record<string, unknown> | undefined;
+  if (row === undefined) return fail(401, 'The email/phone or password is incorrect');
+  if (!(await verifyPassword(password, String(row.password_hash)))) {
+    if (row.role === 'admin') database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.failed', 'admin_account', String(row.id), '{}', String(req.ip || ''));
+    return fail(401, 'The email/phone or password is incorrect');
+  }
+  if (Number(row.is_active ?? 1) === 0) {
+    return fail(403, 'Your account has been deactivated. Please contact VYORA support for assistance.');
+  }
+  database.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), String(row.id));
+  if (row.role === 'admin') {
+    database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.success', 'admin_account', String(row.id), '{}', String(req.ip || ''));
+  }
+  const sessionToken = issueSession(String(row.id), req, res);
+  res.json({ user: publicUser(userById(String(row.id))!), sessionToken });
+}));
+
+app.get('/api/auth/me', ...authenticate((req, res) => res.json({ user: req.user })));
+
+app.post('/api/auth/password', ...authenticate(async (req, res) => {
+  const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
+  if (!currentPassword || newPassword.length < 12 || newPassword.length > 1024) fail(400, 'Enter your current password and a new password of at least 12 characters');
+  const row = userById(req.user!.id);
+  if (!row) return fail(403, 'Current password is incorrect');
+  if (!(await verifyPassword(currentPassword, String(row.password_hash)))) fail(403, 'Current password is incorrect');
+  if (await verifyPassword(newPassword, String(row.password_hash))) fail(400, 'Choose a password different from your current password');
+  const newHash = await passwordHash(newPassword);
+  database.prepare('UPDATE users SET password_hash=?, updated_at=? WHERE id=?').run(newHash, new Date().toISOString(), req.user!.id);
+  database.prepare('DELETE FROM sessions WHERE user_id=?').run(req.user!.id);
+  const sessionToken = issueSession(req.user!.id, req, res);
+  if (req.user!.role === 'admin') recordAdminActivity(req, 'password.changed', 'admin_account', req.user!.id);
+  res.json({ success: true, sessionToken });
+}));
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = getSessionToken(req);
+  if (token) database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  clearSessionCookie(req, res);
+  res.json({ success: true });
+});
+
+app.patch('/api/auth/profile', ...authenticate((req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : req.user!.name;
+  const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : req.user!.phone;
+  const addresses = req.body.addresses;
+  if (name.length < 2 || name.length > 100) fail(400, 'Enter a valid name');
+  if (phone && !/^\d{10,15}$/.test(phone)) fail(400, 'Enter a valid phone number');
+  if (addresses !== undefined && (!Array.isArray(addresses) || addresses.some((address) =>
+    !address || typeof address.id !== 'string' || typeof address.fullName !== 'string' ||
+    typeof address.phone !== 'string' || typeof address.pincode !== 'string' ||
+    typeof address.city !== 'string' || typeof address.state !== 'string' ||
+    typeof address.street !== 'string' || !['Home', 'Work'].includes(address.type) ||
+    typeof address.isDefault !== 'boolean'
+  ))) fail(400, 'One or more delivery addresses are invalid');
+
+  const currentRow = userById(req.user!.id)!;
+  const savedAddresses = addresses === undefined
+    ? String(currentRow.addresses_json)
+    : JSON.stringify(addresses);
+  database.prepare('UPDATE users SET name = ?, phone = ?, addresses_json = ? WHERE id = ?')
+    .run(name, phone, savedAddresses, req.user!.id);
+  res.json({ user: publicUser(userById(req.user!.id)!) });
+}));
+
+app.get('/api/cart', ...authenticate((req, res) => {
+  const rows = database.prepare(`
+    SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color,
+           p.id, p.stock, p.sku, p.is_active, p.low_stock_threshold, p.updated_at, p.data_json
+    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
+  `).all(req.user!.id) as (ProductDbRow & {
+    item_id: string; product_id: string; quantity: number; selected_size: string | null;
+    selected_color: string | null;
+  })[];
+  const items: CartItem[] = rows.map((row) => ({
+    id: row.item_id,
+    productId: row.product_id,
+    product: hydrateProductRow(row),
+    quantity: row.quantity,
+    selectedSize: row.selected_size || undefined,
+    selectedColor: row.selected_color || undefined
+  }));
+  res.json({ items });
+}));
+
+app.post('/api/cart/items', ...authenticate((req, res) => {
+  const productId = String(req.body.productId || '');
+  const quantity = Number(req.body.quantity);
+  const size = typeof req.body.size === 'string' ? req.body.size : undefined;
+  const color = typeof req.body.color === 'string' ? req.body.color : undefined;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) fail(400, 'Quantity must be between 1 and 99');
+  const row = database.prepare('SELECT stock, COALESCE(is_active, 1) AS is_active FROM products WHERE id = ?')
+    .get(productId) as { stock: number; is_active: number } | undefined;
+  if (row === undefined) return fail(404, 'Product not found');
+  if (row.is_active === 0) fail(409, 'This product is currently unavailable');
+  const itemId = `${productId}-${size || 'nosize'}-${color || 'nocolor'}`;
+  const existing = database.prepare('SELECT quantity FROM cart_items WHERE user_id = ? AND item_id = ?')
+    .get(req.user!.id, itemId) as { quantity: number } | undefined;
+  const nextQuantity = (existing?.quantity || 0) + quantity;
+  if (nextQuantity > row.stock) fail(409, 'The requested quantity is not available');
+  database.prepare(`
+    INSERT INTO cart_items (user_id, item_id, product_id, quantity, selected_size, selected_color)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, item_id) DO UPDATE SET quantity = excluded.quantity
+  `).run(req.user!.id, itemId, productId, nextQuantity, size || null, color || null);
+  res.status(201).json({ success: true });
+}));
+
+app.patch('/api/cart/items/:itemId', ...authenticate((req, res) => {
+  const quantity = Number(req.body.quantity);
+  const itemId = req.params.itemId;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) fail(400, 'Quantity must be between 1 and 99');
+  const row = database.prepare(`
+    SELECT c.product_id, p.stock FROM cart_items c JOIN products p ON p.id = c.product_id
+    WHERE c.user_id = ? AND c.item_id = ?
+  `).get(req.user!.id, itemId) as { product_id: string; stock: number } | undefined;
+  if (row === undefined) return fail(404, 'Cart item not found');
+  if (quantity > row.stock) fail(409, 'The requested quantity is not available');
+  database.prepare('UPDATE cart_items SET quantity = ? WHERE user_id = ? AND item_id = ?')
+    .run(quantity, req.user!.id, itemId);
+  res.json({ success: true });
+}));
+
+app.delete('/api/cart/items/:itemId', ...authenticate((req, res) => {
+  database.prepare('DELETE FROM cart_items WHERE user_id = ? AND item_id = ?').run(req.user!.id, req.params.itemId);
+  res.json({ success: true });
+}));
+
+app.get('/api/wishlist', ...authenticate((req, res) => {
+  const rows = database.prepare('SELECT product_id FROM wishlists WHERE user_id = ?').all(req.user!.id) as { product_id: string }[];
+  res.json({ productIds: rows.map((row) => row.product_id) });
+}));
+
+app.put('/api/wishlist', ...authenticate((req, res) => {
+  const productIds: unknown = req.body.productIds;
+  if (!Array.isArray(productIds) || productIds.some((id) => typeof id !== 'string')) fail(400, 'Wishlist is invalid');
+  const insert = database.prepare('INSERT OR IGNORE INTO wishlists (user_id, product_id) VALUES (?, ?)');
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('DELETE FROM wishlists WHERE user_id = ?').run(req.user!.id);
+    for (const id of [...new Set(productIds as string[])]) {
+      if (!database.prepare('SELECT id FROM products WHERE id = ?').get(id)) fail(400, 'Wishlist includes an unknown product');
+      insert.run(req.user!.id, id);
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  res.json({ productIds });
+}));
+
+// Timestamp helper sqliteTimestampToIso defined earlier in file
+
+const hydrateOrder = (
+  rawJson: string,
+  dbCreatedAt?: string | null,
+  customer?: { name?: string | null; email?: string | null; phone?: string | null }
+): Order => {
+  const order = JSON.parse(rawJson) as Order;
+  const createdAt = order.createdAt || sqliteTimestampToIso(dbCreatedAt);
+  const statusHistory = Array.isArray(order.statusHistory) && order.statusHistory.length > 0
+    ? order.statusHistory
+    : [{
+        status: order.status,
+        timestamp: createdAt || new Date().toISOString(),
+        note: 'Order recorded'
+      }];
+  const cleanEmail = customer?.email && !customer.email.endsWith('@phone.vyora.invalid')
+    ? customer.email
+    : order.customerEmail;
+  return {
+    ...order,
+    createdAt,
+    customerName: order.customerName || customer?.name || order.shippingAddress?.fullName,
+    customerEmail: cleanEmail,
+    customerPhone: order.customerPhone || customer?.phone || order.shippingAddress?.phone,
+    billingAddress: order.billingAddress || order.shippingAddress,
+    statusHistory,
+    shipment: order.shipment || {
+      courierName: order.courierName,
+      trackingNumber: order.trackingNumber,
+      shipmentStatus: order.status === 'cancelled'
+        ? 'cancelled'
+        : order.status === 'delivered'
+          ? 'delivered'
+          : order.status === 'out_for_delivery'
+            ? 'out_for_delivery'
+            : order.status === 'shipped'
+              ? 'dispatched'
+              : order.status === 'packed'
+                ? 'packed'
+                : 'pending',
+      estimatedDeliveryDate: order.estimatedDeliveryDate
+    }
+  };
+};
+
+const loadShipmentHistoryMap = (orderIds: string[]): Map<string, ShipmentHistoryEvent[]> => {
+  const result = new Map<string, ShipmentHistoryEvent[]>();
+  if (orderIds.length === 0) return result;
+  const placeholders = orderIds.map(() => '?').join(', ');
+  const rows = database.prepare(`
+    SELECT id, order_id, shipment_status, courier_name, tracking_number, dispatch_date,
+           estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
+    FROM shipment_history
+    WHERE order_id IN (${placeholders})
+    ORDER BY created_at ASC, rowid ASC
+  `).all(...orderIds) as {
+    id: string;
+    order_id: string;
+    shipment_status: string;
+    courier_name: string;
+    tracking_number: string;
+    dispatch_date: string;
+    estimated_delivery_date: string;
+    actual_delivery_date: string;
+    notes: string;
+    updated_by: string;
+    created_at: string;
+  }[];
+
+  for (const row of rows) {
+    const list = result.get(row.order_id) || [];
+    list.push({
+      id: row.id,
+      orderId: row.order_id,
+      shipmentStatus: row.shipment_status as ShipmentStatus,
+      courierName: row.courier_name || undefined,
+      trackingNumber: row.tracking_number || undefined,
+      dispatchDate: row.dispatch_date || undefined,
+      estimatedDeliveryDate: row.estimated_delivery_date || undefined,
+      actualDeliveryDate: row.actual_delivery_date || undefined,
+      notes: row.notes || undefined,
+      updatedBy: row.updated_by || undefined,
+      createdAt: sqliteTimestampToIso(row.created_at) || row.created_at
+    });
+    result.set(row.order_id, list);
+  }
+  return result;
+};
+
+const attachShipmentHistoryToOrders = (orders: Order[]): Order[] => {
+  if (orders.length === 0) return orders;
+  const historyMap = loadShipmentHistoryMap(orders.map((order) => order.id));
+  return orders.map((order) => {
+    const history = historyMap.get(order.id);
+    if (!history || history.length === 0) return order;
+    const latest = history[history.length - 1];
+    return {
+      ...order,
+      shipment: {
+        ...order.shipment,
+        actualDeliveryDate: order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate || latest.actualDeliveryDate,
+        shipmentHistory: history
+      }
+    };
+  });
+};
+
+const recordShipmentHistory = (entry: {
+  orderId: string;
+  shipmentStatus: ShipmentStatus;
+  courierName?: string;
+  trackingNumber?: string;
+  dispatchDate?: string;
+  estimatedDeliveryDate?: string;
+  actualDeliveryDate?: string;
+  notes?: string;
+  updatedBy?: string;
+  createdAt?: string;
+}) => {
+  const id = `SH-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+  const createdAt = entry.createdAt || new Date().toISOString();
+  database.prepare(`
+    INSERT INTO shipment_history (
+      id, order_id, shipment_status, courier_name, tracking_number, dispatch_date,
+      estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    entry.orderId,
+    entry.shipmentStatus,
+    entry.courierName || '',
+    entry.trackingNumber || '',
+    entry.dispatchDate || '',
+    entry.estimatedDeliveryDate || '',
+    entry.actualDeliveryDate || '',
+    entry.notes || '',
+    entry.updatedBy || '',
+    createdAt
+  );
+};
+
+app.get('/api/orders/cancellation-requests', ...authenticate((req, res) => {
+  const rows = database.prepare('SELECT * FROM order_cancellation_requests WHERE user_id = ? ORDER BY created_at DESC')
+    .all(req.user!.id);
+  res.json({ requests: rows });
+}));
+
+app.post('/api/orders/:orderId/cancellation-requests', ...authenticate((req, res) => {
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 8) fail(400, 'Please provide a cancellation reason (at least 8 characters).');
+  const row = database.prepare('SELECT id, user_id, data_json, created_at FROM orders WHERE id = ?')
+    .get(req.params.orderId) as {id:string;user_id:string;data_json:string;created_at:string}|undefined;
+  if (!row || row.user_id !== req.user!.id) return fail(404, 'Order not found.');
+  const order = hydrateOrder(row.data_json, row.created_at);
+  if (!['placed', 'confirmed', 'processing', 'packed'].includes(order.status)) {
+    fail(409, 'This order can no longer be cancelled online. Contact support if you need help.');
+  }
+  const existing = database.prepare("SELECT id FROM order_cancellation_requests WHERE order_id = ? AND status = 'pending'").get(order.id);
+  if (existing) fail(409, 'A cancellation request is already awaiting review.');
+  const id = `CAN-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+  const now = new Date().toISOString();
+  database.prepare('INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, order.id, req.user!.id, reason, 'pending', now, now);
+  res.status(201).json({ request: { id, orderId: order.id, reason, status: 'pending', createdAt: now } });
+}));
+
+app.get('/api/orders', ...authenticate((req, res) => {
+  if (req.user!.role === 'admin') {
+    assertStaffPermission(req, 'manage_orders');
+    const rows = database.prepare(`
+      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o
+      LEFT JOIN users u ON u.id = o.user_id
+      ORDER BY o.created_at DESC
+    `).all() as {
+      data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    }[];
+    const orders = attachShipmentHistoryToOrders(
+      rows.map((row) => hydrateOrder(row.data_json, row.created_at, {
+        name: row.user_name,
+        email: row.user_email,
+        phone: row.user_phone
+      }))
+    );
+    return res.json({ orders });
+  }
+  const rows = database.prepare('SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC')
+    .all(req.user!.id) as { data_json: string; created_at: string }[];
+  const orders = attachShipmentHistoryToOrders(
+    rows.map((row) => hydrateOrder(row.data_json, row.created_at))
+  );
+  res.json({ orders });
+}));
+
+app.get('/api/orders/:orderId', ...authenticate((req, res) => {
+  if (req.user!.role === 'admin') assertStaffPermission(req, 'manage_orders');
+  const row = database.prepare(`
+    SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+    FROM orders o
+    LEFT JOIN users u ON u.id = o.user_id
+    WHERE o.id = ?
+  `).get(req.params.orderId) as {
+    user_id: string; data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  } | undefined;
+  if (!row || (req.user!.role !== 'admin' && row.user_id !== req.user!.id)) {
+    return fail(404, 'Order not found');
+  }
+  const hydrated = hydrateOrder(row.data_json, row.created_at, req.user!.role === 'admin' ? {
+    name: row.user_name,
+    email: row.user_email,
+    phone: row.user_phone
+  } : undefined);
+  const [order] = attachShipmentHistoryToOrders([hydrated]);
+  res.json({ order });
+}));
+
+app.post('/api/orders', ...authenticate(async (req, res) => {
+  const idempotencyKey = typeof req.body.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+    fail(400, 'A valid checkout request key is required');
+  }
+  const previousOrder = database.prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?')
+    .get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+  if (previousOrder) {
+    return res.json({ order: JSON.parse(previousOrder.data_json) as Order });
+  }
+  let paymentIntent: { razorpay_order_id: string; amount_paise: number; data_json: string } | undefined;
+  if (req.body.paymentMethod !== 'COD') {
+    const razorpayOrderId = typeof req.body.razorpay_order_id === 'string' ? req.body.razorpay_order_id : '';
+    const razorpayPaymentId = typeof req.body.razorpay_payment_id === 'string' ? req.body.razorpay_payment_id : '';
+    const razorpaySignature = typeof req.body.razorpay_signature === 'string' ? req.body.razorpay_signature : '';
+    const { credentials, error } = getRazorpayCredentials();
+    if (!credentials) return fail(503, `Razorpay payment verification is unavailable. ${error} Restart the API after updating .env.`);
+    const intent = database.prepare(`
+      SELECT razorpay_order_id, amount_paise, data_json FROM payment_intents
+      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
+    `).get(razorpayOrderId, req.user!.id) as {
+      razorpay_order_id: string; amount_paise: number; data_json: string;
+    } | undefined;
+    if (!intent || !razorpayPaymentId || !razorpaySignature) {
+      return fail(400, 'A valid pending Razorpay payment is required');
+    }
+    paymentIntent = intent;
+    const expectedSignature = createHmac('sha256', credentials.keySecret)
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+      .digest();
+    const receivedSignature = Buffer.from(razorpaySignature, 'hex');
+    if (receivedSignature.length !== expectedSignature.length ||
+        !timingSafeEqual(receivedSignature, expectedSignature)) {
+      fail(400, 'Razorpay payment signature verification failed');
+    }
+    req.body = { ...JSON.parse(intent.data_json), razorpay_payment_id: razorpayPaymentId };
+  }
+
+  const address = req.body.address as Address;
+  let paymentMethod: Order['paymentMethod'] = req.body.paymentMethod;
+  const deliverySpeed = req.body.deliverySpeed;
+  const addressFields = ['fullName', 'phone', 'pincode', 'city', 'state', 'street'] as const;
+  if (!address || typeof address !== 'object' ||
+      addressFields.some((field) => typeof address[field] !== 'string' || !address[field].trim()) ||
+      !['Home', 'Work'].includes(address.type)) {
+    fail(400, 'A complete delivery address is required');
+  }
+  if (!/^\d{10,15}$/.test(address.phone.replace(/\D/g, '')) || !/^\d{6}$/.test(address.pincode)) {
+    fail(400, 'Enter a valid phone number and 6-digit postal code');
+  }
+  if (!['UPI', 'Card', 'Netbanking', 'Wallet', 'COD'].includes(paymentMethod)) fail(400, 'Choose a valid payment method');
+  if (!['standard', 'express'].includes(deliverySpeed)) fail(400, 'Choose a valid delivery speed');
+
+  const cartRows = database.prepare(`
+    SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
+    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
+  `).all(req.user!.id) as {
+    item_id: string; product_id: string; quantity: number; selected_size: string | null;
+    selected_color: string | null; data_json: string; stock: number; is_active: number;
+  }[];
+  if (cartRows.length === 0) fail(400, 'Your cart is empty');
+  if (cartRows.some((row) => row.is_active === 0)) fail(409, 'A product in your bag is no longer available');
+  if (cartRows.some((row) => row.quantity > row.stock)) fail(409, 'A cart item no longer has enough stock');
+
+  const products = cartRows.map((row) => JSON.parse(row.data_json) as Product);
+  const cartLines = cartRows.map((row, index) => ({
+    category: products[index].category,
+    lineTotal: products[index].discountPrice * row.quantity
+  }));
+  const subtotal = cartLines.reduce((sum, line) => sum + line.lineTotal, 0);
+  const discount = cartRows.reduce((sum, row, index) =>
+    sum + (products[index].originalPrice - products[index].discountPrice) * row.quantity, 0);
+  const couponCode = typeof req.body.couponCode === 'string' ? req.body.couponCode.trim().toUpperCase() : '';
+  const couponEvaluation = couponCode
+    ? evaluateCouponForCart(couponCode, cartLines, req.user!.id)
+    : null;
+  const coupon = couponEvaluation?.coupon;
+  const couponDiscount = couponEvaluation?.couponDiscount ?? 0;
+  const deliveryFee = deliverySpeed === 'express' ? 149 : subtotal > 999 ? 0 : 99;
+  const giftWrap = req.body.giftWrap === true;
+  const total = Math.max(0, subtotal - couponDiscount + deliveryFee + (giftWrap ? 99 : 0));
+  if (paymentIntent) {
+    const verifiedIntent = paymentIntent;
+    if (verifiedIntent.amount_paise !== Math.round(total * 100)) {
+      fail(409, 'Your cart changed after payment started. Please contact support before retrying.');
+    }
+    let payment = await razorpayRequest(`/payments/${encodeURIComponent(String(req.body.razorpay_payment_id))}`, 'GET') as {
+      order_id?: string; amount?: number; status?: string; id?: string; method?: string;
+    };
+    if (payment.order_id !== verifiedIntent.razorpay_order_id ||
+        payment.amount !== verifiedIntent.amount_paise) {
+      fail(400, 'Razorpay payment details do not match this order');
+    }
+    if (payment.status === 'authorized') {
+      payment = await razorpayRequest(`/payments/${encodeURIComponent(String(req.body.razorpay_payment_id))}/capture`, 'POST', {
+        amount: verifiedIntent.amount_paise,
+        currency: 'INR'
+      }) as typeof payment;
+    }
+    if (payment.status !== 'captured') fail(402, 'Razorpay has not captured this payment. Your order was not placed.');
+    let verifiedMethod: Exclude<Order['paymentMethod'], 'COD'>;
+    switch (payment.method) {
+      case 'upi':
+        verifiedMethod = 'UPI';
+        break;
+      case 'card':
+        verifiedMethod = 'Card';
+        break;
+      case 'netbanking':
+        verifiedMethod = 'Netbanking';
+        break;
+      case 'wallet':
+        verifiedMethod = 'Wallet';
+        break;
+      default:
+        return fail(402, 'Razorpay returned an unsupported payment method. Your order was not confirmed.');
+    }
+    paymentMethod = verifiedMethod;
+  }
+  const now = new Date();
+  const location = findLocationByCityOrState(`${address.city}, ${address.state}`);
+  const deliveryDays = location
+    ? deliverySpeed === 'express' ? location.expressDays : location.standardDays
+    : deliverySpeed === 'express' ? 2 : 4;
+  const deliveryDate = new Date(now.getTime() + deliveryDays * 86400000);
+  const id = `VYO-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
+  const createdAt = now.toISOString();
+  const estimatedDeliveryDate = deliveryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const order: Order = {
+    id,
+    date: now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    createdAt,
+    customerName: req.user!.name || address.fullName,
+    customerEmail: req.user!.email || undefined,
+    customerPhone: req.user!.phone || address.phone,
+    items: cartRows.map((row, index) => ({
+      productId: row.product_id,
+      name: products[index].name,
+      price: products[index].discountPrice,
+      quantity: row.quantity,
+      size: row.selected_size || undefined,
+      color: row.selected_color || undefined,
+      image: products[index].primaryImage
+    })),
+    subtotal,
+    discount,
+    couponApplied: coupon?.code,
+    couponDiscount,
+    giftWrap,
+    deliveryFee,
+    total,
+    paymentMethod,
+    paymentStatus: paymentIntent ? 'Paid' : 'Pending COD',
+    paymentId: paymentIntent ? String(req.body.razorpay_payment_id) : undefined,
+    paymentOrderId: paymentIntent?.razorpay_order_id,
+    shippingAddress: address,
+    billingAddress: address,
+    status: 'placed',
+    statusHistory: [{
+      status: 'placed',
+      timestamp: createdAt,
+      note: paymentIntent ? 'Order placed with verified Razorpay payment' : 'Order placed (Cash on Delivery)',
+      updatedBy: req.user!.name || 'Customer'
+    }],
+    shipment: {
+      shipmentStatus: 'pending',
+      estimatedDeliveryDate
+    },
+    estimatedDeliveryDate,
+  };
+
+  database.exec('BEGIN IMMEDIATE');
+  let paymentClaimed = false;
+  try {
+    const duplicateOrder = database.prepare(
+      'SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?'
+    ).get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+    if (duplicateOrder) {
+      database.exec('COMMIT');
+      return res.json({ order: JSON.parse(duplicateOrder.data_json) as Order });
+    }
+    if (paymentIntent) {
+      const claimedIntent = database.prepare(`
+        UPDATE payment_intents SET status = 'processing'
+        WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
+      `).run(paymentIntent.razorpay_order_id, req.user!.id);
+      if (Number(claimedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
+      paymentClaimed = true;
+    }
+    const activeUserRow = database.prepare('SELECT is_active FROM users WHERE id = ?')
+      .get(req.user!.id) as { is_active: number | null } | undefined;
+    if (!activeUserRow || Number(activeUserRow.is_active ?? 1) === 0) {
+      fail(403, 'Your account has been deactivated and cannot place orders.');
+    }
+    const orderStamp = new Date().toISOString();
+    if (coupon) {
+      if (coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
+        const currentUserUsage = database.prepare(
+          'SELECT COUNT(*) AS count FROM coupon_usages WHERE coupon_code = ? COLLATE NOCASE AND user_id = ?'
+        ).get(coupon.code, req.user!.id) as { count: number };
+        if (Number(currentUserUsage.count) >= coupon.perUserLimit) {
+          fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
+        }
+      }
+      const couponClaim = database.prepare(`
+        UPDATE coupons
+        SET used_count = used_count + 1, updated_at = ?
+        WHERE code = ? COLLATE NOCASE
+          AND COALESCE(is_active, 1) = 1
+          AND (usage_limit IS NULL OR used_count < usage_limit)
+      `).run(orderStamp, coupon.code);
+      if (Number(couponClaim.changes) !== 1) {
+        fail(409, 'This coupon is no longer available or has reached its usage limit');
+      }
+      const refreshedCouponRow = database.prepare(`
+        SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+        FROM coupons WHERE code = ? COLLATE NOCASE
+      `).get(coupon.code) as CouponDbRow;
+      const updatedCouponJson = hydrateCouponRow(refreshedCouponRow);
+      database.prepare('UPDATE coupons SET data_json = ? WHERE code = ? COLLATE NOCASE')
+        .run(JSON.stringify(updatedCouponJson), coupon.code);
+
+      const usageId = `CU-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+      database.prepare(`
+        INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        usageId,
+        coupon.code,
+        order.id,
+        req.user!.id,
+        req.user!.name || address.fullName,
+        req.user!.email || '',
+        couponDiscount,
+        total,
+        orderStamp
+      );
+    }
+
+    const insertOrder = database.prepare(
+      'INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)'
+    );
+    const updateStock = database.prepare(
+      'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ? AND COALESCE(is_active, 1) = 1'
+    );
+    for (const row of cartRows) {
+      const stockUpdate = updateStock.run(row.quantity, row.product_id, row.quantity);
+      if (Number(stockUpdate.changes) !== 1) fail(409, 'A cart item no longer has enough stock');
+      const current = database.prepare('SELECT stock, sku, data_json FROM products WHERE id = ?').get(row.product_id) as {
+        stock: number; sku: string | null; data_json: string;
+      };
+      const currentProduct = JSON.parse(current.data_json) as Product;
+      const newStock = Number(current.stock);
+      const prevStock = newStock + row.quantity;
+      currentProduct.stockQuantity = Math.max(0, newStock);
+      currentProduct.inStock = currentProduct.stockQuantity > 0;
+      currentProduct.updatedAt = orderStamp;
+      database.prepare('UPDATE products SET data_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(currentProduct), orderStamp, row.product_id);
+      recordInventoryLog({
+        productId: row.product_id,
+        sku: current.sku || currentProduct.sku || '',
+        productName: currentProduct.name,
+        previousQuantity: prevStock,
+        adjustedQuantity: -row.quantity,
+        newQuantity: currentProduct.stockQuantity,
+        reason: 'order_sale',
+        note: `Order #${order.id}`,
+        adminId: req.user!.id,
+        adminName: req.user!.name || 'Customer',
+        createdAt: orderStamp
+      });
+    }
+    insertOrder.run(order.id, req.user!.id, order.status, JSON.stringify(order), idempotencyKey);
+    if (paymentIntent) {
+      const completedIntent = database.prepare(`
+        UPDATE payment_intents SET status = 'completed', order_id = ?, payment_id = ?
+        WHERE razorpay_order_id = ? AND status = 'processing'
+      `).run(order.id, String(req.body.razorpay_payment_id), paymentIntent.razorpay_order_id);
+      if (Number(completedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
+    }
+    database.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user!.id);
+    database.prepare('UPDATE users SET club_points = club_points + ? WHERE id = ?')
+      .run(Math.round(total / 10), req.user!.id);
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    if (paymentIntent && paymentClaimed) {
+      try {
+        await razorpayRequest(`/payments/${encodeURIComponent(String(req.body.razorpay_payment_id))}/refund`, 'POST', {
+          amount: paymentIntent.amount_paise
+        });
+      } catch (refundError) {
+        console.error('Could not automatically refund a captured payment after order creation failed:', refundError);
+      }
+    }
+    throw error;
+  }
+  res.status(201).json({ order });
+}));
+
+const orderStatuses: OrderStatus[] = [
+  'placed', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'
+];
+
+const allowedOrderTransitions: Record<OrderStatus, OrderStatus[]> = {
+  placed: ['confirmed', 'processing', 'packed', 'cancelled'],
+  confirmed: ['processing', 'packed', 'cancelled'],
+  processing: ['packed', 'shipped', 'cancelled'],
+  packed: ['shipped', 'out_for_delivery', 'cancelled'],
+  shipped: ['out_for_delivery', 'delivered'],
+  out_for_delivery: ['delivered'],
+  delivered: [],
+  cancelled: []
+};
+
+app.get('/api/admin/cancellation-requests', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_orders');
+  const requests = database.prepare(`SELECT cr.*, u.name AS customer_name, u.email AS customer_email
+    FROM order_cancellation_requests cr LEFT JOIN users u ON u.id = cr.user_id
+    ORDER BY CASE cr.status WHEN 'pending' THEN 0 ELSE 1 END, cr.created_at DESC`).all();
+  res.json({ requests });
+}));
+
+app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_orders');
+  const decision = req.body.decision === 'approve' ? 'approved' : req.body.decision === 'reject' ? 'rejected' : '';
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+  if (!decision) fail(400, 'Choose approve or reject.');
+  if (decision === 'rejected' && note.length < 3) fail(400, 'A reason is required when rejecting a cancellation.');
+  const now = new Date().toISOString();
+  let result: { requestId: string; order: Order | null };
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const request = database.prepare("SELECT * FROM order_cancellation_requests WHERE id = ? AND status = 'pending'")
+      .get(req.params.requestId) as {id:string;order_id:string;reason:string}|undefined;
+    if (!request) return fail(404, 'Pending cancellation request not found.');
+    let updatedOrder: Order | null = null;
+    if (decision === 'approved') {
+      const orderRow = database.prepare('SELECT data_json, created_at FROM orders WHERE id = ?').get(request.order_id) as {data_json:string;created_at:string}|undefined;
+      if (!orderRow) return fail(404, 'Order no longer exists.');
+      const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
+      if (!(allowedOrderTransitions[order.status] || []).includes('cancelled')) fail(409, 'Order has moved beyond the cancellation window.');
+      if (!order.stockRestored) {
+        for (const item of order.items) {
+          const productRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?').get(item.productId) as {data_json:string;stock:number;sku:string|null}|undefined;
+          if (!productRow) continue;
+          const product = JSON.parse(productRow.data_json) as Product;
+          const nextStock = Number(productRow.stock) + item.quantity;
+          product.stockQuantity = nextStock; product.inStock = nextStock > 0; product.updatedAt = now;
+          database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(product), nextStock, now, item.productId);
+          recordInventoryLog({ productId:item.productId, sku:productRow.sku || product.sku || '', productName:product.name, previousQuantity:Number(productRow.stock), adjustedQuantity:item.quantity, newQuantity:nextStock, reason:'order_cancel_restock', note:`Order #${order.id} cancellation approved`, adminId:req.user!.id, adminName:req.user!.name || req.user!.email || 'Administrator', createdAt:now });
+        }
+        order.stockRestored = true;
+      }
+      order.status = 'cancelled'; order.cancelledAt = now; order.cancellationReason = request.reason;
+      order.shipment = { ...order.shipment, shipmentStatus:'cancelled' };
+      order.statusHistory = [...(order.statusHistory || []), { status:'cancelled', timestamp:now, note:`Customer cancellation approved: ${request.reason}`, updatedBy:req.user!.name || req.user!.email || 'Administrator' }];
+      database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?').run(order.status, JSON.stringify(order), request.order_id);
+      updatedOrder = order;
+    }
+    database.prepare('UPDATE order_cancellation_requests SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?').run(decision, note, now, request.id);
+    database.exec('COMMIT');
+    result = { requestId: request.id, order: updatedOrder };
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
+  recordAdminActivity(req, `order_cancellation.${decision}`, 'order', result.requestId, { note });
+  res.json({ ...result, status: decision });
+}));
+
+const humanizeOrderStatus = (status: string) =>
+  status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_orders');
+  const nextStatus = req.body.status as OrderStatus;
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+  if (!orderStatuses.includes(nextStatus)) fail(400, 'Invalid order status');
+
+  const nowIso = new Date().toISOString();
+  let updatedOrder: Order | null = null;
+  let previousStatusForAudit: OrderStatus | null = null;
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare(`
+      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o
+      LEFT JOIN users u ON u.id = o.user_id
+      WHERE o.id = ?
+    `).get(req.params.orderId) as {
+      data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    } | undefined;
+    if (row === undefined) return fail(404, 'Order not found');
+
+    const order = hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    });
+
+    if (order.status === nextStatus) {
+      database.exec('COMMIT');
+      return res.json({ order });
+    }
+
+    const allowed = allowedOrderTransitions[order.status] || [];
+    if (!allowed.includes(nextStatus)) {
+      fail(400, `Cannot change order from ${humanizeOrderStatus(order.status)} to ${humanizeOrderStatus(nextStatus)}.`);
+    }
+
+    const previousStatus = order.status;
+    previousStatusForAudit = previousStatus;
+    if (nextStatus === 'cancelled') {
+      if (!order.stockRestored) {
+        const restoreStock = database.prepare('UPDATE products SET stock = stock + ? WHERE id = ?');
+        for (const item of order.items) {
+          const prodRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?')
+            .get(item.productId) as { data_json: string; stock: number; sku: string | null } | undefined;
+          if (prodRow) {
+            const prevStock = Number(prodRow.stock);
+            restoreStock.run(item.quantity, item.productId);
+            const product = JSON.parse(prodRow.data_json) as Product;
+            product.stockQuantity = Math.max(0, prevStock + item.quantity);
+            product.inStock = product.stockQuantity > 0;
+            product.updatedAt = nowIso;
+            database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?')
+              .run(JSON.stringify(product), product.stockQuantity, nowIso, item.productId);
+            recordInventoryLog({
+              productId: item.productId,
+              sku: prodRow.sku || product.sku || '',
+              productName: product.name,
+              previousQuantity: prevStock,
+              adjustedQuantity: item.quantity,
+              newQuantity: product.stockQuantity,
+              reason: 'order_cancel_restock',
+              note: `Order #${order.id} cancelled`,
+              adminId: req.user!.id,
+              adminName: req.user!.name || req.user!.email || 'Administrator',
+              createdAt: nowIso
+            });
+          }
+        }
+        order.stockRestored = true;
+      }
+      order.cancelledAt = nowIso;
+      order.cancellationReason = note || 'Cancelled by store administrator';
+      order.shipment = {
+        ...order.shipment,
+        shipmentStatus: 'cancelled'
+      };
+    } else if (nextStatus === 'packed') {
+      order.shipment = {
+        ...order.shipment,
+        shipmentStatus: 'packed'
+      };
+    } else if (nextStatus === 'shipped') {
+      order.shipment = {
+        ...order.shipment,
+        shipmentStatus: 'dispatched',
+        dispatchDate: order.shipment?.dispatchDate || nowIso.slice(0, 10)
+      };
+    } else if (nextStatus === 'out_for_delivery') {
+      order.shipment = {
+        ...order.shipment,
+        shipmentStatus: 'out_for_delivery'
+      };
+    } else if (nextStatus === 'delivered') {
+      const actualDate = order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate || nowIso.slice(0, 10);
+      order.shipment = {
+        ...order.shipment,
+        shipmentStatus: 'delivered',
+        deliveredDate: actualDate,
+        actualDeliveryDate: actualDate
+      };
+    }
+
+    order.status = nextStatus;
+    order.statusHistory = [
+      ...(order.statusHistory || []),
+      {
+        status: nextStatus,
+        timestamp: nowIso,
+        note: note || (nextStatus === 'cancelled'
+          ? 'Order cancelled and eligible inventory restored'
+          : `Status updated to ${humanizeOrderStatus(nextStatus)}`),
+        updatedBy: req.user!.name || req.user!.email || 'Administrator'
+      }
+    ];
+
+    const result = database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ? AND status = ?')
+      .run(nextStatus, JSON.stringify(order), req.params.orderId, previousStatus);
+    if (Number(result.changes) !== 1) {
+      fail(409, 'Order status was updated concurrently. Please refresh and try again.');
+    }
+    if (['packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'].includes(nextStatus) && order.shipment?.shipmentStatus) {
+      recordShipmentHistory({
+        orderId: order.id,
+        shipmentStatus: order.shipment.shipmentStatus,
+        courierName: order.shipment.courierName || order.courierName,
+        trackingNumber: order.shipment.trackingNumber || order.trackingNumber,
+        dispatchDate: order.shipment.dispatchDate,
+        estimatedDeliveryDate: order.shipment.estimatedDeliveryDate || order.estimatedDeliveryDate,
+        actualDeliveryDate: order.shipment.actualDeliveryDate || order.shipment.deliveredDate,
+        notes: note || `Order status updated to ${humanizeOrderStatus(nextStatus)}`,
+        updatedBy: req.user!.name || req.user!.email || 'Administrator',
+        createdAt: nowIso
+      });
+    }
+    const [enriched] = attachShipmentHistoryToOrders([order]);
+    updatedOrder = enriched;
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  recordAdminActivity(req, 'order.status_updated', 'order', req.params.orderId, { previousStatus: previousStatusForAudit, status: nextStatus });
+  recordAdminActivity(req, 'shipment.updated', 'order', req.params.orderId, { status: updatedOrder?.shipment?.shipmentStatus || '' });
+  res.json({ order: updatedOrder });
+}));
+
+const allowedShipmentStatuses: ShipmentStatus[] = [
+  'pending', 'packed', 'dispatched', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'failed', 'cancelled'
+];
+
+const allowedShipmentTransitions: Record<ShipmentStatus, ShipmentStatus[]> = {
+  pending: ['packed', 'dispatched', 'shipped', 'in_transit', 'cancelled'],
+  packed: ['dispatched', 'shipped', 'in_transit', 'out_for_delivery', 'cancelled'],
+  dispatched: ['shipped', 'in_transit', 'out_for_delivery', 'delivered', 'failed'],
+  shipped: ['in_transit', 'out_for_delivery', 'delivered', 'failed'],
+  in_transit: ['out_for_delivery', 'delivered', 'failed'],
+  out_for_delivery: ['delivered', 'failed'],
+  failed: ['packed', 'dispatched', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'cancelled'],
+  delivered: [],
+  cancelled: []
+};
+
+app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_shipping');
+  const body = req.body as OrderShipmentInfo;
+  const nowIso = new Date().toISOString();
+  let updatedOrder: Order | null = null;
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare(`
+      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o
+      LEFT JOIN users u ON u.id = o.user_id
+      WHERE o.id = ?
+    `).get(req.params.orderId) as {
+      data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    } | undefined;
+    if (row === undefined) return fail(404, 'Order not found');
+
+    const order = hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    });
+    if (order.status === 'cancelled') {
+      fail(400, 'Cannot update shipment details on a cancelled order');
+    }
+
+    const currentShipmentStatus: ShipmentStatus = order.shipment?.shipmentStatus || 'pending';
+    let nextShipmentStatus = currentShipmentStatus;
+    if (body.shipmentStatus !== undefined) {
+      if (!allowedShipmentStatuses.includes(body.shipmentStatus)) {
+        fail(400, 'Invalid shipment status');
+      }
+      if (body.shipmentStatus !== currentShipmentStatus) {
+        const allowedNext = allowedShipmentTransitions[currentShipmentStatus] || [];
+        if (!allowedNext.includes(body.shipmentStatus)) {
+          fail(
+            400,
+            `Cannot change shipment from ${humanizeOrderStatus(currentShipmentStatus)} to ${humanizeOrderStatus(body.shipmentStatus)}.`
+          );
+        }
+        nextShipmentStatus = body.shipmentStatus;
+      }
+    }
+
+    const courierName = typeof body.courierName === 'string' ? body.courierName.trim().slice(0, 120) : order.shipment?.courierName;
+    const trackingNumber = typeof body.trackingNumber === 'string' ? body.trackingNumber.trim().slice(0, 120) : order.shipment?.trackingNumber;
+    const rawDispatchDate = typeof body.dispatchDate === 'string' ? body.dispatchDate.trim().slice(0, 40) : order.shipment?.dispatchDate;
+    const dispatchDate = rawDispatchDate ||
+      (['dispatched', 'shipped', 'in_transit'].includes(nextShipmentStatus) ? nowIso.slice(0, 10) : undefined);
+
+    const rawActualDeliveryDate = typeof body.actualDeliveryDate === 'string'
+      ? body.actualDeliveryDate.trim().slice(0, 40)
+      : typeof body.deliveredDate === 'string'
+        ? body.deliveredDate.trim().slice(0, 40)
+        : (order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate);
+    const actualDeliveryDate = nextShipmentStatus === 'delivered'
+      ? (rawActualDeliveryDate || nowIso.slice(0, 10))
+      : rawActualDeliveryDate;
+
+    const estimatedDeliveryDate = typeof body.estimatedDeliveryDate === 'string' && body.estimatedDeliveryDate.trim()
+      ? body.estimatedDeliveryDate.trim().slice(0, 60)
+      : order.estimatedDeliveryDate;
+    const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 300) : order.shipment?.notes;
+
+    const adminActor = req.user!.name || req.user!.email || 'Administrator';
+    order.courierName = courierName || undefined;
+    order.trackingNumber = trackingNumber || undefined;
+    order.estimatedDeliveryDate = estimatedDeliveryDate;
+    order.shipment = {
+      ...order.shipment,
+      courierName: courierName || undefined,
+      trackingNumber: trackingNumber || undefined,
+      shipmentStatus: nextShipmentStatus,
+      dispatchDate: dispatchDate || undefined,
+      estimatedDeliveryDate,
+      deliveredDate: actualDeliveryDate || undefined,
+      actualDeliveryDate: actualDeliveryDate || undefined,
+      notes: notes || undefined
+    };
+
+    // Safely synchronize Order status forward when shipment status advances
+    let syncedOrderStatus: OrderStatus | null = null;
+    if (nextShipmentStatus === 'packed' && ['placed', 'confirmed', 'processing'].includes(order.status)) {
+      syncedOrderStatus = 'packed';
+    } else if (
+      ['dispatched', 'shipped', 'in_transit'].includes(nextShipmentStatus) &&
+      ['placed', 'confirmed', 'processing', 'packed'].includes(order.status)
+    ) {
+      syncedOrderStatus = 'shipped';
+    } else if (
+      nextShipmentStatus === 'out_for_delivery' &&
+      ['placed', 'confirmed', 'processing', 'packed', 'shipped'].includes(order.status)
+    ) {
+      syncedOrderStatus = 'out_for_delivery';
+    } else if (
+      nextShipmentStatus === 'delivered' &&
+      order.status !== 'delivered' &&
+      order.status !== 'cancelled'
+    ) {
+      syncedOrderStatus = 'delivered';
+    }
+
+    if (syncedOrderStatus && syncedOrderStatus !== order.status) {
+      order.status = syncedOrderStatus;
+      order.statusHistory = [
+        ...(order.statusHistory || []),
+        {
+          status: syncedOrderStatus,
+          timestamp: nowIso,
+          note: notes || `Shipment updated to ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` via ${courierName}` : ''}`,
+          updatedBy: adminActor
+        }
+      ];
+    }
+
+    database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?')
+      .run(order.status, JSON.stringify(order), req.params.orderId);
+
+    recordShipmentHistory({
+      orderId: order.id,
+      shipmentStatus: nextShipmentStatus,
+      courierName: courierName || undefined,
+      trackingNumber: trackingNumber || undefined,
+      dispatchDate: dispatchDate || undefined,
+      estimatedDeliveryDate,
+      actualDeliveryDate: actualDeliveryDate || undefined,
+      notes: notes || `Shipment ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` · ${courierName}` : ''}${trackingNumber ? ` (${trackingNumber})` : ''}`,
+      updatedBy: adminActor,
+      createdAt: nowIso
+    });
+
+    const [enriched] = attachShipmentHistoryToOrders([order]);
+    updatedOrder = enriched;
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  res.json({ order: updatedOrder });
+}));
+
+const parseOrderTimeMs = (order: Order): number => {
+  if (order.createdAt) {
+    const ms = Date.parse(order.createdAt);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  const fallback = Date.parse(order.date);
+  return Number.isNaN(fallback) ? 0 : fallback;
+};
+
+const getIsoWeekKey = (date: Date) => {
+  const copy = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = copy.getUTCDay() || 7;
+  copy.setUTCDate(copy.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(copy.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((copy.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return {
+    key: `${copy.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`,
+    label: `W${weekNo} ${copy.getUTCFullYear()}`
+  };
+};
+
+app.get('/api/admin/summary', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const orderRows = database.prepare('SELECT data_json, created_at FROM orders ORDER BY created_at DESC')
+    .all() as { data_json: string; created_at: string }[];
+  const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
+  const productRows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+  ).all() as ProductDbRow[];
+  const products = productRows.map(hydrateProductRow);
+  const customers = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'customer'")
+    .get() as { count: number };
+  const recordedRevenue = orders.reduce((total, order) => total + Number(order.total || 0), 0);
+  res.json({
+    customers: customers.count,
+    products: products.length,
+    orders: orders.length,
+    revenue: recordedRevenue,
+    recentOrders: effectiveStaffPermissions(req.user!).includes('manage_orders') ? orders.slice(0, 6) : [],
+    lowStock: products
+      .filter((product) => product.stockQuantity < 15)
+      .sort((a, b) => a.stockQuantity - b.stockQuantity)
+      .slice(0, 8)
+  });
+}));
+
+app.get('/api/admin/analytics', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+
+  const rawRange = String(req.query.range || '30d');
+  const range: AnalyticsRange = ['today', 'yesterday', '7d', '30d', '90d', 'thisMonth', 'previousMonth', 'thisYear', '1y', 'all', 'custom'].includes(rawRange)
+    ? (rawRange as AnalyticsRange)
+    : '30d';
+  const rawGranularity = String(req.query.granularity || 'daily');
+  const granularity: AnalyticsGranularity = ['daily', 'weekly', 'monthly', 'yearly'].includes(rawGranularity)
+    ? (rawGranularity as AnalyticsGranularity)
+    : 'daily';
+
+  const now = new Date();
+  let startMs: number | null = null;
+  let endMs: number = now.getTime();
+  const queryStart = typeof req.query.startDate === 'string' ? req.query.startDate.trim() : '';
+  const queryEnd = typeof req.query.endDate === 'string' ? req.query.endDate.trim() : '';
+
+  if (range === 'custom') {
+    const parseDateOnly = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      const parsed = Date.parse(`${value}T00:00:00.000Z`);
+      return Number.isNaN(parsed) || new Date(parsed).toISOString().slice(0, 10) !== value ? null : parsed;
+    };
+    const parsedStart = parseDateOnly(queryStart) ?? fail(400, 'A valid custom start date is required');
+    startMs = parsedStart;
+    if (queryEnd) {
+      const parsedEnd = parseDateOnly(queryEnd) ?? fail(400, 'Custom end date must be valid');
+      if (parsedEnd < parsedStart) fail(400, 'Custom end date must not precede the start date');
+      endMs = parsedEnd + 86400000 - 1;
+    }
+  } else if (range === 'today') {
+    startMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  } else if (range === 'yesterday') {
+    startMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1);
+    endMs = startMs + 86400000 - 1;
+  } else if (range === 'thisMonth') {
+    startMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  } else if (range === 'previousMonth') {
+    startMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+    endMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 1;
+  } else if (range === 'thisYear') {
+    startMs = Date.UTC(now.getUTCFullYear(), 0, 1);
+  } else if (range === '7d') {
+    startMs = now.getTime() - 7 * 86400000;
+  } else if (range === '30d') {
+    startMs = now.getTime() - 30 * 86400000;
+  } else if (range === '90d') {
+    startMs = now.getTime() - 90 * 86400000;
+  } else if (range === '1y') {
+    startMs = now.getTime() - 365 * 86400000;
+  }
+
+  const orderRows = database.prepare(`
+    SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+    FROM orders o
+    LEFT JOIN users u ON u.id = o.user_id
+    ORDER BY o.created_at DESC
+  `).all() as {
+    user_id: string; data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  }[];
+
+  const allOrders = orderRows.map((row) => ({
+    userId: row.user_id,
+    order: hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    })
+  }));
+
+  const productRows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+  ).all() as ProductDbRow[];
+  const products = productRows.map(hydrateProductRow);
+  const productById = new Map(products.map((product) => [product.id, product]));
+
+  const categoryRows = database.prepare('SELECT id, label FROM categories').all() as { id: string; label: string }[];
+  const categoryLabelMap = new Map(categoryRows.map((row) => [row.id, row.label || row.id]));
+
+  const customerRows = database.prepare(`
+    SELECT id, name, email, phone, club_tier, created_at
+    FROM users
+    WHERE role = 'customer'
+    ORDER BY created_at DESC
+  `).all() as {
+    id: string; name: string; email: string; phone: string;
+    club_tier: string; created_at: string;
+  }[];
+
+  const inRange = (ms: number) => (startMs === null ? true : ms >= startMs && ms <= endMs);
+
+  const periodOrders = allOrders.filter(({ order }) => inRange(parseOrderTimeMs(order)));
+  const activeOrders = periodOrders.filter(({ order }) => order.status !== 'cancelled');
+  const cancelledInPeriod = periodOrders.filter(({ order }) => order.status === 'cancelled');
+
+  const recordedRevenue = periodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+  const totalRevenue = activeOrders.reduce((sum, { order }) => sum + order.total, 0);
+  const orderRevenue = totalRevenue;
+  const collectedRevenue = activeOrders
+    .filter(({ order }) => order.paymentStatus === 'Paid')
+    .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+  const pendingPayments = activeOrders
+    .filter(({ order }) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
+    .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+
+  const completedRefundRows = database.prepare(`
+    SELECT amount, completed_at
+    FROM refund_records
+    WHERE status IN ('successful', 'manually_completed')
+      AND completed_at IS NOT NULL
+  `).all() as { amount: number; completed_at: string | null }[];
+
+  const completedRefunds = completedRefundRows.reduce((sum, refund) => {
+    const iso = sqliteTimestampToIso(refund.completed_at);
+    const refundTime = iso ? Date.parse(iso) : Number.NaN;
+    return Number.isFinite(refundTime) && inRange(refundTime)
+      ? sum + Number(refund.amount || 0)
+      : sum;
+  }, 0);
+
+  const netCollectedRevenue = collectedRevenue - completedRefunds;
+
+  const grossRevenue = activeOrders.reduce(
+    (sum, { order }) => sum + order.subtotal + order.discount,
+    0
+  );
+  const cancelledRevenue = cancelledInPeriod.reduce((sum, { order }) => sum + order.total, 0);
+  const totalDiscounts = activeOrders.reduce((sum, { order }) => sum + order.discount + order.couponDiscount, 0);
+
+  const pendingOrders = periodOrders.filter(({ order }) => ['placed', 'confirmed'].includes(order.status)).length;
+  const processingOrders = periodOrders.filter(({ order }) => ['processing', 'packed'].includes(order.status)).length;
+  const shippedOrders = periodOrders.filter(({ order }) => ['shipped', 'out_for_delivery'].includes(order.status)).length;
+  const deliveredOrders = periodOrders.filter(({ order }) => order.status === 'delivered').length;
+  const cancelledOrders = cancelledInPeriod.length;
+
+  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
+  const lowStockList = products
+    .filter((product) => {
+      const threshold = Number.isInteger(product.lowStockThreshold)
+        ? Number(product.lowStockThreshold)
+        : defaultLowStockThreshold;
+      return product.stockQuantity > 0 && product.stockQuantity <= threshold;
+    })
+    .sort((a, b) => a.stockQuantity - b.stockQuantity);
+  const outOfStockCount = products.filter((product) => product.stockQuantity === 0).length;
+
+  let previousRevenue = 0;
+  let previousRecordedRevenue = 0;
+  let previousOrdersCount = 0;
+  let previousCustomersCount = 0;
+  let revenueChangePercent: number | null = null;
+  let recordedRevenueChangePercent: number | null = null;
+  let ordersChangePercent: number | null = null;
+  let customersChangePercent: number | null = null;
+
+  if (startMs !== null && endMs > startMs) {
+    const duration = endMs - startMs;
+    let prevStart = startMs - duration;
+    let prevEnd = startMs - 1;
+    if (range === 'today' || range === 'yesterday') {
+      prevStart = startMs - 86400000;
+      prevEnd = endMs - 86400000;
+    } else if (range === 'thisMonth') {
+      prevStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+      const previousMonthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 1;
+      prevEnd = Math.min(prevStart + duration, previousMonthEnd);
+    } else if (range === 'previousMonth') {
+      prevStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1);
+      prevEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) - 1;
+    } else if (range === 'thisYear') {
+      prevStart = Date.UTC(now.getUTCFullYear() - 1, 0, 1);
+      const endDate = new Date(endMs);
+      const previousMonthLastDay = new Date(Date.UTC(now.getUTCFullYear() - 1, endDate.getUTCMonth() + 1, 0)).getUTCDate();
+      prevEnd = Date.UTC(
+        now.getUTCFullYear() - 1,
+        endDate.getUTCMonth(),
+        Math.min(endDate.getUTCDate(), previousMonthLastDay),
+        endDate.getUTCHours(), endDate.getUTCMinutes(), endDate.getUTCSeconds(), endDate.getUTCMilliseconds()
+      );
+    }
+    const prevPeriodOrders = allOrders.filter(({ order }) => {
+      const ms = parseOrderTimeMs(order);
+      return ms >= prevStart && ms <= prevEnd;
+    });
+    const previousActiveOrders = prevPeriodOrders.filter(({ order }) => order.status !== 'cancelled');
+    previousRevenue = previousActiveOrders.reduce((sum, { order }) => sum + order.total, 0);
+    previousRecordedRevenue = prevPeriodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+    previousOrdersCount = prevPeriodOrders.length;
+    previousCustomersCount = customerRows.filter((customer) => {
+      const iso = sqliteTimestampToIso(customer.created_at);
+      const ms = iso ? Date.parse(iso) : 0;
+      return ms >= prevStart && ms <= prevEnd;
+    }).length;
+    const currentCustomersInRange = customerRows.filter((customer) => {
+      const iso = sqliteTimestampToIso(customer.created_at);
+      const ms = iso ? Date.parse(iso) : 0;
+      return ms >= startMs! && ms <= endMs;
+    }).length;
+
+    revenueChangePercent = previousRevenue > 0
+      ? Math.round(((totalRevenue - previousRevenue) / previousRevenue) * 1000) / 10
+      : null;
+    recordedRevenueChangePercent = previousRecordedRevenue > 0
+      ? Math.round(((recordedRevenue - previousRecordedRevenue) / previousRecordedRevenue) * 1000) / 10
+      : null;
+    ordersChangePercent = previousOrdersCount > 0
+      ? Math.round(((periodOrders.length - previousOrdersCount) / previousOrdersCount) * 1000) / 10
+      : null;
+    customersChangePercent = previousCustomersCount > 0
+      ? Math.round(((currentCustomersInRange - previousCustomersCount) / previousCustomersCount) * 1000) / 10
+      : null;
+  }
+
+  // Time-series buckets
+  const buckets = new Map<string, { key: string; label: string; revenue: number; orderRevenue: number; collectedRevenue: number; pendingPayments: number; cancelledRevenue: number; orders: number; cancelled: number }>();
+
+  const makeBucketInfo = (date: Date) => {
+    if (granularity === 'daily') {
+      const key = date.toISOString().slice(0, 10);
+      const label = date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      return { key, label };
+    }
+    if (granularity === 'weekly') {
+      return getIsoWeekKey(date);
+    }
+    if (granularity === 'monthly') {
+      const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+      return { key, label };
+    }
+    const key = String(date.getUTCFullYear());
+    return { key, label: key };
+  };
+
+  // Pre-seed zeroed buckets for recent daily/monthly windows so charts always render cleanly
+  if (granularity === 'daily') {
+    const days = range === 'today' || range === 'yesterday' ? 1
+      : range === '7d' ? 7
+        : range === '30d' ? 30
+          : range === '90d' ? 90
+            : range === 'thisMonth' ? now.getUTCDate()
+              : range === 'previousMonth' ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).getUTCDate()
+                : 14;
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(endMs - i * 86400000);
+      const info = makeBucketInfo(d);
+      if (!buckets.has(info.key)) {
+        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
+      }
+    }
+  } else if (granularity === 'monthly') {
+    const months = range === '1y' || range === 'all' ? 12 : 6;
+    for (let i = months - 1; i >= 0; i--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      const info = makeBucketInfo(d);
+      if (!buckets.has(info.key)) {
+        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
+      }
+    }
+  }
+
+  for (const { order } of periodOrders) {
+    const ms = parseOrderTimeMs(order);
+    if (!ms) continue;
+    const info = makeBucketInfo(new Date(ms));
+    const entry = buckets.get(info.key) || { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 };
+    entry.orders += 1;
+    if (order.status === 'cancelled') {
+      entry.cancelled += 1;
+      entry.cancelledRevenue += Number(order.total || 0);
+    } else {
+      const amount = Number(order.total || 0);
+      entry.revenue += amount;
+      entry.orderRevenue += amount;
+
+      if (order.paymentStatus === 'Paid') {
+        entry.collectedRevenue += amount;
+      } else if (order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending') {
+        entry.pendingPayments += amount;
+      }
+    }
+    buckets.set(info.key, entry);
+  }
+
+  const revenueSeries = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+  const customerBuckets = new Map<string, { key: string; label: string; customers: number }>();
+  for (const customer of customerRows) {
+    const iso = sqliteTimestampToIso(customer.created_at);
+    const createdAt = iso ? Date.parse(iso) : Number.NaN;
+    if (!Number.isFinite(createdAt) || !inRange(createdAt)) continue;
+    const bucket = makeBucketInfo(new Date(createdAt));
+    const item = customerBuckets.get(bucket.key) || { ...bucket, customers: 0 };
+    item.customers += 1;
+    customerBuckets.set(bucket.key, item);
+  }
+  const customerSeries = Array.from(customerBuckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+
+  // Category-wise sales & best-sellers from non-cancelled orders in period
+  const categoryStats = new Map<string, { categoryId: string; label: string; unitsSold: number; revenue: number; orderIds: Set<string> }>();
+  const productStats = new Map<string, { productId: string; name: string; category: string; image: string; unitsSold: number; revenue: number; currentStock: number }>();
+
+  for (const { order } of activeOrders) {
+    for (const item of order.items) {
+      const product = productById.get(item.productId);
+      const categoryId = product?.category || 'other';
+      const categoryLabel = categoryLabelMap.get(categoryId) || humanizeOrderStatus(categoryId);
+      const lineRevenue = item.price * item.quantity;
+
+      const catEntry = categoryStats.get(categoryId) || {
+        categoryId,
+        label: categoryLabel,
+        unitsSold: 0,
+        revenue: 0,
+        orderIds: new Set<string>()
+      };
+      catEntry.unitsSold += item.quantity;
+      catEntry.revenue += lineRevenue;
+      catEntry.orderIds.add(order.id);
+      categoryStats.set(categoryId, catEntry);
+
+      const prodEntry = productStats.get(item.productId) || {
+        productId: item.productId,
+        name: item.name,
+        category: categoryLabel,
+        image: product?.primaryImage || item.image || '',
+        unitsSold: 0,
+        revenue: 0,
+        currentStock: product?.stockQuantity ?? 0
+      };
+      prodEntry.unitsSold += item.quantity;
+      prodEntry.revenue += lineRevenue;
+      productStats.set(item.productId, prodEntry);
+    }
+  }
+
+  const categorySales = Array.from(categoryStats.values())
+    .map(({ orderIds, ...rest }) => ({ ...rest, ordersCount: orderIds.size }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  const bestSellers = Array.from(productStats.values())
+    .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
+    .slice(0, 8);
+
+  const customerSpendMap = new Map<string, { count: number; spent: number }>();
+  for (const { userId, order } of allOrders) {
+    const prev = customerSpendMap.get(userId) || { count: 0, spent: 0 };
+    prev.count += 1;
+    if (order.status !== 'cancelled') prev.spent += order.total;
+    customerSpendMap.set(userId, prev);
+  }
+
+  const recentCustomers = customerRows.slice(0, 8).map((customer) => {
+    const spend = customerSpendMap.get(customer.id) || { count: 0, spent: 0 };
+    return {
+      id: customer.id,
+      name: customer.name,
+      email: customer.email.endsWith('@phone.vyora.invalid') ? '' : customer.email,
+      phone: customer.phone || '',
+      clubTier: (customer.club_tier === 'Platinum' || customer.club_tier === 'Gold'
+        ? customer.club_tier
+        : 'Silver') as 'Silver' | 'Gold' | 'Platinum',
+      createdAt: sqliteTimestampToIso(customer.created_at) || customer.created_at,
+      orderCount: spend.count,
+      totalSpent: spend.spent
+    };
+  });
+
+  const payload: AdminAnalyticsData = {
+    range,
+    granularity,
+    startDate: queryStart || undefined,
+    endDate: queryEnd || undefined,
+    kpis: {
+      recordedRevenue,
+      totalRevenue,
+      orderRevenue,
+      collectedRevenue,
+      pendingPayments,
+      completedRefunds,
+      netCollectedRevenue,
+      grossRevenue,
+      cancelledRevenue,
+      totalDiscounts,
+      totalOrders: periodOrders.length,
+      totalCustomers: customerRows.length,
+      totalProducts: products.length,
+      pendingOrders,
+      processingOrders,
+      shippedOrders,
+      deliveredOrders,
+      cancelledOrders,
+      lowStockProducts: lowStockList.length,
+      outOfStockProducts: outOfStockCount,
+      avgOrderValue: activeOrders.length > 0 ? Math.round(totalRevenue / activeOrders.length) : 0
+    },
+    comparison: {
+      revenueChangePercent,
+      recordedRevenueChangePercent,
+      ordersChangePercent,
+      customersChangePercent,
+      previousRevenue,
+      previousOrders: previousOrdersCount,
+      previousCustomers: previousCustomersCount
+    },
+    revenueSeries,
+    customerSeries,
+    categorySales,
+    bestSellers,
+    recentOrders: periodOrders.slice(0, 6).map(({ order }) => order),
+    recentCustomers,
+    lowStock: products
+      .filter((product) => product.stockQuantity < 15)
+      .sort((a, b) => a.stockQuantity - b.stockQuantity)
+      .slice(0, 10)
+  };
+
+  if (!effectiveStaffPermissions(req.user!).includes('manage_orders')) payload.recentOrders = [];
+  if (!effectiveStaffPermissions(req.user!).includes('manage_customers')) payload.recentCustomers = [];
+
+  res.json(payload);
+}));
+
+// The current Inner dashboard consumes this stable, unfiltered overview contract.
+// Every metric comes from the same live SQLite tables used by the other admin APIs.
+app.get('/api/admin/overview', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'view_overview');
+  const orderRows = database.prepare('SELECT data_json, created_at FROM orders ORDER BY created_at DESC')
+    .all() as { data_json: string; created_at: string }[];
+  const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
+  const productRows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+  ).all() as ProductDbRow[];
+  const products = productRows.map(hydrateProductRow);
+  const customerRows = database.prepare(`
+    SELECT id, name, email, phone, club_tier, created_at
+    FROM users WHERE role = 'customer' ORDER BY created_at DESC
+  `).all() as { id: string; name: string; email: string; phone: string; club_tier: string; created_at: string }[];
+  const customerOrderRows = database.prepare(`
+    SELECT user_id, data_json, created_at FROM orders WHERE user_id IS NOT NULL
+  `).all() as { user_id: string; data_json: string; created_at: string }[];
+  const customerSpend = new Map<string, { orders: number; spend: number; lastOrder: string | null }>();
+  for (const row of customerOrderRows) {
+    const order = hydrateOrder(row.data_json, row.created_at);
+    const current = customerSpend.get(row.user_id) || { orders: 0, spend: 0, lastOrder: null };
+    current.orders += 1;
+    if (order.status !== 'cancelled') current.spend += Number(order.total || 0);
+    const time = parseOrderTimeMs(order);
+    if (!current.lastOrder || time > Date.parse(current.lastOrder)) current.lastOrder = order.createdAt || order.date;
+    customerSpend.set(row.user_id, current);
+  }
+  const categories = database.prepare('SELECT id, label FROM categories ORDER BY label COLLATE NOCASE')
+    .all() as { id: string; label: string }[];
+  const categoryCounts = new Map<string, number>();
+  for (const product of products) categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1);
+  const monthMap = new Map<string, { month: string; orders: number; revenue: number }>();
+  const now = new Date();
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const monthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
+    const key = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, '0')}`;
+    monthMap.set(key, { month: monthDate.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' }) + ` ${monthDate.getUTCFullYear()}`, orders: 0, revenue: 0 });
+  }
+  for (const order of orders) {
+    const timestamp = parseOrderTimeMs(order);
+    if (!timestamp) continue;
+    const date = new Date(timestamp);
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    const month = monthMap.get(key);
+    if (month) {
+      month.orders += 1;
+      if (order.status !== 'cancelled') {
+        month.revenue += Number(order.total || 0);
+      }
+    }
+  }
+  const pending = orders.filter((order) => ['placed', 'confirmed'].includes(order.status)).length;
+  res.json({
+    stats: {
+      revenue: orders.reduce(
+        (sum, order) => sum + (order.status !== 'cancelled' ? Number(order.total || 0) : 0),
+        0
+      ),
+      orders: orders.length,
+      customers: customerRows.length,
+      products: products.length,
+      lowStock: products.filter((product) => product.stockQuantity < 15).length,
+      pending
+    },
+    monthlySales: Array.from(monthMap.values()),
+    categories: categories.map((category) => ({ id: category.id, label: category.label, products: categoryCounts.get(category.id) || 0 })),
+    customers: customerRows.map((customer) => {
+      const activity = customerSpend.get(customer.id) || { orders: 0, spend: 0, lastOrder: null };
+      return {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email.endsWith('@phone.vyora.invalid') ? '' : customer.email,
+        phone: customer.phone || '',
+        tier: ['Silver', 'Gold', 'Platinum'].includes(customer.club_tier) ? customer.club_tier : 'Silver',
+        joined: sqliteTimestampToIso(customer.created_at) || customer.created_at,
+        orders: activity.orders,
+        spend: activity.spend,
+        lastOrder: activity.lastOrder
+      };
+    })
+  });
+}));
+
+const normalizeAndValidateSku = (rawSku: unknown, category: string, excludeProductId?: string): string => {
+  const cleaned = typeof rawSku === 'string' ? rawSku.trim().toUpperCase() : '';
+  const sku = cleaned || generateUniqueSku(category);
+  if (!/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(sku)) {
+    fail(400, 'SKU must be 2–40 characters using letters, numbers, hyphens, or underscores.');
+  }
+  const conflict = excludeProductId
+    ? database.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE AND id <> ?').get(sku, excludeProductId)
+    : database.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE').get(sku);
+  if (conflict) {
+    fail(409, `SKU "${sku}" is already assigned to another product.`);
+  }
+  return sku;
+};
+
+const saveProduct = (product: Product, isNew: boolean) => {
+  const isActiveInt = product.isActive === false ? 0 : 1;
+  const threshold = Number.isInteger(product.lowStockThreshold) ? Number(product.lowStockThreshold) : 10;
+  const updatedAt = product.updatedAt || new Date().toISOString();
+  const payload: Product = {
+    ...product,
+    isActive: isActiveInt === 1,
+    lowStockThreshold: threshold,
+    updatedAt
+  };
+  const statement = isNew
+    ? database.prepare(`
+        INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+    : database.prepare(`
+        UPDATE products
+        SET category = ?, name = ?, price = ?, stock = ?, sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ?
+        WHERE id = ?
+      `);
+  if (isNew) {
+    statement.run(
+      payload.id,
+      payload.category,
+      payload.name,
+      payload.discountPrice,
+      payload.stockQuantity,
+      payload.sku || '',
+      isActiveInt,
+      threshold,
+      updatedAt,
+      JSON.stringify(payload)
+    );
+  } else {
+    statement.run(
+      payload.category,
+      payload.name,
+      payload.discountPrice,
+      payload.stockQuantity,
+      payload.sku || '',
+      isActiveInt,
+      threshold,
+      updatedAt,
+      JSON.stringify(payload),
+      payload.id
+    );
+  }
+};
+
+app.get('/api/admin/products', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY updated_at DESC, rowid ASC'
+  ).all() as ProductDbRow[];
+  res.json({ products: rows.map(hydrateProductRow) });
+}));
+
+app.post('/api/admin/products', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const product = req.body as Product;
+  if (!product || typeof product.name !== 'string' || !product.name.trim() ||
+      product.name.length > 200 || typeof product.category !== 'string' ||
+      !database.prepare('SELECT id FROM categories WHERE id = ?').get(product.category) ||
+      !Number.isFinite(product.originalPrice) || product.originalPrice < 0 ||
+      !Number.isFinite(product.discountPrice) || product.discountPrice < 0 ||
+      product.discountPrice > product.originalPrice ||
+      !Number.isInteger(product.stockQuantity) || product.stockQuantity < 0 ||
+      !Array.isArray(product.images) || product.images.some((image) =>
+        typeof image !== 'string' || image.length > 500_000
+      )) {
+    fail(400, 'Product name, price, and stock are required');
+  }
+  const threshold = product.lowStockThreshold === undefined ? 10 : Number(product.lowStockThreshold);
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 10_000) {
+    fail(400, 'Low stock threshold must be a whole number between 0 and 10,000');
+  }
+
+  const nowIso = new Date().toISOString();
+  const sku = normalizeAndValidateSku(product.sku, product.category);
+  const saved: Product = {
+    ...product,
+    id: `vyo-${randomUUID()}`,
+    sku,
+    isActive: product.isActive !== false,
+    lowStockThreshold: threshold,
+    inStock: product.stockQuantity > 0,
+    updatedAt: nowIso
+  };
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    saveProduct(saved, true);
+    if (saved.stockQuantity > 0) {
+      recordInventoryLog({
+        productId: saved.id,
+        sku,
+        productName: saved.name,
+        previousQuantity: 0,
+        adjustedQuantity: saved.stockQuantity,
+        newQuantity: saved.stockQuantity,
+        reason: 'restock',
+        note: 'Initial product creation stock',
+        adminId: req.user!.id,
+        adminName: req.user!.name || req.user!.email || 'Administrator',
+        createdAt: nowIso
+      });
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  recordAdminActivity(req, 'product.created', 'product', saved.id, { productName: saved.name, category: saved.category, sku: saved.sku });
+  res.status(201).json({ product: saved });
+}));
+
+app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const product = req.body as Product;
+  if (!product || product.id !== req.params.productId || typeof product.name !== 'string' ||
+      !product.name.trim() || product.name.length > 200 ||
+      typeof product.category !== 'string' ||
+      !database.prepare('SELECT id FROM categories WHERE id = ?').get(product.category) ||
+      !Number.isFinite(product.originalPrice) || product.originalPrice < 0 ||
+      !Number.isFinite(product.discountPrice) || product.discountPrice < 0 ||
+      product.discountPrice > product.originalPrice ||
+      !Number.isInteger(product.stockQuantity) || product.stockQuantity < 0 ||
+      !Array.isArray(product.images) || product.images.some((image) =>
+        typeof image !== 'string' || image.length > 500_000
+      )) {
+    fail(400, 'Product update is invalid');
+  }
+  const existingRow = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold FROM products WHERE id = ?'
+  ).get(product.id) as {
+    id: string; stock: number; sku: string | null; is_active: number; low_stock_threshold: number;
+  } | undefined;
+  if (!existingRow) return fail(404, 'Product not found');
+
+  const threshold = product.lowStockThreshold === undefined
+    ? Number(existingRow.low_stock_threshold ?? 10)
+    : Number(product.lowStockThreshold);
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 10_000) {
+    fail(400, 'Low stock threshold must be a whole number between 0 and 10,000');
+  }
+
+  const nowIso = new Date().toISOString();
+  const sku = normalizeAndValidateSku(product.sku ?? existingRow.sku, product.category, product.id);
+  const updated: Product = {
+    ...product,
+    sku,
+    isActive: product.isActive === undefined ? existingRow.is_active !== 0 : product.isActive !== false,
+    lowStockThreshold: threshold,
+    inStock: product.stockQuantity > 0,
+    updatedAt: nowIso
+  };
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    saveProduct(updated, false);
+    recordAdminActivity(
+  req,
+  'product.updated',
+  'product',
+  updated.id,
+  {
+    productName: updated.name,
+    category: updated.category
+  }
+);
+    const delta = updated.stockQuantity - Number(existingRow.stock);
+    if (delta !== 0) {
+      recordInventoryLog({
+        productId: updated.id,
+        sku,
+        productName: updated.name,
+        previousQuantity: Number(existingRow.stock),
+        adjustedQuantity: delta,
+        newQuantity: updated.stockQuantity,
+        reason: 'manual',
+        note: 'Updated via product catalog editor',
+        adminId: req.user!.id,
+        adminName: req.user!.name || req.user!.email || 'Administrator',
+        createdAt: nowIso
+      });
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  res.json({ product: updated });
+}));
+
+app.patch('/api/admin/products/:productId/visibility', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the product is active');
+  const row = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
+  ).get(req.params.productId) as ProductDbRow | undefined;
+  if (!row) return fail(404, 'Product not found');
+
+  const nowIso = new Date().toISOString();
+  const product = hydrateProductRow(row);
+  product.isActive = req.body.isActive;
+  product.updatedAt = nowIso;
+  database.prepare('UPDATE products SET is_active = ?, updated_at = ?, data_json = ? WHERE id = ?')
+    .run(req.body.isActive ? 1 : 0, nowIso, JSON.stringify(product), req.params.productId);
+    recordAdminActivity(req, 'product.visibility_changed', 'product', product.id, {
+  productName: product.name,
+  isActive: product.isActive
+});
+  res.json({ product });
+}));
+
+app.patch('/api/admin/products/:productId/sku', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rawSku = typeof req.body.sku === 'string' ? req.body.sku.trim().toUpperCase() : '';
+  if (!rawSku) fail(400, 'Enter a valid SKU');
+  const row = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
+  ).get(req.params.productId) as ProductDbRow | undefined;
+  if (!row) return fail(404, 'Product not found');
+
+  const product = hydrateProductRow(row);
+  const sku = normalizeAndValidateSku(rawSku, product.category, product.id);
+  const nowIso = new Date().toISOString();
+  product.sku = sku;
+  product.updatedAt = nowIso;
+  database.prepare('UPDATE products SET sku = ?, updated_at = ?, data_json = ? WHERE id = ?')
+    .run(sku, nowIso, JSON.stringify(product), req.params.productId);
+  res.json({ product });
+}));
+
+app.patch('/api/admin/products/:productId/threshold', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const threshold = Number(req.body.lowStockThreshold);
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 10_000) {
+    fail(400, 'Low stock threshold must be a whole number between 0 and 10,000');
+  }
+  const row = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
+  ).get(req.params.productId) as ProductDbRow | undefined;
+  if (!row) return fail(404, 'Product not found');
+
+  const nowIso = new Date().toISOString();
+  const product = hydrateProductRow(row);
+  product.lowStockThreshold = threshold;
+  product.updatedAt = nowIso;
+  database.prepare('UPDATE products SET low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?')
+    .run(threshold, nowIso, JSON.stringify(product), req.params.productId);
+  res.json({ product });
+}));
+
+app.delete('/api/admin/products/:productId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const product = database.prepare('SELECT name,sku FROM products WHERE id=?').get(req.params.productId) as {name:string;sku:string|null}|undefined;
+  database.prepare('DELETE FROM cart_items WHERE product_id = ?').run(req.params.productId);
+  database.prepare('DELETE FROM wishlists WHERE product_id = ?').run(req.params.productId);
+  const result = database.prepare('DELETE FROM products WHERE id = ?').run(req.params.productId);
+  if (Number(result.changes) === 0) fail(404, 'Product not found');
+  recordAdminActivity(req, 'product.deleted', 'product', req.params.productId, { productName: product?.name || '', sku: product?.sku || '' });
+  res.json({ success: true });
+}));
+
+const mapInventoryLogRow = (row: {
+  id: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  previous_quantity: number;
+  adjusted_quantity: number;
+  new_quantity: number;
+  reason: string;
+  note: string;
+  admin_id: string;
+  admin_name: string;
+  created_at: string;
+}): InventoryLog => ({
+  id: row.id,
+  productId: row.product_id,
+  sku: row.sku,
+  productName: row.product_name,
+  previousQuantity: Number(row.previous_quantity),
+  adjustedQuantity: Number(row.adjusted_quantity),
+  newQuantity: Number(row.new_quantity),
+  reason: row.reason as InventoryAdjustmentReason,
+  note: row.note || undefined,
+  adminId: row.admin_id || undefined,
+  adminName: row.admin_name || undefined,
+  createdAt: sqliteTimestampToIso(row.created_at) || row.created_at
+});
+
+app.get('/api/admin/inventory', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY stock ASC, name ASC'
+  ).all() as ProductDbRow[];
+  const products = rows.map(hydrateProductRow);
+  const logRows = database.prepare(
+    'SELECT * FROM inventory_logs ORDER BY created_at DESC, rowid DESC LIMIT 100'
+  ).all() as Parameters<typeof mapInventoryLogRow>[0][];
+
+  const totalUnits = products.reduce((sum, item) => sum + item.stockQuantity, 0);
+  const activeSkus = products.filter((item) => item.isActive !== false).length;
+  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
+  const lowStockCount = products.filter(
+    (item) => item.stockQuantity > 0 && item.stockQuantity <= (item.lowStockThreshold || defaultLowStockThreshold)
+  ).length;
+  const outOfStockCount = products.filter((item) => item.stockQuantity === 0).length;
+
+  res.json({
+    summary: {
+      totalSkus: products.length,
+      activeSkus,
+      totalUnits,
+      lowStockCount,
+      outOfStockCount
+    },
+    products,
+    logs: logRows.map(mapInventoryLogRow)
+  });
+}));
+
+const adminAdjustmentReasons = new Set<InventoryAdjustmentReason>([
+  'restock',
+  'damaged',
+  'returned',
+  'correction',
+  'manual'
+]);
+
+app.post('/api/admin/inventory/adjust', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const productId = typeof req.body.productId === 'string' ? req.body.productId.trim() : '';
+  const adjustment = Number(req.body.adjustment);
+  const reason = req.body.reason as InventoryAdjustmentReason;
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+
+  if (!productId) fail(400, 'Select a product to adjust');
+  if (!Number.isInteger(adjustment) || adjustment === 0 || Math.abs(adjustment) > 100_000) {
+    fail(400, 'Enter a valid non-zero whole number adjustment');
+  }
+  if (!adminAdjustmentReasons.has(reason)) {
+    fail(400, 'Choose a valid inventory adjustment reason');
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedProduct: Product | null = null;
+  let logEntry: InventoryLog | null = null;
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare(
+      'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
+    ).get(productId) as ProductDbRow | undefined;
+    if (!row) return fail(404, 'Product not found');
+
+    const previousQuantity = Number(row.stock);
+    const newQuantity = previousQuantity + adjustment;
+    if (newQuantity < 0) {
+      fail(400, `Cannot reduce stock below 0. Available stock is ${previousQuantity}.`);
+    }
+
+    const product = hydrateProductRow(row);
+    product.stockQuantity = newQuantity;
+    product.inStock = newQuantity > 0;
+    product.updatedAt = nowIso;
+
+    database.prepare('UPDATE products SET stock = ?, updated_at = ?, data_json = ? WHERE id = ?')
+      .run(newQuantity, nowIso, JSON.stringify(product), productId);
+
+    logEntry = recordInventoryLog({
+      productId,
+      sku: product.sku || '',
+      productName: product.name,
+      previousQuantity,
+      adjustedQuantity: adjustment,
+      newQuantity,
+      reason,
+      note,
+      adminId: req.user!.id,
+      adminName: req.user!.name || req.user!.email || 'Administrator',
+      createdAt: nowIso
+    });
+    updatedProduct = product;
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+  recordAdminActivity(req, 'inventory.adjusted', 'product', productId, { productName: logEntry?.productName, adjustment, reason, newQuantity: logEntry?.newQuantity });
+
+  res.json({ product: updatedProduct, log: logEntry });
+}));
+
+app.get('/api/admin/inventory/logs', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const productId = typeof req.query.productId === 'string' ? req.query.productId.trim() : '';
+  const reason = typeof req.query.reason === 'string' ? req.query.reason.trim() : '';
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+  const rawLimit = Number(req.query.limit || 200);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 200;
+
+  let rows = database.prepare(
+    'SELECT * FROM inventory_logs ORDER BY created_at DESC, rowid DESC LIMIT ?'
+  ).all(limit) as Parameters<typeof mapInventoryLogRow>[0][];
+
+  if (productId) rows = rows.filter((r) => r.product_id === productId);
+  if (reason && reason !== 'all') rows = rows.filter((r) => r.reason === reason);
+  if (search) {
+    rows = rows.filter((r) =>
+      [r.product_name, r.sku, r.note, r.admin_name, r.reason].some((val) =>
+        (val || '').toLowerCase().includes(search)
+      )
+    );
+  }
+
+  res.json({ logs: rows.map(mapInventoryLogRow) });
+}));
+
+app.get('/api/admin/settings', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_settings');
+  res.json(readAdminSettings());
+}));
+
+app.put('/api/admin/settings', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_settings');
+  const threshold = Number(req.body?.lowStockThreshold);
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 500) fail(400, 'Low-stock threshold must be a whole number from 1 to 500');
+  const storeName = typeof req.body?.storeName === 'string' ? req.body.storeName.trim() : defaultAdminSettings.storeName;
+  const supportEmail = typeof req.body?.supportEmail === 'string' ? req.body.supportEmail.trim().toLowerCase() : defaultAdminSettings.supportEmail;
+  const supportPhone = typeof req.body?.supportPhone === 'string' ? req.body.supportPhone.trim() : defaultAdminSettings.supportPhone;
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : defaultAdminSettings.city;
+  const state = typeof req.body?.state === 'string' ? req.body.state.trim() : defaultAdminSettings.state;
+  const timezone = typeof req.body?.timezone === 'string' ? req.body.timezone.trim() : defaultAdminSettings.timezone;
+  if (storeName.length < 2 || storeName.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail) || supportEmail.length > 254 || supportPhone.length > 30 || city.length > 100 || state.length > 100 || timezone.length > 80) fail(400, 'Check the store name and contact details');
+  const updatedAt = new Date().toISOString();
+  const settings = { lowStockThreshold: threshold, storeName, supportEmail, supportPhone, city, state, timezone, currency: 'INR' as const, updatedAt };
+  writeCmsSettings('admin_settings', JSON.stringify(settings));
+  recordAdminActivity(req, 'settings.updated', 'admin_settings', 'low_stock_threshold', { lowStockThreshold: threshold });
+  res.json(settings);
+}));
+
+app.post('/api/admin/categories', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const id = typeof req.body.id === 'string' ? req.body.id.trim().toLowerCase() : '';
+  const label = typeof req.body.label === 'string' ? req.body.label.trim() : '';
+  const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+  const image = typeof req.body.image === 'string' ? req.body.image.trim() : '';
+  if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id) || id === 'all' ||
+      label.length < 2 || label.length > 100 || description.length > 1000 || image.length > 2000) {
+    fail(400, 'Category name, identifier, or description is invalid');
+  }
+  try {
+    database.prepare('INSERT INTO categories (id, label, description, image) VALUES (?, ?, ?, ?)')
+      .run(id, label, description, image);
+  } catch (error) {
+    if ((error as Error).message.includes('UNIQUE')) fail(409, 'A category with that identifier already exists');
+    throw error;
+  }
+  recordAdminActivity(req, 'category.created', 'category', id, { label });
+  res.status(201).json({ category: { id, label, description, image } });
+}));
+
+app.put('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const label = typeof req.body.label === 'string' ? req.body.label.trim() : '';
+  const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+  const image = typeof req.body.image === 'string' ? req.body.image.trim() : '';
+  if (label.length < 2 || label.length > 100 || description.length > 1000 || image.length > 2000) {
+    fail(400, 'Category name, description, or image is invalid');
+  }
+  const result = database.prepare(
+    'UPDATE categories SET label = ?, description = ?, image = ? WHERE id = ?'
+  ).run(label, description, image, req.params.categoryId);
+  if (Number(result.changes) === 0) fail(404, 'Category not found');
+  recordAdminActivity(req, 'category.updated', 'category', req.params.categoryId, { label });
+  res.json({ category: { id: req.params.categoryId, label, description, image } });
+}));
+
+app.delete('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const productCount = database.prepare('SELECT COUNT(*) AS count FROM products WHERE category = ?')
+    .get(req.params.categoryId) as { count: number };
+  if (productCount.count > 0) fail(409, 'Move or delete this category’s products before removing it');
+  const referencedCoupon = (database.prepare('SELECT code, data_json FROM coupons').all() as { code: string; data_json: string }[]).find((row) => {
+    try { const coupon = JSON.parse(row.data_json) as { applicableCategories?: unknown }; return Array.isArray(coupon.applicableCategories) && coupon.applicableCategories.includes(req.params.categoryId); }
+    catch { return false; }
+  });
+  if (referencedCoupon) fail(409, `Remove this category from coupon ${referencedCoupon.code} before deleting it`);
+  const referencedBanner = (database.prepare('SELECT id, data_json FROM home_banners').all() as { id: string; data_json: string }[]).find((row) => {
+    try { const banner = JSON.parse(row.data_json) as { category?: unknown; secondaryCategory?: unknown }; return banner.category === req.params.categoryId || banner.secondaryCategory === req.params.categoryId; }
+    catch { return false; }
+  });
+  if (referencedBanner) fail(409, `Remove this category from homepage campaign ${referencedBanner.id} before deleting it`);
+  const result = database.prepare('DELETE FROM categories WHERE id = ?').run(req.params.categoryId);
+  if (Number(result.changes) === 0) fail(404, 'Category not found');
+  recordAdminActivity(req, 'category.deleted', 'category', req.params.categoryId);
+  res.json({ success: true });
+}));
+
+// ==========================================
+// Phase 4: Admin Customer CRM APIs
+// ==========================================
+type UserDbSummaryRow = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  club_tier: string;
+  club_points: number;
+  addresses_json: string;
+  is_active: number | null;
+  created_at: string;
+  updated_at: string | null;
+};
+
+const buildAdminCustomer = (row: UserDbSummaryRow, userOrders: Order[]): AdminCustomer => {
+  const nonCancelled = userOrders.filter((o) => o.status !== 'cancelled');
+  const cancelled = userOrders.filter((o) => o.status === 'cancelled');
+  const lifetimeSpent = nonCancelled.reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const avgOrderValue = nonCancelled.length > 0 ? Math.round(lifetimeSpent / nonCancelled.length) : 0;
+  const sortedDates = userOrders
+    .map((o) => o.createdAt || sqliteTimestampToIso(o.date) || '')
+    .filter(Boolean)
+    .sort((a, b) => Date.parse(b) - Date.parse(a));
+  const addresses = JSON.parse(String(row.addresses_json || '[]')) as Address[];
+
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email.endsWith('@phone.vyora.invalid') ? '' : row.email,
+    phone: row.phone || '',
+    role: row.role === 'admin' ? 'admin' : 'customer',
+    clubTier: row.club_tier === 'Platinum' || row.club_tier === 'Gold' ? row.club_tier : 'Silver',
+    clubPoints: Number(row.club_points || 0),
+    isActive: row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0,
+    createdAt: sqliteTimestampToIso(row.created_at) || row.created_at,
+    updatedAt: sqliteTimestampToIso(row.updated_at) || undefined,
+    totalOrders: userOrders.length,
+    completedOrders: userOrders.filter((o) => o.status === 'delivered').length,
+    cancelledOrders: cancelled.length,
+    lifetimeSpent,
+    avgOrderValue,
+    lastOrderDate: sortedDates[0] || undefined,
+    addressCount: addresses.length
+  };
+};
+
+app.get('/api/admin/customers', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+
+  const userRows = database.prepare(`
+    SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
+    FROM users
+    WHERE role = 'customer'
+    ORDER BY created_at DESC
+  `).all() as UserDbSummaryRow[];
+
+  const orderRows = database.prepare('SELECT user_id, data_json, created_at FROM orders ORDER BY created_at DESC').all() as {
+    user_id: string;
+    data_json: string;
+    created_at: string;
+  }[];
+
+  const ordersByUser = new Map<string, Order[]>();
+  for (const r of orderRows) {
+    const list = ordersByUser.get(r.user_id) || [];
+    list.push(hydrateOrder(r.data_json, r.created_at));
+    ordersByUser.set(r.user_id, list);
+  }
+
+  const customers = userRows.map((u) => buildAdminCustomer(u, ordersByUser.get(u.id) || []));
+  const stats = {
+    totalCustomers: customers.length,
+    activeCustomers: customers.filter((c) => c.isActive).length,
+    inactiveCustomers: customers.filter((c) => !c.isActive).length,
+    totalLifetimeValue: customers.reduce((sum, c) => sum + c.lifetimeSpent, 0)
+  };
+
+  res.json({ customers, stats });
+}));
+
+app.get('/api/admin/customers/:customerId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+
+  const row = database.prepare(`
+    SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
+    FROM users WHERE id = ?
+  `).get(req.params.customerId) as UserDbSummaryRow | undefined;
+  if (!row) return fail(404, 'Customer not found');
+
+  const orderRows = database.prepare(
+    'SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC'
+  ).all(row.id) as { data_json: string; created_at: string }[];
+  const customerOrders = orderRows.map((o) => hydrateOrder(o.data_json, o.created_at, {
+    name: row.name,
+    email: row.email,
+    phone: row.phone
+  }));
+
+  const categoryRows = database.prepare('SELECT id, label FROM categories').all() as { id: string; label: string }[];
+  const categoryLabelMap = new Map(categoryRows.map((c) => [c.id, c.label || c.id]));
+  const productRows = database.prepare('SELECT id, category FROM products').all() as { id: string; category: string }[];
+  const productCategoryMap = new Map(productRows.map((p) => [p.id, p.category]));
+
+  const catTotals = new Map<string, { categoryId: string; label: string; ordersCount: number; totalSpent: number }>();
+  const paymentCounts = new Map<string, number>();
+  const couponsSet = new Set<string>();
+  let totalCouponSavings = 0;
+
+  for (const ord of customerOrders) {
+    paymentCounts.set(ord.paymentMethod, (paymentCounts.get(ord.paymentMethod) || 0) + 1);
+    if (ord.couponApplied) couponsSet.add(ord.couponApplied);
+    if (ord.status !== 'cancelled') {
+      totalCouponSavings += Number(ord.couponDiscount || 0);
+      const seenCatsInOrder = new Set<string>();
+      for (const item of ord.items) {
+        const catId = productCategoryMap.get(item.productId) || 'other';
+        const existing = catTotals.get(catId) || {
+          categoryId: catId,
+          label: categoryLabelMap.get(catId) || humanizeOrderStatus(catId),
+          ordersCount: 0,
+          totalSpent: 0
+        };
+        if (!seenCatsInOrder.has(catId)) {
+          existing.ordersCount += 1;
+          seenCatsInOrder.add(catId);
+        }
+        existing.totalSpent += item.price * item.quantity;
+        catTotals.set(catId, existing);
+      }
+    }
+  }
+
+  const baseCustomer = buildAdminCustomer(row, customerOrders);
+  const detail: AdminCustomerDetail = {
+    customer: {
+      ...baseCustomer,
+      addresses: JSON.parse(String(row.addresses_json || '[]')) as Address[]
+    },
+    orders: customerOrders,
+    insights: {
+      topCategories: Array.from(catTotals.values()).sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 5),
+      paymentMethods: Array.from(paymentCounts.entries())
+        .map(([method, count]) => ({ method, count }))
+        .sort((a, b) => b.count - a.count),
+      couponsUsed: Array.from(couponsSet),
+      totalCouponSavings
+    }
+  };
+
+  res.json(detail);
+}));
+
+app.patch('/api/admin/customers/:customerId/status', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the customer account is active');
+
+  if (req.params.customerId === req.user!.id && !req.body.isActive) {
+    fail(400, 'You cannot deactivate your own administrator account.');
+  }
+
+  const row = database.prepare(`
+    SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
+    FROM users WHERE id = ?
+  `).get(req.params.customerId) as UserDbSummaryRow | undefined;
+  if (!row) return fail(404, 'Customer not found');
+  if (row.role === 'admin') {
+    fail(403, 'Administrator accounts cannot be modified from Customer Management.');
+  }
+
+  const nowIso = new Date().toISOString();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?')
+      .run(req.body.isActive ? 1 : 0, nowIso, row.id);
+    if (!req.body.isActive) {
+      database.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  const refreshed = database.prepare(`
+    SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
+    FROM users WHERE id = ?
+  `).get(row.id) as UserDbSummaryRow;
+  const orderRows = database.prepare('SELECT data_json, created_at FROM orders WHERE user_id = ?').all(row.id) as {
+    data_json: string; created_at: string;
+  }[];
+  const customerOrders = orderRows.map((o) => hydrateOrder(o.data_json, o.created_at));
+  res.json({ customer: buildAdminCustomer(refreshed, customerOrders) });
+}));
+
+// ==========================================
+// Phase 4: Admin Advanced Coupon Management
+// ==========================================
+const parseAndValidateCouponBody = (body: Record<string, unknown>, existingCode?: string): Coupon => {
+  const code = (existingCode || (typeof body.code === 'string' ? body.code : '')).trim().toUpperCase();
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const discountType = body.discountType === 'fixed' ? 'fixed' : body.discountType === 'percentage' ? 'percentage' : null;
+  const discountValue = Number(body.discountValue);
+  const minOrderValue = Number(body.minOrderValue ?? 0);
+  const maxDiscount = body.maxDiscount === undefined || body.maxDiscount === null || body.maxDiscount === ''
+    ? undefined
+    : Number(body.maxDiscount);
+  const isActive = body.isActive === undefined ? true : Boolean(body.isActive);
+
+  const parseOptionalDate = (val: unknown, label: string): string | null => {
+    if (val === undefined || val === null || val === '') return null;
+    if (typeof val !== 'string') return fail(400, `${label} is invalid`);
+    const ms = Date.parse(val);
+    if (Number.isNaN(ms)) return fail(400, `${label} is invalid`);
+    return new Date(ms).toISOString();
+  };
+  const startsAt = parseOptionalDate(body.startsAt, 'Start date');
+  const expiresAt = parseOptionalDate(body.expiresAt, 'Expiry date');
+  if (startsAt && expiresAt && Date.parse(expiresAt) < Date.parse(startsAt)) {
+    fail(400, 'Expiry date cannot be earlier than start date');
+  }
+
+  const parseOptionalLimit = (val: unknown, label: string): number | null => {
+    if (val === undefined || val === null || val === '') return null;
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 1 || num > 1_000_000) {
+      fail(400, `${label} must be a positive whole number`);
+    }
+    return num;
+  };
+  const usageLimit = parseOptionalLimit(body.usageLimit, 'Total usage limit');
+  const perUserLimit = parseOptionalLimit(body.perUserLimit, 'Per-customer usage limit');
+
+  const applicableCategories = Array.isArray(body.applicableCategories)
+    ? [...new Set(body.applicableCategories.filter((c): c is string => typeof c === 'string' && c.trim().length > 0))]
+    : [];
+  for (const catId of applicableCategories) {
+    if (!database.prepare('SELECT id FROM categories WHERE id = ?').get(catId)) {
+      fail(400, `Unknown category restriction: ${catId}`);
+    }
+  }
+
+  if (
+    !/^[A-Z0-9_-]{3,30}$/.test(code) ||
+    !description ||
+    description.length > 250 ||
+    !discountType ||
+    !Number.isFinite(discountValue) ||
+    discountValue <= 0 ||
+    !Number.isFinite(minOrderValue) ||
+    minOrderValue < 0 ||
+    (discountType === 'percentage' && discountValue > 100) ||
+    (maxDiscount !== undefined && (!Number.isFinite(maxDiscount) || maxDiscount <= 0))
+  ) {
+    return fail(400, 'Coupon code, discount, and threshold details are invalid');
+  }
+
+  return {
+    code,
+    description,
+    discountType,
+    discountValue,
+    minOrderValue,
+    ...(maxDiscount !== undefined ? { maxDiscount } : {}),
+    isActive,
+    startsAt,
+    expiresAt,
+    usageLimit,
+    perUserLimit,
+    applicableCategories
+  };
+};
+
+app.get('/api/admin/coupons', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+
+  const couponRows = database.prepare(`
+    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+    FROM coupons ORDER BY created_at DESC, rowid ASC
+  `).all() as CouponDbRow[];
+  const coupons = couponRows.map(hydrateCouponRow);
+
+  const usageRows = database.prepare(`
+    SELECT id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at
+    FROM coupon_usages
+    ORDER BY used_at DESC, rowid DESC
+    LIMIT 200
+  `).all() as {
+    id: string;
+    coupon_code: string;
+    order_id: string;
+    user_id: string;
+    customer_name: string;
+    customer_email: string;
+    discount_amount: number;
+    order_total: number;
+    used_at: string;
+  }[];
+
+  const usages: CouponUsageRecord[] = usageRows.map((u) => ({
+    id: u.id,
+    couponCode: u.coupon_code.toUpperCase(),
+    orderId: u.order_id,
+    userId: u.user_id,
+    customerName: u.customer_name || 'Customer',
+    customerEmail: u.customer_email || '',
+    discountAmount: Number(u.discount_amount || 0),
+    orderTotal: Number(u.order_total || 0),
+    usedAt: sqliteTimestampToIso(u.used_at) || u.used_at
+  }));
+
+  const statsAgg = database.prepare(
+    'SELECT COUNT(*) AS count, COALESCE(SUM(discount_amount), 0) AS total_discount FROM coupon_usages'
+  ).get() as { count: number; total_discount: number };
+
+  const nowMs = Date.now();
+  const payload: AdminCouponSummary = {
+    coupons,
+    stats: {
+      totalCoupons: coupons.length,
+      activeCoupons: coupons.filter((c) => isCouponCurrentlyOfferValid(c, nowMs)).length,
+      totalRedemptions: Math.max(
+        Number(statsAgg.count || 0),
+        coupons.reduce((sum, c) => sum + (c.usedCount ?? 0), 0)
+      ),
+      totalDiscountGiven: Number(statsAgg.total_discount || 0)
+    },
+    usages
+  };
+
+  res.json(payload);
+}));
+
+app.post('/api/admin/coupons', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const validated = parseAndValidateCouponBody(req.body as Record<string, unknown>);
+  const nowIso = new Date().toISOString();
+  const coupon: Coupon = {
+    ...validated,
+    usedCount: 0,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+  try {
+    database.prepare(`
+      INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      coupon.code,
+      JSON.stringify(coupon),
+      coupon.isActive === false ? 0 : 1,
+      coupon.startsAt ?? null,
+      coupon.expiresAt ?? null,
+      coupon.usageLimit ?? null,
+      coupon.perUserLimit ?? null,
+      0,
+      nowIso,
+      nowIso
+    );
+  } catch (error) {
+    if ((error as Error).message.includes('UNIQUE') || (error as Error).message.includes('PRIMARY KEY')) {
+      fail(409, `Coupon code "${coupon.code}" already exists`);
+    }
+    throw error;
+  }
+  recordAdminActivity(req, 'coupon.created', 'coupon', coupon.code, { isActive: coupon.isActive !== false });
+  res.status(201).json({ coupon });
+}));
+
+app.put('/api/admin/coupons/:code', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const existing = database.prepare(`
+    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+    FROM coupons WHERE code = ? COLLATE NOCASE
+  `).get(req.params.code) as CouponDbRow | undefined;
+  if (!existing) return fail(404, 'Coupon not found');
+
+  const existingHydrated = hydrateCouponRow(existing);
+  const validated = parseAndValidateCouponBody(req.body as Record<string, unknown>, existing.code);
+  const nowIso = new Date().toISOString();
+  const updated: Coupon = {
+    ...validated,
+    usedCount: existingHydrated.usedCount ?? 0,
+    createdAt: existingHydrated.createdAt || nowIso,
+    updatedAt: nowIso
+  };
+
+  database.prepare(`
+    UPDATE coupons
+    SET data_json = ?, is_active = ?, starts_at = ?, expires_at = ?, usage_limit = ?, per_user_limit = ?, updated_at = ?
+    WHERE code = ? COLLATE NOCASE
+  `).run(
+    JSON.stringify(updated),
+    updated.isActive === false ? 0 : 1,
+    updated.startsAt ?? null,
+    updated.expiresAt ?? null,
+    updated.usageLimit ?? null,
+    updated.perUserLimit ?? null,
+    nowIso,
+    existing.code
+  );
+  recordAdminActivity(req, 'coupon.updated', 'coupon', existing.code, { isActive: updated.isActive !== false });
+  res.json({ coupon: updated });
+}));
+
+app.patch('/api/admin/coupons/:code/status', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the coupon is active');
+  const existing = database.prepare(`
+    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+    FROM coupons WHERE code = ? COLLATE NOCASE
+  `).get(req.params.code) as CouponDbRow | undefined;
+  if (!existing) return fail(404, 'Coupon not found');
+
+  const nowIso = new Date().toISOString();
+  const hydrated = hydrateCouponRow(existing);
+  const updated: Coupon = { ...hydrated, isActive: req.body.isActive, updatedAt: nowIso };
+  database.prepare('UPDATE coupons SET is_active = ?, updated_at = ?, data_json = ? WHERE code = ? COLLATE NOCASE')
+    .run(req.body.isActive ? 1 : 0, nowIso, JSON.stringify(updated), existing.code);
+  recordAdminActivity(req, 'coupon.status_updated', 'coupon', existing.code, { isActive: req.body.isActive });
+  res.json({ coupon: updated });
+}));
+
+app.delete('/api/admin/coupons/:code', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const result = database.prepare('DELETE FROM coupons WHERE code = ? COLLATE NOCASE').run(req.params.code);
+  if (Number(result.changes) === 0) fail(404, 'Coupon not found');
+  recordAdminActivity(req, 'coupon.deleted', 'coupon', req.params.code);
+  res.json({ success: true });
+}));
+
+// =========================================================================
+// Phase 5: Returns, Refunds & Shipping Management APIs
+// =========================================================================
+
+const RETURN_WINDOW_DAYS = 7;
+const validReturnReasons: ReturnReason[] = ['damaged', 'defective', 'wrong_item', 'missing_item', 'other'];
+const validReturnStatuses: ReturnStatus[] = ['pending', 'approved', 'rejected', 'received', 'inspected', 'refunded'];
+const allowedReturnTransitions: Record<ReturnStatus, ReturnStatus[]> = {
+  pending: ['approved', 'rejected'],
+  approved: ['received', 'rejected'],
+  received: ['inspected'],
+  inspected: [],
+  rejected: [],
+  refunded: []
+};
+
+type ReturnRequestDbRow = {
+  id: string;
+  order_id: string;
+  user_id: string;
+  status: string;
+  reason: string;
+  description: string;
+  admin_notes: string;
+  return_window_days: number;
+  delivered_at: string | null;
+  eligible_until: string | null;
+  estimated_refund_amount: number;
+  refunded_amount: number;
+  timeline_json: string;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+  rejected_at: string | null;
+  received_at: string | null;
+  inspected_at: string | null;
+  refunded_at: string | null;
+  customer_name?: string | null;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  order_data_json?: string | null;
+};
+
+type ReturnItemDbRow = {
+  id: string;
+  return_id: string;
+  order_id: string;
+  product_id: string;
+  product_name: string;
+  sku: string;
+  unit_price: number;
+  ordered_quantity: number;
+  requested_quantity: number;
+  received_quantity: number;
+  restockable_quantity: number;
+  damaged_quantity: number;
+  inspection_status: string;
+  restocked: number;
+  restocked_at: string | null;
+  inspected_by: string;
+};
+
+type RefundRecordDbRow = {
+  id: string;
+  order_id: string;
+  return_id: string | null;
+  user_id: string;
+  method: string;
+  status: string;
+  amount: number;
+  currency: string;
+  payment_id: string;
+  gateway_refund_id: string;
+  gateway_status: string;
+  reference_id: string;
+  idempotency_key: string;
+  notes: string;
+  processed_by: string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  customer_name?: string | null;
+  customer_email?: string | null;
+};
+
+const getOrderDeliveredTimestampIso = (order: Order): string | undefined => {
+  const shipmentDelivered = order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate;
+  if (shipmentDelivered) {
+    const parsed = Date.parse(shipmentDelivered.includes('T') ? shipmentDelivered : `${shipmentDelivered}T12:00:00.000Z`);
+    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  }
+  const deliveredEvent = [...(order.statusHistory || [])].reverse().find((ev) => ev.status === 'delivered');
+  if (deliveredEvent?.timestamp) {
+    const parsed = Date.parse(deliveredEvent.timestamp);
+    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  }
+  const historyRow = database.prepare(
+    "SELECT created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered' ORDER BY created_at DESC LIMIT 1"
+  ).get(order.id) as { created_at: string } | undefined;
+  if (historyRow?.created_at) {
+    return sqliteTimestampToIso(historyRow.created_at) || order.createdAt;
+  }
+  return order.createdAt;
+};
+
+const mapReturnItemRow = (row: ReturnItemDbRow): ReturnItem => ({
+  id: row.id,
+  returnId: row.return_id,
+  orderId: row.order_id,
+  productId: row.product_id,
+  productName: row.product_name,
+  sku: row.sku,
+  unitPrice: Number(row.unit_price),
+  orderedQuantity: Number(row.ordered_quantity),
+  requestedQuantity: Number(row.requested_quantity),
+  receivedQuantity: Number(row.received_quantity),
+  restockableQuantity: Number(row.restockable_quantity),
+  damagedQuantity: Number(row.damaged_quantity),
+  inspectionStatus: row.inspection_status as ReturnItemInspectionStatus,
+  restocked: Number(row.restocked) !== 0,
+  restockedAt: sqliteTimestampToIso(row.restocked_at),
+  inspectedBy: row.inspected_by || undefined
+});
+
+const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
+  if (rows.length === 0) return [];
+  const placeholders = rows.map(() => '?').join(', ');
+  const itemRows = database.prepare(
+    `SELECT * FROM return_items WHERE return_id IN (${placeholders}) ORDER BY rowid ASC`
+  ).all(...rows.map((r) => r.id)) as ReturnItemDbRow[];
+
+  const itemsByReturn = new Map<string, ReturnItem[]>();
+  for (const itemRow of itemRows) {
+    const list = itemsByReturn.get(itemRow.return_id) || [];
+    list.push(mapReturnItemRow(itemRow));
+    itemsByReturn.set(itemRow.return_id, list);
+  }
+
+  return rows.map((row) => {
+    const parsedOrder = row.order_data_json ? (JSON.parse(row.order_data_json) as Order) : null;
+    const cleanEmail =
+      row.customer_email && !row.customer_email.endsWith('@phone.vyora.invalid')
+        ? row.customer_email
+        : parsedOrder?.customerEmail || '';
+    let timeline: ReturnStatusEvent[] = [];
+    try {
+      timeline = JSON.parse(row.timeline_json || '[]') as ReturnStatusEvent[];
+    } catch {
+      timeline = [];
+    }
+    return {
+      id: row.id,
+      orderId: row.order_id,
+      userId: row.user_id,
+      customerName: row.customer_name || parsedOrder?.customerName || parsedOrder?.shippingAddress?.fullName || 'Customer',
+      customerEmail: cleanEmail,
+      customerPhone: row.customer_phone || parsedOrder?.customerPhone || parsedOrder?.shippingAddress?.phone || '',
+      status: row.status as ReturnStatus,
+      reason: row.reason as ReturnReason,
+      description: row.description || '',
+      adminNotes: row.admin_notes || '',
+      returnWindowDays: Number(row.return_window_days || RETURN_WINDOW_DAYS),
+      deliveredAt: sqliteTimestampToIso(row.delivered_at) || row.delivered_at || undefined,
+      eligibleUntil: sqliteTimestampToIso(row.eligible_until) || row.eligible_until || undefined,
+      estimatedRefundAmount: Number(row.estimated_refund_amount || 0),
+      refundedAmount: Number(row.refunded_amount || 0),
+      orderPaymentMethod: parsedOrder?.paymentMethod,
+      orderPaymentStatus: parsedOrder?.paymentStatus,
+      orderTotal: parsedOrder?.total,
+      items: itemsByReturn.get(row.id) || [],
+      timeline,
+      createdAt: sqliteTimestampToIso(row.created_at) || row.created_at,
+      updatedAt: sqliteTimestampToIso(row.updated_at) || row.updated_at,
+      approvedAt: sqliteTimestampToIso(row.approved_at),
+      rejectedAt: sqliteTimestampToIso(row.rejected_at),
+      receivedAt: sqliteTimestampToIso(row.received_at),
+      inspectedAt: sqliteTimestampToIso(row.inspected_at),
+      refundedAt: sqliteTimestampToIso(row.refunded_at)
+    };
+  });
+};
+
+const loadSingleReturnRequest = (returnId: string): ReturnRequest | null => {
+  const row = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
+    FROM return_requests rr
+    LEFT JOIN users u ON u.id = rr.user_id
+    LEFT JOIN orders o ON o.id = rr.order_id
+    WHERE rr.id = ?
+  `).get(returnId) as ReturnRequestDbRow | undefined;
+  if (!row) return null;
+  return hydrateReturnRequests([row])[0] || null;
+};
+
+const mapRefundRecordRow = (row: RefundRecordDbRow): RefundRecord => ({
+  id: row.id,
+  orderId: row.order_id,
+  returnId: row.return_id || undefined,
+  userId: row.user_id,
+  customerName: row.customer_name || 'Customer',
+  customerEmail:
+    row.customer_email && !row.customer_email.endsWith('@phone.vyora.invalid')
+      ? row.customer_email
+      : '',
+  method: row.method as RefundMethod,
+  status: row.status as RefundStatus,
+  amount: Number(row.amount),
+  currency: row.currency || 'INR',
+  paymentId: row.payment_id || undefined,
+  gatewayRefundId: row.gateway_refund_id || undefined,
+  gatewayStatus: row.gateway_status || undefined,
+  referenceId: row.reference_id || undefined,
+  idempotencyKey: row.idempotency_key,
+  notes: row.notes || '',
+  processedBy: row.processed_by || undefined,
+  createdAt: sqliteTimestampToIso(row.created_at) || row.created_at,
+  updatedAt: sqliteTimestampToIso(row.updated_at) || row.updated_at,
+  completedAt: sqliteTimestampToIso(row.completed_at)
+});
+
+const getCommittedOrderRefundTotals = (orderId: string) => {
+  const rows = database.prepare(
+    "SELECT status, amount FROM refund_records WHERE order_id = ? AND status IN ('successful', 'manually_completed', 'processing', 'pending')"
+  ).all(orderId) as { status: string; amount: number }[];
+
+  let settled = 0;
+  let pendingOrProcessing = 0;
+  for (const r of rows) {
+    const amt = Number(r.amount || 0);
+    if (r.status === 'successful' || r.status === 'manually_completed') {
+      settled += amt;
+    } else {
+      pendingOrProcessing += amt;
+    }
+  }
+  return {
+    settled: Math.round(settled * 100) / 100,
+    pendingOrProcessing: Math.round(pendingOrProcessing * 100) / 100,
+    committed: Math.round((settled + pendingOrProcessing) * 100) / 100
+  };
+};
+
+// Customer Return Endpoints
+app.get('/api/returns', ...authenticate((req, res) => {
+  const rows = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
+    FROM return_requests rr
+    LEFT JOIN users u ON u.id = rr.user_id
+    LEFT JOIN orders o ON o.id = rr.order_id
+    WHERE rr.user_id = ?
+    ORDER BY rr.created_at DESC, rr.rowid DESC
+  `).all(req.user!.id) as ReturnRequestDbRow[];
+  res.json({ returns: hydrateReturnRequests(rows) });
+}));
+
+app.get('/api/returns/:returnId', ...authenticate((req, res) => {
+  if (req.user!.role === 'admin') assertStaffPermission(req, 'manage_returns');
+  const rr = loadSingleReturnRequest(req.params.returnId);
+  if (!rr || (req.user!.role !== 'admin' && rr.userId !== req.user!.id)) {
+    return fail(404, 'Return request not found');
+  }
+  res.json({ returnRequest: rr });
+}));
+
+app.post('/api/returns', ...authenticate((req, res) => {
+  const orderId = typeof req.body.orderId === 'string' ? req.body.orderId.trim() : '';
+  const reason = req.body.reason as ReturnReason;
+  const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 600) : '';
+  const submittedItems = Array.isArray(req.body.items) ? req.body.items as { productId?: unknown; quantity?: unknown }[] : [];
+
+  if (!orderId) fail(400, 'Select an order for your return request');
+  if (!validReturnReasons.includes(reason)) {
+    fail(400, 'Select a valid return reason (damaged, defective, wrong item, missing item, or other)');
+  }
+  if (submittedItems.length === 0) {
+    fail(400, 'Select at least one item and quantity to return');
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const returnId = `RET-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const orderRow = database.prepare(
+      'SELECT id, user_id, status, data_json, created_at FROM orders WHERE id = ?'
+    ).get(orderId) as { id: string; user_id: string; status: string; data_json: string; created_at: string } | undefined;
+    if (!orderRow || orderRow.user_id !== req.user!.id) {
+      return fail(404, 'Order not found');
+    }
+
+    const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
+    if (order.status !== 'delivered') {
+      fail(400, 'Return requests can only be submitted for delivered orders.');
+    }
+
+    const deliveredIso = getOrderDeliveredTimestampIso(order) || nowIso;
+    const deliveredMs = Date.parse(deliveredIso);
+    const eligibleUntilMs = deliveredMs + RETURN_WINDOW_DAYS * 86400000;
+    const eligibleUntilIso = new Date(eligibleUntilMs).toISOString();
+    if (now.getTime() > eligibleUntilMs) {
+      fail(400, `The ${RETURN_WINDOW_DAYS}-day return window for order #${order.id} has closed.`);
+    }
+
+    // Aggregate quantities already requested for this order across non-rejected returns
+    const existingItemRows = database.prepare(`
+      SELECT ri.product_id, ri.requested_quantity
+      FROM return_items ri
+      JOIN return_requests rr ON rr.id = ri.return_id
+      WHERE rr.order_id = ? AND rr.status <> 'rejected'
+    `).all(order.id) as { product_id: string; requested_quantity: number }[];
+    const alreadyRequestedMap = new Map<string, number>();
+    for (const r of existingItemRows) {
+      alreadyRequestedMap.set(r.product_id, (alreadyRequestedMap.get(r.product_id) || 0) + Number(r.requested_quantity));
+    }
+
+    // Aggregate ordered quantities per productId on order
+    const orderItemByProduct = new Map<string, { name: string; price: number; orderedQty: number }>();
+    for (const item of order.items) {
+      const existing = orderItemByProduct.get(item.productId);
+      if (existing) {
+        existing.orderedQty += item.quantity;
+      } else {
+        orderItemByProduct.set(item.productId, {
+          name: item.name,
+          price: item.price,
+          orderedQty: item.quantity
+        });
+      }
+    }
+
+    const seenProducts = new Set<string>();
+    const validatedLines: {
+      productId: string;
+      productName: string;
+      sku: string;
+      unitPrice: number;
+      orderedQuantity: number;
+      requestedQuantity: number;
+    }[] = [];
+
+    for (const line of submittedItems) {
+      const productId = typeof line?.productId === 'string' ? line.productId.trim() : '';
+      const quantity = Number(line?.quantity);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1) {
+        fail(400, 'Return quantities must be whole numbers of 1 or more');
+      }
+      if (seenProducts.has(productId)) {
+        fail(400, 'Duplicate product lines are not allowed in a single return request');
+      }
+      seenProducts.add(productId);
+
+      const orderedInfo = orderItemByProduct.get(productId);
+      if (!orderedInfo) {
+        return fail(400, `Product ${productId} is not part of order #${order.id}`);
+      }
+      const alreadyRequested = alreadyRequestedMap.get(productId) || 0;
+      const remainingReturnable = Math.max(0, orderedInfo.orderedQty - alreadyRequested);
+      if (remainingReturnable <= 0) {
+        fail(409, `A return request has already been submitted for all quantities of "${orderedInfo.name}".`);
+      }
+      if (quantity > remainingReturnable) {
+        fail(
+          409,
+          `Only ${remainingReturnable} unit${remainingReturnable === 1 ? '' : 's'} of "${orderedInfo.name}" remain eligible for return.`
+        );
+      }
+
+      const prodRow = database.prepare('SELECT sku FROM products WHERE id = ?')
+        .get(productId) as { sku: string | null } | undefined;
+
+      validatedLines.push({
+        productId,
+        productName: orderedInfo.name,
+        sku: prodRow?.sku || '',
+        unitPrice: orderedInfo.price,
+        orderedQuantity: orderedInfo.orderedQty,
+        requestedQuantity: quantity
+      });
+    }
+
+    // Prorated refund estimate accounting for order coupon discount, capped at remaining order total
+    const orderItemsSubtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const netItemsRatio = orderItemsSubtotal > 0
+      ? Math.max(0, orderItemsSubtotal - (order.couponDiscount || 0)) / orderItemsSubtotal
+      : 1;
+    const requestedGross = validatedLines.reduce((sum, line) => sum + line.unitPrice * line.requestedQuantity, 0);
+    const { committed } = getCommittedOrderRefundTotals(order.id);
+    const remainingOrderRefundCap = Math.max(0, Math.round((order.total - committed) * 100) / 100);
+    const estimatedRefundAmount = Math.min(
+      remainingOrderRefundCap,
+      Math.round(requestedGross * netItemsRatio * 100) / 100
+    );
+
+    const timeline: ReturnStatusEvent[] = [{
+      status: 'pending',
+      timestamp: nowIso,
+      note: `Return requested by customer (${reason.replace(/_/g, ' ')})`,
+      updatedBy: req.user!.name || req.user!.email || 'Customer'
+    }];
+
+    database.prepare(`
+      INSERT INTO return_requests (
+        id, order_id, user_id, status, reason, description, admin_notes,
+        return_window_days, delivered_at, eligible_until, estimated_refund_amount,
+        refunded_amount, timeline_json, created_at, updated_at
+      ) VALUES (?, ?, ?, 'pending', ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?)
+    `).run(
+      returnId,
+      order.id,
+      req.user!.id,
+      reason,
+      description,
+      RETURN_WINDOW_DAYS,
+      deliveredIso,
+      eligibleUntilIso,
+      estimatedRefundAmount,
+      JSON.stringify(timeline),
+      nowIso,
+      nowIso
+    );
+
+    const insertReturnItem = database.prepare(`
+      INSERT INTO return_items (
+        id, return_id, order_id, product_id, product_name, sku, unit_price,
+        ordered_quantity, requested_quantity, received_quantity, restockable_quantity,
+        damaged_quantity, inspection_status, restocked, inspected_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 'pending_inspection', 0, '')
+    `);
+    for (const line of validatedLines) {
+      const itemRowId = `RI-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+      insertReturnItem.run(
+        itemRowId,
+        returnId,
+        order.id,
+        line.productId,
+        line.productName,
+        line.sku,
+        line.unitPrice,
+        line.orderedQuantity,
+        line.requestedQuantity
+      );
+    }
+
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  const returnRequest = loadSingleReturnRequest(returnId);
+  res.status(201).json({ returnRequest });
+}));
+
+// Admin Return Management & Inspection Endpoints
+app.get('/api/admin/returns', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
+    FROM return_requests rr
+    LEFT JOIN users u ON u.id = rr.user_id
+    LEFT JOIN orders o ON o.id = rr.order_id
+    ORDER BY rr.created_at DESC, rr.rowid DESC
+  `).all() as ReturnRequestDbRow[];
+
+  const returns = hydrateReturnRequests(rows);
+  const stats = {
+    totalReturns: returns.length,
+    pendingReturns: returns.filter((r) => r.status === 'pending').length,
+    approvedReturns: returns.filter((r) => r.status === 'approved').length,
+    receivedReturns: returns.filter((r) => r.status === 'received').length,
+    inspectedReturns: returns.filter((r) => r.status === 'inspected').length,
+    refundedReturns: returns.filter((r) => r.status === 'refunded').length,
+    rejectedReturns: returns.filter((r) => r.status === 'rejected').length,
+    pendingInspectionItems: returns.reduce(
+      (sum, r) =>
+        ['approved', 'received'].includes(r.status)
+          ? sum + r.items.filter((it) => it.inspectionStatus !== 'inspected').length
+          : sum,
+      0
+    )
+  };
+  res.json({ returns, stats });
+}));
+
+app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const nextStatus = req.body.status as ReturnStatus;
+  const adminNotes = typeof req.body.adminNotes === 'string' ? req.body.adminNotes.trim().slice(0, 500) : '';
+  if (!validReturnStatuses.includes(nextStatus)) {
+    fail(400, 'Invalid return status');
+  }
+
+  const nowIso = new Date().toISOString();
+  const actor = req.user!.name || req.user!.email || 'Administrator';
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare('SELECT * FROM return_requests WHERE id = ?')
+      .get(req.params.returnId) as ReturnRequestDbRow | undefined;
+    if (!row) return fail(404, 'Return request not found');
+
+    const currentStatus = row.status as ReturnStatus;
+    if (currentStatus === nextStatus) {
+      fail(409, `Return request is already marked as ${humanizeOrderStatus(currentStatus)}.`);
+    }
+    const allowed = allowedReturnTransitions[currentStatus] || [];
+    if (!allowed.includes(nextStatus)) {
+      fail(400, `Cannot change return request from ${humanizeOrderStatus(currentStatus)} to ${humanizeOrderStatus(nextStatus)}.`);
+    }
+
+    if (nextStatus === 'rejected' && !adminNotes) {
+      fail(400, 'Provide an explanation note when rejecting a return request.');
+    }
+
+    let timeline: ReturnStatusEvent[] = [];
+    try {
+      timeline = JSON.parse(row.timeline_json || '[]') as ReturnStatusEvent[];
+    } catch {
+      timeline = [];
+    }
+    timeline.push({
+      status: nextStatus,
+      timestamp: nowIso,
+      note: adminNotes || `Return ${humanizeOrderStatus(nextStatus)}`,
+      updatedBy: actor
+    });
+
+    database.prepare(`
+      UPDATE return_requests
+      SET status = ?,
+          admin_notes = COALESCE(NULLIF(?, ''), admin_notes),
+          timeline_json = ?,
+          updated_at = ?,
+          approved_at = CASE WHEN ? = 'approved' THEN COALESCE(approved_at, ?) ELSE approved_at END,
+          rejected_at = CASE WHEN ? = 'rejected' THEN COALESCE(rejected_at, ?) ELSE rejected_at END,
+          received_at = CASE WHEN ? = 'received' THEN COALESCE(received_at, ?) ELSE received_at END,
+          inspected_at = CASE WHEN ? = 'inspected' THEN COALESCE(inspected_at, ?) ELSE inspected_at END
+      WHERE id = ? AND status = ?
+    `).run(
+      nextStatus,
+      adminNotes,
+      JSON.stringify(timeline),
+      nowIso,
+      nextStatus, nowIso,
+      nextStatus, nowIso,
+      nextStatus, nowIso,
+      nextStatus, nowIso,
+      req.params.returnId,
+      currentStatus
+    );
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  recordAdminActivity(req, 'return.status_updated', 'return_request', req.params.returnId, { status: nextStatus });
+  res.json({ returnRequest: loadSingleReturnRequest(req.params.returnId) });
+}));
+
+app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const submittedItems = Array.isArray(req.body.items)
+    ? req.body.items as {
+        productId?: unknown;
+        receivedQuantity?: unknown;
+        restockableQuantity?: unknown;
+        damagedQuantity?: unknown;
+      }[]
+    : [];
+  const adminNotes = typeof req.body.adminNotes === 'string' ? req.body.adminNotes.trim().slice(0, 500) : '';
+  if (submittedItems.length === 0) {
+    fail(400, 'Provide inspection quantities for returned items');
+  }
+
+  const nowIso = new Date().toISOString();
+  const actor = req.user!.name || req.user!.email || 'Administrator';
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const rrRow = database.prepare('SELECT * FROM return_requests WHERE id = ?')
+      .get(req.params.returnId) as ReturnRequestDbRow | undefined;
+    if (!rrRow) return fail(404, 'Return request not found');
+
+    if (!['approved', 'received', 'inspected'].includes(rrRow.status)) {
+      fail(400, `Cannot inspect items while return request is in ${humanizeOrderStatus(rrRow.status)} state.`);
+    }
+
+    const dbItems = database.prepare('SELECT * FROM return_items WHERE return_id = ?')
+      .all(req.params.returnId) as ReturnItemDbRow[];
+    const itemByProduct = new Map<string, ReturnItemDbRow>(dbItems.map((it) => [it.product_id, it]));
+
+    let totalRestockedThisPass = 0;
+    let totalDamagedThisPass = 0;
+
+    for (const input of submittedItems) {
+      const productId = typeof input?.productId === 'string' ? input.productId.trim() : '';
+      const receivedQty = Number(input?.receivedQuantity);
+      const restockableQty = Number(input?.restockableQuantity);
+      const damagedQty = Number(input?.damagedQuantity);
+
+      const existingItem = itemByProduct.get(productId);
+      if (!existingItem) return fail(400, `Product ${productId} does not belong to return #${rrRow.id}`);
+
+      if (
+        !Number.isInteger(receivedQty) || receivedQty < 0 ||
+        !Number.isInteger(restockableQty) || restockableQty < 0 ||
+        !Number.isInteger(damagedQty) || damagedQty < 0
+      ) {
+        fail(400, 'Inspection quantities must be non-negative whole numbers');
+      }
+      if (receivedQty > existingItem.requested_quantity) {
+        fail(400, `Received quantity for "${existingItem.product_name}" cannot exceed requested return quantity (${existingItem.requested_quantity}).`);
+      }
+      if (restockableQty + damagedQty > receivedQty) {
+        fail(400, `Restockable + damaged quantity for "${existingItem.product_name}" cannot exceed received quantity (${receivedQty}).`);
+      }
+      if (existingItem.restocked !== 0) {
+        fail(409, `Inventory restoration was already completed for "${existingItem.product_name}". Duplicate stock restoration is blocked.`);
+      }
+
+      if (restockableQty > 0) {
+        const prodRow = database.prepare(
+          'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
+        ).get(productId) as ProductDbRow | undefined;
+        if (!prodRow) return fail(404, `Catalog product "${existingItem.product_name}" no longer exists`);
+
+        const prevStock = Number(prodRow.stock);
+        const newStock = prevStock + restockableQty;
+        const product = hydrateProductRow(prodRow);
+        product.stockQuantity = newStock;
+        product.inStock = newStock > 0;
+        product.updatedAt = nowIso;
+
+        database.prepare('UPDATE products SET stock = ?, updated_at = ?, data_json = ? WHERE id = ?')
+          .run(newStock, nowIso, JSON.stringify(product), productId);
+
+        recordInventoryLog({
+          productId,
+          sku: product.sku || existingItem.sku || '',
+          productName: product.name,
+          previousQuantity: prevStock,
+          adjustedQuantity: restockableQty,
+          newQuantity: newStock,
+          reason: 'return_restock',
+          note: `Return #${rrRow.id} inspection restock (Order #${rrRow.order_id})`,
+          adminId: req.user!.id,
+          adminName: actor,
+          createdAt: nowIso
+        });
+      }
+
+      database.prepare(`
+        UPDATE return_items
+        SET received_quantity = ?,
+            restockable_quantity = ?,
+            damaged_quantity = ?,
+            inspection_status = 'inspected',
+            restocked = CASE WHEN ? > 0 THEN 1 ELSE restocked END,
+            restocked_at = CASE WHEN ? > 0 THEN ? ELSE restocked_at END,
+            inspected_by = ?
+        WHERE id = ?
+      `).run(
+        receivedQty,
+        restockableQty,
+        damagedQty,
+        restockableQty,
+        restockableQty,
+        nowIso,
+        actor,
+        existingItem.id
+      );
+
+      totalRestockedThisPass += restockableQty;
+      totalDamagedThisPass += damagedQty;
+    }
+
+    let timeline: ReturnStatusEvent[] = [];
+    try {
+      timeline = JSON.parse(rrRow.timeline_json || '[]') as ReturnStatusEvent[];
+    } catch {
+      timeline = [];
+    }
+    timeline.push({
+      status: 'inspected',
+      timestamp: nowIso,
+      note: adminNotes || `Inspection complete · ${totalRestockedThisPass} restockable, ${totalDamagedThisPass} damaged`,
+      updatedBy: actor
+    });
+
+    database.prepare(`
+      UPDATE return_requests
+      SET status = CASE WHEN status = 'refunded' THEN status ELSE 'inspected' END,
+          admin_notes = COALESCE(NULLIF(?, ''), admin_notes),
+          timeline_json = ?,
+          received_at = COALESCE(received_at, ?),
+          inspected_at = COALESCE(inspected_at, ?),
+          updated_at = ?
+      WHERE id = ?
+    `).run(adminNotes, JSON.stringify(timeline), nowIso, nowIso, nowIso, req.params.returnId);
+
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  recordAdminActivity(req, 'return.inspected', 'return_request', req.params.returnId, { itemCount: submittedItems.length });
+  res.json({ returnRequest: loadSingleReturnRequest(req.params.returnId) });
+}));
+
+// Admin Refund Management Endpoints
+app.get('/api/admin/refunds', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+
+  const refundRows = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+    FROM refund_records rr
+    LEFT JOIN users u ON u.id = rr.user_id
+    ORDER BY rr.created_at DESC, rr.rowid DESC
+  `).all() as RefundRecordDbRow[];
+  const refunds = refundRows.map(mapRefundRecordRow);
+
+  const orderRows = database.prepare(`
+    SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+    FROM orders o
+    LEFT JOIN users u ON u.id = o.user_id
+    ORDER BY o.created_at DESC
+  `).all() as {
+    data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  }[];
+
+  const refundedByOrder = new Map<string, { settled: number; pending: number }>();
+  for (const r of refunds) {
+    if (r.status === 'failed') continue;
+    const entry = refundedByOrder.get(r.orderId) || { settled: 0, pending: 0 };
+    if (r.status === 'successful' || r.status === 'manually_completed') {
+      entry.settled += r.amount;
+    } else {
+      entry.pending += r.amount;
+    }
+    refundedByOrder.set(r.orderId, entry);
+  }
+
+  const refundableOrders: RefundableOrderSummary[] = orderRows
+    .map((row) => hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    }))
+    .filter((order) => order.paymentStatus === 'Paid' || order.status === 'delivered')
+    .map((order) => {
+      const counts = refundedByOrder.get(order.id) || { settled: 0, pending: 0 };
+      const remaining = Math.max(0, Math.round((order.total - counts.settled - counts.pending) * 100) / 100);
+      return {
+        orderId: order.id,
+        customerName: order.customerName || order.shippingAddress.fullName,
+        customerEmail: order.customerEmail || '',
+        orderStatus: order.status,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        paymentId: order.paymentId,
+        orderTotal: order.total,
+        alreadyRefunded: Math.round(counts.settled * 100) / 100,
+        pendingOrProcessing: Math.round(counts.pending * 100) / 100,
+        remainingRefundable: remaining,
+        createdAt: order.createdAt
+      };
+    });
+
+  const completedStatuses: RefundStatus[] = ['successful', 'manually_completed'];
+  const stats = {
+    totalRefunds: refunds.length,
+    totalRefundedAmount: Math.round(
+      refunds
+        .filter((r) => completedStatuses.includes(r.status))
+        .reduce((sum, r) => sum + r.amount, 0) * 100
+    ) / 100,
+    pendingRefunds: refunds.filter((r) => r.status === 'pending').length,
+    processingRefunds: refunds.filter((r) => r.status === 'processing').length,
+    successfulRefunds: refunds.filter((r) => r.status === 'successful').length,
+    manualCompletedRefunds: refunds.filter((r) => r.status === 'manually_completed').length,
+    failedRefunds: refunds.filter((r) => r.status === 'failed').length
+  };
+
+  res.json({
+    refunds,
+    refundableOrders,
+    razorpayConfigured: Boolean(getRazorpayCredentials().credentials),
+    stats
+  });
+}));
+
+const syncReturnRefundCompletion = (
+  returnId: string | null | undefined,
+  refundAmount: number,
+  refundId: string,
+  actor: string,
+  nowIso: string
+) => {
+  if (!returnId) return;
+  const rrRow = database.prepare('SELECT * FROM return_requests WHERE id = ?')
+    .get(returnId) as ReturnRequestDbRow | undefined;
+  if (!rrRow) return;
+
+  const itemRows = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
+    .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
+  const quantityKey = rrRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+  const verifiedReturnAmount = Math.min(
+    Number(rrRow.estimated_refund_amount || 0),
+    itemRows.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item[quantityKey] || 0), 0)
+  );
+  const newRefundedTotal = Math.min(
+    verifiedReturnAmount,
+    Math.round((Number(rrRow.refunded_amount || 0) + refundAmount) * 100) / 100
+  );
+  const fullyRefunded = verifiedReturnAmount > 0 && newRefundedTotal >= verifiedReturnAmount - 0.01;
+  const nextStatus: ReturnStatus = fullyRefunded ? 'refunded' : rrRow.status as ReturnStatus;
+  let timeline: ReturnStatusEvent[] = [];
+  try {
+    timeline = JSON.parse(rrRow.timeline_json || '[]') as ReturnStatusEvent[];
+  } catch {
+    timeline = [];
+  }
+  timeline.push({
+    status: nextStatus,
+    timestamp: nowIso,
+    note: `${fullyRefunded ? 'Refund completed' : 'Partial refund completed'} · #${refundId} (₹${refundAmount.toLocaleString('en-IN')}; ₹${newRefundedTotal.toLocaleString('en-IN')} of ₹${verifiedReturnAmount.toLocaleString('en-IN')})`,
+    updatedBy: actor
+  });
+
+  database.prepare(`
+    UPDATE return_requests
+    SET status = ?,
+        refunded_amount = ?,
+        refunded_at = COALESCE(refunded_at, ?),
+        timeline_json = ?,
+        updated_at = ?
+    WHERE id = ?
+  `).run(nextStatus, newRefundedTotal, nowIso, JSON.stringify(timeline), nowIso, returnId);
+};
+
+app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const orderId = typeof req.body.orderId === 'string' ? req.body.orderId.trim() : '';
+  const returnId = typeof req.body.returnId === 'string' && req.body.returnId.trim() ? req.body.returnId.trim() : null;
+  const mode = req.body.mode;
+  const method = req.body.method as RefundMethod;
+  const amount = Math.round(Number(req.body.amount) * 100) / 100;
+  const idempotencyKey = typeof req.body.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
+  const referenceId = typeof req.body.referenceId === 'string' ? req.body.referenceId.trim().slice(0, 120) : '';
+  const notes = typeof req.body.notes === 'string' ? req.body.notes.trim().slice(0, 500) : '';
+  const markCompleted = req.body.markCompleted === true;
+
+  if (!orderId) fail(400, 'Select an order for the refund');
+  if (mode !== 'razorpay' && mode !== 'manual') fail(400, 'Choose a valid refund processing mode');
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+    fail(400, 'A valid idempotency key is required to prevent duplicate refunds');
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    fail(400, 'Enter a positive refund amount');
+  }
+  if (!['razorpay', 'manual_cod', 'manual_bank'].includes(method)) {
+    fail(400, 'Choose a valid refund method');
+  }
+  if (mode === 'razorpay' && method !== 'razorpay') {
+    fail(400, 'Razorpay gateway refunds must use method "razorpay"');
+  }
+  if (mode === 'manual' && method === 'razorpay') {
+    fail(400, 'Choose a manual payout channel for manually tracked refunds');
+  }
+  if (mode === 'manual' && markCompleted && !referenceId && !notes) {
+    fail(400, 'Provide a payout reference ID or completion note when marking a manual refund completed');
+  }
+
+  const existingIdem = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+    FROM refund_records rr
+    LEFT JOIN users u ON u.id = rr.user_id
+    WHERE rr.idempotency_key = ?
+  `).get(idempotencyKey) as RefundRecordDbRow | undefined;
+  if (existingIdem) {
+    return res.json({ refund: mapRefundRecordRow(existingIdem), idempotent: true });
+  }
+
+  if (mode === 'razorpay' && !getRazorpayCredentials().credentials) {
+    fail(
+      503,
+      'Razorpay Test Mode credentials are not configured on this server. Configure RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET or use Manual Refund Tracking.',
+      true
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const actor = req.user!.name || req.user!.email || 'Administrator';
+  const refundId = `RFD-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+
+  let reservedOrderPaymentId = '';
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    // Re-check idempotency inside transaction
+    const txExisting = database.prepare('SELECT id FROM refund_records WHERE idempotency_key = ?')
+      .get(idempotencyKey) as { id: string } | undefined;
+    if (txExisting) {
+      database.exec('COMMIT');
+      const fullExisting = database.prepare(`
+        SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+        FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+      `).get(txExisting.id) as RefundRecordDbRow;
+      return res.json({ refund: mapRefundRecordRow(fullExisting), idempotent: true });
+    }
+
+    const orderRow = database.prepare('SELECT id, user_id, status, data_json, created_at FROM orders WHERE id = ?')
+      .get(orderId) as { id: string; user_id: string; status: string; data_json: string; created_at: string } | undefined;
+    if (!orderRow) return fail(404, 'Order not found');
+    const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
+
+    if (mode === 'razorpay') {
+      if (order.paymentMethod === 'COD' || order.paymentStatus !== 'Paid' || !order.paymentId) {
+        return fail(400, 'Automatic Razorpay refund is only eligible for orders paid online with a captured Razorpay payment ID.');
+      }
+      reservedOrderPaymentId = order.paymentId;
+    } else {
+      if (order.paymentStatus !== 'Paid' && order.status !== 'delivered') {
+        fail(400, 'Unpaid COD orders that were never delivered are not eligible for a refund.');
+      }
+    }
+
+    if (returnId) {
+      const retRow = database.prepare('SELECT id, order_id, status, reason, estimated_refund_amount FROM return_requests WHERE id = ?')
+        .get(returnId) as { id: string; order_id: string; status: string; reason: string; estimated_refund_amount: number } | undefined;
+      if (!retRow || retRow.order_id !== order.id) {
+        return fail(400, 'Selected return request does not match this order');
+      }
+      if (retRow.status === 'refunded') {
+        fail(409, `Return #${returnId} has already been refunded.`);
+      }
+      const approvedMissingItem = retRow.status === 'approved' && retRow.reason === 'missing_item';
+      if (!approvedMissingItem && retRow.status !== 'inspected') {
+        fail(400, `Cannot process refund while return #${returnId} is ${retRow.status}. Approve and complete inspection first.`);
+      }
+      const returnItems = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
+        .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
+      const returnQuantityKey = retRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+      const returnRefundCap = Math.min(
+        Number(retRow.estimated_refund_amount || 0),
+        returnItems.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item[returnQuantityKey] || 0), 0)
+      );
+      const committedForReturn = Number((database.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'").get(returnId) as { total: number }).total || 0);
+      const remainingForReturn = Math.max(0, Math.round((returnRefundCap - committedForReturn) * 100) / 100);
+      if (remainingForReturn <= 0 || amount > remainingForReturn) {
+        fail(409, `Refund amount exceeds the verified remaining return balance of ₹${remainingForReturn.toLocaleString('en-IN')}.`);
+      }
+    }
+
+    const { committed } = getCommittedOrderRefundTotals(order.id);
+    const remainingCap = Math.max(0, Math.round((order.total - committed) * 100) / 100);
+    if (remainingCap <= 0) {
+      fail(409, `Order #${order.id} has already been fully refunded (₹${order.total.toLocaleString('en-IN')}).`);
+    }
+    if (amount > remainingCap) {
+      fail(
+        409,
+        `Refund amount ₹${amount.toLocaleString('en-IN')} exceeds remaining refundable balance ₹${remainingCap.toLocaleString('en-IN')} on order #${order.id}.`
+      );
+    }
+
+    const initialStatus: RefundStatus = mode === 'razorpay'
+      ? 'processing'
+      : markCompleted
+        ? 'manually_completed'
+        : 'pending';
+
+    database.prepare(`
+      INSERT INTO refund_records (
+        id, order_id, return_id, user_id, method, status, amount, currency,
+        payment_id, gateway_refund_id, gateway_status, reference_id,
+        idempotency_key, notes, processed_by, created_at, updated_at, completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'INR', ?, '', '', ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      refundId,
+      order.id,
+      returnId,
+      orderRow.user_id,
+      method,
+      initialStatus,
+      amount,
+      order.paymentId || '',
+      mode === 'manual' ? referenceId : '',
+      idempotencyKey,
+      notes,
+      actor,
+      nowIso,
+      nowIso,
+      initialStatus === 'manually_completed' ? nowIso : null
+    );
+
+    if (initialStatus === 'manually_completed') {
+      syncReturnRefundCompletion(returnId, amount, refundId, actor, nowIso);
+    }
+
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  if (mode === 'razorpay') {
+    try {
+      const gw = await razorpayRequest(`/payments/${encodeURIComponent(reservedOrderPaymentId)}/refund`, 'POST', {
+        amount: Math.round(amount * 100),
+        notes: {
+          vyoraRefundId: refundId,
+          orderId,
+          ...(returnId ? { returnId } : {}),
+          ...(notes ? { reason: notes.slice(0, 200) } : {})
+        }
+      }) as { id?: unknown; status?: unknown };
+
+      const gwRefundId = typeof gw.id === 'string' ? gw.id : '';
+      const gwStatusRaw = typeof gw.status === 'string' ? gw.status.toLowerCase() : '';
+      // Strictly verify Razorpay status before ever marking 'successful'
+      const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
+        ? 'successful'
+        : gwStatusRaw === 'failed'
+          ? 'failed'
+          : 'processing';
+      const finishIso = new Date().toISOString();
+
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        database.prepare(`
+          UPDATE refund_records
+          SET status = ?,
+              gateway_refund_id = ?,
+              gateway_status = ?,
+              reference_id = COALESCE(NULLIF(reference_id, ''), ?),
+              updated_at = ?,
+              completed_at = ?
+          WHERE id = ?
+        `).run(
+          mappedStatus,
+          gwRefundId,
+          gwStatusRaw || 'unknown',
+          gwRefundId,
+          finishIso,
+          mappedStatus === 'successful' ? finishIso : null,
+          refundId
+        );
+        if (mappedStatus === 'successful') {
+          syncReturnRefundCompletion(returnId, amount, refundId, actor, finishIso);
+        }
+        database.exec('COMMIT');
+      } catch (dbErr) {
+        database.exec('ROLLBACK');
+        throw dbErr;
+      }
+    } catch (gwError) {
+      const failIso = new Date().toISOString();
+      const errMessage = gwError instanceof Error ? gwError.message : String(gwError);
+      database.prepare(`
+        UPDATE refund_records
+        SET status = 'processing',
+            gateway_status = 'unconfirmed',
+            notes = ?,
+            updated_at = ?
+        WHERE id = ?
+      `).run(
+        `${notes ? `${notes} · ` : ''}Razorpay response unconfirmed; check Razorpay before retrying. ${errMessage}`.slice(0, 500),
+        failIso,
+        refundId
+      );
+      throw gwError;
+    }
+  }
+
+  const savedRow = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+    FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+  `).get(refundId) as RefundRecordDbRow;
+
+  recordAdminActivity(req, 'refund.created', 'refund', refundId, { status: savedRow.status, amount, method });
+  res.status(201).json({ refund: mapRefundRecordRow(savedRow), idempotent: false });
+}));
+
+app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const nextStatus = req.body.status as Extract<RefundStatus, 'manually_completed' | 'failed'>;
+  const referenceId = typeof req.body.referenceId === 'string' ? req.body.referenceId.trim().slice(0, 120) : '';
+  const notes = typeof req.body.notes === 'string' ? req.body.notes.trim().slice(0, 500) : '';
+  if (!['manually_completed', 'failed'].includes(nextStatus)) {
+    fail(400, 'Invalid refund completion update');
+  }
+  if (nextStatus === 'manually_completed' && !referenceId && !notes) {
+    fail(400, 'Provide a refund payout reference ID or completion note');
+  }
+
+  const nowIso = new Date().toISOString();
+  const actor = req.user!.name || req.user!.email || 'Administrator';
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare('SELECT * FROM refund_records WHERE id = ?')
+      .get(req.params.refundId) as RefundRecordDbRow | undefined;
+    if (!row) return fail(404, 'Refund record not found');
+    if (row.method === 'razorpay') {
+      fail(400, 'Razorpay refund status must be confirmed through Razorpay status sync. Manual payout completion is not available for gateway refunds.');
+    }
+    if (row.status === 'successful' || row.status === 'manually_completed') {
+      fail(409, 'This refund has already been completed and cannot be modified');
+    }
+
+    database.prepare(`
+      UPDATE refund_records
+      SET status = ?,
+          reference_id = COALESCE(NULLIF(?, ''), reference_id),
+          notes = COALESCE(NULLIF(?, ''), notes),
+          processed_by = ?,
+          updated_at = ?,
+          completed_at = ?
+      WHERE id = ?
+    `).run(
+      nextStatus,
+      referenceId,
+      notes,
+      actor,
+      nowIso,
+      nextStatus === 'manually_completed' ? nowIso : null,
+      row.id
+    );
+
+    if (nextStatus === 'manually_completed') {
+      syncReturnRefundCompletion(row.return_id, Number(row.amount), row.id, actor, nowIso);
+    }
+
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  const updatedRow = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+    FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+  `).get(req.params.refundId) as RefundRecordDbRow;
+  recordAdminActivity(req, 'refund.status_updated', 'refund', req.params.refundId, { status: nextStatus });
+  res.json({ refund: mapRefundRecordRow(updatedRow) });
+}));
+
+app.post('/api/admin/refunds/:refundId/sync', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const row = database.prepare('SELECT * FROM refund_records WHERE id = ?')
+    .get(req.params.refundId) as RefundRecordDbRow | undefined;
+  if (!row) return fail(404, 'Refund record not found');
+  if (!row.gateway_refund_id) {
+    fail(400, 'This refund does not have a Razorpay refund ID to verify.');
+  }
+
+  const gw = await razorpayRequest(`/refunds/${encodeURIComponent(row.gateway_refund_id)}`, 'GET') as {
+    status?: unknown;
+  };
+  const gwStatusRaw = typeof gw.status === 'string' ? gw.status.toLowerCase() : '';
+  const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
+    ? 'successful'
+    : gwStatusRaw === 'failed'
+      ? 'failed'
+      : 'processing';
+  const nowIso = new Date().toISOString();
+  const actor = req.user!.name || req.user!.email || 'Administrator';
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare(`
+      UPDATE refund_records
+      SET status = ?,
+          gateway_status = ?,
+          updated_at = ?,
+          completed_at = CASE WHEN ? = 'successful' THEN COALESCE(completed_at, ?) ELSE completed_at END
+      WHERE id = ?
+    `).run(mappedStatus, gwStatusRaw || 'unknown', nowIso, mappedStatus, nowIso, row.id);
+
+    if (mappedStatus === 'successful' && row.status !== 'successful') {
+      syncReturnRefundCompletion(row.return_id, Number(row.amount), row.id, actor, nowIso);
+    }
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  const updatedRow = database.prepare(`
+    SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+    FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+  `).get(req.params.refundId) as RefundRecordDbRow;
+  res.json({ refund: mapRefundRecordRow(updatedRow) });
+}));
+
+// Admin Shipping Management Endpoint
+app.get('/api/admin/shipments', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare(`
+    SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+    FROM orders o
+    LEFT JOIN users u ON u.id = o.user_id
+    ORDER BY o.created_at DESC
+  `).all() as {
+    data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  }[];
+
+  const shipments = attachShipmentHistoryToOrders(
+    rows.map((row) => hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    }))
+  );
+
+  const normalizedStatuses = shipments.map((order) => order.status === 'cancelled' || order.status === 'delivered'
+    ? order.status
+    : order.shipment?.shipmentStatus || 'pending');
+  const countStatus = (statuses: string[]) => normalizedStatuses.filter((status) => statuses.includes(status)).length;
+  const stats = {
+    totalOrders: shipments.length,
+    pendingDispatch: countStatus(['pending', 'packed']),
+    inTransit: countStatus(['dispatched', 'shipped', 'in_transit']),
+    outForDelivery: countStatus(['out_for_delivery']),
+    delivered: countStatus(['delivered']),
+    failed: countStatus(['failed']),
+    cancelled: countStatus(['cancelled'])
+  };
+
+  res.json({ shipments, stats });
+}));
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found' });
+});
+
+app.use((error: ApiError, _req: Request, res: Response, _next: NextFunction) => {
+  const status = error.status || 500;
+  if (status >= 500) console.error(error);
+  res.status(status).json({
+    error: status >= 500 && !error.expose ? 'A server error occurred' : error.message
+  });
+});
+
+async function startServer() {
+  const httpServer = createServer(app);
+  let viteServer: { close: () => Promise<void> } | null = null;
+
+  if (process.env.NODE_ENV !== 'production') {
+    if (process.env.CONTROL_PLANE_PORT && !process.env.DISABLE_HMR) {
+      process.env.DISABLE_HMR = 'true';
+    }
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer }
+      },
+      appType: 'spa'
+    });
+    viteServer = vite;
+    app.use(vite.middlewares);
+  } else {
+    const distPath = join(serverDirectory, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(join(distPath, 'index.html'));
+    });
+  }
+
+  database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+
+  const listenWithRetry = (attempt = 0): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const onError = (err: NodeJS.ErrnoException) => {
+        httpServer.off('listening', onListening);
+        if (err.code === 'EADDRINUSE' && attempt < 6) {
+          setTimeout(() => {
+            listenWithRetry(attempt + 1).then(resolve, reject);
+          }, 350);
+          return;
+        }
+        reject(err);
+      };
+      const onListening = () => {
+        httpServer.off('error', onError);
+        console.log(`VYORA listening on http://0.0.0.0:${port}`);
+        resolve();
+      };
+      httpServer.once('error', onError);
+      httpServer.once('listening', onListening);
+      httpServer.listen(port, '0.0.0.0');
+    });
+
+  await listenWithRetry();
+
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    Promise.allSettled([
+      new Promise<void>((resolve) => httpServer.close(() => resolve())),
+      viteServer ? viteServer.close() : Promise.resolve()
+    ]).finally(() => {
+      process.exit(0);
+    });
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+
+startServer().catch((error) => {
+  console.error('Failed to start VYORA server:', error);
+  process.exit(1);
+});

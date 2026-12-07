@@ -31,6 +31,7 @@ import {
 export const ProductDetailPage: React.FC = () => {
   const {
     products,
+    categories,
     selectedProductId,
     addToCart,
     toggleWishlist,
@@ -226,7 +227,7 @@ export const ProductDetailPage: React.FC = () => {
     (p) => recentlyViewedIds.includes(p.id) && p.id !== product.id
   );
 
-  const catShortLabel = CATEGORY_METADATA[product.category]?.shortLabel || product.category;
+  const catShortLabel = categories.find((category) => category.id === product.category)?.label || CATEGORY_METADATA[product.category]?.shortLabel || product.category;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

@@ -30,15 +30,28 @@ export const getOrderReturnEligibility = (order: Order, existingReturns: ReturnR
   }
 
   const deliveredEvent = [...(order.statusHistory || [])].reverse().find((ev) => ev.status === 'delivered');
-  const rawDate =
-    order.shipment?.actualDeliveryDate ||
-    order.shipment?.deliveredDate ||
-    deliveredEvent?.timestamp ||
-    order.createdAt;
-  const parsedMs = rawDate
-    ? Date.parse(rawDate.includes('T') ? rawDate : `${rawDate}T12:00:00.000Z`)
-    : NaN;
-  const deliveredMs = Number.isNaN(parsedMs) ? Date.now() : parsedMs;
+  const deliveredShipmentEvent = [...(order.shipment?.shipmentHistory || [])]
+    .reverse()
+    .find((event) => event.shipmentStatus === 'delivered');
+  const deliveredDateCandidates = [
+    order.shipment?.actualDeliveryDate,
+    order.shipment?.deliveredDate,
+    deliveredEvent?.timestamp,
+    deliveredShipmentEvent?.actualDeliveryDate,
+    deliveredShipmentEvent?.createdAt
+  ];
+  const deliveredMs = deliveredDateCandidates
+    .filter((date): date is string => Boolean(date))
+    .map((date) => Date.parse(date.includes('T') ? date : `${date}T12:00:00.000Z`))
+    .find((timestamp) => !Number.isNaN(timestamp));
+  if (deliveredMs === undefined) {
+    return {
+      eligible: false,
+      reason: 'Delivery date unavailable; contact support',
+      daysRemaining: 0,
+      remainingByProduct: new Map<string, number>()
+    };
+  }
   const eligibleUntilMs = deliveredMs + RETURN_WINDOW_DAYS * 86400000;
   const msRemaining = eligibleUntilMs - Date.now();
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / 86400000));
@@ -358,6 +371,20 @@ export const ReturnStatusTimelineCard: React.FC<{ returnRequest: ReturnRequest }
         </span>
       )}
     </div>
+
+    {(returnRequest.refunds?.length || 0) > 0 && (
+      <div className="rounded-lg border border-[#EBE4DD] bg-white px-3 py-2.5">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Refund updates</p>
+        <div className="mt-1.5 space-y-1">
+          {returnRequest.refunds!.map((refund, index) => (
+            <p key={`${refund.createdAt}-${index}`} className="flex flex-wrap justify-between gap-x-3 text-[11px] text-neutral-700">
+              <span>{refund.status.replace(/_/g, ' ')} · {refund.method.replace(/_/g, ' ')}</span>
+              <span className="font-mono">₹{refund.amount.toLocaleString('en-IN')}</span>
+            </p>
+          ))}
+        </div>
+      </div>
+    )}
 
     {returnRequest.adminNotes && (
       <p className="rounded-lg border border-[#EBE4DD] bg-white px-3 py-2 text-[11px] text-neutral-700">

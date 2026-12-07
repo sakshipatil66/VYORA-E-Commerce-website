@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import { Product, CartItem, Order, OrderItem, User, Coupon, CategoryId, Address, OrderStatus } from '../types';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { INITIAL_COUPONS } from '../data/coupons';
 import { api } from '../lib/api';
+import type { AdminCategory } from '../lib/api';
+import { ORDERED_CATEGORIES } from '../data/categories';
 import {
   DeliveryLocation,
   LocationLookupResult,
@@ -27,6 +29,9 @@ interface Toast {
 
 interface StoreContextType {
   products: Product[];
+  refreshProducts: () => Promise<Product[]>;
+  categories: AdminCategory[];
+  refreshCategories: () => Promise<AdminCategory[]>;
   activePage: string;
   setActivePage: (page: string) => void;
   selectedProductId: string | null;
@@ -140,6 +145,23 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const refreshProducts = useCallback(async () => {
+    const nextProducts = await api.products();
+    setProducts(nextProducts);
+    return nextProducts;
+  }, []);
+  const [categories, setCategories] = useState<AdminCategory[]>(ORDERED_CATEGORIES.map((category) => ({ id: category.id, label: category.label, description: category.description, image: category.bannerImage })));
+  const refreshCategories = useCallback(async () => {
+    const result = await api.categories();
+    setCategories(result.categories);
+    return result.categories;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.categories().then((result) => { if (active) setCategories(result.categories); }).catch(() => { /* Keep canonical storefront labels when CMS category data is unavailable. */ });
+    return () => { active = false; };
+  }, []);
 
   const [activePage, setActivePage] = useState<string>('home');
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
@@ -218,7 +240,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // User
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(true);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
@@ -283,17 +305,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   // Toast Helpers
-  const addToast = (message: string, type: 'success' | 'info' | 'warning' = 'success') => {
-    const id = Date.now().toString() + Math.random().toString().slice(2, 5);
-    setToasts((prev) => [...prev, { id, message, type }]);
+  const removeToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }, []);
+
+  const addToast = useCallback((message: string, type: 'success' | 'info' | 'warning' = 'success') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setToasts((prev) => {
+      if (prev.some((toast) => toast.message === message && toast.type === type)) return prev;
+      return [...prev, { id, message, type }];
+    });
     setTimeout(() => {
       removeToast(id);
     }, 3500);
-  };
-
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, [removeToast]);
 
   useEffect(() => {
     let active = true;
@@ -655,9 +680,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     setCurrentUser(result.user);
     setIsAuthModalOpen(false);
-    setActivePage(authReturnPage || 'home');
+    const requestedPage = authReturnPage || 'home';
+    const isAdminUser = result.user.role === 'admin' || result.user.role === 'super_admin';
+    setActivePage(requestedPage === 'admin' && !isAdminUser ? 'admin_login' : requestedPage);
     setAuthReturnPage(null);
-    addToast(`Welcome${result.user.name ? `, ${result.user.name}` : ''}!`);
+    if (requestedPage === 'admin' && !isAdminUser) addToast('This account does not have administrator access', 'warning');
+    else addToast(`Welcome${result.user.name ? `, ${result.user.name}` : ''}!`);
   };
 
   const logout = async () => {
@@ -675,7 +703,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCurrentOrder(null);
       setActivePage('home');
       setAuthReturnPage(null);
-      setIsAuthModalOpen(true);
+      setIsAuthModalOpen(false);
     }
   };
 
@@ -737,6 +765,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <StoreContext.Provider
       value={{
         products,
+        refreshProducts,
+        categories,
+        refreshCategories,
         activePage,
         setActivePage,
         selectedProductId,

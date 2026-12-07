@@ -155,22 +155,22 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   const series = analytics?.revenueSeries || [];
   const categorySales = analytics?.categorySales || [];
   const bestSellers = analytics?.bestSellers || [];
+  const maxBestSellerRevenue = Math.max(1, ...bestSellers.map((item) => item.revenue));
   const recentOrders = analytics?.recentOrders || [];
   const recentCustomers = analytics?.recentCustomers || [];
   const lowStock = analytics?.lowStock || [];
   const [activeRevenuePoint, setActiveRevenuePoint] = React.useState<number | null>(null);
 
-  const maxBucketRevenue = Math.max(1, ...series.map((bucket) => bucket.revenue));
-  const maxBucketOrders = Math.max(1, ...series.map((bucket) => bucket.orders));
+  const maxBucketRevenue = Math.max(1, ...series.flatMap((bucket) => [bucket.orderRevenue, bucket.collectedRevenue]));
   const revenueLabelInterval = series.length > 24 ? Math.ceil(series.length / 6) : series.length > 14 ? 3 : 1;
   const chartPoints = series.map((bucket, index) => ({
     ...bucket,
     x: series.length < 2 ? 514 : 48 + (index * 932) / (series.length - 1),
-    y: 190 - (bucket.revenue / maxBucketRevenue) * 158
+    y: 190 - (bucket.orderRevenue / maxBucketRevenue) * 158
   }));
-  const orderPoints = chartPoints.map((point) => ({ ...point, y: 190 - (point.orders / maxBucketOrders) * 158 }));
   const revenueLinePath = smoothCurve(chartPoints);
-  const ordersLinePath = smoothCurve(orderPoints);
+  const collectedPoints = series.map((bucket, index) => ({ x: chartPoints[index].x, y: 190 - (bucket.collectedRevenue / maxBucketRevenue) * 158 }));
+  const collectedLinePath = smoothCurve(collectedPoints);
   const revenueAreaPath = chartPoints.length > 1 ? `${revenueLinePath} L 980 190 L 48 190 Z` : '';
   const totalSeriesRevenue = series.reduce((sum, bucket) => sum + bucket.revenue, 0);
   const totalSeriesOrders = series.reduce((sum, bucket) => sum + bucket.orders, 0);
@@ -201,8 +201,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       ['Products', analytics.kpis.totalProducts],
       ['Average order value', analytics.kpis.avgOrderValue],
       [],
-      ['Revenue trend', 'Revenue', 'Orders', 'Cancelled orders'],
-      ...analytics.revenueSeries.map((item) => [item.label, item.revenue, item.orders, item.cancelled]),
+      ['Revenue trend', 'Order Revenue', 'Collected Revenue', 'Pending Payments', 'Cancelled Value', 'Orders', 'Cancelled orders'],
+      ...analytics.revenueSeries.map((item) => [item.label, item.orderRevenue, item.collectedRevenue, item.pendingPayments, item.cancelledRevenue, item.orders, item.cancelled]),
       [],
       ['Category', 'Revenue', 'Units sold', 'Orders'],
       ...analytics.categorySales.map((item) => [item.label, item.revenue, item.unitsSold, item.ordersCount])
@@ -220,12 +220,33 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
   const primaryKpis = [
     {
-      label: 'Total Revenue',
+      label: 'Order Revenue',
       value: money(kpis?.totalRevenue ?? 0),
-      note: `Gross sales ${money(kpis?.recordedRevenue ?? 0)} · cancellations excluded`,
+      note: 'Paid + pending non-cancelled orders',
       icon: TrendingUp,
       tone: 'bg-[#f5eee0] text-[#987235]',
       delta: comparison?.revenueChangePercent ?? null
+    },
+    {
+      label: 'Collected Revenue',
+      value: money(kpis?.collectedRevenue ?? 0),
+      note: 'Paid orders only',
+      icon: TrendingUp,
+      tone: 'bg-[#eaf0e9] text-[#4d7450]'
+    },
+    {
+      label: 'Pending Payments',
+      value: money(kpis?.pendingPayments ?? 0),
+      note: 'Pending COD + pending payments',
+      icon: Clock,
+      tone: 'bg-[#fbf0e1] text-[#a76b30]'
+    },
+    {
+      label: 'Completed Refunds',
+      value: money(kpis?.completedRefunds ?? 0),
+      note: 'Successfully completed refunds',
+      icon: ShoppingBag,
+      tone: 'bg-[#f6e9eb] text-[#853c4a]'
     },
     {
       label: 'Total Orders',
@@ -413,8 +434,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           ) : (
             <div className="mt-5 min-w-0 pb-2">
               <div className="min-w-0">
-                <div className="mb-2 flex flex-wrap items-center gap-3 text-[10px] text-[#78665d]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]"/>Revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#C5A46D]"/>Orders</span></div>
-                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && <div aria-live="polite" className="mb-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-[#3c111a] px-3 py-2 text-[10px] text-white"><span className="text-[#f2dfb4]">{chartPoints[activeRevenuePoint].label}</span><span className="font-semibold">{money(chartPoints[activeRevenuePoint].revenue)} revenue</span><span>{chartPoints[activeRevenuePoint].orders} orders</span></div>}
+                <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] text-[#78665d]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]"/>Order revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]"/>Collected</span></div>
+                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && <div aria-live="polite" className="mb-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-[#3c111a] px-3 py-2 text-[10px] text-white"><span className="text-[#f2dfb4]">{chartPoints[activeRevenuePoint].label}</span><span className="font-semibold">{money(chartPoints[activeRevenuePoint].orderRevenue)} order revenue</span><span>{money(chartPoints[activeRevenuePoint].collectedRevenue)} collected</span><span>{money(chartPoints[activeRevenuePoint].pendingPayments)} pending</span><span>{money(chartPoints[activeRevenuePoint].cancelledRevenue)} cancelled</span><span>{chartPoints[activeRevenuePoint].orders} orders</span></div>}
                 <svg viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label={`${humanize(granularity)} revenue trend; ${totalSeriesOrders} orders and ${money(totalSeriesRevenue)} recorded order value`} className="h-[170px] w-full overflow-visible sm:h-[230px]">
                   <defs><linearGradient id="overviewRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8D4054" stopOpacity=".5"/><stop offset="100%" stopColor="#C5A46D" stopOpacity=".16"/></linearGradient></defs>
                   {[0, 1, 2, 3, 4].map((step) => {
@@ -423,10 +444,10 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   })}
                   {revenueAreaPath && <path d={revenueAreaPath} fill="url(#overviewRevenueFill)"/>}
                   {chartPoints.length > 1 && <path d={revenueLinePath} fill="none" stroke="#5B112B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>}
-                  {chartPoints.length > 1 && <path d={ordersLinePath} fill="none" stroke="#C5A46D" strokeWidth="2.5" strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round"/>}
-                  {chartPoints.map((point, index) => <circle key={point.key} cx={point.x} cy={point.y} r={point.revenue ? 4 : 2.5} fill={point.revenue ? '#C5A46D' : '#dfd1c7'} stroke="#fff" strokeWidth="2" tabIndex={0} role="img" aria-label={`${point.label}: ${money(point.revenue)} revenue`} onMouseEnter={() => setActiveRevenuePoint(index)} onMouseLeave={() => setActiveRevenuePoint((active) => active === index ? null : active)} onFocus={() => setActiveRevenuePoint(index)} onBlur={() => setActiveRevenuePoint((active) => active === index ? null : active)}><title>{`${point.label}: ${money(point.revenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title></circle>)}
+                  {chartPoints.length > 1 && <path d={collectedLinePath} fill="none" stroke="#758C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>}
+                  {chartPoints.map((point, index) => (point.orderRevenue > 0 || point.collectedRevenue > 0) && <circle key={point.key} cx={point.x} cy={point.y} r="4" fill="#C5A46D" stroke="#fff" strokeWidth="2" tabIndex={0} role="img" aria-label={`${point.label}: ${money(point.orderRevenue)} revenue`} onMouseEnter={() => setActiveRevenuePoint(index)} onMouseLeave={() => setActiveRevenuePoint((active) => active === index ? null : active)} onFocus={() => setActiveRevenuePoint(index)} onBlur={() => setActiveRevenuePoint((active) => active === index ? null : active)}><title>{`${point.label}: ${money(point.orderRevenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title></circle>)}
                 </svg>
-                <div className="-mt-1 flex justify-between gap-2 border-t border-[#eee4dc] px-2 pt-2 text-[9px] text-[#897970]">
+              <div className="-mt-1 flex justify-between gap-2 px-2 pt-2 text-[9px] text-[#897970]">
                   {chartPoints.filter((_, index) => index % revenueLabelInterval === 0 || index === chartPoints.length - 1).map((point) => <span key={point.key} className="truncate">{point.label}</span>)}
                 </div>
               </div>
@@ -455,7 +476,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             <span className="text-[10px] font-semibold text-[#8b7a71]">{money(categoryTotal)} total</span>
           </div>
 
-          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0 -rotate-90"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71] text-[7px]">CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] text-[9px] font-semibold">{money(categoryTotal)}</text></svg><div className="min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="hidden shrink-0 text-[#8b7a71] sm:inline">{money(item.revenue)}</span></div>)}</div></div>}
+          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100" transform="rotate(-90 60 60)"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71] text-[7px]">CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] text-[9px] font-semibold">{money(categoryTotal)}</text></svg><div className="min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="hidden shrink-0 text-[#8b7a71] sm:inline">{money(item.revenue)}</span></div>)}</div></div>}
         </div>
         {recentActivity || <div className={`${cardClass} p-5`}><h3 className="font-serif text-xl text-[#3b191e]">Recent activity</h3><p className="mt-3 text-xs text-[#928178]">Activity is not available for your current permissions.</p></div>}
       </section>
@@ -463,7 +484,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       {/* Best-Selling Products + Low Stock Watch */}
       <section className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <div className={cardClass}>
-          <div className="flex items-center justify-between border-b border-[#f0e8e1] p-5 sm:px-6">
+          <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
                 Catalog performance
@@ -515,7 +536,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                       {item.unitsSold}
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-semibold text-[#5b112b]">
-                      {money(item.revenue)}
+                      <span title={`${item.name}: ${money(item.revenue)}`}>{money(item.revenue)}</span>
+                      <div aria-label={`${Math.round(item.revenue / maxBestSellerRevenue * 100)}% of highest product revenue`} className="ml-auto mt-1.5 h-1 w-20 max-w-full overflow-hidden rounded-full bg-[#f1e8e2]"><div className="h-full rounded-full bg-gradient-to-r from-[#5b112b] to-[#a05a6b]" style={{ width: `${Math.max(2, item.revenue / maxBestSellerRevenue * 100)}%` }} /></div>
                     </td>
                     <td className="px-5 py-3 text-right">
                       <span
@@ -554,7 +576,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             </div>
             <CircleAlert className="h-5 w-5 text-[#b17041]" />
           </div>
-          <div className="mt-4 divide-y divide-[#f0e8e1]">
+          {kpis && kpis.totalProducts > 0 && <div className="mt-4 flex items-center gap-3 rounded-xl bg-[#fbf8f5] p-3"><div className="grid h-14 w-14 shrink-0 place-items-center rounded-full" style={{background: `conic-gradient(#758C78 ${Math.max(0, kpis.totalProducts - kpis.outOfStockProducts) / kpis.totalProducts * 100}%, #9B5D68 0)`}} role="img" aria-label={`${kpis.totalProducts - kpis.outOfStockProducts} products in stock, ${kpis.outOfStockProducts} out of stock`}><div className="grid h-9 w-9 place-items-center rounded-full bg-white font-serif text-sm text-[#32101E]">{kpis.totalProducts}</div></div><div className="min-w-0 text-[10px]"><p className="font-semibold text-[#49342e]">Inventory health</p><p className="mt-1 text-[#758C78]">{kpis.totalProducts - kpis.outOfStockProducts} in stock <span className="mx-1 text-[#c9b9ad]">·</span><span className="text-[#9B5D68]">{kpis.outOfStockProducts} out of stock</span></p><p className="mt-0.5 text-[#94847a]">Live product counts</p></div></div>}
+          <div className="mt-4 space-y-1">
             {lowStock.slice(0, 6).map((product) => (
               <div key={product.id} className="flex items-center gap-3 py-3">
                 <img
@@ -597,7 +620,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       {/* Recent Orders & Recent Customer Activity */}
       <section className="grid gap-5 xl:grid-cols-[1.45fr_1fr]">
         <div className={cardClass}>
-          <div className="flex items-center justify-between border-b border-[#f0e8e1] p-5 sm:px-6">
+          <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
                 Latest transactions
@@ -691,7 +714,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             </div>
             <UserPlus className="h-5 w-5 text-[#705a8d]" />
           </div>
-          <div className="mt-4 divide-y divide-[#f0e8e1]">
+          <div className="mt-4 space-y-1">
             {recentCustomers.slice(0, 6).map((customer) => (
               <div key={customer.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">

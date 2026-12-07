@@ -170,6 +170,10 @@ export interface ShipmentHistoryEvent {
   dispatchDate?: string;
   estimatedDeliveryDate?: string;
   actualDeliveryDate?: string;
+  packageWeightGrams?: number;
+  packageLengthCm?: number;
+  packageWidthCm?: number;
+  packageHeightCm?: number;
   notes?: string;
   updatedBy?: string;
   createdAt: string;
@@ -183,6 +187,10 @@ export interface OrderShipmentInfo {
   estimatedDeliveryDate?: string;
   deliveredDate?: string;
   actualDeliveryDate?: string;
+  packageWeightGrams?: number;
+  packageLengthCm?: number;
+  packageWidthCm?: number;
+  packageHeightCm?: number;
   notes?: string;
   shipmentHistory?: ShipmentHistoryEvent[];
 }
@@ -291,6 +299,11 @@ export interface AdminAnalyticsData {
   kpis: {
     recordedRevenue: number;
     totalRevenue: number;
+    orderRevenue: number;
+    collectedRevenue: number;
+    pendingPayments: number;
+    completedRefunds: number;
+    netCollectedRevenue: number;
     grossRevenue: number;
     cancelledRevenue: number;
     totalDiscounts: number;
@@ -319,6 +332,10 @@ export interface AdminAnalyticsData {
     key: string;
     label: string;
     revenue: number;
+    orderRevenue: number;
+    collectedRevenue: number;
+    pendingPayments: number;
+    cancelledRevenue: number;
     orders: number;
     cancelled: number;
   }[];
@@ -511,6 +528,14 @@ export interface ReturnRequest {
   orderTotal?: number;
   items: ReturnItem[];
   timeline: ReturnStatusEvent[];
+  refunds?: {
+    status: RefundStatus;
+    method: RefundMethod;
+    amount: number;
+    createdAt: string;
+    updatedAt: string;
+    completedAt?: string;
+  }[];
   createdAt: string;
   updatedAt: string;
   approvedAt?: string;

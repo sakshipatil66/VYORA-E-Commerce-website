@@ -15,7 +15,7 @@ import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { LocationSelector } from './LocationSelector';
 import { ProductImage } from './ProductImage';
-import { CATEGORY_METADATA, ORDERED_CATEGORIES, searchProducts } from '../../data/categories';
+import { CATEGORY_METADATA, mergeCategoryRecords, searchProducts } from '../../data/categories';
 
 const MORE_DEPARTMENTS: { id: CategoryId; label: string; subtitle: string }[] = [
   { id: 'fashion', label: 'All Couture & Fashion', subtitle: 'Women, Men & Kids ethnic wear' },
@@ -38,6 +38,7 @@ const POPULAR_SEARCH_CHIPS = [
 export const Header: React.FC = () => {
   const {
     products,
+    categories,
     activePage,
     setActivePage,
     selectedCategory,
@@ -53,6 +54,8 @@ export const Header: React.FC = () => {
     currentUser,
     setIsAuthModalOpen
   } = useStore();
+
+  const categoryOptions = useMemo(() => mergeCategoryRecords(categories), [categories]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [inputVal, setInputVal] = useState(searchQuery || '');
@@ -100,13 +103,13 @@ export const Header: React.FC = () => {
   const matchingCategories = useMemo(() => {
     const q = inputVal.trim().toLowerCase();
     if (!q) return [];
-    return ORDERED_CATEGORIES.filter(
+    return categoryOptions.filter(
       (cat) =>
         cat.label.toLowerCase().includes(q) ||
         cat.shortLabel.toLowerCase().includes(q) ||
         cat.keywords.some((kw) => kw.includes(q))
     ).slice(0, 3);
-  }, [inputVal]);
+  }, [categoryOptions, inputVal]);
 
   const handleSearchFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,7 +238,7 @@ export const Header: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#8C6D58] font-semibold truncate">
                           <span className="truncate">
-                            {prod.brand} · {CATEGORY_METADATA[prod.category]?.shortLabel || prod.category}
+                            {prod.brand} · {categoryOptions.find((category) => category.id === prod.category)?.shortLabel || CATEGORY_METADATA[prod.category]?.shortLabel || prod.category}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono lowercase text-neutral-400 shrink-0">
@@ -406,7 +409,7 @@ export const Header: React.FC = () => {
             </button>
           )}
 
-          {currentUser?.role === 'admin' && (
+          {(currentUser?.role === 'admin' || currentUser?.role === 'super_admin') && (
             <button
               onClick={() => handleNavClick('admin')}
               className="hidden sm:flex items-center gap-1 py-1 px-2.5 text-[11px] font-semibold text-[#854D0E] bg-[#FEF08A]/80 border border-[#FACC15] rounded-full hover:bg-[#FEF08A] transition-colors cursor-pointer"
@@ -698,7 +701,7 @@ export const Header: React.FC = () => {
             >
               Authenticity & Returns Guide
             </button>
-            {currentUser?.role === 'admin' && (
+            {(currentUser?.role === 'admin' || currentUser?.role === 'super_admin') && (
               <button
                 onClick={() => handleNavClick('admin')}
                 className="text-left py-2 px-3 rounded bg-amber-100 text-amber-900 font-semibold"

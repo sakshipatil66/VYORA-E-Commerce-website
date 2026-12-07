@@ -14,7 +14,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductCard } from '../common/ProductCard';
-import { CATEGORY_METADATA, ORDERED_CATEGORIES, searchProducts } from '../../data/categories';
+import { mergeCategoryRecords, searchProducts } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
 const RECOVERY_KEYWORDS = [
@@ -34,6 +34,7 @@ type PriceFilterId = 'all' | 'under2k' | '2k-5k' | '5k-15k' | 'above15k';
 export const SearchResultsPage: React.FC = () => {
   const {
     products,
+    categories,
     searchQuery,
     submitSearch,
     setActivePage,
@@ -50,6 +51,7 @@ export const SearchResultsPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<'relevance' | 'popular' | 'newest' | 'price-asc' | 'price-desc'>('relevance');
   const [visibleCount, setVisibleCount] = useState(16);
   const activeQuery = refineInput.trim();
+  const categoryOptions = useMemo(() => mergeCategoryRecords(categories), [categories]);
 
   useEffect(() => {
     setRefineInput(searchQuery || '');
@@ -256,7 +258,7 @@ export const SearchResultsPage: React.FC = () => {
                         : 'bg-white/10 text-rose-100 hover:bg-white/20'
                     }`}
                   >
-                    {CATEGORY_METADATA[catId]?.shortLabel || catId} ({count})
+                    {categoryOptions.find((category) => category.id === catId)?.shortLabel || catId} ({count})
                   </button>
                 ))}
               </div>
@@ -440,7 +442,7 @@ export const SearchResultsPage: React.FC = () => {
               Or Explore Marketplace Categories
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              {ORDERED_CATEGORIES.slice(0, 6).map((cat) => (
+              {categoryOptions.slice(0, 6).map((cat) => (
                 <button
                   key={cat.id}
                   type="button"

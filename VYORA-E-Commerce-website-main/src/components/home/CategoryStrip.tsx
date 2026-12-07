@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
+import { mergeCategoryRecords } from '../../data/categories';
 
 interface CategoryItem {
   id: CategoryId;
@@ -101,7 +102,18 @@ export const CATEGORIES: CategoryItem[] = [
 ];
 
 export const CategoryStrip: React.FC = () => {
-  const { openCategoryPage } = useStore();
+  const { openCategoryPage, categories, products } = useStore();
+  const dynamicCategories = mergeCategoryRecords(categories);
+  const categoryCards = categories.map((category) => {
+    const preset = CATEGORIES.find((item) => item.id === category.id);
+    return {
+      id: category.id as CategoryId,
+      name: category.label || preset?.name || category.id,
+      subtitle: category.description || preset?.subtitle || '',
+      count: `${products.filter((product) => product.category === category.id).length} products`,
+      image: category.image || preset?.image || ''
+    };
+  });
 
   const handleSelect = (catId: CategoryId, subCat: string | null = null) => {
     openCategoryPage(catId, subCat);
@@ -119,7 +131,7 @@ export const CategoryStrip: React.FC = () => {
       >
         <div>
           <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-            Twelve Curated Pavilions
+            {categoryCards.length} Curated Categories
           </p>
           <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
             Explore by Category
@@ -155,14 +167,14 @@ export const CategoryStrip: React.FC = () => {
             onClick={() => handleSelect(btn.cat, btn.sub)}
             className="py-2 px-4 rounded-full bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white border border-[#DFD2C5] text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
           >
-            {btn.label}
+            {btn.sub ? `${btn.sub === '__women__' ? 'Women’s' : 'Men’s'} ${dynamicCategories.find((category) => category.id === btn.cat)?.shortLabel || btn.label}` : dynamicCategories.find((category) => category.id === btn.cat)?.shortLabel || btn.label}
           </button>
         ))}
       </div>
 
       {/* Rich Portrait Image Category Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
-        {CATEGORIES.map((cat, idx) => (
+        {categoryCards.map((cat, idx) => (
           <motion.button
             key={cat.id}
             initial={{ opacity: 0, y: 18 }}

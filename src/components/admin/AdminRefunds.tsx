@@ -23,6 +23,7 @@ import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminRefundsProps {
   data: AdminRefundSummary | null;
+  loadError?: string | null;
   returns: ReturnRequest[];
   loading: boolean;
   preselectedReturn?: ReturnRequest | null;
@@ -90,6 +91,7 @@ const createIdempotencyKey = () =>
 
 export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   data,
+  loadError,
   returns,
   loading,
   preselectedReturn,
@@ -123,18 +125,43 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const razorpayConfigured = Boolean(data?.razorpayConfigured);
 
   const eligibleReturns = useMemo(
-    () =>
-      returns.filter(
-        (r) =>
-          r.status === 'inspected' || (r.status === 'approved' && r.reason === 'missing_item')
-      ),
-    [returns]
+    () => returns.filter((ret) => {
+      if (ret.status !== 'inspected' && !(ret.status === 'approved' && ret.reason === 'missing_item')) return false;
+      const order = refundableOrders.find((candidate) => candidate.orderId === ret.orderId);
+      if (!order || order.remainingRefundable <= 0) return false;
+      const quantityField = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+      const verifiedCap = Math.min(ret.estimatedRefundAmount, ret.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0));
+      const committed = refunds.filter((refund) => refund.returnId === ret.id && refund.status !== 'failed').reduce((sum, refund) => sum + refund.amount, 0);
+      return Math.min(order.remainingRefundable, verifiedCap - committed) > 0;
+    }),
+    [returns, refunds, refundableOrders]
   );
 
   const selectedOrderSummary = useMemo(
     () => refundableOrders.find((o) => o.orderId === selectedOrderId) || null,
     [refundableOrders, selectedOrderId]
   );
+  const selectedReturnSummary = useMemo(
+    () => eligibleReturns.find((ret) => ret.id === selectedReturnId) || null,
+    [eligibleReturns, selectedReturnId]
+  );
+  const selectedReturnBalance = useMemo(() => {
+    if (!selectedReturnSummary) return null;
+    const quantityField = selectedReturnSummary.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+    const verifiedCap = Math.min(
+      selectedReturnSummary.estimatedRefundAmount,
+      selectedReturnSummary.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0)
+    );
+    const committed = refunds
+      .filter((refund) => refund.returnId === selectedReturnSummary.id && refund.status !== 'failed')
+      .reduce((sum, refund) => sum + refund.amount, 0);
+    return Math.max(0, Math.round((verifiedCap - committed) * 100) / 100);
+  }, [selectedReturnSummary, refunds]);
+  const amountValue = Number(amountInput);
+  const maxRefundAmount = selectedOrderSummary
+    ? Math.min(selectedOrderSummary.remainingRefundable, selectedReturnBalance ?? selectedOrderSummary.remainingRefundable)
+    : 0;
+  const validRefundAmount = Number.isFinite(amountValue) && amountValue > 0 && amountValue <= maxRefundAmount;
 
   const openModalForReturn = (ret?: ReturnRequest | null) => {
     setFormError('');
@@ -155,9 +182,18 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
             ? 'manual_cod'
             : 'manual_bank'
       );
+      const quantityField = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+      const verifiedCap = Math.min(
+        ret.estimatedRefundAmount,
+        ret.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0)
+      );
+      const alreadyCommitted = refunds
+        .filter((refund) => refund.returnId === ret.id && refund.status !== 'failed')
+        .reduce((sum, refund) => sum + refund.amount, 0);
+      const verifiedOutstanding = Math.max(0, Math.round((verifiedCap - alreadyCommitted) * 100) / 100);
       const capped = ord
-        ? Math.min(ret.estimatedRefundAmount, ord.remainingRefundable)
-        : ret.estimatedRefundAmount;
+        ? Math.min(verifiedOutstanding, ord.remainingRefundable)
+        : verifiedOutstanding;
       setAmountInput(String(capped));
       setNotes(`Refund for return ${ret.id} (${humanize(ret.reason)})`);
       setMarkCompleted(true);
@@ -230,6 +266,10 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       );
       return;
     }
+    if (selectedReturnBalance !== null && amt > selectedReturnBalance) {
+      setFormError(`Amount cannot exceed this inspected return’s outstanding verified balance (${money(selectedReturnBalance)}).`);
+      return;
+    }
     if (mode === 'manual' && markCompleted && !referenceId.trim() && !notes.trim()) {
       setFormError('Enter a payout reference ID or completion note when marking a manual refund completed.');
       return;
@@ -285,11 +325,18 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
   const cardClass =
     'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
+  if (loadError && !data && !loading) {
+    return <section role="alert" className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-900">
+      <h2 className="font-semibold">Refund records could not be loaded</h2>
+      <p className="mt-1">{loadError}</p>
+    </section>;
+  }
   const refundStatuses = (['pending', 'processing', 'successful', 'manually_completed', 'failed'] as const).map((status) => ({
     label: humanize(status), value: refunds.filter((refund) => refund.status === status).length,
     color: status === 'failed' ? 'bg-rose-600' : status === 'successful' || status === 'manually_completed' ? 'bg-emerald-600' : 'bg-[#742D49]'
   }));
   const monthlyRefunds = Object.entries(refunds.reduce<Record<string, number>>((totals, refund) => {
+    if (refund.status !== 'successful' && refund.status !== 'manually_completed') return totals;
     const date = new Date(refund.completedAt || refund.createdAt);
     if (!Number.isNaN(date.getTime())) {
       const month = date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
@@ -300,6 +347,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
   return (
     <>
+      {loadError && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Showing the last loaded refund data. Refresh failed: {loadError}</p>}
       {/* KPI Cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <article className={`${cardClass} p-5`}>
@@ -330,7 +378,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         <article className={`${cardClass} p-5`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Razorpay Refund API</p>
           <p className={`mt-2 text-base font-bold ${razorpayConfigured ? 'text-emerald-700' : 'text-amber-800'}`}>
-            {razorpayConfigured ? 'Live Test Mode Ready' : 'Manual Fallback Active'}
+            {razorpayConfigured ? 'Razorpay Test Mode Ready' : 'Manual Fallback Active'}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">
             {razorpayConfigured ? 'Direct gateway & manual COD tracking' : 'Configure .env keys for live Razorpay API'}
@@ -340,7 +388,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <ModuleDistribution title="Refund status distribution" items={refundStatuses} />
-        <ModuleDistribution title="Refund value by recorded month" items={monthlyRefunds} unit="₹" />
+        <ModuleDistribution title="Settled refunds by month" items={monthlyRefunds} unit="₹" />
       </div>
 
       <section className={cardClass}>
@@ -428,10 +476,16 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                     Loading refund ledger…
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : filtered.length === 0 && refunds.length === 0 && !search && statusFilter === 'all' ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-xs text-[#8e7d74]">
                     No refund records yet. Process a refund from an inspected return or click &ldquo;Issue refund&rdquo;.
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center text-xs text-[#8e7d74]">
+                    No refund records match the current search or status filter.
                   </td>
                 </tr>
               ) : (
@@ -480,7 +534,9 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        {r.status === 'processing' && r.gatewayRefundId && (
+                        {r.method === 'razorpay' &&
+                          (r.status === 'processing' || r.status === 'failed') &&
+                          (r.gatewayRefundId || r.gatewayStatus === 'unconfirmed') && (
                           <button
                             type="button"
                             disabled={updatingRefundId === r.id}
@@ -492,10 +548,10 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                             className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-55"
                           >
                             <RefreshCw className={`h-3 w-3 ${updatingRefundId === r.id ? 'animate-spin' : ''}`} />
-                            Verify Status
+                            Reconcile Status
                           </button>
                         )}
-                        {(r.status === 'pending' || r.status === 'failed') && (
+                        {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'failed') && (
                           <button
                             type="button"
                             disabled={updatingRefundId === r.id}
@@ -568,7 +624,20 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
               </label>
 
               {selectedOrderSummary && (
-                <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#eee4dc] bg-[#fdfbf9] p-3 text-xs">
+                <div className="space-y-3 rounded-xl bg-[#f8f3ee] p-4 text-xs">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <span className="text-[10px] uppercase tracking-[.08em] text-[#96847a]">Customer</span>
+                      <p className="mt-0.5 font-semibold text-[#3d302b]">{selectedOrderSummary.customerName}</p>
+                      <p className="mt-0.5 break-all text-[11px] text-[#7c6a61]">{selectedOrderSummary.customerEmail || 'No email recorded'}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase tracking-[.08em] text-[#96847a]">Payment</span>
+                      <p className="mt-0.5 font-semibold text-[#3d302b]">{selectedOrderSummary.paymentMethod} · {selectedOrderSummary.paymentStatus}</p>
+                      <p className="mt-0.5 break-all font-mono text-[10px] text-[#7c6a61]">{selectedOrderSummary.paymentId ? `Ref ${selectedOrderSummary.paymentId}` : 'No gateway payment reference'}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-white/80 p-3">
                   <div>
                     <span className="text-[10px] uppercase tracking-[.08em] text-[#96847a]">Order Paid</span>
                     <p className="mt-0.5 font-mono font-bold text-[#3d302b]">
@@ -587,6 +656,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                       {money(selectedOrderSummary.remainingRefundable)}
                     </p>
                   </div>
+                  </div>
                 </div>
               )}
 
@@ -599,9 +669,15 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                       const nextId = e.target.value;
                       setSelectedReturnId(nextId);
                       const matched = eligibleReturns.find((r) => r.id === nextId);
+                      if (!matched && selectedOrderSummary) setAmountInput(String(selectedOrderSummary.remainingRefundable));
                       if (matched && selectedOrderSummary) {
+                        const amountCap = Math.min(
+                          matched.estimatedRefundAmount,
+                          selectedOrderSummary.remainingRefundable,
+                          Math.max(0, Math.min(matched.estimatedRefundAmount, matched.items.reduce((sum, item) => sum + item.unitPrice * (matched.reason === 'missing_item' ? item.requestedQuantity : item.receivedQuantity), 0)) - refunds.filter((refund) => refund.returnId === matched.id && refund.status !== 'failed').reduce((sum, refund) => sum + refund.amount, 0))
+                        );
                         setAmountInput(
-                          String(Math.min(matched.estimatedRefundAmount, selectedOrderSummary.remainingRefundable))
+                          String(amountCap)
                         );
                       }
                     }}
@@ -617,6 +693,17 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                       ))}
                   </select>
                 </label>
+              )}
+
+              {selectedReturnSummary && (
+                <div className="rounded-xl bg-[#32101E] p-3 text-xs text-white">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#e6c98e]">Inspected return balance</p>
+                  <div className="mt-2 flex flex-wrap justify-between gap-2">
+                    <span>{selectedReturnSummary.id} · {humanize(selectedReturnSummary.reason)} · Estimate {money(selectedReturnSummary.estimatedRefundAmount)}</span>
+                    <strong className="font-mono">Available {money(selectedReturnBalance ?? 0)}</strong>
+                  </div>
+                  <p className="mt-1 text-[10px] text-white/70">Available balance excludes existing pending, processing and completed refunds for this return.</p>
+                </div>
               )}
 
               {/* Execution mode */}
@@ -651,7 +738,9 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                         ? 'Razorpay keys not configured'
                         : selectedOrderSummary?.paymentMethod === 'COD'
                           ? 'Unavailable for COD orders'
-                          : 'Verified live API refund'}
+                          : selectedOrderSummary?.paymentStatus !== 'Paid' || !selectedOrderSummary?.paymentId
+                            ? 'Requires a captured online payment'
+                            : 'Razorpay Test Mode refund'}
                     </p>
                   </button>
 
@@ -694,12 +783,14 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                     type="number"
                     min="1"
                     step="0.01"
-                    max={selectedOrderSummary?.remainingRefundable ?? undefined}
+                    max={maxRefundAmount || undefined}
                     required
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
+                    aria-describedby="refund-amount-help"
                     className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
                   />
+                  <span id="refund-amount-help" className="mt-1 block text-[10px] font-normal normal-case tracking-normal text-[#8d7c72]">Enter a partial or full amount up to {money(maxRefundAmount)}. Amounts above order or verified return balance are rejected.</span>
                 </label>
 
                 {mode === 'manual' && (
@@ -760,8 +851,13 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                 </p>
               )}
 
-              <div className="flex items-center justify-between gap-2 border-t border-[#eee4dc] pt-4">
-                <span className="font-mono text-[10px] text-[#9b8980]">Key: {idempotencyKey}</span>
+              <div className="rounded-xl bg-[#f8f3ee] p-3 text-xs">
+                <div className="flex items-center justify-between gap-3"><span className="text-[#79675e]">Refund amount</span><strong className="font-mono text-[#32101E]">{Number.isFinite(amountValue) && amountValue > 0 ? money(amountValue) : '—'}</strong></div>
+                {selectedOrderSummary && <div className="mt-1 flex items-center justify-between gap-3"><span className="text-[#79675e]">Order balance after this refund</span><strong className="font-mono text-[#32101E]">{money(Math.max(0, selectedOrderSummary.remainingRefundable - (Number.isFinite(amountValue) && amountValue > 0 ? amountValue : 0)))}</strong></div>}
+                <p className="mt-2 text-[10px] text-[#8d7c72]">A unique request key prevents duplicate submissions. Keep the ledger reference for reconciliation.</p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -773,7 +869,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !selectedOrderSummary || !validRefundAmount}
                     className="inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-60"
                   >
                     {submitting ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Wallet className="h-3.5 w-3.5" />}

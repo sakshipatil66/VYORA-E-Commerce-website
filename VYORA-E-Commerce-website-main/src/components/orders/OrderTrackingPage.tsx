@@ -42,7 +42,8 @@ export const OrderTrackingPage: React.FC = () => {
     packed: 3,
     shipped: 4,
     out_for_delivery: 5,
-    delivered: 6
+    delivered: 6,
+    cancelled: 0
   };
   const statusProgressIndex = statusProgress[order.status];
   const activeIdx = Math.max(statusProgressIndex, order.paymentStatus === 'Paid' ? 1 : 0);
@@ -98,7 +99,11 @@ export const OrderTrackingPage: React.FC = () => {
               <span className="break-all font-serif text-xl font-bold text-neutral-900 sm:text-2xl">
                 Tracking Order #{order.id}
               </span>
-              <span className="text-xs uppercase font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+              <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded border ${
+                order.status === 'cancelled'
+                  ? 'text-red-800 bg-red-50 border-red-200'
+                  : 'text-emerald-800 bg-emerald-50 border-emerald-200'
+              }`}>
                 {order.status.replace('_', ' ')}
               </span>
               <button
@@ -117,6 +122,18 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
         </div>
 
+        {order.status === 'cancelled' ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center space-y-2">
+            <h3 className="font-serif text-xl font-bold text-red-900">Order Cancelled</h3>
+            <p className="text-sm text-red-800">
+              This order has been cancelled and is no longer being processed for delivery.
+            </p>
+            <p className="text-xs text-red-700">
+              For payment or refund assistance, please contact VYORA support.
+            </p>
+          </div>
+        ) : (
+        <>
         {/* Multi-Step Timeline */}
         <div className="relative pt-4 pb-6">
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
@@ -156,6 +173,8 @@ export const OrderTrackingPage: React.FC = () => {
             This timeline reflects the latest order status recorded by VYORA. Courier location tracking is not available.
           </p>
         </div>
+        </>
+        )}
 
         <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[#EBE4DD] pt-5 text-xs">
           <span className="text-neutral-500">Items subtotal</span>

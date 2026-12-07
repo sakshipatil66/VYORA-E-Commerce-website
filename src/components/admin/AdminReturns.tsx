@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -19,6 +20,7 @@ import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminReturnsProps {
   data: AdminReturnSummary | null;
+  loadError?: string | null;
   loading: boolean;
   onUpdateStatus: (returnId: string, status: ReturnStatus, adminNotes?: string) => Promise<boolean>;
   onInspectItems: (
@@ -39,6 +41,19 @@ const money = (amount: number) =>
 
 const humanize = (value: string) =>
   value.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+
+const verifiedRefundAmount = (ret: ReturnRequest) => {
+  const canCalculate =
+    ret.status === 'inspected' || ret.status === 'refunded' ||
+    (ret.status === 'approved' && ret.reason === 'missing_item');
+  if (!canCalculate) return null;
+  const quantityKey = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+  const verifiedValue = ret.items.reduce(
+    (sum, item) => sum + item.unitPrice * item[quantityKey],
+    0
+  );
+  return Math.max(0, Math.min(ret.estimatedRefundAmount, verifiedValue));
+};
 
 const dateTimeLabel = (value?: string) => {
   if (!value) return '—';
@@ -73,6 +88,7 @@ const statusBadge = (status: ReturnStatus) => {
 
 export const AdminReturns: React.FC<AdminReturnsProps> = ({
   data,
+  loadError,
   loading,
   onUpdateStatus,
   onInspectItems,
@@ -227,38 +243,50 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
   const cardClass =
     'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
 
+  if (loadError && !data && !loading) {
+    return <section role="alert" className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-900">
+      <h2 className="font-semibold">Return requests could not be loaded</h2>
+      <p className="mt-1">{loadError}</p>
+    </section>;
+  }
+
   return (
     <>
+      {loadError && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Showing the last loaded return data. Refresh failed: {loadError}</p>}
       {/* KPI Cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className={`${cardClass} p-5`}>
+        <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
+          <span className="absolute inset-x-0 top-0 h-1 bg-[#C5A46D]" />
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Return Requests</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">
+          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-[#32101E]">
             {loading && !stats ? '—' : stats?.totalReturns ?? returns.length}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">
             {stats?.rejectedReturns ?? 0} rejected · {stats?.refundedReturns ?? 0} refunded
           </p>
         </article>
-        <article className={`${cardClass} p-5`}>
+        <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
+          <span className="absolute inset-x-0 top-0 h-1 bg-amber-500" />
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending Review</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
+          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-amber-700">
             {loading && !stats ? '—' : stats?.pendingReturns ?? 0}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Awaiting approval or rejection</p>
         </article>
-        <article className={`${cardClass} p-5`}>
+        <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
+          <span className="absolute inset-x-0 top-0 h-1 bg-[#5B112B]" />
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Awaiting Inspection</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#5b112b]">
+          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-[#5b112b]">
             {loading && !stats ? '—' : (stats?.approvedReturns ?? 0) + (stats?.receivedReturns ?? 0)}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">
             {stats?.pendingInspectionItems ?? 0} line items pending QC
           </p>
         </article>
-        <article className={`${cardClass} p-5`}>
+        <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
+          <span className="absolute inset-x-0 top-0 h-1 bg-violet-500" />
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Ready for Refund</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-violet-700">
+          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-violet-700">
             {loading && !stats ? '—' : stats?.inspectedReturns ?? 0}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Inspected &amp; verified by warehouse</p>
@@ -350,6 +378,16 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                     Loading return requests…
                   </td>
                 </tr>
+              ) : filtered.length === 0 && returns.length === 0 && !search && statusFilter === 'all' ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-16 text-center">
+                    <div className="mx-auto flex max-w-md flex-col items-center">
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#f7eee8] text-[#742D49]"><Archive className="h-6 w-6" /></span>
+                      <h3 className="mt-4 font-serif text-xl text-[#32101E]">A clear return desk</h3>
+                      <p className="mt-2 text-sm leading-6 text-[#806f65]">There are no return requests to review. New customer requests will appear here with their inspection and refund details.</p>
+                    </div>
+                  </td>
+                </tr>
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-xs text-[#8e7d74]">
@@ -362,6 +400,10 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                   const totalRestockUnits = ret.items.reduce((s, it) => s + it.restockableQuantity, 0);
                   const totalDamagedUnits = ret.items.reduce((s, it) => s + it.damagedQuantity, 0);
                   const allInspected = ret.items.every((it) => it.inspectionStatus === 'inspected');
+                  const verifiedAmount = verifiedRefundAmount(ret);
+                  const refundBalance = verifiedAmount === null
+                    ? null
+                    : Math.max(0, verifiedAmount - ret.refundedAmount);
                   return (
                     <tr key={ret.id} className="text-xs transition hover:bg-[#fdfaf7]">
                       <td className="px-4 py-3.5">
@@ -397,9 +439,17 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono tabular-nums">
                         <p className="font-bold text-[#3d302b]">{money(ret.estimatedRefundAmount)}</p>
+                        {verifiedAmount !== null && (
+                          <p className="mt-0.5 text-[10px] text-[#7c6a61]">Verified: {money(verifiedAmount)}</p>
+                        )}
                         {ret.refundedAmount > 0 && (
                           <p className="mt-0.5 text-[10px] text-emerald-700">
                             Paid: {money(ret.refundedAmount)}
+                          </p>
+                        )}
+                        {refundBalance !== null && (
+                          <p className={`mt-0.5 text-[10px] font-semibold ${refundBalance > 0 ? 'text-[#8b5e20]' : 'text-emerald-700'}`}>
+                            {refundBalance > 0 ? `Due: ${money(refundBalance)}` : 'Balance: ₹0'}
                           </p>
                         )}
                       </td>
@@ -453,7 +503,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto w-full max-w-3xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
+            className="my-auto w-full max-w-3xl rounded-2xl border border-white/60 bg-[#fffdfa] p-4 shadow-2xl sm:p-7 space-y-5 max-h-[calc(100dvh-1.5rem)] overflow-y-auto sm:max-h-[calc(100dvh-3rem)]"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
               <div>
@@ -509,6 +559,11 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                 <p className="mt-1 font-mono text-base font-bold text-[#5b112b]">
                   {money(selectedReturn.estimatedRefundAmount)}
                 </p>
+                {verifiedRefundAmount(selectedReturn) !== null && (
+                  <p className="text-[11px] text-[#7c6a61]">
+                    Verified: {money(verifiedRefundAmount(selectedReturn)!)} · Outstanding: {money(Math.max(0, verifiedRefundAmount(selectedReturn)! - selectedReturn.refundedAmount))}
+                  </p>
+                )}
                 {selectedReturn.refundedAmount > 0 && (
                   <p className="text-[11px] font-semibold text-emerald-700">
                     Refunded: {money(selectedReturn.refundedAmount)}
@@ -619,7 +674,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                         <label className="text-[10px] font-semibold uppercase tracking-[.08em] text-[#79675e]">
                           Received Qty
                           <input
@@ -727,20 +782,22 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
               {selectedReturn.status === 'inspected' && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/60 px-3.5 py-2.5 text-xs">
                   <span className="font-medium text-violet-900">
-                    Inspection completed. Issue refund for verified return amount ({money(selectedReturn.estimatedRefundAmount)}).
+                    Inspection completed. Verified refundable amount: {money(verifiedRefundAmount(selectedReturn) || 0)}.
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = selectedReturn;
-                      setSelectedReturnId(null);
-                      onOpenRefundForReturn(target);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#42101f]"
-                  >
-                    <Wallet className="h-3.5 w-3.5" />
-                    Proceed to Refund
-                  </button>
+                  {(verifiedRefundAmount(selectedReturn) || 0) > selectedReturn.refundedAmount && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = selectedReturn;
+                        setSelectedReturnId(null);
+                        onOpenRefundForReturn(target);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#42101f]"
+                    >
+                      <Wallet className="h-3.5 w-3.5" />
+                      Proceed to Refund
+                    </button>
+                  )}
                 </div>
               )}
             </form>
@@ -750,13 +807,14 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
               <p className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
                 <Clock className="h-3.5 w-3.5 text-[#a88243]" /> Return Status Timeline
               </p>
-              <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
+              <div className="relative max-h-52 space-y-0 overflow-y-auto pr-1">
                 {selectedReturn.timeline
                   .slice()
                   .reverse()
                   .map((ev, idx) => (
-                    <div key={`${ev.status}-${ev.timestamp}-${idx}`} className="flex gap-2.5 text-xs">
-                      <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#7a1438]" />
+                    <div key={`${ev.status}-${ev.timestamp}-${idx}`} className="relative flex gap-3 py-2 text-xs">
+                      {idx < selectedReturn.timeline.length - 1 && <span className="absolute left-[5px] top-5 h-full w-px bg-[#e8ddd5]" />}
+                      <span className="relative mt-1 h-3 w-3 shrink-0 rounded-full border-2 border-white bg-[#7a1438] shadow-[0_0_0_1px_#c5a46d]" />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-[#3d302b]">{humanize(ev.status)}</span>

@@ -16,7 +16,7 @@ import { ProductCard } from '../common/ProductCard';
 import { ProductCarousel } from '../common/ProductCarousel';
 import {
   CATEGORY_METADATA,
-  ORDERED_CATEGORIES,
+  mergeCategoryRecords,
   WOMENS_FASHION_SUBCATEGORIES,
   isMensProduct,
   isWomensProduct
@@ -28,6 +28,7 @@ type SortOption = 'popular' | 'newest' | 'price-asc' | 'price-desc' | 'featured'
 export const ShopPage: React.FC = () => {
   const {
     products,
+    categories,
     selectedCategory,
     selectedSubCategory,
     setSelectedSubCategory,
@@ -36,6 +37,7 @@ export const ShopPage: React.FC = () => {
     selectedLocation,
     requestLocationPicker
   } = useStore();
+  const categoryOptions = useMemo(() => mergeCategoryRecords(categories), [categories]);
 
   const [priceRange, setPriceRange] = useState<'all' | 'under2k' | '2k-5k' | '5k-15k' | 'above15k'>('all');
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
@@ -250,7 +252,7 @@ export const ShopPage: React.FC = () => {
     (selectedSubCategory !== null && !selectedSubCategory.startsWith('__'));
 
   // Category Metadata & Dynamic Title for Women / Men / Specific Category
-  const activeMeta = CATEGORY_METADATA[selectedCategory] || CATEGORY_METADATA.all;
+  const activeMeta = categoryOptions.find((category) => category.id === selectedCategory) || CATEGORY_METADATA.all;
   const isWomenView = selectedCategory === 'fashion' && selectedSubCategory === '__women__';
   const isMenView = selectedCategory === 'fashion' && selectedSubCategory === '__men__';
 
@@ -399,7 +401,7 @@ export const ShopPage: React.FC = () => {
           >
             Men’s Fashion
           </button>
-          {ORDERED_CATEGORIES.map((cat) => {
+          {categoryOptions.map((cat) => {
             const isSelected =
               selectedCategory === cat.id &&
               !(cat.id === 'fashion' && (isWomenView || isMenView));

@@ -433,7 +433,7 @@ const publicUser = (row: Record<string, unknown>): User => ({
   name: String(row.name),
   email: String(row.email).endsWith('@phone.vyora.invalid') ? '' : String(row.email),
   phone: String(row.phone || ''),
-  role: row.role === 'admin' ? 'admin' : 'customer',
+  role: row.role === 'super_admin' ? 'super_admin' : row.role === 'admin' ? 'admin' : 'customer',
   clubTier: row.club_tier === 'Platinum' || row.club_tier === 'Gold' ? row.club_tier : 'Silver',
   clubPoints: Number(row.club_points || 0),
   addresses: JSON.parse(String(row.addresses_json || '[]')) as Address[]
@@ -465,12 +465,36 @@ const requireAuth = (req: AuthenticatedRequest, _res: Response, next: NextFuncti
   next();
 };
 
-const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ error: 'Administrator access is required' });
-  }
-  next();
+type AdminPermission =
+  | 'overview:read'
+  | 'customers:read'
+  | 'activity:read'
+  | 'content:write'
+  | 'orders:write'
+  | 'products:write'
+  | 'marketing:write';
+
+const ADMIN_PERMISSIONS: readonly AdminPermission[] = [
+  'overview:read', 'customers:read', 'activity:read', 'content:write',
+  'orders:write', 'products:write', 'marketing:write'
+];
+
+const effectiveStaffPermissions = (role: User['role']): readonly AdminPermission[] => {
+  if (role === 'super_admin' || role === 'admin') return ADMIN_PERMISSIONS;
+  return [];
 };
+
+const requestPermission = (
+  permission: AdminPermission,
+  handler: (req: AuthenticatedRequest, res: Response) => unknown
+) => authenticate((req, res) => {
+  if (!effectiveStaffPermissions(req.user!.role).includes(permission)) {
+    fail(403, 'Your staff role does not allow this action');
+  }
+  return handler(req, res);
+});
+
+const isAdministratorRole = (role: User['role']) => role === 'admin' || role === 'super_admin';
 
 const recordAdminActivity = (
   req: AuthenticatedRequest,
@@ -479,7 +503,7 @@ const recordAdminActivity = (
   targetId = '',
   metadata: Record<string, unknown> = {}
 ) => {
-  if (!req.user || req.user.role !== 'admin') return;
+  if (!req.user || !isAdministratorRole(req.user.role)) return;
 
   database.prepare(`
     INSERT INTO audit_logs (
@@ -566,8 +590,7 @@ app.post('/api/contact/inquiries', (req, res) => {
   res.status(201).json({ success: true, inquiryId: id });
 });
 
-app.get('/api/admin/contact-inquiries', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required.');
+app.get('/api/admin/contact-inquiries', ...requestPermission('customers:read', (req, res) => {
 
   const inquiries = database.prepare(`
     SELECT id, name, email, subject, message, status, created_at AS createdAt
@@ -605,8 +628,7 @@ app.get('/api/content/settings', (_req, res) => {
     content: row ? JSON.parse(row.data_json) : defaultStoreCmsContent
   });
 });
-app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.get('/api/admin/audit-logs', ...requestPermission('activity:read', (req, res) => {
 
   const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
   const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(req.query.pageSize || '20'), 10) || 20));
@@ -704,8 +726,7 @@ app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
     entities
   });
 }));
-app.get('/api/admin/overview', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.get('/api/admin/overview', ...requestPermission('overview:read', (req, res) => {
   const orders = database.prepare('SELECT data_json FROM orders ORDER BY created_at DESC').all() as { data_json: string }[];
   const parsedOrders = orders.map(({ data_json }) => JSON.parse(data_json) as Order);
   const products = database.prepare('SELECT category, stock FROM products').all() as { category: string; stock: number }[];
@@ -721,24 +742,42 @@ app.get('/api/admin/overview', ...authenticate((req, res) => {
   }
   const revenue = parsedOrders.reduce((sum, order) => sum + order.total, 0);
 
-  const byMonth = new Map<string, { orders: number; revenue: number }>();
+  const byMonth = new Map<string, { month: string; orders: number; revenue: number }>();
   for (const order of parsedOrders) {
-    const month = new Date(order.date).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-    const entry = byMonth.get(month) || { orders: 0, revenue: 0 };
-    entry.orders += 1; entry.revenue += order.total; byMonth.set(month, entry);
+    const date = new Date(order.date);
+    if (Number.isNaN(date.getTime())) continue;
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const month = date.toLocaleString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+    const entry = byMonth.get(key) || { month, orders: 0, revenue: 0 };
+    entry.orders += 1; entry.revenue += order.total; byMonth.set(key, entry);
   }
   const categoryCounts = new Map(products.map((product) => [product.category, 0]));
   for (const product of products) categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1);
   res.json({
     stats: { revenue, orders: parsedOrders.length, customers: customers.length, products: products.length, lowStock: products.filter((product) => product.stock < 15).length, pending: parsedOrders.filter((order) => order.status !== 'delivered').length },
-    monthlySales: [...byMonth.entries()].slice(-6).map(([month, values]) => ({ month, ...values })),
+    monthlySales: [...byMonth.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .slice(-6)
+      .map(([, values]) => ({ month: values.month, orders: values.orders, revenue: values.revenue })),
     categories: ORDERED_CATEGORIES.map(({ id, label }) => ({ id, label, products: categoryCounts.get(id) || 0 })),
-    customers: customers.map((customer) => ({ id: String(customer.id), name: String(customer.name), email: String(customer.email).endsWith('@phone.vyora.invalid') ? '' : String(customer.email), phone: String(customer.phone || ''), tier: String(customer.club_tier || 'Silver'), joined: String(customer.created_at), ...(customerMetrics.get(String(customer.id)) || { orders: 0, spend: 0, lastOrder: null }) }))
+    customers: customers.map((customer) => {
+      const metrics = customerMetrics.get(String(customer.id)) || { orders: 0, spend: 0, lastOrder: null };
+      return {
+        id: String(customer.id),
+        name: String(customer.name),
+        email: String(customer.email).endsWith('@phone.vyora.invalid') ? '' : String(customer.email),
+        phone: String(customer.phone || ''),
+        tier: String(customer.club_tier || 'Silver'),
+        joined: String(customer.created_at),
+        orders: metrics.orders,
+        spend: metrics.spend,
+        lastOrder: metrics.lastOrder
+      };
+    })
   });
 }));
 
-app.put('/api/admin/content/home-banners', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.put('/api/admin/content/home-banners', ...requestPermission('content:write', (req, res) => {
   const banners = req.body.banners;
   const categoryIds = ['all', ...ORDERED_CATEGORIES.map(({ id }) => id)];
   if (!Array.isArray(banners) || banners.length > 12 || banners.some((banner) =>
@@ -751,8 +790,7 @@ app.put('/api/admin/content/home-banners', ...authenticate((req, res) => {
 }));
 
 
-app.put('/api/admin/content/settings', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.put('/api/admin/content/settings', ...requestPermission('content:write', (req, res) => {
 
   const content = req.body?.content;
   if (!content || typeof content !== 'object' || Array.isArray(content)) {
@@ -1015,17 +1053,17 @@ app.put('/api/wishlist', ...authenticate((req, res) => {
 }));
 
 app.get('/api/orders', ...authenticate((req, res) => {
-  const statement = req.user!.role === 'admin'
+  const statement = isAdministratorRole(req.user!.role)
     ? database.prepare('SELECT data_json FROM orders ORDER BY created_at DESC')
     : database.prepare('SELECT data_json FROM orders WHERE user_id = ? ORDER BY created_at DESC');
-  const rows = (req.user!.role === 'admin' ? statement.all() : statement.all(req.user!.id)) as { data_json: string }[];
+  const rows = (isAdministratorRole(req.user!.role) ? statement.all() : statement.all(req.user!.id)) as { data_json: string }[];
   res.json({ orders: rows.map((row) => JSON.parse(row.data_json) as Order) });
 }));
 
 app.get('/api/orders/:orderId', ...authenticate((req, res) => {
   const row = database.prepare('SELECT user_id, data_json FROM orders WHERE id = ?')
     .get(req.params.orderId) as { user_id: string; data_json: string } | undefined;
-  if (!row || (req.user!.role !== 'admin' && row.user_id !== req.user!.id)) {
+  if (!row || (!isAdministratorRole(req.user!.role) && row.user_id !== req.user!.id)) {
     return fail(404, 'Order not found');
   }
   res.json({ order: JSON.parse(row.data_json) as Order });
@@ -1249,8 +1287,7 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
 }));
 
 const orderStatuses: OrderStatus[] = ['placed', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'];
-app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.patch('/api/orders/:orderId/status', ...requestPermission('orders:write', (req, res) => {
   const status = req.body.status as OrderStatus;
   if (!orderStatuses.includes(status)) fail(400, 'Invalid order status');
   const row = database.prepare('SELECT data_json FROM orders WHERE id = ?').get(req.params.orderId) as { data_json: string } | undefined;
@@ -1275,8 +1312,7 @@ const saveProduct = (product: Product, isNew: boolean) => {
   }
 };
 
-app.post('/api/admin/products', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.post('/api/admin/products', ...requestPermission('products:write', (req, res) => {
   const product = req.body as Product;
   const categories = ['fashion', 'jewellery', 'beauty', 'electronics', 'home', 'footwear', 'bags', 'toys', 'stationery', 'fitness', 'essentials', 'gifting'];
   if (!product || typeof product.name !== 'string' || !product.name.trim() ||
@@ -1294,8 +1330,7 @@ app.post('/api/admin/products', ...authenticate((req, res) => {
   res.status(201).json({ product });
 }));
 
-app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.put('/api/admin/products/:productId', ...requestPermission('products:write', (req, res) => {
   const product = req.body as Product;
   if (!product || product.id !== req.params.productId || typeof product.name !== 'string' ||
       !product.name.trim() || !Number.isFinite(product.originalPrice) ||
@@ -1310,8 +1345,7 @@ app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
   res.json({ product });
 }));
 
-app.delete('/api/admin/products/:productId', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.delete('/api/admin/products/:productId', ...requestPermission('products:write', (req, res) => {
   const productRow = database.prepare('SELECT name FROM products WHERE id = ?').get(req.params.productId) as { name: string } | undefined;
   database.prepare('DELETE FROM cart_items WHERE product_id = ?').run(req.params.productId);
   database.prepare('DELETE FROM wishlists WHERE product_id = ?').run(req.params.productId);
@@ -1321,8 +1355,7 @@ app.delete('/api/admin/products/:productId', ...authenticate((req, res) => {
   res.json({ success: true });
 }));
 
-app.post('/api/admin/coupons', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+app.post('/api/admin/coupons', ...requestPermission('marketing:write', (req, res) => {
   const code = typeof req.body.code === 'string' ? req.body.code.trim().toUpperCase() : '';
   const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
   const discountType = req.body.discountType;

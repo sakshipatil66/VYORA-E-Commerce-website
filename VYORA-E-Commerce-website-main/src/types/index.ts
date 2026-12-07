@@ -11,7 +11,8 @@ export type CategoryId =
   | 'stationery'
   | 'fitness'
   | 'essentials'
-  | 'gifting';
+  | 'gifting'
+  | (string & {});
 
 export interface ProductVariant {
   id: string;
@@ -67,6 +68,10 @@ export interface Product {
   colors?: { name: string; hex: string; image?: string }[];
   inStock: boolean;
   stockQuantity: number;
+  sku?: string;
+  isActive?: boolean;
+  lowStockThreshold?: number;
+  updatedAt?: string;
   artisanOrigin?: string;
   fabricDetails?: string;
   dimensions?: string;
@@ -115,6 +120,15 @@ export interface Coupon {
   discountValue: number;
   minOrderValue: number;
   maxDiscount?: number;
+  isActive?: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  usageLimit?: number | null;
+  perUserLimit?: number | null;
+  usedCount?: number;
+  applicableCategories?: string[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type OrderStatus =
@@ -124,7 +138,8 @@ export type OrderStatus =
   | 'packed'
   | 'shipped'
   | 'out_for_delivery'
-  | 'delivered';
+  | 'delivered'
+  | 'cancelled';
 
 export interface OrderItem {
   productId: string;
@@ -163,7 +178,8 @@ export interface User {
   name: string;
   email: string;
   phone: string;
-  role: 'customer' | 'admin';
+  role: 'customer' | 'admin' | 'super_admin';
+  staffRole?: string | null;
   clubTier: 'Silver' | 'Gold' | 'Platinum';
   clubPoints: number;
   addresses: Address[];

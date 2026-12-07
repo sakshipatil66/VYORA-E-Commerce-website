@@ -2,9 +2,10 @@ import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash, createHmac, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
+import tls from 'node:tls';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { INITIAL_PRODUCTS } from './src/data/products';
@@ -94,7 +95,58 @@ const port = Number(process.env.PORT || process.env.API_PORT) || 3000;
 app.set('trust proxy', 1);
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const sessionCookie = 'vyora_session';
-const databasePath = process.env.DATABASE_PATH || join(process.cwd(), 'data', 'vyora.sqlite');
+const testDatabaseMode = environmentValue('VYORA_TEST_MODE') === '1';
+const testRazorpayMockUrl = environmentValue('VYORA_TEST_RAZORPAY_MOCK_URL');
+const requestedDatabasePath = environmentValue('DATABASE_PATH');
+const databasePath = requestedDatabasePath ? resolve(requestedDatabasePath) : join(process.cwd(), 'data', 'vyora.sqlite');
+const resolvedDatabasePath = resolve(databasePath);
+const productionDatabasePath = resolve(serverDirectory, 'data', 'vyora.sqlite');
+const isolatedTestDatabaseDirectory = resolve(serverDirectory, 'data', 'isolated-test');
+const isolatedTestPath = relative(isolatedTestDatabaseDirectory, resolvedDatabasePath);
+const databasePathIsInsideTestDirectory = isolatedTestPath === '' ||
+  (!isolatedTestPath.startsWith(`..${sep}`) && isolatedTestPath !== '..' && !isAbsolute(isolatedTestPath));
+if (process.env.NODE_ENV === 'test' && !testDatabaseMode) {
+  throw new Error('Refusing to start tests without VYORA_TEST_MODE=1 and an isolated DATABASE_PATH.');
+}
+if (testDatabaseMode && (
+  process.env.NODE_ENV === 'production' ||
+  !requestedDatabasePath ||
+  resolvedDatabasePath === productionDatabasePath ||
+  !databasePathIsInsideTestDirectory ||
+  !resolvedDatabasePath.endsWith('.sqlite')
+)) {
+  throw new Error(`VYORA_TEST_MODE requires DATABASE_PATH to be a .sqlite file inside ${isolatedTestDatabaseDirectory}.`);
+}
+if (testDatabaseMode) {
+  mkdirSync(isolatedTestDatabaseDirectory, { recursive: true });
+  const actualTestDirectory = realpathSync(isolatedTestDatabaseDirectory);
+  const expectedTestDirectory = resolve(serverDirectory, 'data', 'isolated-test');
+  if (actualTestDirectory.toLowerCase() !== expectedTestDirectory.toLowerCase()) throw new Error('VYORA_TEST_MODE refuses an isolated-test directory that resolves outside the project QA data folder.');
+  mkdirSync(dirname(resolvedDatabasePath), { recursive: true });
+  const actualDatabaseDirectory = realpathSync(dirname(resolvedDatabasePath));
+  const actualDirectoryRelative = relative(actualTestDirectory, actualDatabaseDirectory);
+  if (actualDirectoryRelative === '..' || actualDirectoryRelative.startsWith(`..${sep}`) || isAbsolute(actualDirectoryRelative)) throw new Error('VYORA_TEST_MODE refuses a database directory that resolves outside data/isolated-test.');
+  if (existsSync(resolvedDatabasePath)) {
+    const actualDatabasePath = realpathSync(resolvedDatabasePath);
+    const actualRelative = relative(actualTestDirectory, actualDatabasePath);
+    if (actualRelative === '..' || actualRelative.startsWith(`..${sep}`) || isAbsolute(actualRelative)) {
+      throw new Error('VYORA_TEST_MODE refuses a QA database path that resolves outside data/isolated-test.');
+    }
+  }
+}
+if (testRazorpayMockUrl) {
+  let mockUrl: URL;
+  try { mockUrl = new URL(testRazorpayMockUrl); } catch { throw new Error('VYORA_TEST_RAZORPAY_MOCK_URL must be a loopback HTTP URL.'); }
+  if (!testDatabaseMode || mockUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(mockUrl.hostname)) {
+    throw new Error('VYORA_TEST_RAZORPAY_MOCK_URL is allowed only in isolated test mode and must target loopback HTTP.');
+  }
+}
+if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) {
+  throw new Error('Production mode cannot open an isolated test database.');
+}
+if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
+  throw new Error('Production startup requires DATABASE_PATH to be set to the configured persistent database mount.');
+}
 mkdirSync(dirname(databasePath), { recursive: true });
 
 const database = new DatabaseSync(databasePath);
@@ -428,6 +480,19 @@ database.exec(`
   CREATE INDEX IF NOT EXISTS idx_refund_records_return ON refund_records(return_id);
   CREATE INDEX IF NOT EXISTS idx_refund_records_status ON refund_records(status);
 
+  CREATE TABLE IF NOT EXISTS order_cancellation_requests (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_cancel_requests_user ON order_cancellation_requests(user_id, created_at DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_cancel_requests_pending_order ON order_cancellation_requests(order_id) WHERE status = 'pending';
+
   CREATE TABLE IF NOT EXISTS shipment_history (
     id TEXT PRIMARY KEY,
     order_id TEXT NOT NULL REFERENCES orders(id),
@@ -673,6 +738,34 @@ database.exec(`
     preferences_json TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS notification_channel_settings (
+    id TEXT PRIMARY KEY CHECK(id = 'global'),
+    settings_json TEXT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS notification_deliveries (
+    id TEXT PRIMARY KEY,
+    event_key TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    order_id TEXT NOT NULL DEFAULT '',
+    return_id TEXT NOT NULL DEFAULT '',
+    refund_amount REAL,
+    recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    audience TEXT NOT NULL CHECK(audience IN ('customer','admin')),
+    channel TEXT NOT NULL CHECK(channel IN ('email','whatsapp')),
+    status TEXT NOT NULL CHECK(status IN ('queued','sent','delivered','read','failed','unconfirmed','not_configured','disabled')),
+    provider_message_id TEXT NOT NULL DEFAULT '',
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(event_key, recipient_user_id, channel)
+  );
+  CREATE INDEX IF NOT EXISTS idx_notification_deliveries_history ON notification_deliveries(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_notification_deliveries_retry ON notification_deliveries(status, attempt_count, updated_at);
   CREATE TABLE IF NOT EXISTS cms_publication_history (
     id TEXT PRIMARY KEY,
     content_key TEXT NOT NULL,
@@ -684,7 +777,47 @@ database.exec(`
   CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
 `);
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '1mb', verify: (req, _res, buffer) => {
+  (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
+} }));
+
+// Razorpay retries webhooks. Verify the exact raw bytes and apply refund events idempotently.
+app.post('/api/webhooks/razorpay', (req, res) => {
+  const secret = environmentValue('RAZORPAY_WEBHOOK_SECRET');
+  if (!secret || (testDatabaseMode && !testRazorpayMockUrl)) {
+    return res.status(503).json({ error: 'Razorpay webhooks are unavailable.' });
+  }
+  const signature = req.header('x-razorpay-signature') || '';
+  const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+  if (!rawBody || !signature) return res.status(400).json({ error: 'Missing webhook signature.' });
+  const expected = createHmac('sha256', secret).update(rawBody).digest();
+  let received: Buffer;
+  try { received = Buffer.from(signature, 'hex'); } catch { return res.status(400).json({ error: 'Invalid signature.' }); }
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    return res.status(401).json({ error: 'Invalid webhook signature.' });
+  }
+  const event = String(req.body?.event || '');
+  if (!['refund.processed', 'refund.failed'].includes(event)) return res.status(200).json({ received: true, ignored: true });
+  const entity = req.body?.payload?.refund?.entity;
+  const gatewayId = typeof entity?.id === 'string' ? entity.id : '';
+  if (!gatewayId) return res.status(400).json({ error: 'Refund event has no refund ID.' });
+  const internalRefundId = typeof entity?.notes?.vyoraRefundId === 'string' ? entity.notes.vyoraRefundId : '';
+  const refund = database.prepare(`
+    SELECT * FROM refund_records
+    WHERE gateway_refund_id = ? OR (? <> '' AND id = ?)
+    ORDER BY CASE WHEN gateway_refund_id = ? THEN 0 ELSE 1 END
+    LIMIT 1
+  `).get(gatewayId, internalRefundId, internalRefundId, gatewayId) as RefundRecordDbRow | undefined;
+  if (!refund) return res.status(200).json({ received: true, unmatched: true });
+  const nextStatus: RefundStatus = event === 'refund.processed' ? 'successful' : 'failed';
+  const now = new Date().toISOString();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    applyGatewayRefundStatus(refund.id, nextStatus, event === 'refund.processed' ? 'processed' : 'failed', gatewayId, 'Razorpay webhook', now);
+    database.exec('COMMIT');
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
+  res.status(200).json({ received: true });
+});
 
 type AuthenticatedRequest = Request & { user?: User };
 type ApiError = Error & { status?: number; expose?: boolean };
@@ -697,6 +830,12 @@ const fail = (status: number, message: string, expose = false): never => {
 };
 
 const getRazorpayCredentials = () => {
+  if (testDatabaseMode) {
+    if (testRazorpayMockUrl) {
+      return { credentials: { keyId: 'rzp_test_local_mock', keySecret: 'qa-only-secret' }, error: null };
+    }
+    return { credentials: null, error: 'Razorpay requests are disabled in the isolated VYORA test environment.' };
+  }
   const keyId = configuredKeyId;
   const keySecret = configuredKeySecret;
   if (!keyId && !keySecret) {
@@ -714,7 +853,12 @@ const getRazorpayCredentials = () => {
   return { credentials: { keyId, keySecret }, error: null };
 };
 
-const razorpayRequest = async (path: string, method: 'GET' | 'POST', body?: unknown) => {
+const razorpayRequest = async (
+  path: string,
+  method: 'GET' | 'POST',
+  body?: unknown,
+  extraHeaders: Record<string, string> = {}
+) => {
   const { credentials, error } = getRazorpayCredentials();
   if (!credentials) return fail(503, error || 'Razorpay Test Mode credentials are not configured.');
 
@@ -723,23 +867,52 @@ const razorpayRequest = async (path: string, method: 'GET' | 'POST', body?: unkn
     .replaceAll(credentials.keySecret, '[redacted]');
   let response: Awaited<ReturnType<typeof fetch>>;
   try {
-    response = await fetch(`https://api.razorpay.com/v1${path}`, {
+    response = await fetch(`${testDatabaseMode && testRazorpayMockUrl ? testRazorpayMockUrl : 'https://api.razorpay.com/v1'}${path}`, {
       method,
       headers: {
         Authorization: `Basic ${Buffer.from(`${credentials.keyId}:${credentials.keySecret}`).toString('base64')}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {})
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...extraHeaders
       },
+      signal: AbortSignal.timeout(12_000),
       ...(body ? { body: JSON.stringify(body) } : {})
     });
   } catch (requestError) {
-    const detail = requestError instanceof Error ? requestError.message : String(requestError);
-    const safeDetail = redactCredentials(detail);
+    const causeCodes: string[] = [];
+    const pendingErrors: unknown[] = [requestError];
+    for (let depth = 0; pendingErrors.length > 0 && depth < 8; depth += 1) {
+      const current = pendingErrors.shift();
+      if (!current || typeof current !== 'object') continue;
+      const errorLike = current as { code?: unknown; cause?: unknown; errors?: unknown };
+      if (typeof errorLike.code === 'string') causeCodes.push(errorLike.code);
+      if (errorLike.cause) pendingErrors.push(errorLike.cause);
+      if (Array.isArray(errorLike.errors)) pendingErrors.push(...errorLike.errors);
+    }
+    const causeCode = causeCodes.find((code) => code.startsWith('ERR_TLS') || code.startsWith('CERT_'))
+      || causeCodes.find((code) => ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(code))
+      || causeCodes[0];
+    const timedOut = requestError instanceof Error && requestError.name === 'TimeoutError'
+      || causeCode === 'ETIMEDOUT'
+      || causeCode === 'UND_ERR_CONNECT_TIMEOUT';
+    const isDnsFailure = causeCode === 'ENOTFOUND' || causeCode === 'EAI_AGAIN';
+    const isTlsFailure = Boolean(causeCode?.startsWith('ERR_TLS') || causeCode?.startsWith('CERT_'));
+    const safeDetail = timedOut
+      ? 'request timed out after 12000 ms'
+      : isDnsFailure
+        ? `DNS resolution failed${causeCode ? ` (${causeCode})` : ''}`
+        : isTlsFailure
+          ? `TLS connection failed${causeCode ? ` (${causeCode})` : ''}`
+          : causeCode
+            ? `network connection failed (${causeCode})`
+            : 'network request failed; check outbound connectivity, firewall, and proxy settings';
     console.error('[razorpay] API request could not be completed', {
       method,
       path,
       keyIdPresent: true,
       keySecretPresent: true,
-      error: safeDetail
+      timedOut,
+      networkErrorName: requestError instanceof Error ? requestError.name : 'UnknownError',
+      networkErrorCode: causeCode || 'unavailable'
     });
     return fail(502, `Could not connect to Razorpay: ${safeDetail}`, true);
   }
@@ -1049,11 +1222,326 @@ const effectiveStaffPermissions = (user: User): CmsPermission[] => {
 const assertStaffPermission = (req: AuthenticatedRequest, permission: CmsPermission) => {
   if (!req.user || !effectiveStaffPermissions(req.user).includes(permission)) fail(403, 'Your staff role does not allow this action');
 };
+
+type NotificationEvent = 'return_requested' | 'return_approved' | 'return_rejected' | 'return_received' | 'return_inspected' | 'refund_initiated' | 'refund_successful' | 'refund_failed' | 'refund_delayed' | 'admin_new_return' | 'admin_inspection_completed' | 'admin_refund_failed' | 'admin_refund_reconciliation';
+class NotificationDeliveryUnconfirmed extends Error {}
+type NotificationSettings = { emailEnabled: boolean; whatsappEnabled: boolean; events: Record<NotificationEvent, boolean> };
+const notificationEventDefaults: Record<NotificationEvent, boolean> = {
+  return_requested: true, return_approved: true, return_rejected: true, return_received: true,
+  return_inspected: true, refund_initiated: true, refund_successful: true, refund_failed: true,
+  refund_delayed: true, admin_new_return: true, admin_inspection_completed: true,
+  admin_refund_failed: true, admin_refund_reconciliation: true
+};
+const notificationEventSet = new Set<string>(Object.keys(notificationEventDefaults));
+const defaultNotificationSettings: NotificationSettings = { emailEnabled: true, whatsappEnabled: true, events: notificationEventDefaults };
+const readNotificationSettings = (): NotificationSettings => {
+  const row = database.prepare("SELECT settings_json FROM notification_channel_settings WHERE id='global'").get() as { settings_json: string } | undefined;
+  if (!row) return defaultNotificationSettings;
+  try {
+    const stored = JSON.parse(row.settings_json) as Partial<NotificationSettings>;
+    const events = stored.events && typeof stored.events === 'object' ? stored.events as Partial<Record<NotificationEvent, boolean>> : {};
+    return {
+      emailEnabled: stored.emailEnabled !== false,
+      whatsappEnabled: stored.whatsappEnabled !== false,
+      events: Object.fromEntries(Object.keys(notificationEventDefaults).map((key) => [key, typeof events[key as NotificationEvent] === 'boolean' ? events[key as NotificationEvent] : true])) as Record<NotificationEvent, boolean>
+    };
+  } catch { return defaultNotificationSettings; }
+};
+const notificationTemplateEnvironment: Record<NotificationEvent, string> = {
+  return_requested: 'WHATSAPP_TEMPLATE_RETURN_REQUESTED', return_approved: 'WHATSAPP_TEMPLATE_RETURN_APPROVED',
+  return_rejected: 'WHATSAPP_TEMPLATE_RETURN_REJECTED', return_received: 'WHATSAPP_TEMPLATE_RETURN_RECEIVED',
+  return_inspected: 'WHATSAPP_TEMPLATE_RETURN_INSPECTED', refund_initiated: 'WHATSAPP_TEMPLATE_REFUND_INITIATED',
+  refund_successful: 'WHATSAPP_TEMPLATE_REFUND_SUCCESSFUL', refund_failed: 'WHATSAPP_TEMPLATE_REFUND_FAILED',
+  refund_delayed: 'WHATSAPP_TEMPLATE_REFUND_DELAYED', admin_new_return: 'WHATSAPP_TEMPLATE_ADMIN_NEW_RETURN',
+  admin_inspection_completed: 'WHATSAPP_TEMPLATE_ADMIN_INSPECTION_COMPLETED', admin_refund_failed: 'WHATSAPP_TEMPLATE_ADMIN_REFUND_FAILED',
+  admin_refund_reconciliation: 'WHATSAPP_TEMPLATE_ADMIN_REFUND_RECONCILIATION'
+};
+const isLoopbackHttp = (value: string) => {
+  try { const url = new URL(value); return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname); }
+  catch { return false; }
+};
+const emailCaptureUrl = environmentValue('VYORA_TEST_EMAIL_CAPTURE_URL');
+const whatsappMockUrl = environmentValue('VYORA_TEST_WHATSAPP_API_URL');
+if (emailCaptureUrl && (!testDatabaseMode || !isLoopbackHttp(emailCaptureUrl))) throw new Error('VYORA_TEST_EMAIL_CAPTURE_URL is allowed only in isolated test mode and must target loopback HTTP.');
+if (whatsappMockUrl && (!testDatabaseMode || !isLoopbackHttp(whatsappMockUrl))) throw new Error('VYORA_TEST_WHATSAPP_API_URL is allowed only in isolated test mode and must target loopback HTTP.');
+
+const notificationEventCopy: Record<NotificationEvent, { title: string; summary: string }> = {
+  return_requested: { title: 'Return request received', summary: 'We received your return request.' },
+  return_approved: { title: 'Return request approved', summary: 'Your return request was approved.' },
+  return_rejected: { title: 'Return request update', summary: 'Your return request was declined.' },
+  return_received: { title: 'Returned item received', summary: 'We received the returned item.' },
+  return_inspected: { title: 'Return inspection complete', summary: 'Inspection of your return is complete.' },
+  refund_initiated: { title: 'Refund initiated', summary: 'Your refund has been initiated.' },
+  refund_successful: { title: 'Refund successful', summary: 'Your refund has been confirmed as successful.' },
+  refund_failed: { title: 'Refund needs attention', summary: 'Your refund could not be completed yet.' },
+  refund_delayed: { title: 'Refund is being checked', summary: 'Your refund is taking longer than expected and is being reconciled.' },
+  admin_new_return: { title: 'New return request', summary: 'A customer submitted a return request.' },
+  admin_inspection_completed: { title: 'Return inspection completed', summary: 'A return inspection is complete.' },
+  admin_refund_failed: { title: 'Refund failed', summary: 'A refund requires staff attention.' },
+  admin_refund_reconciliation: { title: 'Refund reconciliation required', summary: 'A refund status needs gateway reconciliation.' }
+};
+const notificationDetails = (eventType: NotificationEvent, orderId: string, returnId: string, refundId: string, amount: number | null, status: string) => {
+  const copy = notificationEventCopy[eventType];
+  return `${copy.summary}\nOrder ID: ${orderId || '—'}\nReturn ID: ${returnId || '—'}\nRefund ID: ${refundId || '—'}\nRefund amount: ${amount === null ? '—' : `₹${Number(amount).toFixed(2)}`}\nCurrent status: ${status}`;
+};
+const redactNotificationError = (error: unknown) => {
+  const message = error instanceof Error ? error.message : 'Provider request failed';
+  return message.replace(/(authorization|password|token|secret|api[-_ ]?key)\s*[:=]?\s*\S+/gi, '$1 [redacted]').slice(0, 400);
+};
+
+const deliverSmtpEmail = async (recipient: string, subject: string, body: string, messageId: string) => {
+  if (testDatabaseMode && !emailCaptureUrl) throw new Error('Test mode permits local email capture only.');
+  if (emailCaptureUrl) {
+    const response = await fetch(emailCaptureUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: recipient, subject, text: body }) });
+    if (!response.ok) throw new Error(`Local email capture returned HTTP ${response.status}`);
+    return { messageId: `capture-${randomUUID()}` };
+  }
+  const host = environmentValue('SMTP_HOST');
+  const port = Number(environmentValue('SMTP_PORT')) || 465;
+  const secure = ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || port === 465;
+  const username = environmentValue('SMTP_USER');
+  const password = environmentValue('SMTP_PASSWORD');
+  const from = environmentValue('SMTP_FROM');
+  if (!host || !secure || !username || !password || !from) throw new Error('SMTP is not fully configured for implicit TLS.');
+  if (/[\r\n<>]/.test(recipient) || /[\r\n<>]/.test(from)) throw new Error('Email address contains invalid characters.');
+  const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
+  let smtpBuffer = '';
+  const replies: Array<(value: string) => void> = [];
+  const completedReplies: string[] = [];
+  let replyLines: string[] = [];
+  socket.on('data', (chunk) => {
+    smtpBuffer += chunk.toString('utf8');
+    const lines = smtpBuffer.split(/\r?\n/);
+    smtpBuffer = lines.pop() || '';
+    for (const line of lines) {
+      replyLines.push(line);
+      if (/^\d{3} /.test(line)) {
+        const reply = replyLines.join('\n');
+        const waiting = replies.shift();
+        if (waiting) waiting(reply); else completedReplies.push(reply);
+        replyLines = [];
+      }
+    }
+  });
+  const waitReply = () => new Promise<string>((resolveReply, rejectReply) => {
+    if (completedReplies.length) { resolveReply(completedReplies.shift()!); return; }
+    let queuedReply: (value: string) => void;
+    const timeout = setTimeout(() => { const index = replies.indexOf(queuedReply); if (index >= 0) replies.splice(index, 1); rejectReply(new Error('SMTP server timed out.')); }, 12000);
+    const onError = () => { clearTimeout(timeout); rejectReply(new Error('SMTP connection failed.')); };
+    const resolveWithCleanup = (value: string) => { clearTimeout(timeout); socket.off('error', onError); resolveReply(value); };
+    queuedReply = resolveWithCleanup;
+    replies.push(queuedReply);
+    socket.once('error', onError);
+  });
+  const command = async (value: string, expected: number[]) => {
+    const replyPending = waitReply();
+    socket.write(`${value}\r\n`);
+    const reply = await replyPending;
+    const code = Number(reply.slice(0, 3));
+    if (!expected.includes(code)) throw new Error(`SMTP server rejected a notification (response ${code}).`);
+    return reply;
+  };
+  try {
+    await new Promise<void>((resolveConnect, rejectConnect) => { socket.once('secureConnect', resolveConnect); socket.once('error', () => rejectConnect(new Error('SMTP TLS connection failed.'))); });
+    const greeting = await waitReply();
+    if (!greeting.startsWith('220')) throw new Error('SMTP server did not accept the TLS connection.');
+    await command(`EHLO ${environmentValue('SMTP_HELO_NAME') || 'vyora.local'}`, [250]);
+    await command('AUTH LOGIN', [334]);
+    await command(Buffer.from(username).toString('base64'), [334]);
+    await command(Buffer.from(password).toString('base64'), [235]);
+    await command(`MAIL FROM:<${from}>`, [250]);
+    await command(`RCPT TO:<${recipient}>`, [250, 251]);
+    await command('DATA', [354]);
+    const safeSubject = Buffer.from(subject.replace(/[\r\n]/g, ' '), 'utf8').toString('base64');
+    const encodedBody = Buffer.from(body.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') || '';
+    socket.write(`From: <${from}>\r\nTo: <${recipient}>\r\nMessage-ID: <${messageId}@vyora.local>\r\nSubject: =?UTF-8?B?${safeSubject}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedBody.replace(/\r?\n/g, '\r\n')}\r\n.\r\n`);
+    let accepted: string;
+    try { accepted = await waitReply(); }
+    catch { throw new NotificationDeliveryUnconfirmed('SMTP acceptance is unconfirmed; check provider logs before retrying.'); }
+    if (!accepted.startsWith('250')) throw new Error(`SMTP server rejected a notification (response ${accepted.slice(0, 3)}).`);
+    return { messageId: `smtp-${randomUUID()}` };
+  } finally { socket.destroy(); }
+};
+
+const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEvent, details: string) => {
+  if (testDatabaseMode && !whatsappMockUrl) throw new Error('Test mode permits a local WhatsApp mock only.');
+  const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
+  const phoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
+  const version = environmentValue('WHATSAPP_API_VERSION');
+  const templateName = environmentValue(notificationTemplateEnvironment[eventType]);
+  const digits = phone.replace(/\D/g, '');
+  if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) throw new Error('WhatsApp Cloud API or approved event template is not configured.');
+  if (digits.length < 8 || digits.length > 15) throw new Error('Customer phone is not a valid international WhatsApp number.');
+  const url = whatsappMockUrl || `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneNumberId)}/messages`;
+  const params = details.split('\n').slice(1).map((text) => ({ type: 'text', text }));
+  let response: globalThis.Response;
+  try { response = await fetch(url, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to: digits, type: 'template', template: { name: templateName || `qa_${eventType}`, language: { code: environmentValue('WHATSAPP_TEMPLATE_LANGUAGE') || 'en' }, components: [{ type: 'body', parameters: params }] } })
+  }); } catch { throw new NotificationDeliveryUnconfirmed('WhatsApp provider acceptance is unconfirmed; check provider logs before retrying.'); }
+  if (response.status >= 500) throw new NotificationDeliveryUnconfirmed(`WhatsApp provider acceptance is unconfirmed (HTTP ${response.status}); check provider logs before retrying.`);
+  if (!response.ok) throw new Error(`WhatsApp provider returned HTTP ${response.status}.`);
+  const result = await response.json().catch(() => ({})) as { messages?: { id?: string }[] };
+  return { messageId: result.messages?.[0]?.id || `whatsapp-${randomUUID()}` };
+};
+
+const attemptNotificationDelivery = async (deliveryId: string) => {
+  const row = database.prepare('SELECT * FROM notification_deliveries WHERE id=?').get(deliveryId) as Record<string, unknown> | undefined;
+  if (!row || !['queued', 'failed'].includes(String(row.status)) || Number(row.attempt_count) >= 5) return;
+  const channel = String(row.channel) as 'email' | 'whatsapp';
+  const eventType = String(row.event_type) as NotificationEvent;
+  const settings = readNotificationSettings();
+  const enabled = channel === 'email' ? settings.emailEnabled : settings.whatsappEnabled;
+  if (!enabled || !settings.events[eventType]) {
+    database.prepare("UPDATE notification_deliveries SET status='disabled',updated_at=? WHERE id=?").run(new Date().toISOString(), deliveryId);
+    return;
+  }
+  const customer = database.prepare('SELECT name,email,phone FROM users WHERE id=?').get(String(row.recipient_user_id)) as { name: string; email: string; phone: string } | undefined;
+  if (!customer) return;
+  const eventStatusRow = row.entity_type === 'refund'
+    ? database.prepare('SELECT status FROM refund_records WHERE id=?').get(String(row.entity_id)) as { status: string; estimated_refund_amount?: number } | undefined
+    : database.prepare('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?').get(String(row.return_id || row.entity_id)) as { status: string; estimated_refund_amount: number } | undefined;
+  const status = String(eventStatusRow?.status || eventType.replaceAll('_', ' '));
+  const amount = row.refund_amount === null ? eventStatusRow?.estimated_refund_amount ?? null : Number(row.refund_amount);
+  const details = notificationDetails(eventType, String(row.order_id || ''), String(row.return_id || ''), row.entity_type === 'refund' ? String(row.entity_id) : '', amount, status);
+  const now = new Date().toISOString();
+  database.prepare("UPDATE notification_deliveries SET attempt_count=attempt_count+1,status='queued',last_error='',updated_at=? WHERE id=?").run(now, deliveryId);
+  try {
+    let providerResult: { messageId: string };
+    if (channel === 'email') {
+      const recipient = String(customer.email || '');
+      if (!recipient || recipient.endsWith('@phone.vyora.invalid')) throw new Error('Recipient has no deliverable email address.');
+      providerResult = await deliverSmtpEmail(recipient, `VYORA · ${notificationEventCopy[eventType].title} · Order ${row.order_id}`, `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`, deliveryId);
+    } else {
+      if (String(row.audience) !== 'customer') throw new Error('WhatsApp notifications are customer-only.');
+      providerResult = await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
+    }
+    database.prepare("UPDATE notification_deliveries SET status='sent',provider_message_id=?,last_error='',updated_at=? WHERE id=?")
+      .run(providerResult.messageId, new Date().toISOString(), deliveryId);
+  } catch (error) {
+    const message = redactNotificationError(error);
+    const unconfigured = /not configured|no deliverable email|not a valid international/i.test(message);
+    const unconfirmed = error instanceof NotificationDeliveryUnconfirmed;
+    database.prepare('UPDATE notification_deliveries SET status=?,last_error=?,updated_at=? WHERE id=?')
+      .run(unconfigured ? 'not_configured' : unconfirmed ? 'unconfirmed' : 'failed', message, new Date().toISOString(), deliveryId);
+    if (!unconfigured) console.warn('[notifications] Delivery failed or is unconfirmed', { deliveryId, channel, attemptCount: Number(row.attempt_count) + 1 });
+  }
+};
+
+const enqueueNotificationEvent = (eventKey: string, eventType: NotificationEvent, entityType: 'return' | 'refund', entityId: string, orderId: string, returnId: string, amount: number | null) => {
+  const settings = readNotificationSettings();
+  const audience = eventType.startsWith('admin_') ? 'admin' : 'customer';
+  const recipients = audience === 'customer'
+    ? database.prepare("SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)").all(entityId, entityId) as { id: string }[]
+    : (database.prepare("SELECT id,staff_role,permissions_json FROM users WHERE role='admin' AND COALESCE(is_active,1)=1").all() as { id: string; staff_role: string | null; permissions_json: string | null }[])
+      .filter((admin) => {
+        const role = staffRoleSet.has(String(admin.staff_role) as StaffRole) ? String(admin.staff_role) as StaffRole : 'super_admin';
+        let permissions: string[] = [];
+        try { permissions = JSON.parse(admin.permissions_json || '[]') as string[]; } catch { /* deny malformed grants */ }
+        const effective = permissions.length ? rolePermissionDefaults[role].filter((permission) => permissions.includes(permission)) : role === 'super_admin' ? rolePermissionDefaults[role] : [];
+        const requiredPermission = eventType.includes('refund') || eventType.includes('reconciliation') ? 'manage_refunds' : 'manage_returns';
+        return effective.includes(requiredPermission);
+      });
+  const channels: Array<'email' | 'whatsapp'> = audience === 'customer' ? ['email', 'whatsapp'] : ['email'];
+  for (const recipient of recipients) for (const channel of channels) {
+    const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
+    const id = randomUUID();
+    const result = database.prepare(`INSERT OR IGNORE INTO notification_deliveries(id,event_key,event_type,entity_type,entity_id,order_id,return_id,refund_amount,recipient_user_id,audience,channel,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, recipient.id, audience, channel, status, new Date().toISOString(), new Date().toISOString());
+    if (result.changes && status === 'queued') setImmediate(() => { void attemptNotificationDelivery(id); });
+  }
+};
+
+app.get('/api/admin/notification-settings', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_notifications');
+  const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
+  const smtpSecure = ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || smtpPort === 465;
+  const smtpConfigured = Boolean(testDatabaseMode ? emailCaptureUrl : environmentValue('SMTP_HOST') && smtpSecure && environmentValue('SMTP_USER') && environmentValue('SMTP_PASSWORD') && environmentValue('SMTP_FROM'));
+  const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
+  const templateStatus = Object.fromEntries(Object.entries(notificationTemplateEnvironment).map(([event, env]) => [event, Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue(env))]));
+  res.json({ settings: readNotificationSettings(), providers: { emailConfigured: smtpConfigured, whatsappConfigured, whatsappTemplates: templateStatus } });
+}));
+app.put('/api/admin/notification-settings', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_notifications');
+  const input = req.body?.settings;
+  if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.emailEnabled !== 'boolean' || typeof input.whatsappEnabled !== 'boolean' || !input.events || typeof input.events !== 'object' || Array.isArray(input.events)) fail(400, 'Provide valid notification channel settings.');
+  const keys = Object.keys(input.events);
+  if (keys.some((key) => !notificationEventSet.has(key)) || Object.keys(notificationEventDefaults).some((key) => typeof input.events[key] !== 'boolean')) fail(400, 'Provide a true or false value for every supported notification event.');
+  const settings: NotificationSettings = { emailEnabled: input.emailEnabled, whatsappEnabled: input.whatsappEnabled, events: { ...input.events } as Record<NotificationEvent, boolean> };
+  const now = new Date().toISOString();
+  database.prepare(`INSERT INTO notification_channel_settings(id,settings_json,updated_by,updated_at) VALUES('global',?,?,?)
+    ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+    .run(JSON.stringify(settings), req.user!.id, now);
+  recordAdminActivity(req, 'notification.channels_updated', 'notification_settings', 'global', { emailEnabled: settings.emailEnabled, whatsappEnabled: settings.whatsappEnabled });
+  res.json({ settings, updatedAt: now });
+}));
+app.get('/api/admin/notification-deliveries', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_notifications');
+  const requestedLimit = Number(req.query.limit || 100);
+  const limit = Number.isInteger(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 100;
+  const rows = database.prepare(`SELECT d.*,u.email,u.phone FROM notification_deliveries d JOIN users u ON u.id=d.recipient_user_id ORDER BY d.created_at DESC LIMIT ?`).all(limit) as Record<string, unknown>[];
+  res.json({ deliveries: rows.map((row) => ({ id: row.id, eventKey: row.event_key, eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id, orderId: row.order_id, returnId: row.return_id, refundAmount: row.refund_amount === null ? null : Number(row.refund_amount), audience: row.audience, recipient: row.audience === 'admin' ? 'Admin' : String(row.email || row.phone || 'Customer').replace(/^(.{2}).+(@.+)$/, '$1***$2'), channel: row.channel, status: row.status, providerMessageId: row.provider_message_id || '', attemptCount: Number(row.attempt_count), lastError: row.last_error || '', createdAt: row.created_at, updatedAt: row.updated_at })) });
+}));
+app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_notifications');
+  const row = database.prepare('SELECT status,attempt_count FROM notification_deliveries WHERE id=?').get(req.params.deliveryId) as { status: string; attempt_count: number } | undefined;
+  if (!row) return fail(404, 'Notification delivery not found.');
+  if (row.status !== 'failed' || Number(row.attempt_count) >= 5) return fail(409, 'Only failed notifications with fewer than five attempts can be retried.');
+  const changed = database.prepare("UPDATE notification_deliveries SET status='queued',last_error='',updated_at=? WHERE id=? AND status='failed' AND attempt_count<5")
+    .run(new Date().toISOString(), req.params.deliveryId).changes;
+  if (!changed) return fail(409, 'This notification is already queued or is no longer eligible for retry.');
+  recordAdminActivity(req, 'notification.delivery_retried', 'notification_delivery', req.params.deliveryId);
+  setImmediate(() => { void attemptNotificationDelivery(req.params.deliveryId); });
+  res.status(202).json({ queued: true });
+}));
+
+app.get('/api/webhooks/whatsapp', (req, res) => {
+  const verifyToken = environmentValue('WHATSAPP_WEBHOOK_VERIFY_TOKEN');
+  if (!verifyToken || req.query['hub.mode'] !== 'subscribe' || req.query['hub.verify_token'] !== verifyToken || !req.query['hub.challenge']) return res.sendStatus(403);
+  res.type('text/plain').send(String(req.query['hub.challenge']));
+});
+app.post('/api/webhooks/whatsapp', (req, res) => {
+  const appSecret = environmentValue('WHATSAPP_APP_SECRET');
+  const signature = req.header('x-hub-signature-256') || '';
+  const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+  if (!appSecret || !rawBody || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return res.sendStatus(401);
+  const expected = createHmac('sha256', appSecret).update(rawBody).digest();
+  const received = Buffer.from(signature.slice(7), 'hex');
+  if (received.length !== expected.length || !timingSafeEqual(expected, received)) return res.sendStatus(401);
+  const statuses = Array.isArray(req.body?.entry) ? req.body.entry.flatMap((entry: any) => entry?.changes || []).flatMap((change: any) => change?.value?.statuses || []) : [];
+  const update = database.prepare(`UPDATE notification_deliveries
+    SET status=CASE status WHEN 'read' THEN 'read' WHEN 'failed' THEN 'failed' WHEN 'delivered' THEN CASE WHEN ?='read' THEN 'read' ELSE 'delivered' END ELSE ? END,
+        last_error=CASE WHEN ?='failed' THEN ? ELSE '' END, updated_at=?
+    WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered','read','failed')`);
+  for (const status of statuses) {
+    const providerStatus = String(status?.status || '');
+    if (!['sent', 'delivered', 'read', 'failed'].includes(providerStatus) || typeof status?.id !== 'string') continue;
+    const error = providerStatus === 'failed' ? String(status?.errors?.[0]?.title || 'WhatsApp delivery failed').slice(0, 300) : '';
+    update.run(providerStatus, providerStatus, providerStatus, error, new Date().toISOString(), status.id);
+  }
+  res.json({ received: true });
+});
+
+const seedDemoAdmin = async () => {
+  if (!testDatabaseMode) return false;
+  const email = 'demo.admin@vyora.local';
+  if (database.prepare('SELECT id FROM users WHERE email=? COLLATE NOCASE').get(email)) return false;
+  const id = randomUUID();
+  const hash = await passwordHash('VyoraDemo@2026');
+  const now = new Date().toISOString();
+  database.prepare(`INSERT INTO users(id,name,email,phone,password_hash,role,staff_role,permissions_json,club_tier,addresses_json,created_at,updated_at)
+    VALUES(?,?,?,?,?,'admin','super_admin',?,'Silver','[]',?,?)`)
+    .run(id, 'DEMO / QA Administrator', email, '', hash, JSON.stringify(rolePermissionDefaults.super_admin), now, now);
+  console.info('[qa] Isolated DEMO / QA super-admin account seeded.');
+  return true;
+};
 const requestPermission = (path: string): CmsPermission | null => {
   const route = path.replace(/^\/api\/admin/, '') || '/';
   if (route.startsWith('/staff')) return 'manage_staff';
+  if (route.startsWith('/cancellation-requests')) return 'manage_orders';
   if (route.startsWith('/audit-logs')) return 'view_audit_logs';
   if (route.startsWith('/notifications')) return 'manage_notifications';
+  if (route.startsWith('/notification-')) return 'manage_notifications';
   if (route.startsWith('/notification-preferences')) return 'manage_notifications';
   if (route.startsWith('/loyalty')) return 'manage_customers';
   if (route.startsWith('/insights')) return 'view_advanced_analytics';
@@ -1419,6 +1907,12 @@ app.get('/api/admin/content/settings', ...authenticate((req, res) => {
   res.json(readStoreCmsRecord());
 }));
 
+app.get('/api/admin/content/home-banners', ...authenticate((req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = database.prepare('SELECT data_json FROM home_banners ORDER BY position ASC, rowid ASC').all() as { data_json: string }[];
+  const banners = rows.map((row) => JSON.parse(row.data_json));
+  res.json({ banners });
+}));
 app.put('/api/admin/content/home-banners', ...authenticate((req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const banners = req.body?.banners as unknown;
@@ -2126,7 +2620,35 @@ const recordInventoryLog = (entry: {
   };
 };
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+app.get('/api/health', (_req, res) => {
+  try {
+    const result = database.prepare('SELECT 1 AS connected').get() as { connected: number };
+    if (result.connected !== 1) throw new Error('database connectivity check failed');
+    const tables = database.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").get() as { count: number };
+    return res.json({
+      status: 'ok',
+      testMode: testDatabaseMode,
+      database: {
+        provider: 'sqlite',
+        status: 'connected',
+        tableCount: tables.count,
+        databasePathConfigured: Boolean(requestedDatabasePath),
+        durability: requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified'
+      }
+    });
+  } catch {
+    return res.status(503).json({
+      status: 'unhealthy',
+      testMode: testDatabaseMode,
+      database: {
+        provider: 'sqlite',
+        status: 'unavailable',
+        databasePathConfigured: Boolean(requestedDatabasePath),
+        durability: requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified'
+      }
+    });
+  }
+});
 
 app.get('/api/products', (_req, res) => {
   const rows = database.prepare(
@@ -2578,6 +3100,31 @@ const recordShipmentHistory = (entry: {
   );
 };
 
+app.get('/api/orders/cancellation-requests', ...authenticate((req, res) => {
+  const rows = database.prepare('SELECT * FROM order_cancellation_requests WHERE user_id = ? ORDER BY created_at DESC')
+    .all(req.user!.id);
+  res.json({ requests: rows });
+}));
+
+app.post('/api/orders/:orderId/cancellation-requests', ...authenticate((req, res) => {
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 8) fail(400, 'Please provide a cancellation reason (at least 8 characters).');
+  const row = database.prepare('SELECT id, user_id, data_json, created_at FROM orders WHERE id = ?')
+    .get(req.params.orderId) as {id:string;user_id:string;data_json:string;created_at:string}|undefined;
+  if (!row || row.user_id !== req.user!.id) return fail(404, 'Order not found.');
+  const order = hydrateOrder(row.data_json, row.created_at);
+  if (!['placed', 'confirmed', 'processing', 'packed'].includes(order.status)) {
+    fail(409, 'This order can no longer be cancelled online. Contact support if you need help.');
+  }
+  const existing = database.prepare("SELECT id FROM order_cancellation_requests WHERE order_id = ? AND status = 'pending'").get(order.id);
+  if (existing) fail(409, 'A cancellation request is already awaiting review.');
+  const id = `CAN-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+  const now = new Date().toISOString();
+  database.prepare('INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, order.id, req.user!.id, reason, 'pending', now, now);
+  res.status(201).json({ request: { id, orderId: order.id, reason, status: 'pending', createdAt: now } });
+}));
+
 app.get('/api/orders', ...authenticate((req, res) => {
   if (req.user!.role === 'admin') {
     assertStaffPermission(req, 'manage_orders');
@@ -2946,6 +3493,59 @@ const allowedOrderTransitions: Record<OrderStatus, OrderStatus[]> = {
   cancelled: []
 };
 
+app.get('/api/admin/cancellation-requests', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_orders');
+  const requests = database.prepare(`SELECT cr.*, u.name AS customer_name, u.email AS customer_email
+    FROM order_cancellation_requests cr LEFT JOIN users u ON u.id = cr.user_id
+    ORDER BY CASE cr.status WHEN 'pending' THEN 0 ELSE 1 END, cr.created_at DESC`).all();
+  res.json({ requests });
+}));
+
+app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_orders');
+  const decision = req.body.decision === 'approve' ? 'approved' : req.body.decision === 'reject' ? 'rejected' : '';
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+  if (!decision) fail(400, 'Choose approve or reject.');
+  if (decision === 'rejected' && note.length < 3) fail(400, 'A reason is required when rejecting a cancellation.');
+  const now = new Date().toISOString();
+  let result: { requestId: string; order: Order | null };
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const request = database.prepare("SELECT * FROM order_cancellation_requests WHERE id = ? AND status = 'pending'")
+      .get(req.params.requestId) as {id:string;order_id:string;reason:string}|undefined;
+    if (!request) return fail(404, 'Pending cancellation request not found.');
+    let updatedOrder: Order | null = null;
+    if (decision === 'approved') {
+      const orderRow = database.prepare('SELECT data_json, created_at FROM orders WHERE id = ?').get(request.order_id) as {data_json:string;created_at:string}|undefined;
+      if (!orderRow) return fail(404, 'Order no longer exists.');
+      const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
+      if (!(allowedOrderTransitions[order.status] || []).includes('cancelled')) fail(409, 'Order has moved beyond the cancellation window.');
+      if (!order.stockRestored) {
+        for (const item of order.items) {
+          const productRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?').get(item.productId) as {data_json:string;stock:number;sku:string|null}|undefined;
+          if (!productRow) continue;
+          const product = JSON.parse(productRow.data_json) as Product;
+          const nextStock = Number(productRow.stock) + item.quantity;
+          product.stockQuantity = nextStock; product.inStock = nextStock > 0; product.updatedAt = now;
+          database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(product), nextStock, now, item.productId);
+          recordInventoryLog({ productId:item.productId, sku:productRow.sku || product.sku || '', productName:product.name, previousQuantity:Number(productRow.stock), adjustedQuantity:item.quantity, newQuantity:nextStock, reason:'order_cancel_restock', note:`Order #${order.id} cancellation approved`, adminId:req.user!.id, adminName:req.user!.name || req.user!.email || 'Administrator', createdAt:now });
+        }
+        order.stockRestored = true;
+      }
+      order.status = 'cancelled'; order.cancelledAt = now; order.cancellationReason = request.reason;
+      order.shipment = { ...order.shipment, shipmentStatus:'cancelled' };
+      order.statusHistory = [...(order.statusHistory || []), { status:'cancelled', timestamp:now, note:`Customer cancellation approved: ${request.reason}`, updatedBy:req.user!.name || req.user!.email || 'Administrator' }];
+      database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?').run(order.status, JSON.stringify(order), request.order_id);
+      updatedOrder = order;
+    }
+    database.prepare('UPDATE order_cancellation_requests SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?').run(decision, note, now, request.id);
+    database.exec('COMMIT');
+    result = { requestId: request.id, order: updatedOrder };
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
+  recordAdminActivity(req, `order_cancellation.${decision}`, 'order', result.requestId, { note });
+  res.json({ ...result, status: decision });
+}));
+
 const humanizeOrderStatus = (status: string) =>
   status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -3180,7 +3780,31 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
       ? body.estimatedDeliveryDate.trim().slice(0, 60)
       : order.estimatedDeliveryDate;
     const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 300) : order.shipment?.notes;
+    const packageWeightGrams = body.packageWeightGrams !== undefined ? body.packageWeightGrams : order.shipment?.packageWeightGrams;
+    const packageLengthCm = body.packageLengthCm !== undefined ? body.packageLengthCm : order.shipment?.packageLengthCm;
+    const packageWidthCm = body.packageWidthCm !== undefined ? body.packageWidthCm : order.shipment?.packageWidthCm;
+    const packageHeightCm = body.packageHeightCm !== undefined ? body.packageHeightCm : order.shipment?.packageHeightCm;
 
+    for (const [label, value] of [
+      ['Packed weight', packageWeightGrams],
+      ['Package length', packageLengthCm],
+      ['Package width', packageWidthCm],
+      ['Package height', packageHeightCm]
+    ] as const) {
+      if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+        fail(400, `${label} must be a positive number`);
+      }
+    }
+
+    const previousShipment = order.shipment;
+    const shouldRecordShipmentHistory =
+      nextShipmentStatus !== currentShipmentStatus ||
+      courierName !== previousShipment?.courierName ||
+      trackingNumber !== previousShipment?.trackingNumber ||
+      dispatchDate !== previousShipment?.dispatchDate ||
+      estimatedDeliveryDate !== (previousShipment?.estimatedDeliveryDate || order.estimatedDeliveryDate) ||
+      actualDeliveryDate !== (previousShipment?.actualDeliveryDate || previousShipment?.deliveredDate) ||
+      notes !== previousShipment?.notes;
     const adminActor = req.user!.name || req.user!.email || 'Administrator';
     order.courierName = courierName || undefined;
     order.trackingNumber = trackingNumber || undefined;
@@ -3194,7 +3818,11 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
       estimatedDeliveryDate,
       deliveredDate: actualDeliveryDate || undefined,
       actualDeliveryDate: actualDeliveryDate || undefined,
-      notes: notes || undefined
+      notes: notes || undefined,
+      packageWeightGrams,
+      packageLengthCm,
+      packageWidthCm,
+      packageHeightCm
     };
 
     // Safely synchronize Order status forward when shipment status advances
@@ -3235,7 +3863,8 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
     database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?')
       .run(order.status, JSON.stringify(order), req.params.orderId);
 
-    recordShipmentHistory({
+    if (shouldRecordShipmentHistory) {
+      recordShipmentHistory({
       orderId: order.id,
       shipmentStatus: nextShipmentStatus,
       courierName: courierName || undefined,
@@ -3246,7 +3875,8 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
       notes: notes || `Shipment ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` · ${courierName}` : ''}${trackingNumber ? ` (${trackingNumber})` : ''}`,
       updatedBy: adminActor,
       createdAt: nowIso
-    });
+      });
+    }
 
     const [enriched] = attachShipmentHistoryToOrders([order]);
     updatedOrder = enriched;
@@ -3404,6 +4034,31 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
 
   const recordedRevenue = periodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
   const totalRevenue = activeOrders.reduce((sum, { order }) => sum + order.total, 0);
+  const orderRevenue = totalRevenue;
+  const collectedRevenue = activeOrders
+    .filter(({ order }) => order.paymentStatus === 'Paid')
+    .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+  const pendingPayments = activeOrders
+    .filter(({ order }) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
+    .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+
+  const completedRefundRows = database.prepare(`
+    SELECT amount, completed_at
+    FROM refund_records
+    WHERE status IN ('successful', 'manually_completed')
+      AND completed_at IS NOT NULL
+  `).all() as { amount: number; completed_at: string | null }[];
+
+  const completedRefunds = completedRefundRows.reduce((sum, refund) => {
+    const iso = sqliteTimestampToIso(refund.completed_at);
+    const refundTime = iso ? Date.parse(iso) : Number.NaN;
+    return Number.isFinite(refundTime) && inRange(refundTime)
+      ? sum + Number(refund.amount || 0)
+      : sum;
+  }, 0);
+
+  const netCollectedRevenue = collectedRevenue - completedRefunds;
+
   const grossRevenue = activeOrders.reduce(
     (sum, { order }) => sum + order.subtotal + order.discount,
     0
@@ -3496,7 +4151,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
   }
 
   // Time-series buckets
-  const buckets = new Map<string, { key: string; label: string; revenue: number; orders: number; cancelled: number }>();
+  const buckets = new Map<string, { key: string; label: string; revenue: number; orderRevenue: number; collectedRevenue: number; pendingPayments: number; cancelledRevenue: number; orders: number; cancelled: number }>();
 
   const makeBucketInfo = (date: Date) => {
     if (granularity === 'daily') {
@@ -3529,7 +4184,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
       const d = new Date(endMs - i * 86400000);
       const info = makeBucketInfo(d);
       if (!buckets.has(info.key)) {
-        buckets.set(info.key, { ...info, revenue: 0, orders: 0, cancelled: 0 });
+        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
       }
     }
   } else if (granularity === 'monthly') {
@@ -3538,7 +4193,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
       const info = makeBucketInfo(d);
       if (!buckets.has(info.key)) {
-        buckets.set(info.key, { ...info, revenue: 0, orders: 0, cancelled: 0 });
+        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
       }
     }
   }
@@ -3547,10 +4202,22 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     const ms = parseOrderTimeMs(order);
     if (!ms) continue;
     const info = makeBucketInfo(new Date(ms));
-    const entry = buckets.get(info.key) || { ...info, revenue: 0, orders: 0, cancelled: 0 };
+    const entry = buckets.get(info.key) || { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 };
     entry.orders += 1;
-    entry.revenue += Number(order.total || 0);
-    if (order.status === 'cancelled') entry.cancelled += 1;
+    if (order.status === 'cancelled') {
+      entry.cancelled += 1;
+      entry.cancelledRevenue += Number(order.total || 0);
+    } else {
+      const amount = Number(order.total || 0);
+      entry.revenue += amount;
+      entry.orderRevenue += amount;
+
+      if (order.paymentStatus === 'Paid') {
+        entry.collectedRevenue += amount;
+      } else if (order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending') {
+        entry.pendingPayments += amount;
+      }
+    }
     buckets.set(info.key, entry);
   }
 
@@ -3645,6 +4312,11 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     kpis: {
       recordedRevenue,
       totalRevenue,
+      orderRevenue,
+      collectedRevenue,
+      pendingPayments,
+      completedRefunds,
+      netCollectedRevenue,
       grossRevenue,
       cancelledRevenue,
       totalDiscounts,
@@ -3734,13 +4406,18 @@ app.get('/api/admin/overview', ...authenticate((req, res) => {
     const month = monthMap.get(key);
     if (month) {
       month.orders += 1;
-      month.revenue += Number(order.total || 0);
+      if (order.status !== 'cancelled') {
+        month.revenue += Number(order.total || 0);
+      }
     }
   }
   const pending = orders.filter((order) => ['placed', 'confirmed'].includes(order.status)).length;
   res.json({
     stats: {
-      revenue: orders.reduce((sum, order) => sum + Number(order.total || 0), 0),
+      revenue: orders.reduce(
+        (sum, order) => sum + (order.status !== 'cancelled' ? Number(order.total || 0) : 0),
+        0
+      ),
       orders: orders.length,
       customers: customerRows.length,
       products: products.length,
@@ -4816,9 +5493,9 @@ const getOrderDeliveredTimestampIso = (order: Order): string | undefined => {
     "SELECT created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered' ORDER BY created_at DESC LIMIT 1"
   ).get(order.id) as { created_at: string } | undefined;
   if (historyRow?.created_at) {
-    return sqliteTimestampToIso(historyRow.created_at) || order.createdAt;
+    return sqliteTimestampToIso(historyRow.created_at) || undefined;
   }
-  return order.createdAt;
+  return undefined;
 };
 
 const mapReturnItemRow = (row: ReturnItemDbRow): ReturnItem => ({
@@ -4846,12 +5523,34 @@ const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
   const itemRows = database.prepare(
     `SELECT * FROM return_items WHERE return_id IN (${placeholders}) ORDER BY rowid ASC`
   ).all(...rows.map((r) => r.id)) as ReturnItemDbRow[];
+  const refundRows = database.prepare(`
+    SELECT return_id, status, method, amount, created_at, updated_at, completed_at
+    FROM refund_records
+    WHERE return_id IN (${placeholders})
+    ORDER BY created_at DESC, rowid DESC
+  `).all(...rows.map((r) => r.id)) as {
+    return_id: string; status: string; method: string; amount: number;
+    created_at: string; updated_at: string; completed_at: string | null;
+  }[];
 
   const itemsByReturn = new Map<string, ReturnItem[]>();
   for (const itemRow of itemRows) {
     const list = itemsByReturn.get(itemRow.return_id) || [];
     list.push(mapReturnItemRow(itemRow));
     itemsByReturn.set(itemRow.return_id, list);
+  }
+  const refundsByReturn = new Map<string, NonNullable<ReturnRequest['refunds']>>();
+  for (const refund of refundRows) {
+    const list = refundsByReturn.get(refund.return_id) || [];
+    list.push({
+      status: refund.status as RefundStatus,
+      method: refund.method as RefundMethod,
+      amount: Number(refund.amount),
+      createdAt: sqliteTimestampToIso(refund.created_at) || refund.created_at,
+      updatedAt: sqliteTimestampToIso(refund.updated_at) || refund.updated_at,
+      completedAt: sqliteTimestampToIso(refund.completed_at)
+    });
+    refundsByReturn.set(refund.return_id, list);
   }
 
   return rows.map((row) => {
@@ -4887,6 +5586,7 @@ const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
       orderTotal: parsedOrder?.total,
       items: itemsByReturn.get(row.id) || [],
       timeline,
+      refunds: refundsByReturn.get(row.id) || [],
       createdAt: sqliteTimestampToIso(row.created_at) || row.created_at,
       updatedAt: sqliteTimestampToIso(row.updated_at) || row.updated_at,
       approvedAt: sqliteTimestampToIso(row.approved_at),
@@ -5012,7 +5712,10 @@ app.post('/api/returns', ...authenticate((req, res) => {
       fail(400, 'Return requests can only be submitted for delivered orders.');
     }
 
-    const deliveredIso = getOrderDeliveredTimestampIso(order) || nowIso;
+    const deliveredIso = getOrderDeliveredTimestampIso(order);
+    if (!deliveredIso) {
+      return fail(400, 'We cannot verify the delivery date for this order. Please contact support before requesting a return.');
+    }
     const deliveredMs = Date.parse(deliveredIso);
     const eligibleUntilMs = deliveredMs + RETURN_WINDOW_DAYS * 86400000;
     const eligibleUntilIso = new Date(eligibleUntilMs).toISOString();
@@ -5167,6 +5870,8 @@ app.post('/api/returns', ...authenticate((req, res) => {
   }
 
   const returnRequest = loadSingleReturnRequest(returnId);
+  enqueueNotificationEvent(`return:${returnId}:requested`, 'return_requested', 'return', returnId, orderId, returnId, null);
+  enqueueNotificationEvent(`return:${returnId}:admin-new`, 'admin_new_return', 'return', returnId, orderId, returnId, null);
   res.status(201).json({ returnRequest });
 }));
 
@@ -5273,6 +5978,11 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
     throw error;
   }
 
+  if (nextStatus === 'approved' || nextStatus === 'rejected' || nextStatus === 'received') {
+    const eventType: NotificationEvent = nextStatus === 'approved' ? 'return_approved' : nextStatus === 'rejected' ? 'return_rejected' : 'return_received';
+    const eventRow = database.prepare('SELECT order_id FROM return_requests WHERE id=?').get(req.params.returnId) as { order_id: string };
+    enqueueNotificationEvent(`return:${req.params.returnId}:${nextStatus}`, eventType, 'return', req.params.returnId, eventRow.order_id, req.params.returnId, null);
+  }
   recordAdminActivity(req, 'return.status_updated', 'return_request', req.params.returnId, { status: nextStatus });
   res.json({ returnRequest: loadSingleReturnRequest(req.params.returnId) });
 }));
@@ -5308,6 +6018,21 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
     const dbItems = database.prepare('SELECT * FROM return_items WHERE return_id = ?')
       .all(req.params.returnId) as ReturnItemDbRow[];
     const itemByProduct = new Map<string, ReturnItemDbRow>(dbItems.map((it) => [it.product_id, it]));
+
+    // An inspection is a whole-return operation. Requiring an exact, unique line
+    // for every stored item prevents duplicate lines from restocking the same
+    // product twice and prevents omitted lines from being marked inspected.
+    const submittedProductIds = submittedItems.map((input) =>
+      typeof input?.productId === 'string' ? input.productId.trim() : ''
+    );
+    if (
+      submittedItems.length !== dbItems.length ||
+      new Set(submittedProductIds).size !== submittedProductIds.length ||
+      submittedProductIds.some((productId) => !itemByProduct.has(productId)) ||
+      dbItems.some((item) => !submittedProductIds.includes(item.product_id))
+    ) {
+      fail(400, 'Inspection must include each return item exactly once. Refresh the return and try again.');
+    }
 
     let totalRestockedThisPass = 0;
     let totalDamagedThisPass = 0;
@@ -5425,6 +6150,9 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
   }
 
   recordAdminActivity(req, 'return.inspected', 'return_request', req.params.returnId, { itemCount: submittedItems.length });
+  const inspectedRow = database.prepare('SELECT order_id FROM return_requests WHERE id=?').get(req.params.returnId) as { order_id: string };
+  enqueueNotificationEvent(`return:${req.params.returnId}:inspected`, 'return_inspected', 'return', req.params.returnId, inspectedRow.order_id, req.params.returnId, null);
+  enqueueNotificationEvent(`return:${req.params.returnId}:admin-inspected`, 'admin_inspection_completed', 'return', req.params.returnId, inspectedRow.order_id, req.params.returnId, null);
   res.json({ returnRequest: loadSingleReturnRequest(req.params.returnId) });
 }));
 
@@ -5523,7 +6251,19 @@ const syncReturnRefundCompletion = (
     .get(returnId) as ReturnRequestDbRow | undefined;
   if (!rrRow) return;
 
-  const newRefundedTotal = Math.round((Number(rrRow.refunded_amount || 0) + refundAmount) * 100) / 100;
+  const itemRows = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
+    .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
+  const quantityKey = rrRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+  const verifiedReturnAmount = Math.min(
+    Number(rrRow.estimated_refund_amount || 0),
+    itemRows.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item[quantityKey] || 0), 0)
+  );
+  const newRefundedTotal = Math.min(
+    verifiedReturnAmount,
+    Math.round((Number(rrRow.refunded_amount || 0) + refundAmount) * 100) / 100
+  );
+  const fullyRefunded = verifiedReturnAmount > 0 && newRefundedTotal >= verifiedReturnAmount - 0.01;
+  const nextStatus: ReturnStatus = fullyRefunded ? 'refunded' : rrRow.status as ReturnStatus;
   let timeline: ReturnStatusEvent[] = [];
   try {
     timeline = JSON.parse(rrRow.timeline_json || '[]') as ReturnStatusEvent[];
@@ -5531,28 +6271,86 @@ const syncReturnRefundCompletion = (
     timeline = [];
   }
   timeline.push({
-    status: 'refunded',
+    status: nextStatus,
     timestamp: nowIso,
-    note: `Refund #${refundId} completed (₹${refundAmount.toLocaleString('en-IN')})`,
+    note: `${fullyRefunded ? 'Refund completed' : 'Partial refund completed'} · #${refundId} (₹${refundAmount.toLocaleString('en-IN')}; ₹${newRefundedTotal.toLocaleString('en-IN')} of ₹${verifiedReturnAmount.toLocaleString('en-IN')})`,
     updatedBy: actor
   });
 
   database.prepare(`
     UPDATE return_requests
-    SET status = 'refunded',
+    SET status = ?,
         refunded_amount = ?,
         refunded_at = COALESCE(refunded_at, ?),
         timeline_json = ?,
         updated_at = ?
     WHERE id = ?
-  `).run(newRefundedTotal, nowIso, JSON.stringify(timeline), nowIso, returnId);
+  `).run(nextStatus, newRefundedTotal, nowIso, JSON.stringify(timeline), nowIso, returnId);
+};
+
+// Call only inside a write transaction. Refunds can be confirmed by the create
+// response, a webhook, and a later status poll, so settlement must use the
+// current database status rather than a row captured before a network request.
+const applyGatewayRefundStatus = (
+  refundId: string,
+  reportedStatus: RefundStatus,
+  gatewayStatus: string,
+  gatewayRefundId: string,
+  actor: string,
+  nowIso: string
+): RefundStatus | null => {
+  const current = database.prepare('SELECT status, return_id, amount FROM refund_records WHERE id = ?')
+    .get(refundId) as { status: RefundStatus; return_id: string | null; amount: number } | undefined;
+  if (!current) return null;
+
+  const settled = current.status === 'successful' || current.status === 'manually_completed';
+  const preserveFailureAgainstStalePending = current.status === 'failed' && reportedStatus === 'processing';
+  const nextStatus = settled || preserveFailureAgainstStalePending ? current.status : reportedStatus;
+  const shouldSettleReturn = current.status !== 'successful' && nextStatus === 'successful';
+
+  database.prepare(`
+    UPDATE refund_records
+    SET status = ?,
+        gateway_refund_id = COALESCE(NULLIF(?, ''), gateway_refund_id),
+        gateway_status = CASE WHEN ? THEN gateway_status ELSE ? END,
+        updated_at = ?,
+        completed_at = CASE WHEN ? = 'successful' THEN COALESCE(completed_at, ?) ELSE completed_at END
+    WHERE id = ?
+  `).run(
+    nextStatus,
+    gatewayRefundId,
+    settled || preserveFailureAgainstStalePending ? 1 : 0,
+    gatewayStatus,
+    nowIso,
+    nextStatus,
+    nowIso,
+    refundId
+  );
+
+  if (shouldSettleReturn) {
+    syncReturnRefundCompletion(current.return_id, Number(current.amount), refundId, actor, nowIso);
+  }
+  if (nextStatus === 'successful' && current.status !== 'successful') {
+    const row = database.prepare('SELECT order_id,return_id,amount FROM refund_records WHERE id=?').get(refundId) as { order_id: string; return_id: string | null; amount: number };
+    enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+  } else if (nextStatus === 'failed' && current.status !== 'failed') {
+    const row = database.prepare('SELECT order_id,return_id,amount FROM refund_records WHERE id=?').get(refundId) as { order_id: string; return_id: string | null; amount: number };
+    enqueueNotificationEvent(`refund:${refundId}:failed`, 'refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    enqueueNotificationEvent(`refund:${refundId}:admin-failed`, 'admin_refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+  }
+  if (reportedStatus === 'processing' && gatewayStatus === 'unconfirmed') {
+    const row = database.prepare('SELECT order_id,return_id,amount FROM refund_records WHERE id=?').get(refundId) as { order_id: string; return_id: string | null; amount: number };
+    enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+  }
+  return nextStatus;
 };
 
 app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const orderId = typeof req.body.orderId === 'string' ? req.body.orderId.trim() : '';
   const returnId = typeof req.body.returnId === 'string' && req.body.returnId.trim() ? req.body.returnId.trim() : null;
-  const mode = req.body.mode === 'razorpay' ? 'razorpay' : 'manual';
+  const mode = req.body.mode;
   const method = req.body.method as RefundMethod;
   const amount = Math.round(Number(req.body.amount) * 100) / 100;
   const idempotencyKey = typeof req.body.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
@@ -5561,8 +6359,12 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   const markCompleted = req.body.markCompleted === true;
 
   if (!orderId) fail(400, 'Select an order for the refund');
+  if (mode !== 'razorpay' && mode !== 'manual') fail(400, 'Choose a valid refund processing mode');
   if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     fail(400, 'A valid idempotency key is required to prevent duplicate refunds');
+  }
+  if (mode === 'razorpay' && !/^[A-Za-z0-9_-]{10,128}$/.test(idempotencyKey)) {
+    fail(400, 'Razorpay refund keys must be 10–128 letters, numbers, underscores, or hyphens.');
   }
   if (!Number.isFinite(amount) || amount <= 0) {
     fail(400, 'Enter a positive refund amount');
@@ -5573,9 +6375,23 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   if (mode === 'razorpay' && method !== 'razorpay') {
     fail(400, 'Razorpay gateway refunds must use method "razorpay"');
   }
+  if (mode === 'manual' && method === 'razorpay') {
+    fail(400, 'Choose a manual payout channel for manually tracked refunds');
+  }
   if (mode === 'manual' && markCompleted && !referenceId && !notes) {
     fail(400, 'Provide a payout reference ID or completion note when marking a manual refund completed');
   }
+
+  const idempotencyMatchesRequest = (existing: Pick<RefundRecordDbRow, 'order_id' | 'amount' | 'method' | 'return_id'>) =>
+    existing.order_id === orderId &&
+    Math.round(Number(existing.amount) * 100) === Math.round(amount * 100) &&
+    existing.method === method &&
+    (existing.return_id || null) === returnId;
+  const rejectMismatchedIdempotencyKey = (existing: Pick<RefundRecordDbRow, 'order_id' | 'amount' | 'method' | 'return_id'>) => {
+    if (!idempotencyMatchesRequest(existing)) {
+      fail(409, 'This idempotency key was already used for a different refund request. Use a new key for a new refund.');
+    }
+  };
 
   const existingIdem = database.prepare(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
@@ -5584,6 +6400,7 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     WHERE rr.idempotency_key = ?
   `).get(idempotencyKey) as RefundRecordDbRow | undefined;
   if (existingIdem) {
+    rejectMismatchedIdempotencyKey(existingIdem);
     return res.json({ refund: mapRefundRecordRow(existingIdem), idempotent: true });
   }
 
@@ -5604,9 +6421,10 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   database.exec('BEGIN IMMEDIATE');
   try {
     // Re-check idempotency inside transaction
-    const txExisting = database.prepare('SELECT id FROM refund_records WHERE idempotency_key = ?')
-      .get(idempotencyKey) as { id: string } | undefined;
+    const txExisting = database.prepare('SELECT * FROM refund_records WHERE idempotency_key = ?')
+      .get(idempotencyKey) as RefundRecordDbRow | undefined;
     if (txExisting) {
+      rejectMismatchedIdempotencyKey(txExisting);
       database.exec('COMMIT');
       const fullExisting = database.prepare(`
         SELECT rr.*, u.name AS customer_name, u.email AS customer_email
@@ -5632,19 +6450,29 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     }
 
     if (returnId) {
-      const retRow = database.prepare('SELECT id, order_id, status, reason FROM return_requests WHERE id = ?')
-        .get(returnId) as { id: string; order_id: string; status: string; reason: string } | undefined;
+      const retRow = database.prepare('SELECT id, order_id, status, reason, estimated_refund_amount FROM return_requests WHERE id = ?')
+        .get(returnId) as { id: string; order_id: string; status: string; reason: string; estimated_refund_amount: number } | undefined;
       if (!retRow || retRow.order_id !== order.id) {
         return fail(400, 'Selected return request does not match this order');
       }
       if (retRow.status === 'refunded') {
         fail(409, `Return #${returnId} has already been refunded.`);
       }
-      if (retRow.status === 'pending' || retRow.status === 'rejected') {
-        fail(400, `Cannot process refund while return #${returnId} is ${retRow.status}. Approve and inspect it first.`);
+      const approvedMissingItem = retRow.status === 'approved' && retRow.reason === 'missing_item';
+      if (!approvedMissingItem && retRow.status !== 'inspected') {
+        fail(400, `Cannot process refund while return #${returnId} is ${retRow.status}. Approve and complete inspection first.`);
       }
-      if (retRow.status === 'approved' && retRow.reason !== 'missing_item') {
-        fail(400, `Return #${returnId} items must be received and inspected before issuing a refund.`);
+      const returnItems = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
+        .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
+      const returnQuantityKey = retRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+      const returnRefundCap = Math.min(
+        Number(retRow.estimated_refund_amount || 0),
+        returnItems.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item[returnQuantityKey] || 0), 0)
+      );
+      const committedForReturn = Number((database.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'").get(returnId) as { total: number }).total || 0);
+      const remainingForReturn = Math.max(0, Math.round((returnRefundCap - committedForReturn) * 100) / 100);
+      if (remainingForReturn <= 0 || amount > remainingForReturn) {
+        fail(409, `Refund amount exceeds the verified remaining return balance of ₹${remainingForReturn.toLocaleString('en-IN')}.`);
       }
     }
 
@@ -5700,50 +6528,43 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     throw error;
   }
 
+  enqueueNotificationEvent(`refund:${refundId}:initiated`, 'refund_initiated', 'refund', refundId, orderId, returnId || '', amount);
+  if (mode === 'manual' && markCompleted) enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, orderId, returnId || '', amount);
+
   if (mode === 'razorpay') {
     try {
-      const gw = await razorpayRequest(`/payments/${encodeURIComponent(reservedOrderPaymentId)}/refund`, 'POST', {
+      const gatewayRequestBody = {
         amount: Math.round(amount * 100),
         notes: {
+          vyoraRefundId: refundId,
           orderId,
           ...(returnId ? { returnId } : {}),
           ...(notes ? { reason: notes.slice(0, 200) } : {})
         }
-      }) as { id?: unknown; status?: unknown };
+      };
+      const gw = await razorpayRequest(
+        `/payments/${encodeURIComponent(reservedOrderPaymentId)}/refund`,
+        'POST',
+        gatewayRequestBody,
+        { 'X-Refund-Idempotency': idempotencyKey }
+      ) as { id?: unknown; status?: unknown };
 
       const gwRefundId = typeof gw.id === 'string' ? gw.id : '';
+      if (!gwRefundId) throw new Error('Razorpay did not return a refund ID; status remains unconfirmed until reconciliation.');
       const gwStatusRaw = typeof gw.status === 'string' ? gw.status.toLowerCase() : '';
       // Strictly verify Razorpay status before ever marking 'successful'
       const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
         ? 'successful'
-        : gwStatusRaw === 'pending' || gwStatusRaw === 'created'
-          ? 'processing'
-          : 'failed';
+        : gwStatusRaw === 'failed'
+          ? 'failed'
+          : 'processing';
       const finishIso = new Date().toISOString();
 
       database.exec('BEGIN IMMEDIATE');
       try {
-        database.prepare(`
-          UPDATE refund_records
-          SET status = ?,
-              gateway_refund_id = ?,
-              gateway_status = ?,
-              reference_id = COALESCE(NULLIF(reference_id, ''), ?),
-              updated_at = ?,
-              completed_at = ?
-          WHERE id = ?
-        `).run(
-          mappedStatus,
-          gwRefundId,
-          gwStatusRaw || 'unknown',
-          gwRefundId,
-          finishIso,
-          mappedStatus === 'successful' ? finishIso : null,
-          refundId
-        );
-        if (mappedStatus === 'successful') {
-          syncReturnRefundCompletion(returnId, amount, refundId, actor, finishIso);
-        }
+        applyGatewayRefundStatus(refundId, mappedStatus, gwStatusRaw || 'unknown', gwRefundId, actor, finishIso);
+        database.prepare("UPDATE refund_records SET reference_id = COALESCE(NULLIF(reference_id, ''), ?), updated_at = ? WHERE id = ?")
+          .run(gwRefundId, finishIso, refundId);
         database.exec('COMMIT');
       } catch (dbErr) {
         database.exec('ROLLBACK');
@@ -5752,18 +6573,16 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     } catch (gwError) {
       const failIso = new Date().toISOString();
       const errMessage = gwError instanceof Error ? gwError.message : String(gwError);
+      console.error('[refund] Razorpay response is unconfirmed; reconciliation is required.', { refundId, message: errMessage });
       database.prepare(`
         UPDATE refund_records
-        SET status = 'failed',
-            gateway_status = 'error',
-            notes = ?,
+        SET status = CASE WHEN status = 'successful' THEN status ELSE 'processing' END,
+            gateway_status = CASE WHEN status = 'successful' THEN gateway_status ELSE 'unconfirmed' END,
             updated_at = ?
         WHERE id = ?
-      `).run(
-        notes ? `${notes} · Gateway error: ${errMessage}`.slice(0, 500) : `Gateway error: ${errMessage}`.slice(0, 500),
-        failIso,
-        refundId
-      );
+      `).run(failIso, refundId);
+      enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, orderId, returnId || '', amount);
+      enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, orderId, returnId || '', amount);
       throw gwError;
     }
   }
@@ -5797,6 +6616,9 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
     const row = database.prepare('SELECT * FROM refund_records WHERE id = ?')
       .get(req.params.refundId) as RefundRecordDbRow | undefined;
     if (!row) return fail(404, 'Refund record not found');
+    if (row.method === 'razorpay') {
+      fail(400, 'Razorpay refund status must be confirmed through Razorpay status sync. Manual payout completion is not available for gateway refunds.');
+    }
     if (row.status === 'successful' || row.status === 'manually_completed') {
       fail(409, 'This refund has already been completed and cannot be modified');
     }
@@ -5834,6 +6656,10 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
   `).get(req.params.refundId) as RefundRecordDbRow;
+  if (nextStatus === 'manually_completed' || nextStatus === 'failed') {
+    enqueueNotificationEvent(`refund:${updatedRow.id}:${nextStatus === 'failed' ? 'failed' : 'successful'}`, nextStatus === 'failed' ? 'refund_failed' : 'refund_successful', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
+    if (nextStatus === 'failed') enqueueNotificationEvent(`refund:${updatedRow.id}:admin-failed`, 'admin_refund_failed', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
+  }
   recordAdminActivity(req, 'refund.status_updated', 'refund', req.params.refundId, { status: nextStatus });
   res.json({ refund: mapRefundRecordRow(updatedRow) });
 }));
@@ -5843,14 +6669,42 @@ app.post('/api/admin/refunds/:refundId/sync', ...authenticate(async (req, res) =
   const row = database.prepare('SELECT * FROM refund_records WHERE id = ?')
     .get(req.params.refundId) as RefundRecordDbRow | undefined;
   if (!row) return fail(404, 'Refund record not found');
-  if (!row.gateway_refund_id) {
-    fail(400, 'This refund does not have a Razorpay refund ID to verify.');
-  }
+  if (row.method !== 'razorpay' || !row.payment_id) fail(400, 'Only gateway refunds with a payment reference can be synchronized.');
 
-  const gw = await razorpayRequest(`/refunds/${encodeURIComponent(row.gateway_refund_id)}`, 'GET') as {
-    status?: unknown;
-  };
-  const gwStatusRaw = typeof gw.status === 'string' ? gw.status.toLowerCase() : '';
+  type GatewayRefund = { id?: unknown; status?: unknown; notes?: Record<string, unknown> };
+  let gw: GatewayRefund | null = null;
+  if (row.gateway_refund_id) {
+    gw = await razorpayRequest(`/refunds/${encodeURIComponent(row.gateway_refund_id)}`, 'GET') as GatewayRefund;
+  } else {
+    const list = await razorpayRequest(`/payments/${encodeURIComponent(row.payment_id)}/refunds`, 'GET') as {
+      items?: { id?: unknown; status?: unknown; notes?: Record<string, unknown> }[];
+    };
+    gw = list.items?.find((refund) => refund.notes?.vyoraRefundId === row.id) || null;
+
+    // If the first POST timed out after Razorpay accepted it, the list lookup
+    // recovers its ID. If no refund exists, retrying the exact request with the
+    // same Razorpay idempotency key cannot create a duplicate refund.
+    if (!gw) {
+      const savedNotes = row.notes || '';
+      gw = await razorpayRequest(
+        `/payments/${encodeURIComponent(row.payment_id)}/refund`,
+        'POST',
+        {
+          amount: Math.round(Number(row.amount) * 100),
+          notes: {
+            vyoraRefundId: row.id,
+            orderId: row.order_id,
+            ...(row.return_id ? { returnId: row.return_id } : {}),
+            ...(savedNotes ? { reason: savedNotes.slice(0, 200) } : {})
+          }
+        },
+        { 'X-Refund-Idempotency': row.idempotency_key }
+      ) as GatewayRefund;
+    }
+  }
+  const gatewayRefundId = typeof gw?.id === 'string' ? gw.id : '';
+  if (!gatewayRefundId) fail(502, 'Razorpay did not return a matching refund ID. The refund remains unconfirmed; retry verification later.');
+  const gwStatusRaw = typeof gw?.status === 'string' ? gw.status.toLowerCase() : '';
   const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
     ? 'successful'
     : gwStatusRaw === 'failed'
@@ -5861,18 +6715,7 @@ app.post('/api/admin/refunds/:refundId/sync', ...authenticate(async (req, res) =
 
   database.exec('BEGIN IMMEDIATE');
   try {
-    database.prepare(`
-      UPDATE refund_records
-      SET status = ?,
-          gateway_status = ?,
-          updated_at = ?,
-          completed_at = CASE WHEN ? = 'successful' THEN COALESCE(completed_at, ?) ELSE completed_at END
-      WHERE id = ?
-    `).run(mappedStatus, gwStatusRaw || 'unknown', nowIso, mappedStatus, nowIso, row.id);
-
-    if (mappedStatus === 'successful' && row.status !== 'successful') {
-      syncReturnRefundCompletion(row.return_id, Number(row.amount), row.id, actor, nowIso);
-    }
+    applyGatewayRefundStatus(row.id, mappedStatus, gwStatusRaw || 'unknown', gatewayRefundId, actor, nowIso);
     database.exec('COMMIT');
   } catch (error) {
     database.exec('ROLLBACK');
@@ -5937,6 +6780,7 @@ app.use((error: ApiError, _req: Request, res: Response, _next: NextFunction) => 
 });
 
 async function startServer() {
+  if (testDatabaseMode) await seedDemoAdmin();
   const httpServer = createServer(app);
   let viteServer: { close: () => Promise<void> } | null = null;
 

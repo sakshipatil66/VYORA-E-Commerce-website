@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, Truck, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { downloadOrderReceipt } from '../../lib/orderReceipt';
 
 export const OrderConfirmationPage: React.FC = () => {
   const { currentOrder, products, trackOrder, setActivePage, addToast } = useStore();
@@ -21,33 +22,8 @@ export const OrderConfirmationPage: React.FC = () => {
   }
 
   const handleDownloadInvoice = () => {
-    const invoice = [
-      'VYORA ORDER SUMMARY',
-      `Order: ${currentOrder.id}`,
-      `Date: ${currentOrder.date}`,
-      `Customer: ${currentOrder.shippingAddress.fullName}`,
-      `Ship to: ${currentOrder.shippingAddress.street}, ${currentOrder.shippingAddress.city}, ${currentOrder.shippingAddress.state} ${currentOrder.shippingAddress.pincode}`,
-      '',
-      ...currentOrder.items.map((item) =>
-        `${item.name} x ${item.quantity} — ₹${(item.price * item.quantity).toLocaleString('en-IN')}`
-      ),
-      '',
-      `Subtotal: ₹${currentOrder.subtotal.toLocaleString('en-IN')}`,
-      `Discount: -₹${(currentOrder.discount + currentOrder.couponDiscount).toLocaleString('en-IN')}`,
-      ...(currentOrder.giftWrap ? ['Gift wrapping: ₹99'] : []),
-      `Delivery: ₹${currentOrder.deliveryFee.toLocaleString('en-IN')}`,
-      `Order total: ₹${currentOrder.total.toLocaleString('en-IN')}`,
-      `Payment: ${currentOrder.paymentMethod} (${currentOrder.paymentStatus})`,
-      ...(currentOrder.paymentId ? [`Payment reference: ${currentOrder.paymentId}`] : [])
-    ].join('\n');
-    const file = new Blob([invoice], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(file);
-    const downloadLink = document.createElement('a');
-    downloadLink.href = url;
-    downloadLink.download = `vyora-order-${currentOrder.id}.txt`;
-    downloadLink.click();
-    URL.revokeObjectURL(url);
-    addToast(`Order summary for ${currentOrder.id} downloaded.`);
+    downloadOrderReceipt(currentOrder);
+    addToast(`Receipt for order ${currentOrder.id} downloaded.`);
   };
 
   return (
@@ -185,7 +161,7 @@ export const OrderConfirmationPage: React.FC = () => {
             className="w-full sm:w-auto py-3 px-6 text-xs font-semibold text-neutral-800 bg-white hover:bg-[#F3ECE7] border border-[#EBE4DD] rounded-md transition-colors flex items-center justify-center gap-2"
           >
             <Download className="w-4 h-4" />
-            <span>Download Order Summary</span>
+            <span>Download Receipt</span>
           </button>
           <button
             onClick={() => setActivePage('shop')}

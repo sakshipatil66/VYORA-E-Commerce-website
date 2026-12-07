@@ -146,6 +146,23 @@ export interface AdminNotificationPreferences {
   preferences: { orders: boolean; inventory: boolean; customers: boolean; returns: boolean; refunds: boolean; inquiries: boolean };
   updatedAt: string | null;
 }
+export type DeliveryNotificationEvent = 'return_requested' | 'return_approved' | 'return_rejected' | 'return_received' | 'return_inspected' | 'refund_initiated' | 'refund_successful' | 'refund_failed' | 'refund_delayed' | 'admin_new_return' | 'admin_inspection_completed' | 'admin_refund_failed' | 'admin_refund_reconciliation';
+export interface AdminChannelNotificationSettings {
+  emailEnabled: boolean;
+  whatsappEnabled: boolean;
+  events: Record<DeliveryNotificationEvent, boolean>;
+}
+export interface NotificationDelivery {
+  id: string; eventKey: string; eventType: DeliveryNotificationEvent; entityType: 'return' | 'refund'; entityId: string;
+  orderId: string; returnId: string; refundAmount: number | null; audience: 'customer' | 'admin'; recipient: string;
+  channel: 'email' | 'whatsapp'; status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'unconfirmed' | 'not_configured' | 'disabled';
+  providerMessageId: string; attemptCount: number; lastError: string; createdAt: string; updatedAt: string;
+}
+export interface AdminChannelNotificationResponse {
+  settings: AdminChannelNotificationSettings;
+  providers?: { emailConfigured: boolean; whatsappConfigured: boolean; whatsappTemplates: Record<DeliveryNotificationEvent, boolean> };
+  updatedAt?: string;
+}
 export interface AdminGeneralSettings { lowStockThreshold: number; storeName: string; supportEmail: string; supportPhone: string; city: string; state: string; timezone: string; currency: 'INR'; updatedAt: string | null }
 export interface AdminPublishingData {
   history: { id: string; contentKey: string; action: 'draft' | 'publish'; actorId: string; createdAt: string }[];
@@ -202,7 +219,7 @@ export const api = {
   replaceMedia: (id: string, file: File, onProgress?: (progress: number) => void) => uploadMediaFile(`/api/admin/media/${encodeURIComponent(id)}/replace`, file, onProgress),
   updateMediaAlt: (id: string, altText: string) => request<{ asset: AdminMediaAsset }>(`/admin/media/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ altText }) }),
   deleteMedia: (id: string) => request<{ success: boolean }>(`/admin/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  homeBanners: () => request<{ banners: HomeBanner[] }>('/content/home-banners'),
+  homeBanners: () => request<{ banners: HomeBanner[] }>('/admin/content/home-banners'),
   saveHomeBanners: (banners: HomeBanner[]) => request<{ banners: HomeBanner[] }>('/admin/content/home-banners', {
     method: 'PUT', body: JSON.stringify({ banners })
   }),
@@ -250,6 +267,10 @@ export const api = {
     request<{ productIds: string[] }>('/wishlist', { method: 'PUT', body: JSON.stringify({ productIds }) }),
   orders: () => request<{ orders: Order[] }>('/orders'),
   order: (orderId: string) => request<{ order: Order }>(`/orders/${encodeURIComponent(orderId)}`),
+  cancellationRequests: () => request<{ requests: { id: string; order_id: string; reason: string; status: string; admin_note: string; created_at: string }[] }>('/orders/cancellation-requests'),
+  createCancellationRequest: (orderId: string, reason: string) => request<{ request: { id: string; orderId: string; reason: string; status: string; createdAt: string } }>(`/orders/${encodeURIComponent(orderId)}/cancellation-requests`, json({ reason })),
+  adminCancellationRequests: () => request<{ requests: { id: string; order_id: string; reason: string; status: string; admin_note: string; created_at: string; customer_name?: string; customer_email?: string }[] }>('/admin/cancellation-requests'),
+  decideCancellationRequest: (id: string, decision: 'approve' | 'reject', note?: string) => request<{ status: string; order: Order | null }>(`/admin/cancellation-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ decision, note }) }),
   createPaymentOrder: (data: {
     address: Address;
     paymentMethod: Exclude<Order['paymentMethod'], 'COD'>;
@@ -444,6 +465,11 @@ export const api = {
   adminNotificationPreferences: () => request<AdminNotificationPreferences>('/admin/notification-preferences'),
   saveAdminNotificationPreferences: (preferences: AdminNotificationPreferences['preferences']) =>
     request<AdminNotificationPreferences>('/admin/notification-preferences', { method: 'PUT', body: JSON.stringify({ preferences }) }),
+  adminChannelNotificationSettings: () => request<AdminChannelNotificationResponse>('/admin/notification-settings'),
+  saveAdminChannelNotificationSettings: (settings: AdminChannelNotificationSettings) =>
+    request<AdminChannelNotificationResponse>('/admin/notification-settings', { method: 'PUT', body: JSON.stringify({ settings }) }),
+  adminNotificationDeliveries: () => request<{ deliveries: NotificationDelivery[] }>('/admin/notification-deliveries?limit=100'),
+  retryAdminNotificationDelivery: (id: string) => request<{ queued: boolean }>(`/admin/notification-deliveries/${encodeURIComponent(id)}/retry`, json({})),
   adminSettings: () => request<AdminGeneralSettings>('/admin/settings'),
   saveAdminSettings: (settings: Omit<AdminGeneralSettings, 'updatedAt' | 'currency'>) =>
     request<AdminGeneralSettings>('/admin/settings', { method: 'PUT', body: JSON.stringify(settings) }),

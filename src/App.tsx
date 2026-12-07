@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { motion } from 'motion/react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
@@ -25,21 +25,21 @@ import { NewsletterSection } from './components/home/NewsletterSection';
 import { CmsMetadata } from './hooks/useCmsContent';
 
 // Pages
-import { ShopPage } from './components/shop/ShopPage';
-import { SearchResultsPage } from './components/shop/SearchResultsPage';
-import { ProductDetailPage } from './components/pdp/ProductDetailPage';
-import { CheckoutPage } from './components/checkout/CheckoutPage';
-import { OrderConfirmationPage } from './components/orders/OrderConfirmationPage';
-import { OrderTrackingPage } from './components/orders/OrderTrackingPage';
-import { MyOrdersPage } from './components/orders/MyOrdersPage';
-import { WishlistPage } from './components/shop/WishlistPage';
-import { UserProfilePage } from './components/account/UserProfilePage';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { OffersPage } from './components/info/OffersPage';
-import { AboutPage } from './components/info/AboutPage';
-import { ContactPage } from './components/info/ContactPage';
-import { FAQPage } from './components/info/FAQPage';
-import { PolicyPage } from './components/info/PolicyPage';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight } from 'lucide-react';
 import { CategoryId, Product } from './types';
@@ -47,6 +47,22 @@ import { resolveCategoryMeta } from './data/categories';
 import { formatEstimatedDate, formatLocationLabel } from './data/locations';
 import { rankCatalogRecommendations } from './lib/catalogIntelligence';
 import { StoreCategory } from './types';
+
+const ShopPage = lazy(() => import('./components/shop/ShopPage').then((module) => ({ default: module.ShopPage })));
+const SearchResultsPage = lazy(() => import('./components/shop/SearchResultsPage').then((module) => ({ default: module.SearchResultsPage })));
+const ProductDetailPage = lazy(() => import('./components/pdp/ProductDetailPage').then((module) => ({ default: module.ProductDetailPage })));
+const CheckoutPage = lazy(() => import('./components/checkout/CheckoutPage').then((module) => ({ default: module.CheckoutPage })));
+const OrderConfirmationPage = lazy(() => import('./components/orders/OrderConfirmationPage').then((module) => ({ default: module.OrderConfirmationPage })));
+const OrderTrackingPage = lazy(() => import('./components/orders/OrderTrackingPage').then((module) => ({ default: module.OrderTrackingPage })));
+const MyOrdersPage = lazy(() => import('./components/orders/MyOrdersPage').then((module) => ({ default: module.MyOrdersPage })));
+const WishlistPage = lazy(() => import('./components/shop/WishlistPage').then((module) => ({ default: module.WishlistPage })));
+const UserProfilePage = lazy(() => import('./components/account/UserProfilePage').then((module) => ({ default: module.UserProfilePage })));
+const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
+const OffersPage = lazy(() => import('./components/info/OffersPage').then((module) => ({ default: module.OffersPage })));
+const AboutPage = lazy(() => import('./components/info/AboutPage').then((module) => ({ default: module.AboutPage })));
+const ContactPage = lazy(() => import('./components/info/ContactPage').then((module) => ({ default: module.ContactPage })));
+const FAQPage = lazy(() => import('./components/info/FAQPage').then((module) => ({ default: module.FAQPage })));
+const PolicyPage = lazy(() => import('./components/info/PolicyPage').then((module) => ({ default: module.PolicyPage })));
 
 type TrendingTabId = 'all' | 'fashion' | 'jewellery' | 'beauty' | 'electronics' | 'lifestyle';
 
@@ -656,7 +672,7 @@ const MainLayout: React.FC = () => {
       {!isAdminPage && <Header />}
 
       {/* Main Dynamic Viewport */}
-      <main className="flex-1">{renderCurrentPage()}</main>
+      <main className="flex-1"><Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense></main>
 
       {/* Luxury Multi-Column Footer */}
       {!isAdminPage && <Footer />}

@@ -12,6 +12,7 @@ interface AdminConfirmModalProps {
   inputLabel?: string;
   inputPlaceholder?: string;
   inputRequired?: boolean;
+  inputMinLength?: number;
   initialInputValue?: string;
   busy?: boolean;
   onConfirm: (inputValue: string) => void | Promise<void>;
@@ -29,6 +30,7 @@ export const AdminConfirmModal: React.FC<AdminConfirmModalProps> = ({
   inputLabel,
   inputPlaceholder,
   inputRequired = false,
+  inputMinLength,
   initialInputValue = '',
   busy = false,
   onConfirm,
@@ -51,6 +53,10 @@ export const AdminConfirmModal: React.FC<AdminConfirmModalProps> = ({
     const trimmed = inputValue.trim();
     if (inputLabel && inputRequired && !trimmed) {
       setError('Please enter a reason before continuing.');
+      return;
+    }
+    if (inputLabel && inputMinLength && trimmed.length < inputMinLength) {
+      setError(`Please enter at least ${inputMinLength} characters.`);
       return;
     }
     setError('');

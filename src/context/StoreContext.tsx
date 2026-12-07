@@ -813,7 +813,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     setCurrentUser(result.user);
     setIsAuthModalOpen(false);
-    setActivePage(authReturnPage || 'home');
+    setActivePage(authReturnPage || (result.user.role === 'admin' ? 'admin' : 'home'));
     setAuthReturnPage(null);
     addToast(`Welcome${result.user.name ? `, ${result.user.name}` : ''}!`);
   };

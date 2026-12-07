@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Bell,
   BadgePercent,
@@ -60,26 +60,33 @@ import {
   StoreCategory
 } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
-import { AdminCoupons } from './AdminCoupons';
-import { AdminCustomers } from './AdminCustomers';
-import { AdminInventory } from './AdminInventory';
-import { AdminOverview } from './AdminOverview';
-import { AdminOrders } from './AdminOrders';
-import { AdminProducts } from './AdminProducts';
-import { AdminRefunds } from './AdminRefunds';
-import { AdminReturns } from './AdminReturns';
-import { AdminShipping } from './AdminShipping';
-import { AdminStoryBuilder } from './AdminStoryBuilder';
-import { AdminMediaLibrary } from './AdminMediaLibrary';
-import { AdminCmsContent } from './AdminCmsContent';
-import { AdminReports } from './AdminReports';
-import { AdminOperations } from './AdminOperations';
 import { AdminNotificationButton, AdminGlobalSearch } from './AdminHeaderTools';
 import { AdminNotifications } from './AdminNotifications';
-import { AdminContactInquiries } from './AdminContactInquiries';
-import { AdminSecuritySettings } from './AdminSecuritySettings';
-import { AdminGeneralSettingsPanel, AdminLoyalty, AdminInsights, AdminCampaignPerformance, AdminNotificationPreferences, AdminPublishingWorkflow, AdminFulfillment } from './AdminBusinessModules';
 import './admin-theme.css';
+
+const AdminCoupons = lazy(() => import('./AdminCoupons').then(m => ({ default: m.AdminCoupons })));
+const AdminCustomers = lazy(() => import('./AdminCustomers').then(m => ({ default: m.AdminCustomers })));
+const AdminInventory = lazy(() => import('./AdminInventory').then(m => ({ default: m.AdminInventory })));
+const AdminOverview = lazy(() => import('./AdminOverview').then(m => ({ default: m.AdminOverview })));
+const AdminOrders = lazy(() => import('./AdminOrders').then(m => ({ default: m.AdminOrders })));
+const AdminProducts = lazy(() => import('./AdminProducts').then(m => ({ default: m.AdminProducts })));
+const AdminRefunds = lazy(() => import('./AdminRefunds').then(m => ({ default: m.AdminRefunds })));
+const AdminReturns = lazy(() => import('./AdminReturns').then(m => ({ default: m.AdminReturns })));
+const AdminShipping = lazy(() => import('./AdminShipping').then(m => ({ default: m.AdminShipping })));
+const AdminStoryBuilder = lazy(() => import('./AdminStoryBuilder').then(m => ({ default: m.AdminStoryBuilder })));
+const AdminMediaLibrary = lazy(() => import('./AdminMediaLibrary').then(m => ({ default: m.AdminMediaLibrary })));
+const AdminCmsContent = lazy(() => import('./AdminCmsContent').then(m => ({ default: m.AdminCmsContent })));
+const AdminReports = lazy(() => import('./AdminReports').then(m => ({ default: m.AdminReports })));
+const AdminOperations = lazy(() => import('./AdminOperations').then(m => ({ default: m.AdminOperations })));
+const AdminContactInquiries = lazy(() => import('./AdminContactInquiries').then(m => ({ default: m.AdminContactInquiries })));
+const AdminSecuritySettings = lazy(() => import('./AdminSecuritySettings').then(m => ({ default: m.AdminSecuritySettings })));
+const AdminGeneralSettingsPanel = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminGeneralSettingsPanel })));
+const AdminLoyalty = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminLoyalty })));
+const AdminInsights = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminInsights })));
+const AdminCampaignPerformance = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminCampaignPerformance })));
+const AdminNotificationPreferences = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminNotificationPreferences })));
+const AdminPublishingWorkflow = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminPublishingWorkflow })));
+const AdminFulfillment = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminFulfillment })));
 
 type AdminTab =
   | 'overview'
@@ -483,8 +490,10 @@ export const AdminDashboard: React.FC = () => {
   const [couponSummary, setCouponSummary] = useState<AdminCouponSummary | null>(null);
   const [loadingCoupons, setLoadingCoupons] = useState(true);
   const [returnSummary, setReturnSummary] = useState<AdminReturnSummary | null>(null);
+  const [returnsLoadError, setReturnsLoadError] = useState<string | null>(null);
   const [loadingReturns, setLoadingReturns] = useState(true);
   const [refundSummary, setRefundSummary] = useState<AdminRefundSummary | null>(null);
+  const [refundsLoadError, setRefundsLoadError] = useState<string | null>(null);
   const [loadingRefunds, setLoadingRefunds] = useState(true);
   const [shipmentSummary, setShipmentSummary] = useState<AdminShipmentSummary | null>(null);
   const [loadingShipments, setLoadingShipments] = useState(true);
@@ -586,18 +595,36 @@ export const AdminDashboard: React.FC = () => {
       setLoadingRefunds(true);
       setLoadingShipments(true);
     }
-    try {
-      const [retRes, refRes, shipRes] = await Promise.all([
+    const results = await Promise.allSettled([
         canAccess('manage_returns') ? api.adminReturns() : Promise.resolve(null),
         canAccess('manage_refunds') ? api.adminRefunds() : Promise.resolve(null),
         canAccess('manage_shipping') ? api.adminShipments() : Promise.resolve(null)
-      ]);
-      if (retRes) setReturnSummary(retRes);
-      if (refRes) setRefundSummary(refRes);
-      if (shipRes) setShipmentSummary(shipRes);
-    } catch (error) {
-      addToast(`Could not load returns, refunds, or shipping data: ${(error as Error).message}`, 'warning');
-    } finally {
+    ]);
+    const [returnsResult, refundsResult, shippingResult] = results;
+    if (returnsResult.status === 'fulfilled') {
+      if (returnsResult.value) setReturnSummary(returnsResult.value);
+      setReturnsLoadError(null);
+    } else {
+      setReturnsLoadError(returnsResult.reason instanceof Error ? returnsResult.reason.message : 'Unable to load return requests.');
+    }
+    if (refundsResult.status === 'fulfilled') {
+      if (refundsResult.value) setRefundSummary(refundsResult.value);
+      setRefundsLoadError(null);
+    } else {
+      setRefundsLoadError(refundsResult.reason instanceof Error ? refundsResult.reason.message : 'Unable to load refund records.');
+    }
+    if (shippingResult.status === 'fulfilled') {
+      if (shippingResult.value) setShipmentSummary(shippingResult.value);
+    } else {
+      addToast(`Could not load shipping data: ${shippingResult.reason instanceof Error ? shippingResult.reason.message : 'Unknown error'}`, 'warning');
+    }
+    if (returnsResult.status === 'rejected' || refundsResult.status === 'rejected') {
+      const failures = [returnsResult, refundsResult]
+        .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+        .map((result) => result.reason instanceof Error ? result.reason.message : 'Unknown error');
+      addToast(`Could not load returns or refunds: ${failures.join('; ')}`, 'warning');
+    }
+    {
       setLoadingReturns(false);
       setLoadingRefunds(false);
       setLoadingShipments(false);
@@ -1045,6 +1072,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold text-[#49312b]">{currentUser?.name || 'Store administrator'}</p>
               <p className="mt-0.5 text-[10px] text-[#9a897f]">{currentUser?.email}</p>
+              {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-900">Demo / QA</span>}
             </div>
             <button type="button" onClick={() => void logout()} title="Sign out" aria-label="Sign out"
               className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] px-3 py-2 text-[11px] font-semibold text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
@@ -1054,6 +1082,7 @@ export const AdminDashboard: React.FC = () => {
         </header>
 
         <main className="mx-auto max-w-[1480px] space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
+          <Suspense fallback={<div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center text-sm text-[#806f65]">Loading workspace module...</div>}>
           {canAccess('manage_notifications') && <AdminNotifications
             mode={tab === 'notifications' ? 'full' : 'hidden'}
             onUnreadCountChange={setNotificationCount}
@@ -1188,6 +1217,7 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'returns' && (
             <AdminReturns
               data={returnSummary}
+              loadError={returnsLoadError}
               loading={loadingReturns}
               onUpdateStatus={handleUpdateReturnStatus}
               onInspectItems={handleInspectReturnItems}
@@ -1201,6 +1231,7 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'refunds' && (
             <AdminRefunds
               data={refundSummary}
+              loadError={refundsLoadError}
               returns={returnSummary?.returns || []}
               loading={loadingRefunds}
               preselectedReturn={preselectedReturnForRefund}
@@ -1267,6 +1298,7 @@ export const AdminDashboard: React.FC = () => {
               onDeleteCoupon={handleDeleteCoupon}
             />
           )}
+          </Suspense>
         </main>
       </div>
 

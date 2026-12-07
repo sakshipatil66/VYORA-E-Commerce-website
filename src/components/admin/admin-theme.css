@@ -233,3 +233,17 @@
     max-width: 100%;
   }
 }
+
+
+/* Remove decorative separators from CMS cards and lists; keep table rules. */
+.vyora-admin-shell main tbody.divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-color: #eee6df !important;
+}
+
+.vyora-admin-shell main :is(article, section) > div.border-b {
+  border-bottom-width: 0 !important;
+}
+
+.vyora-admin-shell main :is(article, section) > div.border-t {
+  border-top-width: 0 !important;
+}
