@@ -57,7 +57,9 @@ if (envResult?.error && (envResult.error as NodeJS.ErrnoException).code !== 'ENO
 }
 const envFileValues = envResult?.parsed || {};
 const environmentValue = (name: string) =>
-  process.env[name]?.trim() || envFileValues[name]?.trim() || '';
+  Object.prototype.hasOwnProperty.call(process.env, name)
+    ? (process.env[name] ?? '').trim()
+    : (envFileValues[name] ?? '').trim();
 type RazorpayMode = 'test' | 'live';
 const rawRazorpayMode = environmentValue('RAZORPAY_MODE').toLowerCase();
 if (rawRazorpayMode && rawRazorpayMode !== 'test' && rawRazorpayMode !== 'live') {
@@ -129,7 +131,7 @@ const sessionCookie = 'vyora_session';
 const testDatabaseMode = environmentValue('VYORA_TEST_MODE') === '1';
 const testRazorpayMockUrl = environmentValue('VYORA_TEST_RAZORPAY_MOCK_URL');
 const requestedDatabasePath = environmentValue('DATABASE_PATH');
-const databasePath = requestedDatabasePath ? resolve(requestedDatabasePath) : join(process.cwd(), 'data', 'vyora.sqlite');
+const databasePath = requestedDatabasePath ? resolve(requestedDatabasePath) : join(serverDirectory, 'data', 'vyora.sqlite');
 const resolvedDatabasePath = resolve(databasePath);
 const productionDatabasePath = resolve(serverDirectory, 'data', 'vyora.sqlite');
 const isolatedTestDatabaseDirectory = resolve(serverDirectory, 'data', 'isolated-test');

@@ -31,3 +31,29 @@ Order records, payment state, and fulfillment status are stored in SQLite. Custo
 Netlify serves the Vite frontend and forwards `/api/*` through the `netlify/functions/api.mjs` proxy. The production proxy defaults to `https://vyora-api-b2xc.onrender.com`; set the Netlify runtime environment variable `VYORA_API_URL` to another HTTPS API origin only if the Render service URL changes. Do not add `/api` to that origin. The proxy forwards API requests and session cookies, so frontend calls remain same-origin and do not require browser CORS access to Render. Do not put backend credentials in `VITE_*` variables.
 
 The Express service listens on `0.0.0.0` and uses the hosting platform's `PORT` value, falling back to `API_PORT` or `3000` for local development. For Render, use Node.js 22.5 or newer because the API depends on the built-in `node:sqlite` module. Attach a persistent Render disk and set `DATABASE_PATH` to a file on that disk so database records and Media Library image bytes survive service restarts or redeployments; the default filesystem may be ephemeral. Media assets share the SQLite database and disk lifecycle, so production uploads should only be enabled after the persistent disk is attached.
+
+## Database persistence & isolated QA testing
+
+- **Local development:** Without `DATABASE_PATH`, `server.ts` stores data in `data/vyora.sqlite` (anchored to the server project directory). Set `DATABASE_PATH` in `.env` to point to a persistent disk path in production.
+- **Ephemeral cloud containers (e.g. AI Studio Preview):** Container overlay filesystems are wiped when a container sleeps or resets. Use isolated QA mode for preview testing so QA records never mix with real store data:
+  ```bash
+  VYORA_TEST_MODE=1 RAZORPAY_MODE=test DATABASE_PATH="$PWD/data/isolated-test/vyora-demo-qa.sqlite" npm run dev
+  VYORA_TEST_MODE=1 DATABASE_PATH="$PWD/data/isolated-test/vyora-demo-qa.sqlite" node scripts/seed-isolated-qa.mjs
+  ```
+- **Promoting a local administrator:** Register an account via Sign In → Create an account, then promote it locally with:
+  ```bash
+  node make-admin.mjs your-email@example.com
+  ```
+- **PostgreSQL compatibility evaluation:** `server.ts` currently executes ~300 synchronous `node:sqlite` queries, 22 explicit `BEGIN IMMEDIATE` blocks, and SQLite-specific SQL (`PRAGMA`, `INSERT OR IGNORE`, `COLLATE NOCASE`, `rowid`). Moving to PostgreSQL requires extracting an async repository/transaction layer rather than swapping a connection string; see `docs/PRODUCTION-DATABASE-PERSISTENCE-AUDIT.md` for details.
+
+## Verification commands
+
+```bash
+npm install
+npm run lint
+npm run build
+npm run test:security
+npm run test:returns
+npm run test:dashboard
+```
+
