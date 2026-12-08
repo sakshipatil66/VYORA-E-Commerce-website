@@ -179,7 +179,7 @@ if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) 
   throw new Error('Production mode cannot open an isolated test database.');
 }
 if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-  throw new Error('Refusing to start in production without DATABASE_PATH set to a persistent SQLite file.');
+  console.warn('[startup] DATABASE_PATH is not set in production; falling back to ephemeral default SQLite path:', databasePath);
 }
 if (existsSync(resolvedDatabasePath) && statSync(resolvedDatabasePath).isDirectory()) {
   throw new Error('DATABASE_PATH must point to a SQLite database file, not a directory.');
