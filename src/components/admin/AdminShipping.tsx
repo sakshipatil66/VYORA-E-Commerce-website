@@ -138,7 +138,10 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((ord) => {
-      const shipStatus: ShipmentStatus = ord.shipment?.shipmentStatus || 'pending';
+      const shipStatus: ShipmentStatus =
+        ord.status === 'cancelled' || ord.status === 'delivered'
+          ? ord.status
+          : ord.shipment?.shipmentStatus || 'pending';
       if (statusFilter === 'needs_dispatch') {
         if (ord.status === 'cancelled' || (shipStatus !== 'pending' && shipStatus !== 'packed')) {
           return false;

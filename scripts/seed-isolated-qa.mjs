@@ -44,6 +44,12 @@ const isoDaysAgo = (days, hourOffset = 10) => {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() - days);
   d.setUTCHours(hourOffset, 15, 0, 0);
+  if (days >= 0) {
+    const safeCeiling = Date.now() - 10 * 60_000;
+    if (d.getTime() > safeCeiling) {
+      return new Date(safeCeiling - Math.max(0, 20 - hourOffset) * 30 * 60_000).toISOString();
+    }
+  }
   return d.toISOString();
 };
 
@@ -54,11 +60,18 @@ const products = db
 assert(products.length > 0, 'Isolated DB has no products. Start server once with VYORA_TEST_MODE=1 first.');
 
 const parseProduct = (row) => JSON.parse(row.data_json);
-const p0 = products[0];
-const p1 = products[Math.min(1, products.length - 1)];
-const p2 = products[Math.min(2, products.length - 1)];
-const p3 = products[Math.min(3, products.length - 1)];
-const p4 = products[Math.min(4, products.length - 1)];
+const pickByCategory = (cat, fallbackIndex) =>
+  products.find((row) => row.category === cat) || products[Math.min(fallbackIndex, products.length - 1)];
+
+const p0 = pickByCategory('fashion', 0);
+const p1 = pickByCategory('jewellery', 1);
+const p2 = pickByCategory('home', 2);
+const p3 = pickByCategory('beauty', 3);
+const p4 = pickByCategory('electronics', 4);
+const usedHighlightIds = new Set([p0.id, p1.id, p2.id, p3.id, p4.id]);
+const pOut = products.find((row) => row.category === 'fitness' && !usedHighlightIds.has(row.id))
+  || products.find((row) => !usedHighlightIds.has(row.id))
+  || null;
 
 const prodMeta = (row) => {
   const parsed = parseProduct(row);
@@ -199,6 +212,29 @@ const customers = [
         isDefault: true
       }
     ]
+  },
+  {
+    id: 'qa-cust-ishaan',
+    name: 'Ishaan Sen',
+    email: 'ishaan.qa@vyora.invalid',
+    phone: '9830011449',
+    tier: 'Silver',
+    points: 180,
+    createdAt: isoDaysAgo(42),
+    addresses: [
+      {
+        id: 'addr-ishaan-1',
+        fullName: 'Ishaan Sen',
+        phone: '9830011449',
+        pincode: '700019',
+        city: 'Kolkata',
+        state: 'West Bengal',
+        street: '18 Ballygunge Park Road',
+        landmark: 'Near Gariahat',
+        type: 'Home',
+        isDefault: true
+      }
+    ]
   }
 ];
 
@@ -269,6 +305,20 @@ const staffProfiles = [
     phone: '9920011005',
     staffRole: 'analyst',
     permissions: ['view_overview', 'view_reports', 'view_advanced_analytics']
+  },
+  {
+    id: 'qa-staff-rahul',
+    name: 'Rahul Verma',
+    email: 'rahul.admin.qa@vyora.invalid',
+    phone: '9920011006',
+    staffRole: 'admin',
+    permissions: [
+      'view_overview', 'manage_products', 'manage_inventory', 'manage_categories', 'manage_orders',
+      'manage_shipping', 'manage_returns', 'manage_refunds', 'manage_customers', 'manage_coupons',
+      'view_reports', 'manage_notifications', 'view_audit_logs', 'view_advanced_analytics',
+      'manage_reviews', 'manage_banners', 'manage_seo', 'manage_campaigns', 'manage_cms',
+      'manage_media', 'manage_contact'
+    ]
   }
 ];
 
@@ -297,19 +347,24 @@ for (const st of staffProfiles) {
   );
 }
 
-// Low-stock thresholds & controlled stock highlights on two products
+// Low-stock thresholds & controlled stock highlights (2 low stock + 1 optional out of stock)
 db.prepare('UPDATE products SET stock = 4, low_stock_threshold = 8, updated_at = ? WHERE id = ?').run(isoDaysAgo(1), p3.id);
 db.prepare('UPDATE products SET stock = 2, low_stock_threshold = 6, updated_at = ? WHERE id = ?').run(isoDaysAgo(1), p4.id);
+if (pOut) {
+  db.prepare('UPDATE products SET stock = 0, low_stock_threshold = 5, updated_at = ? WHERE id = ?').run(isoDaysAgo(1), pOut.id);
+}
 
 // Abandoned carts & wishlists for Insights
-db.prepare('INSERT OR IGNORE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-rohan', `${p1.id}-Free-Gold`, p1.id, 1);
-db.prepare('INSERT OR IGNORE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-meera', `${p2.id}-M-Wine`, p2.id, 2);
-db.prepare('INSERT OR IGNORE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-ananya', p0.id);
-db.prepare('INSERT OR IGNORE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-ananya', p2.id);
-db.prepare('INSERT OR IGNORE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-kavya', p1.id);
-db.prepare('INSERT OR IGNORE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-rohan', p3.id);
+db.prepare("DELETE FROM cart_items WHERE user_id LIKE 'qa-cust-%'").run();
+db.prepare('INSERT OR REPLACE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-rohan', `${p1.id}-Free-Gold`, p1.id, 1);
+db.prepare('INSERT OR REPLACE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-meera', `${p2.id}-M-Wine`, p2.id, 2);
+db.prepare("DELETE FROM wishlists WHERE user_id LIKE 'qa-cust-%'").run();
+db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-ananya', p0.id);
+db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-ananya', p2.id);
+db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-kavya', p1.id);
+db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-rohan', p3.id);
 
-// Seed coupons if missing
+// Seed coupons with exact redemption counts synchronized from coupon_usages
 const couponRows = [
   {
     code: 'VYORA15',
@@ -319,7 +374,8 @@ const couponRows = [
     maxDiscount: 3500,
     minOrderValue: 4999,
     applicableCategories: [],
-    isActive: true
+    isActive: true,
+    usedCount: 2
   },
   {
     code: 'ROYAL20',
@@ -329,15 +385,31 @@ const couponRows = [
     maxDiscount: 5000,
     minOrderValue: 7500,
     applicableCategories: [],
-    isActive: true
+    isActive: true,
+    usedCount: 1
+  },
+  {
+    code: 'ATELIER1000',
+    description: '₹1,000 Boutique Credit on Fine Jewellery & Brasscraft',
+    discountType: 'fixed',
+    discountValue: 1000,
+    minOrderValue: 8000,
+    applicableCategories: ['jewellery', 'home'],
+    isActive: true,
+    usedCount: 0
   }
 ];
 for (const coupon of couponRows) {
+  const { usedCount, ...couponPayload } = coupon;
   db.prepare(`
     INSERT INTO coupons (code, data_json, is_active, usage_limit, per_user_limit, used_count, created_at, updated_at)
-    VALUES (?, ?, ?, 500, 5, 4, ?, ?)
-    ON CONFLICT(code) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at
-  `).run(coupon.code, JSON.stringify(coupon), coupon.isActive ? 1 : 0, isoDaysAgo(30), isoDaysAgo(0));
+    VALUES (?, ?, ?, 500, 5, ?, ?, ?)
+    ON CONFLICT(code) DO UPDATE SET
+      data_json = excluded.data_json,
+      used_count = excluded.used_count,
+      is_active = excluded.is_active,
+      updated_at = excluded.updated_at
+  `).run(coupon.code, JSON.stringify(couponPayload), coupon.isActive ? 1 : 0, usedCount, isoDaysAgo(30), isoDaysAgo(0));
 }
 
 // Seed orders across statuses
@@ -426,6 +498,32 @@ const qaOrders = [
     daysAgo: 6,
     items: [{ ...prodMeta(p2), quantity: 1 }],
     shipmentStatus: 'cancelled'
+  },
+  {
+    id: 'VY-2026-8901',
+    user: customers[5],
+    status: 'delivered',
+    paymentMethod: 'COD',
+    discountAmount: 0,
+    daysAgo: 41,
+    items: [{ ...prodMeta(p2), quantity: 1 }],
+    courierName: 'BlueDart Express',
+    trackingNumber: 'BD-880194120IN',
+    shipmentStatus: 'delivered',
+    deliveredDaysAgo: 37
+  },
+  {
+    id: 'VY-2026-8902',
+    user: customers[0],
+    status: 'delivered',
+    paymentMethod: 'COD',
+    discountAmount: 0,
+    daysAgo: 36,
+    items: [{ ...prodMeta(p3), quantity: 1 }],
+    courierName: 'Delhivery Couture',
+    trackingNumber: 'DL-481029301IN',
+    shipmentStatus: 'delivered',
+    deliveredDaysAgo: 33
   }
 ];
 
@@ -497,7 +595,7 @@ for (const ord of qaOrders) {
 
   if (ord.courierName) {
     db.prepare(`
-      INSERT OR IGNORE INTO shipment_history (
+      INSERT OR REPLACE INTO shipment_history (
         id, order_id, shipment_status, courier_name, tracking_number, dispatch_date, estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -517,7 +615,7 @@ for (const ord of qaOrders) {
 
   if (ord.couponCode) {
     db.prepare(`
-      INSERT OR IGNORE INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+      INSERT OR REPLACE INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(`cu-${ord.id}`, ord.couponCode, ord.id, ord.user.id, ord.user.name, ord.user.email, couponDiscount, totalAmount, createdAt);
   }
@@ -734,7 +832,7 @@ const qaReviews = [
 for (const rev of qaReviews) {
   const ts = isoDaysAgo(rev.daysAgo, 14);
   db.prepare(`
-    INSERT OR IGNORE INTO product_reviews (
+    INSERT OR REPLACE INTO product_reviews (
       id, product_id, user_id, user_name, user_city, rating, title, comment,
       verified_purchase, helpful_count, status, admin_note, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -759,27 +857,29 @@ for (const rev of qaReviews) {
 // Inventory Logs
 const invEntries = [
   { id: 'inv-qa-1', prod: p0, prev: 24, adj: -1, next: 23, reason: 'order_sale', note: 'Order #VY-2026-9001', days: 5 },
-  { id: 'inv-qa-2', prod: p3, prev: 12, adj: -8, next: 4, reason: 'audit_correction', note: 'Atelier boutique display allocation', days: 2 },
-  { id: 'inv-qa-3', prod: p4, prev: 10, adj: -8, next: 2, reason: 'damaged_writeoff', note: 'Quality control reserve adjustment', days: 1 },
-  { id: 'inv-qa-4', prod: p1, prev: 19, adj: 1, next: 20, reason: 'return_restock', note: 'Return RET-QA-2026-01 passed inspection', days: 1 }
+  { id: 'inv-qa-2', prod: p3, prev: 12, adj: -8, next: 4, reason: 'correction', note: 'Atelier boutique display allocation', days: 2 },
+  { id: 'inv-qa-3', prod: p4, prev: 10, adj: -8, next: 2, reason: 'damaged', note: 'Quality control reserve adjustment', days: 1 },
+  { id: 'inv-qa-4', prod: p1, prev: 19, adj: 1, next: 20, reason: 'return_restock', note: 'Return RET-QA-2026-01 passed inspection', days: 1 },
+  ...(pOut ? [{ id: 'inv-qa-5', prod: pOut, prev: 5, adj: -5, next: 0, reason: 'order_sale', note: 'Seasonal showcase sell-out', days: 3 }] : [])
 ];
 for (const entry of invEntries) {
   db.prepare(`
-    INSERT OR IGNORE INTO inventory_logs (
+    INSERT OR REPLACE INTO inventory_logs (
       id, product_id, sku, product_name, previous_quantity, adjusted_quantity, new_quantity, reason, note, admin_id, admin_name, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'qa-staff-arjun', 'Arjun Mehta', ?)
   `).run(entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, isoDaysAgo(entry.days));
 }
 
-// Loyalty Ledger
+// Loyalty Ledger (includes issued points + one QA redemption so Points Redeemed is populated)
 const loyaltyEntries = [
   { id: 'loy-qa-1', userId: 'qa-cust-ananya', delta: 450, balance: 1840, reason: 'order_reward', note: 'VY-2026-9001 couture bonus points', days: 5 },
   { id: 'loy-qa-2', userId: 'qa-cust-kavya', delta: 600, balance: 2450, reason: 'tier_upgrade', note: 'Platinum Inner Circle welcome privilege', days: 7 },
-  { id: 'loy-qa-3', userId: 'qa-cust-rohan', delta: 220, balance: 920, reason: 'concierge_bonus', note: 'Bengaluru Diwali showcase bonus', days: 3 }
+  { id: 'loy-qa-3', userId: 'qa-cust-rohan', delta: 220, balance: 920, reason: 'concierge_bonus', note: 'Bengaluru Diwali showcase bonus', days: 3 },
+  { id: 'loy-qa-4', userId: 'qa-cust-meera', delta: -250, balance: 640, reason: 'reward_redemption', note: 'Complimentary silk monogram gift sleeve privilege', days: 2 }
 ];
 for (const loy of loyaltyEntries) {
   db.prepare(`
-    INSERT OR IGNORE INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
+    INSERT OR REPLACE INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
     VALUES (?, ?, ?, ?, ?, ?, 'qa-staff-priya', ?)
   `).run(loy.id, loy.userId, loy.delta, loy.balance, loy.reason, loy.note, isoDaysAgo(loy.days));
 }
@@ -822,16 +922,23 @@ for (const inq of inquiries) {
 }
 
 // Insight Snapshots
+const currentSnapshotGmv = qaOrders
+  .filter((ord) => ord.daysAgo <= 30 && ord.status !== 'cancelled')
+  .reduce((sum, ord) => {
+    const subtotal = ord.items.reduce((s, item) => s + item.unitPrice * item.quantity, 0);
+    return sum + Math.max(499, subtotal - (ord.discountAmount || 0));
+  }, 0);
+const abandonedCartTotal = prodMeta(p1).unitPrice + prodMeta(p2).unitPrice * 2;
 db.prepare(`
-  INSERT OR IGNORE INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
+  INSERT OR REPLACE INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
   VALUES (?, 'weekly', ?, 'devika.analyst.qa@vyora.invalid', ?)
 `).run(
   'snap-qa-weekly-1',
   JSON.stringify({
-    grossMerchandiseValue: 64890,
+    grossMerchandiseValue: currentSnapshotGmv,
     repeatCustomerRate: 40,
-    abandonedCartValue: 18450,
-    topCategory: 'ethnic-fashion'
+    abandonedCartValue: abandonedCartTotal,
+    topCategory: p1.category || 'jewellery'
   }),
   isoDaysAgo(1)
 );
@@ -841,26 +948,40 @@ const auditSeed = [
   { id: 'aud-qa-1', actorId: 'qa-staff-priya', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'shipment.updated', entity: 'order', targetId: 'VY-2026-9001', days: 2 },
   { id: 'aud-qa-2', actorId: 'qa-staff-arjun', actorName: 'Arjun Mehta', actorRole: 'inventory_manager', action: 'inventory.adjusted', entity: 'product', targetId: p3.id, days: 2 },
   { id: 'aud-qa-3', actorId: 'qa-staff-neha', actorName: 'Neha Joshi', actorRole: 'customer_support', action: 'review.moderated', entity: 'product_review', targetId: 'rev-qa-05', days: 1 },
-  { id: 'aud-qa-4', actorId: 'qa-staff-kabir', actorName: 'Kabir Verma', actorRole: 'content_manager', action: 'publish', entity: 'store_content', targetId: 'store_content', days: 1 }
+  { id: 'aud-qa-4', actorId: 'qa-staff-kabir', actorName: 'Kabir Verma', actorRole: 'content_manager', action: 'publish', entity: 'store_content', targetId: 'store_content', days: 1 },
+  { id: 'aud-qa-5', actorId: 'qa-staff-devika', actorName: 'Devika Menon', actorRole: 'analyst', action: 'insights.snapshot_saved', entity: 'insight_snapshot', targetId: 'snap-qa-weekly-1', days: 1 },
+  { id: 'aud-qa-6', actorId: 'qa-staff-rahul', actorName: 'Rahul Verma', actorRole: 'admin', action: 'coupon.updated', entity: 'coupon', targetId: 'ATELIER1000', days: 1 }
 ];
 for (const log of auditSeed) {
   db.prepare(`
-    INSERT OR IGNORE INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
+    INSERT OR REPLACE INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
   `).run(log.id, log.actorId, log.actorName, log.actorRole, log.action, log.entity, log.targetId, JSON.stringify({ qaSeeded: true }), isoDaysAgo(log.days));
 }
 
 db.prepare(`
-  INSERT OR IGNORE INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
+  INSERT OR REPLACE INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
   VALUES (?, 'store_content', 'publish', ?, 'qa-staff-kabir', ?)
 `).run('pub-qa-1', JSON.stringify({ heroEdition: 'Festive Atelier Edit', published: true }), isoDaysAgo(2));
 
 db.prepare(`
-  INSERT OR IGNORE INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
+  INSERT OR REPLACE INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
   VALUES (?, 'brand_story', 'draft', ?, 'qa-staff-kabir', ?)
 `).run('pub-qa-2', JSON.stringify({ chapterCount: 4, status: 'draft' }), isoDaysAgo(1));
 
-// Notification channel delivery sample records for Notifications & Settings tabs
+// Notification channel delivery sample records & admin inbox preferences
+const demoSuperUser = db.prepare("SELECT id FROM users WHERE email = 'demo.admin@vyora.local'").get();
+for (const prefUserId of [demoSuperUser?.id, 'qa-staff-rahul'].filter(Boolean)) {
+  db.prepare(`
+    INSERT OR REPLACE INTO admin_notification_preferences (user_id, preferences_json, updated_at)
+    VALUES (?, ?, ?)
+  `).run(
+    prefUserId,
+    JSON.stringify({ orders: true, inventory: true, customers: true, returns: true, refunds: true, inquiries: true }),
+    isoDaysAgo(1)
+  );
+}
+
 db.prepare(`
   INSERT OR IGNORE INTO notification_channel_settings (id, settings_json, updated_by, updated_at)
   VALUES ('global', ?, 'qa-staff-priya', ?)

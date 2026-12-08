@@ -344,6 +344,11 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
     }
     return totals;
   }, {})).map(([label, value]) => ({ label, value: Math.round(value), color: 'bg-[#C5A46D]' }));
+  const channelRefundVolume = Object.entries(refunds.reduce<Record<string, number>>((totals, refund) => {
+    const channelLabel = humanize(refund.method);
+    totals[channelLabel] = (totals[channelLabel] || 0) + Number(refund.amount || 0);
+    return totals;
+  }, {})).map(([label, value]) => ({ label, value: Math.round(value), color: 'bg-[#C5A46D]' }));
 
   return (
     <>
@@ -373,7 +378,11 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
           <p className="typo-kpi mt-2 text-[#5b112b]">
             {eligibleReturns.length}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Inspected returns awaiting payout</p>
+          <p className="typo-caption mt-1 text-[#8b7a71]">
+            {eligibleReturns.length === 0 && (stats?.pendingRefunds ?? 0) > 0
+              ? `${stats?.pendingRefunds} queued refund awaiting payout confirmation`
+              : 'Inspected returns awaiting payout'}
+          </p>
         </article>
         <article className={`${cardClass} p-5`}>
           <p className="typo-label text-[#96847a]">Razorpay Refund API</p>
@@ -388,7 +397,11 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <ModuleDistribution title="Refund status distribution" items={refundStatuses} />
-        <ModuleDistribution title="Settled refunds by month" items={monthlyRefunds} unit="₹" />
+        <ModuleDistribution
+          title={monthlyRefunds.length > 0 ? 'Settled refunds by month' : 'Refund exposure by channel'}
+          items={monthlyRefunds.length > 0 ? monthlyRefunds : channelRefundVolume}
+          unit="₹"
+        />
       </div>
 
       <section className={cardClass}>
