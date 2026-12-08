@@ -252,7 +252,7 @@ const staffProfiles = [
     email: 'neha.support.qa@vyora.invalid',
     phone: '9920011003',
     staffRole: 'customer_support',
-    permissions: ['view_overview', 'manage_orders', 'manage_customers', 'manage_returns', 'manage_reviews', 'manage_contact', 'manage_notifications']
+    permissions: ['view_overview', 'manage_orders', 'manage_customers', 'manage_returns', 'manage_contact', 'manage_notifications']
   },
   {
     id: 'qa-staff-kabir',

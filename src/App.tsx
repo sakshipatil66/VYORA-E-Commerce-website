@@ -644,7 +644,7 @@ const MainLayout: React.FC = () => {
       case 'profile':
         return <UserProfilePage />;
       case 'admin':
-        return <AdminDashboard />;
+        return <AdminDashboard key={currentUser?.id || 'admin'} />;
       case 'offers':
         return <OffersPage />;
       case 'about':

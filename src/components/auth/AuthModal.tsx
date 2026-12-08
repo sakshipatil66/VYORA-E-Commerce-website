@@ -3,7 +3,7 @@ import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Phone, UserRound, X } from 
 import { useStore } from '../../context/StoreContext';
 
 export const AuthModal: React.FC = () => {
-  const { isAuthModalOpen, setIsAuthModalOpen, currentUser, authenticateUser, activePage, setActivePage } = useStore();
+  const { isAuthModalOpen, setIsAuthModalOpen, currentUser, authenticateUser, activePage, setActivePage, setAuthReturnPage } = useStore();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [identity, setIdentity] = useState('');
   const [name, setName] = useState('');
@@ -16,6 +16,7 @@ export const AuthModal: React.FC = () => {
 
   const closeAuthModal = () => {
     setIsAuthModalOpen(false);
+    setAuthReturnPage(null);
     if (!currentUser && activePage === 'login') {
       setActivePage('home');
     }

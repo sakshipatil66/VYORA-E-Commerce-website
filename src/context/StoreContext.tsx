@@ -380,7 +380,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     let active = true;
-    Promise.all([api.cart(), api.wishlist(), api.orders(), api.returns()])
+    const canLoadOrders =
+      currentUser.role !== 'admin' ||
+      !currentUser.staffRole ||
+      currentUser.staffRole === 'super_admin' ||
+      Boolean(currentUser.permissions?.includes('manage_orders'));
+    Promise.all([
+      api.cart(),
+      api.wishlist(),
+      canLoadOrders ? api.orders() : Promise.resolve({ orders: [] as Order[] }),
+      api.returns()
+    ])
       .then(([serverCart, serverWishlist, serverOrders, serverReturns]) => {
         if (!active) return;
         setCart(serverCart.items);
@@ -813,7 +823,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     setCurrentUser(result.user);
     setIsAuthModalOpen(false);
-    setActivePage(authReturnPage || (result.user.role === 'admin' ? 'admin' : 'home'));
+    const nextPage =
+      result.user.role === 'admin'
+        ? authReturnPage === 'checkout'
+          ? 'checkout'
+          : 'admin'
+        : authReturnPage || 'home';
+    setActivePage(nextPage);
     setAuthReturnPage(null);
     addToast(`Welcome${result.user.name ? `, ${result.user.name}` : ''}!`);
   };

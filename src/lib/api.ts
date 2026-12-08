@@ -215,7 +215,10 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     }
   });
   const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
+  if (!response.ok) {
+    if (response.status === 401) memorySessionToken = null;
+    throw new Error(payload.error || `Request failed (${response.status})`);
+  }
   if (typeof payload.sessionToken === 'string' && payload.sessionToken) {
     memorySessionToken = payload.sessionToken;
   }
@@ -516,11 +519,14 @@ export const api = {
   saveAdminSettings: (settings: Omit<AdminGeneralSettings, 'updatedAt' | 'currency'>) =>
     request<AdminGeneralSettings>('/admin/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   adminPublishing: () => request<AdminPublishingData>('/admin/content/publications'),
-  adminFulfillment: async () => {
+  adminFulfillment: async (allowed: { returns?: boolean; refunds?: boolean; shipping?: boolean } = {}) => {
+    const fetchReturns = allowed.returns ?? true;
+    const fetchRefunds = allowed.refunds ?? true;
+    const fetchShipping = allowed.shipping ?? true;
     const results = await Promise.allSettled([
-      request<{ returns: AdminFulfillmentData['returns'] }>('/admin/returns'),
-      request<{ refunds: AdminFulfillmentData['refunds'] }>('/admin/refunds'),
-      request<{ shipments: AdminFulfillmentData['shipments'] }>('/admin/shipments')
+      fetchReturns ? request<{ returns: AdminFulfillmentData['returns'] }>('/admin/returns') : Promise.resolve({ returns: [] as AdminFulfillmentData['returns'] }),
+      fetchRefunds ? request<{ refunds: AdminFulfillmentData['refunds'] }>('/admin/refunds') : Promise.resolve({ refunds: [] as AdminFulfillmentData['refunds'] }),
+      fetchShipping ? request<{ shipments: AdminFulfillmentData['shipments'] }>('/admin/shipments') : Promise.resolve({ shipments: [] as AdminFulfillmentData['shipments'] })
     ]);
     return {
       returns: results[0].status === 'fulfilled' ? results[0].value.returns : [],

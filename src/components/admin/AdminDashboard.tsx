@@ -1235,7 +1235,15 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'loyalty' && <AdminLoyalty />}
           {tab === 'insights' && <AdminInsights analytics={analytics} />}
           {tab === 'campaign-performance' && <AdminCampaignPerformance />}
-          {tab === 'fulfillment' && <AdminFulfillment />}
+          {tab === 'fulfillment' && (
+            <AdminFulfillment
+              allowed={{
+                returns: canAccess('manage_returns'),
+                refunds: canAccess('manage_refunds'),
+                shipping: canAccess('manage_shipping')
+              }}
+            />
+          )}
           {tab === 'publishing' && <AdminPublishingWorkflow />}
           {tab === 'contact' && <AdminContactInquiries />}
           {tab === 'reports' && (

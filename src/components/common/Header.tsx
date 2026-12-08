@@ -45,7 +45,8 @@ export const Header: React.FC = () => {
     setIsCartDrawerOpen,
     setIsSearchModalOpen,
     currentUser,
-    setIsAuthModalOpen
+    setIsAuthModalOpen,
+    setAuthReturnPage
   } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -381,6 +382,7 @@ export const Header: React.FC = () => {
           {currentUser ? (
             <button
               onClick={() => handleNavClick('profile')}
+              aria-label="My account profile"
               className="flex items-center gap-2 p-1 pr-2.5 rounded-full hover:bg-[#F3ECE7] border border-transparent hover:border-[#E6DBD1] transition-colors text-xs font-medium text-[#4A3E39] cursor-pointer"
             >
               <div className="w-7 h-7 rounded-full bg-[#5B112B] text-[#D4AF37] flex items-center justify-center text-xs font-semibold">
@@ -392,7 +394,10 @@ export const Header: React.FC = () => {
             </button>
           ) : (
             <button
-              onClick={() => setIsAuthModalOpen(true)}
+              onClick={() => {
+                setAuthReturnPage(null);
+                setIsAuthModalOpen(true);
+              }}
               className="typo-btn py-2 px-3.5 text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
             >
               Sign In
@@ -402,10 +407,10 @@ export const Header: React.FC = () => {
           {currentUser?.role === 'admin' && (
             <button
               onClick={() => handleNavClick('admin')}
-              className="typo-btn-sm hidden sm:flex items-center gap-1 py-1 px-2.5 text-[#854D0E] bg-[#FEF08A]/80 border border-[#FACC15] rounded-full hover:bg-[#FEF08A] transition-colors cursor-pointer"
+              className="typo-btn-sm flex items-center gap-1 py-1 px-2.5 text-[#854D0E] bg-[#FEF08A]/80 border border-[#FACC15] rounded-full hover:bg-[#FEF08A] transition-colors cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              Admin
+              <span>Admin</span>
             </button>
           )}
 

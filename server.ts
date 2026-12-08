@@ -179,7 +179,7 @@ if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) 
   throw new Error('Production mode cannot open an isolated test database.');
 }
 if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-  console.warn('[startup] DATABASE_PATH is not set in production; falling back to ephemeral default SQLite path:', databasePath);
+  throw new Error('Refusing to start in production without DATABASE_PATH. Configure a persistent .sqlite database path.');
 }
 if (existsSync(resolvedDatabasePath) && statSync(resolvedDatabasePath).isDirectory()) {
   throw new Error('DATABASE_PATH must point to a SQLite database file, not a directory.');
@@ -715,7 +715,7 @@ if (configuredAdminEmail && testDatabaseMode) {
 } else if (configuredAdminEmail) {
   console.info('[startup] ADMIN_EMAIL is configured; automatic admin promotion for unverified accounts is disabled outside test mode. Use make-admin.mjs to promote a verified account.');
 }
-database.prepare("UPDATE users SET staff_role='super_admin' WHERE role='admin' AND staff_role IS NULL").run();
+database.prepare("UPDATE users SET staff_role='super_admin' WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin') AND (staff_role IS NULL OR trim(staff_role) = '')").run();
 
 // Phase 6: Admin Activity Log
 database.exec(`
@@ -1338,22 +1338,75 @@ const verifyPassword = async (password: string, stored: string) => {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 };
 
-const publicUser = (row: Record<string, unknown>): User => ({
-  id: String(row.id),
-  name: String(row.name),
-  email: String(row.email).endsWith('@phone.vyora.invalid') ? '' : String(row.email),
-  phone: String(row.phone || ''),
-  role: row.role === 'admin' ? 'admin' : 'customer',
-  staffRole: row.role === 'admin' ? String(row.staff_role || 'super_admin') as StaffRole : null,
-  permissions: (() => { try { const value = JSON.parse(String(row.permissions_json || '[]')); return Array.isArray(value) ? value as CmsPermission[] : []; } catch { return []; } })(),
-  clubTier: row.club_tier === 'Platinum' || row.club_tier === 'Gold' ? row.club_tier : 'Silver',
-  clubPoints: Number(row.club_points || 0),
-  addresses: JSON.parse(String(row.addresses_json || '[]')) as Address[],
-  isActive: row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0,
-  createdAt: sqliteTimestampToIso(String(row.created_at || '')),
-  updatedAt: sqliteTimestampToIso(String(row.updated_at || '')),
-  lastLoginAt: sqliteTimestampToIso(String(row.last_login_at || '')) || undefined
-});
+const allStaffPermissions: CmsPermission[] = [
+  'view_overview','manage_products','manage_inventory','manage_categories','manage_orders','manage_shipping',
+  'manage_returns','manage_refunds','manage_customers','manage_coupons','view_reports','manage_notifications',
+  'manage_staff','view_audit_logs','view_advanced_analytics','manage_reviews','manage_banners','manage_seo',
+  'manage_campaigns','manage_cms','manage_media','manage_contact','manage_settings'
+];
+const rolePermissionDefaults: Record<StaffRole, CmsPermission[]> = {
+  super_admin: allStaffPermissions,
+  admin: allStaffPermissions.filter((permission) => permission !== 'manage_staff' && permission !== 'manage_settings'),
+  order_manager: ['view_overview','manage_orders','manage_shipping','manage_returns','manage_refunds','manage_customers','manage_contact','manage_notifications'],
+  inventory_manager: ['view_overview','manage_products','manage_inventory','manage_returns','view_reports','manage_notifications'],
+  customer_support: ['view_overview','manage_orders','manage_customers','manage_returns','manage_contact','manage_notifications'],
+  content_manager: ['view_overview','manage_cms','manage_banners','manage_media','manage_seo','view_reports'],
+  analyst: ['view_overview','view_reports','view_advanced_analytics']
+};
+const staffRoleSet = new Set<StaffRole>(Object.keys(rolePermissionDefaults) as StaffRole[]);
+const sqlAdminRolePredicate = "lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff')";
+const normalizeUserRole = (rawRole: unknown): User['role'] => {
+  const normalized = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (normalized === 'admin' || normalized === 'super_admin' || normalized === 'superadmin' || normalized === 'staff') {
+    return 'admin';
+  }
+  return 'customer';
+};
+const normalizeStaffRole = (rawStaffRole: unknown, rawRole?: unknown): StaffRole => {
+  const normalized = String(rawStaffRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (normalized === 'superadmin') return 'super_admin';
+  if (staffRoleSet.has(normalized as StaffRole)) return normalized as StaffRole;
+  const roleNormalized = String(rawRole || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (roleNormalized === 'staff') return 'order_manager';
+  return 'super_admin';
+};
+const effectiveStaffPermissions = (user: Pick<User, 'role' | 'staffRole' | 'permissions'>): CmsPermission[] => {
+  if (user.role !== 'admin') return [];
+  const role = normalizeStaffRole(user.staffRole);
+  const cap = rolePermissionDefaults[role];
+  if (!user.permissions?.length) return cap;
+  const filtered = cap.filter((permission) => user.permissions!.includes(permission));
+  return filtered.length ? filtered : cap;
+};
+
+const publicUser = (row: Record<string, unknown>): User => {
+  const role: User['role'] = normalizeUserRole(row.role);
+  const staffRole: StaffRole | null = role === 'admin' ? normalizeStaffRole(row.staff_role, row.role) : null;
+  const rawPermissions = (() => {
+    try {
+      const value = JSON.parse(String(row.permissions_json || '[]'));
+      return Array.isArray(value) ? value as CmsPermission[] : [];
+    } catch {
+      return [];
+    }
+  })();
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    email: String(row.email).endsWith('@phone.vyora.invalid') ? '' : String(row.email),
+    phone: String(row.phone || ''),
+    role,
+    staffRole,
+    permissions: role === 'admin' ? effectiveStaffPermissions({ role, staffRole, permissions: rawPermissions }) : [],
+    clubTier: row.club_tier === 'Platinum' || row.club_tier === 'Gold' ? row.club_tier : 'Silver',
+    clubPoints: Number(row.club_points || 0),
+    addresses: JSON.parse(String(row.addresses_json || '[]')) as Address[],
+    isActive: row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0,
+    createdAt: sqliteTimestampToIso(String(row.created_at || '')),
+    updatedAt: sqliteTimestampToIso(String(row.updated_at || '')),
+    lastLoginAt: sqliteTimestampToIso(String(row.last_login_at || '')) || undefined
+  };
+};
 
 const userById = (id: string) =>
   database.prepare('SELECT * FROM users WHERE id = ?').get(id) as Record<string, unknown> | undefined;
@@ -1407,29 +1460,6 @@ const authenticate = (handler: (req: AuthenticatedRequest, res: Response) => unk
     }
   }];
 
-const allStaffPermissions: CmsPermission[] = [
-  'view_overview','manage_products','manage_inventory','manage_categories','manage_orders','manage_shipping',
-  'manage_returns','manage_refunds','manage_customers','manage_coupons','view_reports','manage_notifications',
-  'manage_staff','view_audit_logs','view_advanced_analytics','manage_reviews','manage_banners','manage_seo',
-  'manage_campaigns','manage_cms','manage_media','manage_contact','manage_settings'
-];
-const rolePermissionDefaults: Record<StaffRole, CmsPermission[]> = {
-  super_admin: allStaffPermissions,
-  admin: allStaffPermissions.filter((permission) => permission !== 'manage_staff' && permission !== 'manage_settings'),
-  order_manager: ['view_overview','manage_orders','manage_shipping','manage_returns','manage_refunds','manage_customers','manage_contact','manage_notifications'],
-  inventory_manager: ['view_overview','manage_products','manage_inventory','manage_returns','view_reports','manage_notifications'],
-  customer_support: ['view_overview','manage_orders','manage_customers','manage_returns','manage_contact','manage_notifications'],
-  content_manager: ['view_overview','manage_cms','manage_banners','manage_media','manage_seo','view_reports'],
-  analyst: ['view_overview','view_reports','view_advanced_analytics']
-};
-const staffRoleSet = new Set<StaffRole>(Object.keys(rolePermissionDefaults) as StaffRole[]);
-const effectiveStaffPermissions = (user: User): CmsPermission[] => {
-  if (user.role !== 'admin') return [];
-  const role = user.staffRole && staffRoleSet.has(user.staffRole) ? user.staffRole : 'super_admin';
-  const cap = rolePermissionDefaults[role];
-  if (!user.permissions?.length) return role === 'super_admin' ? cap : [];
-  return cap.filter((permission) => user.permissions!.includes(permission));
-};
 const assertStaffPermission = (req: AuthenticatedRequest, permission: CmsPermission) => {
   if (!req.user || !effectiveStaffPermissions(req.user).includes(permission)) fail(403, 'Your staff role does not allow this action');
 };
@@ -1644,12 +1674,15 @@ const enqueueNotificationEvent = (eventKey: string, eventType: NotificationEvent
   const audience = eventType.startsWith('admin_') ? 'admin' : 'customer';
   const recipients = audience === 'customer'
     ? database.prepare("SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)").all(entityId, entityId) as { id: string }[]
-    : (database.prepare("SELECT id,staff_role,permissions_json FROM users WHERE role='admin' AND COALESCE(is_active,1)=1").all() as { id: string; staff_role: string | null; permissions_json: string | null }[])
+    : (database.prepare(`SELECT id,role,staff_role,permissions_json FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`).all() as { id: string; role: string | null; staff_role: string | null; permissions_json: string | null }[])
       .filter((admin) => {
-        const role = staffRoleSet.has(String(admin.staff_role) as StaffRole) ? String(admin.staff_role) as StaffRole : 'super_admin';
-        let permissions: string[] = [];
-        try { permissions = JSON.parse(admin.permissions_json || '[]') as string[]; } catch { /* deny malformed grants */ }
-        const effective = permissions.length ? rolePermissionDefaults[role].filter((permission) => permissions.includes(permission)) : role === 'super_admin' ? rolePermissionDefaults[role] : [];
+        const role = normalizeStaffRole(admin.staff_role, admin.role);
+        let permissions: CmsPermission[] = [];
+        try {
+          const parsed = JSON.parse(admin.permissions_json || '[]');
+          if (Array.isArray(parsed)) permissions = parsed as CmsPermission[];
+        } catch { /* fallback to role defaults below */ }
+        const effective = effectiveStaffPermissions({ role: 'admin', staffRole: role, permissions });
         const requiredPermission = eventType.includes('refund') || eventType.includes('reconciliation') ? 'manage_refunds' : 'manage_returns';
         return effective.includes(requiredPermission);
       });
@@ -2314,10 +2347,10 @@ app.patch('/api/admin/contact-inquiries/:inquiryId', ...authenticate((req, res) 
 }));
 
 const staffMemberFromRow = (row: Record<string, unknown>) => {
-  const role = staffRoleSet.has(String(row.staff_role) as StaffRole) ? String(row.staff_role) as StaffRole : 'super_admin';
+  const role = normalizeStaffRole(row.staff_role, row.role);
   let requested: CmsPermission[] = [];
   try { const parsed = JSON.parse(String(row.permissions_json || '[]')); if (Array.isArray(parsed)) requested = parsed.filter((p): p is CmsPermission => allStaffPermissions.includes(p)); } catch { requested = []; }
-  const permissions = requested.length ? rolePermissionDefaults[role].filter((p) => requested.includes(p)) : role === 'super_admin' ? rolePermissionDefaults[role] : [];
+  const permissions = effectiveStaffPermissions({ role: 'admin', staffRole: role, permissions: requested });
   return {
     id: String(row.id), name: String(row.name), email: String(row.email), phone: String(row.phone || ''),
     staffRole: role, permissions, isActive: Number(row.is_active ?? 1) !== 0,
@@ -2328,11 +2361,11 @@ const staffMemberFromRow = (row: Record<string, unknown>) => {
   };
 };
 const staffRows = () => database.prepare(`
-  SELECT u.id, u.name, u.email, u.phone, u.staff_role, u.permissions_json, u.is_active,
+  SELECT u.id, u.name, u.email, u.phone, u.role, u.staff_role, u.permissions_json, u.is_active,
          u.last_login_at, u.created_at, u.updated_at,
          COUNT(a.id) AS activity_count, MAX(a.created_at) AS last_activity_at
   FROM users u LEFT JOIN audit_logs a ON a.actor_id = u.id
-  WHERE u.role = 'admin' GROUP BY u.id ORDER BY u.created_at ASC
+  WHERE ${sqlAdminRolePredicate.replace(/\brole\b/g, 'u.role')} GROUP BY u.id ORDER BY u.created_at ASC
 `).all() as Record<string, unknown>[];
 const requireSuperAdmin = (req: AuthenticatedRequest) => {
   if (req.user?.role !== 'admin' || (req.user.staffRole || 'super_admin') !== 'super_admin') fail(403, 'Super Admin access is required');
@@ -2365,9 +2398,10 @@ app.post('/api/admin/staff', ...authenticate(async (req, res) => {
 }));
 app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
   requireSuperAdmin(req);
-  const target = database.prepare('SELECT id, name, email, phone, role, staff_role, permissions_json, is_active FROM users WHERE id = ? AND role = \'admin\'').get(req.params.staffId) as { id:string;name:string;email:string;phone:string|null;role:string;staff_role:string|null;permissions_json:string|null;is_active:number|null } | undefined;
+  const target = database.prepare(`SELECT id, name, email, phone, role, staff_role, permissions_json, is_active FROM users WHERE id = ? AND ${sqlAdminRolePredicate}`).get(req.params.staffId) as { id:string;name:string;email:string;phone:string|null;role:string;staff_role:string|null;permissions_json:string|null;is_active:number|null } | undefined;
   if (!target) return fail(404, 'Administrator account not found');
-  const nextRole = (req.body.staffRole ?? target.staff_role ?? 'super_admin') as StaffRole;
+  const currentRole = normalizeStaffRole(target.staff_role, target.role);
+  const nextRole = (req.body.staffRole ?? currentRole) as StaffRole;
   if (!staffRoleSet.has(nextRole)) fail(400, 'Choose a valid staff role');
   const isActive = typeof req.body.isActive === 'boolean' ? req.body.isActive : Number(target.is_active ?? 1) !== 0;
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : String(target.name);
@@ -2379,25 +2413,25 @@ app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
   if (supplied !== undefined) {
     if (!Array.isArray(supplied) || supplied.some((p: unknown) => !allStaffPermissions.includes(p as CmsPermission))) fail(400, 'Permission list is invalid');
     permissions = Array.from(new Set(supplied as CmsPermission[]));
+    if (permissions.length === 0) fail(400, 'Select at least one permission, or deactivate this administrator account');
     if (permissions.some((p) => !rolePermissionDefaults[nextRole].includes(p))) fail(400, 'Selected permissions exceed this role’s allowed access');
     if (nextRole === 'super_admin' && permissions.length !== rolePermissionDefaults.super_admin.length) fail(400, 'Super Admin retains the complete permission set');
   } else {
     try { permissions = JSON.parse(String(target.permissions_json || '[]')) as CmsPermission[]; } catch { permissions = []; }
-    if (nextRole !== target.staff_role) permissions = rolePermissionDefaults[nextRole];
+    if (nextRole !== currentRole || !permissions.length) permissions = rolePermissionDefaults[nextRole];
   }
-  const currentRole = String(target.staff_role || 'super_admin');
   const currentActive = Number(target.is_active ?? 1) !== 0;
   if (target.id === req.user!.id && (nextRole !== 'super_admin' || !isActive)) {
-    const otherRoot = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin' AND staff_role='super_admin' AND is_active=1 AND id<>?").get(String(target.id)) as { count: number };
+    const otherRoot = database.prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`).get(String(target.id)) as { count: number };
     if (!otherRoot.count) fail(409, 'You cannot remove your own access as the final active Super Admin');
   }
   if ((currentRole === 'super_admin' && currentActive) && (nextRole !== 'super_admin' || !isActive)) {
-    const roots = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin' AND staff_role='super_admin' AND is_active=1 AND id<>?").get(String(target.id)) as { count: number };
+    const roots = database.prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`).get(String(target.id)) as { count: number };
     if (!roots.count) fail(409, 'At least one active Super Admin account must remain');
   }
   const collision = database.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id <> ?').get(email, target.id);
   if (collision) fail(409, 'Another account already uses that email');
-  database.prepare('UPDATE users SET name=?, email=?, phone=?, staff_role=?, permissions_json=?, is_active=?, updated_at=? WHERE id=?')
+  database.prepare("UPDATE users SET name=?, email=?, phone=?, role='admin', staff_role=?, permissions_json=?, is_active=?, updated_at=? WHERE id=?")
     .run(name, email, phone, nextRole, JSON.stringify(permissions), isActive ? 1 : 0, new Date().toISOString(), target.id);
   if (!isActive) database.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
   recordAdminActivity(req, 'staff.updated', 'admin_account', String(target.id), { staffRole: nextRole, isActive, permissionCount: permissions.length });
@@ -2694,7 +2728,10 @@ const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) 
     handler(req, res).catch(next);
   };
 
-const isHttpsRequest = (req: Request) => req.secure;
+const isHttpsRequest = (req: Request) =>
+  req.secure ||
+  ((req.get('origin') || '').startsWith('https://') &&
+    (req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https');
 
 // Same-site Vite/API traffic uses Lax. Cross-site deployments must opt in explicitly;
 // Partitioned is only valid with Secure + SameSite=None.
@@ -3317,18 +3354,20 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
     'SELECT * FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
   ).get(normalizedEmail, normalizedPhone, normalizedPhone) as Record<string, unknown> | undefined;
   if (row === undefined) return fail(401, 'The email/phone or password is incorrect');
+  const isAdminAccount = normalizeUserRole(row.role) === 'admin';
+  const normalizedActorRole = isAdminAccount ? normalizeStaffRole(row.staff_role, row.role) : 'customer';
   if (!(await verifyPassword(password, String(row.password_hash)))) {
-    if (row.role === 'admin') database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.failed', 'admin_account', String(row.id), '{}', resolveClientIp(req));
+    if (isAdminAccount) database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), String(row.id), String(row.name), normalizedActorRole, 'login.failed', 'admin_account', String(row.id), '{}', resolveClientIp(req));
     return fail(401, 'The email/phone or password is incorrect');
   }
   if (Number(row.is_active ?? 1) === 0) {
     return fail(403, 'Your account has been deactivated. Please contact VYORA support for assistance.');
   }
   database.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), String(row.id));
-  if (row.role === 'admin') {
+  if (isAdminAccount) {
     database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.success', 'admin_account', String(row.id), '{}', resolveClientIp(req));
+      .run(randomUUID(), String(row.id), String(row.name), normalizedActorRole, 'login.success', 'admin_account', String(row.id), '{}', resolveClientIp(req));
   }
   const sessionToken = issueSession(String(row.id), req, res);
   res.json({ user: publicUser(userById(String(row.id))!), sessionToken });
@@ -5658,7 +5697,7 @@ const buildAdminCustomer = (row: UserDbSummaryRow, userOrders: Order[]): AdminCu
     name: row.name,
     email: row.email.endsWith('@phone.vyora.invalid') ? '' : row.email,
     phone: row.phone || '',
-    role: row.role === 'admin' ? 'admin' : 'customer',
+    role: normalizeUserRole(row.role),
     clubTier: row.club_tier === 'Platinum' || row.club_tier === 'Gold' ? row.club_tier : 'Silver',
     clubPoints: Number(row.club_points || 0),
     isActive: row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0,
@@ -5680,7 +5719,7 @@ app.get('/api/admin/customers', ...authenticate((req, res) => {
   const userRows = database.prepare(`
     SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
     FROM users
-    WHERE role = 'customer'
+    WHERE NOT ${sqlAdminRolePredicate}
     ORDER BY created_at DESC
   `).all() as UserDbSummaryRow[];
 
@@ -5793,7 +5832,7 @@ app.patch('/api/admin/customers/:customerId/status', ...authenticate((req, res) 
     FROM users WHERE id = ?
   `).get(req.params.customerId) as UserDbSummaryRow | undefined;
   if (!row) return fail(404, 'Customer not found');
-  if (row.role === 'admin') {
+  if (normalizeUserRole(row.role) === 'admin') {
     fail(403, 'Administrator accounts cannot be modified from Customer Management.');
   }
 

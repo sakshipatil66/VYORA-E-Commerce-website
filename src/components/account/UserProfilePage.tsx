@@ -157,6 +157,19 @@ export const UserProfilePage: React.FC = () => {
 
         {/* Quick Account Actions */}
         <div className="flex flex-wrap gap-2">
+          {currentUser.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                setActivePage('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="typo-btn-sm py-1.5 px-3 bg-[#5B112B] hover:bg-[#380811] text-white rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Open Admin Dashboard</span>
+            </button>
+          )}
           <button
             onClick={logout}
             className="typo-btn-sm py-1.5 px-3 text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-md transition-colors flex items-center gap-1 cursor-pointer"

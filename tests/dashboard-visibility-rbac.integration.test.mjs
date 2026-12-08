@@ -1,0 +1,334 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+
+const projectRoot = resolve(import.meta.dirname, '..');
+const tsxCli = join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+const require = createRequire(import.meta.url);
+
+const loadPlaywright = async () => {
+  for (const candidate of [
+    'playwright',
+    '/usr/local/share/bun-global/node_modules/playwright/index.mjs'
+  ]) {
+    try {
+      return await import(candidate);
+    } catch {
+      // try next candidate
+    }
+  }
+  throw new Error('Playwright is required to run dashboard visibility browser regression tests.');
+};
+
+const cleanupSqliteFiles = (dbPath) => {
+  for (const suffix of ['', '-shm', '-wal']) {
+    const target = `${dbPath}${suffix}`;
+    if (existsSync(target)) rmSync(target, { force: true });
+  }
+};
+
+const startIsolatedServer = async () => {
+  const isolatedDir = join(projectRoot, 'data', 'isolated-test');
+  mkdirSync(isolatedDir, { recursive: true });
+  const dbPath = join(isolatedDir, `dashboard-rbac-${process.pid}-${Date.now()}.sqlite`);
+  const port = 36000 + Math.floor(Math.random() * 15000);
+  const qaPreload = join(tmpdir(), `tsx-qa-dash-${process.pid}-${port}.cjs`);
+  writeFileSync(qaPreload, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
+
+  let output = '';
+  const server = spawn(process.execPath, [tsxCli, 'server.ts'], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${qaPreload}`].filter(Boolean).join(' '),
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test',
+      DATABASE_PATH: dbPath,
+      PORT: String(port),
+      API_PORT: String(port)
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  server.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  server.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+
+  const origin = `http://127.0.0.1:${port}`;
+  let ready = false;
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if (server.exitCode !== null) break;
+    try {
+      const response = await fetch(`${origin}/api/health`);
+      if (response.ok) {
+        ready = true;
+        break;
+      }
+    } catch {
+      // waiting for server startup
+    }
+    await delay(200);
+  }
+  assert.ok(ready, `Isolated server failed to start on ${origin}.\n${output}`);
+
+  const stop = async () => {
+    if (server.exitCode === null) {
+      server.kill('SIGTERM');
+      await Promise.race([
+        new Promise((resolveExit) => server.once('exit', resolveExit)),
+        delay(5000)
+      ]);
+      if (server.exitCode === null) server.kill('SIGKILL');
+    }
+    cleanupSqliteFiles(dbPath);
+    if (existsSync(qaPreload)) rmSync(qaPreload, { force: true });
+  };
+
+  return { origin, baseUrl: `${origin}/api`, dbPath, stop };
+};
+
+test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, and Customer logins', async () => {
+  const { chromium } = await loadPlaywright();
+  const server = await startIsolatedServer();
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const apiCall = async (path, { method = 'GET', token, body } = {}) => {
+      const response = await fetch(`${server.baseUrl}${path}`, {
+        method,
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      });
+      const payload = await response.json().catch(() => ({}));
+      return { status: response.status, payload };
+    };
+
+    // Log in as seeded isolated Super Admin
+    const superLogin = await apiCall('/auth/login', {
+      method: 'POST',
+      body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' }
+    });
+    assert.equal(superLogin.status, 200);
+    const superToken = superLogin.payload.sessionToken;
+
+    // Create sample Admin, Staff (analyst & order_manager), and Customer accounts in isolated DB
+    const sampleAdminRes = await apiCall('/admin/staff', {
+      method: 'POST',
+      token: superToken,
+      body: {
+        name: 'Sample Store Admin',
+        email: 'sample.admin.qa@vyora.invalid',
+        password: 'SampleAdmin#2026',
+        staffRole: 'admin'
+      }
+    });
+    assert.equal(sampleAdminRes.status, 201);
+
+    const analystRes = await apiCall('/admin/staff', {
+      method: 'POST',
+      token: superToken,
+      body: {
+        name: 'Sample Analyst Staff',
+        email: 'sample.analyst.qa@vyora.invalid',
+        password: 'SampleStaff#2026',
+        staffRole: 'analyst'
+      }
+    });
+    assert.equal(analystRes.status, 201);
+
+    // Also test legacy/edge-case DB rows in isolated SQLite:
+    // (a) Admin with default empty permissions_json ('[]') and mixed-case staff_role
+    // (b) Direct role='super_admin' with NULL staff_role
+    const db = new DatabaseSync(server.dbPath);
+    const demoRow = db.prepare("SELECT password_hash FROM users WHERE email = 'demo.admin@vyora.local'").get();
+    db.prepare(`
+      INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at)
+      VALUES ('qa-admin-legacy-empty', 'Legacy Empty Admin', 'legacy.admin.qa@vyora.invalid', '', ?, 'Admin', 'Admin', '[]', 'Silver', '[]', 1, datetime('now'), datetime('now'))
+    `).run(demoRow.password_hash);
+    db.prepare(`
+      INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at)
+      VALUES ('qa-direct-super-role', 'Direct Super Role', 'direct.super.qa@vyora.invalid', '', ?, 'super_admin', NULL, '[]', 'Silver', '[]', 1, datetime('now'), datetime('now'))
+    `).run(demoRow.password_hash);
+    db.close();
+
+    // Verify PATCH /api/admin/staff refuses clearing all permissions
+    const emptyPatch = await apiCall(`/admin/staff/${encodeURIComponent(analystRes.payload.staff.id)}`, {
+      method: 'PATCH',
+      token: superToken,
+      body: { permissions: [] }
+    });
+    assert.equal(emptyPatch.status, 400);
+
+    // Sign up isolated Customer
+    const customerSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      body: {
+        name: 'Sample Customer',
+        email: 'sample.customer.qa@vyora.invalid',
+        password: 'CustomerPass#2026'
+      }
+    });
+    assert.equal(customerSignup.status, 201);
+    const customerToken = customerSignup.payload.sessionToken;
+
+    // Verify API-level RBAC boundaries
+    const adminLoginRes = await apiCall('/auth/login', {
+      method: 'POST',
+      body: { identity: 'sample.admin.qa@vyora.invalid', password: 'SampleAdmin#2026' }
+    });
+    assert.equal(adminLoginRes.status, 200);
+    assert.equal((await apiCall('/admin/staff', { token: adminLoginRes.payload.sessionToken })).status, 403);
+    assert.equal((await apiCall('/admin/settings', { token: adminLoginRes.payload.sessionToken })).status, 403);
+    assert.equal((await apiCall('/admin/analytics?range=30d&granularity=daily', { token: adminLoginRes.payload.sessionToken })).status, 200);
+
+    const analystLoginRes = await apiCall('/auth/login', {
+      method: 'POST',
+      body: { identity: 'sample.analyst.qa@vyora.invalid', password: 'SampleStaff#2026' }
+    });
+    assert.equal(analystLoginRes.status, 200);
+    assert.equal((await apiCall('/admin/analytics?range=30d&granularity=daily', { token: analystLoginRes.payload.sessionToken })).status, 200);
+    assert.equal((await apiCall('/admin/products', { token: analystLoginRes.payload.sessionToken })).status, 403);
+
+    assert.equal((await apiCall('/admin/summary', { token: customerToken })).status, 403);
+    assert.equal((await apiCall('/admin/staff', { token: customerToken })).status, 403);
+
+    // Helper to sign in via the real UI AuthModal and verify rendered DOM state
+    const signInViaUi = async (page, email, password, { startPath = '/', preClickWishlistThenClose = false } = {}) => {
+      const apiFailures = [];
+      page.on('response', (res) => {
+        if (res.url().includes('/api/') && res.status() >= 400 && !res.url().includes('/api/auth/me')) {
+          apiFailures.push(`${res.status()} ${new URL(res.url()).pathname}`);
+        }
+      });
+
+      await page.goto(`${server.origin}${startPath}`, { waitUntil: 'networkidle' });
+
+      if (preClickWishlistThenClose) {
+        await page.locator('button[aria-label="Saved wishlist"]').click();
+        await page.waitForSelector('button[aria-label="Close sign in"]', { timeout: 5000 });
+        await page.locator('button[aria-label="Close sign in"]').click();
+        await page.waitForTimeout(150);
+      }
+
+      const authDialog = page.locator('[role="dialog"][aria-labelledby="auth-title"]');
+      const modalAlreadyOpen = await authDialog.isVisible().catch(() => false);
+      if (!modalAlreadyOpen) {
+        const signInBtn = page.locator('button:has-text("Sign In")').first();
+        if (await signInBtn.isVisible().catch(() => false)) {
+          await signInBtn.click();
+        }
+      }
+      await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 5000 });
+      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', email);
+      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
+      await page.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await page.waitForTimeout(1200);
+
+      return { apiFailures };
+    };
+
+    // 1. Super Admin login (including stale authReturnPage guard) -> Complete Super Admin Dashboard visible
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      const { apiFailures } = await signInViaUi(page, 'demo.admin@vyora.local', 'VyoraDemo@2026', {
+        preClickWishlistThenClose: true
+      });
+      assert.deepEqual(apiFailures, [], `Super Admin login should have no failing API requests: ${apiFailures.join(', ')}`);
+      assert.equal(new URL(page.url()).pathname, '/admin');
+      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible(), true);
+      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      assert.ok(navLabels.some((t) => t.includes('Overview')), 'Super Admin must see Overview');
+      assert.ok(navLabels.some((t) => t.includes('Staff & permissions')), 'Super Admin must see Staff & permissions');
+      assert.ok(navLabels.some((t) => t.includes('General settings')), 'Super Admin must see General settings');
+      assert.equal((await page.locator('.vyora-admin-shell main').textContent())?.includes('Access restricted'), false);
+      // Verify reload keeps Super Admin Dashboard visible
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('.vyora-admin-shell', { timeout: 8000 });
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible(), true);
+      await ctx.close();
+    }
+
+    // 1b. Direct role='super_admin' (normalized from DB role column) -> Super Admin Dashboard visible
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      const { apiFailures } = await signInViaUi(page, 'direct.super.qa@vyora.invalid', 'VyoraDemo@2026');
+      assert.deepEqual(apiFailures, []);
+      assert.equal(new URL(page.url()).pathname, '/admin');
+      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
+      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      assert.ok(navLabels.some((t) => t.includes('Staff & permissions')), 'Normalized super_admin role must open Super Admin Dashboard');
+      await ctx.close();
+    }
+
+    // 2. Admin login (standard & legacy empty permissions_json='[]') -> Permitted Admin Dashboard visible
+    for (const adminEmail of ['sample.admin.qa@vyora.invalid', 'legacy.admin.qa@vyora.invalid']) {
+      const pass = adminEmail.startsWith('legacy.') ? 'VyoraDemo@2026' : 'SampleAdmin#2026';
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      const { apiFailures } = await signInViaUi(page, adminEmail, pass);
+      assert.deepEqual(apiFailures, [], `Admin (${adminEmail}) login should not emit 403/500 errors`);
+      assert.equal(new URL(page.url()).pathname, '/admin');
+      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
+      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      assert.ok(navLabels.some((t) => t.includes('Overview')), `Admin (${adminEmail}) must see Overview`);
+      assert.ok(navLabels.some((t) => t.includes('Products')), `Admin (${adminEmail}) must see Products`);
+      assert.ok(navLabels.some((t) => t.includes('Orders')), `Admin (${adminEmail}) must see Orders`);
+      assert.equal(navLabels.some((t) => t.includes('Staff & permissions')), false, 'Admin must not see Super Admin Staff & permissions');
+      assert.equal(navLabels.some((t) => t.includes('General settings')), false, 'Admin must not see Super Admin General settings');
+      assert.equal((await page.locator('.vyora-admin-shell main').textContent())?.includes('Access restricted'), false);
+      await ctx.close();
+    }
+
+    // 3. Staff login (Analyst) -> Role-restricted dashboard visible with zero 403 errors on login
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      const { apiFailures } = await signInViaUi(page, 'sample.analyst.qa@vyora.invalid', 'SampleStaff#2026');
+      assert.deepEqual(apiFailures, [], `Analyst login must not trigger 403 /api/orders error: ${apiFailures.join(', ')}`);
+      assert.equal(new URL(page.url()).pathname, '/admin');
+      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
+      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      assert.deepEqual(
+        navLabels.map((t) => t.replace(/\d+$/, '').trim()),
+        ['Overview', 'Reports', 'Business insights'],
+        'Analyst must see only authorized modules'
+      );
+      assert.equal((await page.locator('.vyora-admin-shell main').textContent())?.includes('Access restricted'), false);
+      await ctx.close();
+    }
+
+    // 4. Customer login -> Customer Dashboard visible, Admin Dashboard blocked
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await signInViaUi(page, 'sample.customer.qa@vyora.invalid', 'CustomerPass#2026', {
+        startPath: '/admin'
+      });
+      await page.waitForTimeout(500);
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible().catch(() => false), false, 'Customer must never see AdminDashboard');
+      assert.notEqual(new URL(page.url()).pathname, '/admin');
+      const toasts = await page.locator('.fixed.bottom-4 span').allTextContents();
+      assert.ok(toasts.some((text) => text.includes('Administrator access is required')), 'Customer visiting /admin must see access warning');
+      // Customer Dashboard (Profile page) visibly renders
+      await page.locator('header button[aria-label="My account profile"]').click();
+      await page.waitForSelector('h1:has-text("Sample Customer")', { timeout: 5000 });
+      assert.equal(await page.locator('h1:has-text("Sample Customer")').isVisible(), true);
+      assert.equal(await page.locator('button:has-text("Open Admin Dashboard")').count(), 0);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await server.stop();
+  }
+});
