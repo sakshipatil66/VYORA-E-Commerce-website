@@ -53,9 +53,9 @@ export const ContactPage: React.FC = () => {
         {/* Contact Information (5 cols) */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-6">
-            <h3 className="font-serif text-lg font-bold text-neutral-900">
+            <h2 className="font-serif text-lg font-bold text-neutral-900">
               Concierge & Location Details
-            </h3>
+            </h2>
 
             <div className="space-y-5 text-xs">
               <div className="flex items-start gap-3">
@@ -63,7 +63,7 @@ export const ContactPage: React.FC = () => {
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">Primary Marketplace Location</h4>
+                  <h3 className="font-bold text-neutral-900">Primary Marketplace Location</h3>
                   <p className="text-[#4A0E17] font-semibold mt-0.5">
                     {cmsContent?.contact.location || 'Pune, Maharashtra, India'}
                   </p>
@@ -78,7 +78,7 @@ export const ContactPage: React.FC = () => {
                   <Truck className="w-4 h-4 text-emerald-700" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">Your Active Delivery Location</h4>
+                  <h3 className="font-bold text-neutral-900">Your Active Delivery Location</h3>
                   <p className="text-neutral-700 font-medium mt-0.5">
                     {formatLocationLabel(selectedLocation)}
                   </p>
@@ -97,7 +97,7 @@ export const ContactPage: React.FC = () => {
                   <Mail className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">Patron Care Email</h4>
+                  <h3 className="font-bold text-neutral-900">Patron Care Email</h3>
                   <p className="text-neutral-500 mt-0.5">
                     Order assistance, returns & wedding collaborations
                   </p>
@@ -110,7 +110,7 @@ export const ContactPage: React.FC = () => {
                   <Clock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">Concierge Hours</h4>
+                  <h3 className="font-bold text-neutral-900">Concierge Hours</h3>
                   <p className="text-neutral-600 mt-0.5">
                     {cmsContent?.contact.hours || 'Monday – Sunday · 9:00 AM to 9:00 PM IST'}
                   </p>
@@ -120,9 +120,9 @@ export const ContactPage: React.FC = () => {
           </div>
 
           <div className="bg-[#4A0E17] text-white p-6 rounded-2xl border border-[#7A1438] space-y-2 text-xs">
-            <h4 className="font-serif text-base font-bold text-[#D4AF37]">
+            <h2 className="font-serif text-base font-bold text-[#D4AF37]">
               {cmsContent?.contact.conciergeTitle || 'Bridal, Festive & Corporate Gifting Concierge'}
-            </h4>
+            </h2>
             <p className="text-rose-100/80 leading-relaxed font-light">
               {cmsContent?.contact.conciergeDescription || 'Planning bespoke wedding favors, handloom couture ensembles, or luxury corporate hampers? Submit an inquiry and our curation desk in Pune, Maharashtra, India will prepare a tailored proposal.'}
             </p>
@@ -136,7 +136,7 @@ export const ContactPage: React.FC = () => {
               <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h3 className="font-serif text-xl font-bold text-neutral-900">Inquiry Received</h3>
+              <h2 className="font-serif text-xl font-bold text-neutral-900">Inquiry Received</h2>
               <p className="text-xs text-neutral-600 max-w-sm mx-auto">
                 Thank you, {name}. A member of our atelier team in Pune, Maharashtra, India will respond to {email} within 2 business hours.
               </p>
@@ -150,9 +150,9 @@ export const ContactPage: React.FC = () => {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {submitError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{submitError}</p>}
-              <h3 className="font-serif text-lg font-bold text-neutral-900 mb-2">
+              <h2 className="font-serif text-lg font-bold text-neutral-900 mb-2">
                 Send an Inquiry to the Atelier
-              </h3>
+              </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

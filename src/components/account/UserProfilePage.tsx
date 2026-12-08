@@ -164,10 +164,10 @@ export const UserProfilePage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#EBE4DD] mb-6">
+      <div className="flex items-center gap-2 border-b border-[#EBE4DD] mb-6 overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab('profile')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`shrink-0 py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === 'profile'
               ? 'border-[#7A1438] text-[#7A1438]'
               : 'border-transparent text-neutral-500 hover:text-black'
@@ -177,7 +177,7 @@ export const UserProfilePage: React.FC = () => {
         </button>
         <button
           onClick={() => setActiveTab('addresses')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`shrink-0 py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === 'addresses'
               ? 'border-[#7A1438] text-[#7A1438]'
               : 'border-transparent text-neutral-500 hover:text-black'
@@ -187,7 +187,7 @@ export const UserProfilePage: React.FC = () => {
         </button>
         <button
           onClick={() => setActiveTab('club')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`shrink-0 py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === 'club'
               ? 'border-[#7A1438] text-[#7A1438]'
               : 'border-transparent text-neutral-500 hover:text-black'
@@ -205,9 +205,9 @@ export const UserProfilePage: React.FC = () => {
             className="p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] cursor-pointer transition-all shadow-2xs group"
           >
             <ShoppingBag className="w-6 h-6 text-[#7A1438] mb-2" />
-            <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
+            <h2 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
               My Orders & Packages
-            </h4>
+            </h2>
             <p className="text-xs text-neutral-500 mt-1">
               Track consignments, invoices, and reorder favourite items.
             </p>
@@ -218,9 +218,9 @@ export const UserProfilePage: React.FC = () => {
             className="p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] cursor-pointer transition-all shadow-2xs group"
           >
             <Heart className="w-6 h-6 text-[#BE185D] mb-2" />
-            <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#BE185D]">
+            <h2 className="text-sm font-bold text-neutral-900 group-hover:text-[#BE185D]">
               My Wishlist Vault
-            </h4>
+            </h2>
             <p className="text-xs text-neutral-500 mt-1">
               Review saved festive apparel, fine jewellery, electronics, and decor.
             </p>
@@ -231,9 +231,9 @@ export const UserProfilePage: React.FC = () => {
             className="p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] cursor-pointer transition-all shadow-2xs group"
           >
             <MapPin className="w-6 h-6 text-[#D4AF37] mb-2" />
-            <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
+            <h2 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
               Pune & Delivery Locations
-            </h4>
+            </h2>
             <p className="text-xs text-neutral-500 mt-1">
               Manage Pune, Maharashtra, India and other Indian delivery destinations.
             </p>
@@ -244,11 +244,11 @@ export const UserProfilePage: React.FC = () => {
       {/* Tab 2: Addresses & Location Management */}
       {activeTab === 'addresses' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-serif text-lg font-bold text-neutral-900">
+              <h2 className="font-serif text-lg font-bold text-neutral-900">
                 Delivery Address Book ({currentUser.addresses.length})
-              </h3>
+              </h2>
               <p className="text-xs text-neutral-500">
                 Default shopping & delivery location: Pune, Maharashtra, India
               </p>
@@ -269,9 +269,9 @@ export const UserProfilePage: React.FC = () => {
               onSubmit={handleAddAddress}
               className="p-6 bg-white rounded-xl border border-[#EBE4DD] space-y-3 shadow-2xs"
             >
-              <h4 className="font-serif text-base font-bold text-[#4A0E17]">
+              <h3 className="font-serif text-base font-bold text-[#4A0E17]">
                 New Delivery Destination
-              </h4>
+              </h3>
 
               <div className="p-3 bg-[#FAF7F5] rounded-lg border border-[#E5D9CE] space-y-1.5">
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-[#7A1438] flex items-center gap-1.5">
@@ -470,9 +470,9 @@ export const UserProfilePage: React.FC = () => {
               <Award className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-serif text-xl font-bold text-neutral-900">
+              <h2 className="font-serif text-xl font-bold text-neutral-900">
                 The Vyora Privilege Circle
-              </h3>
+              </h2>
               <p className="text-xs text-neutral-500">Tier: {currentUser.clubTier} Patron</p>
             </div>
           </div>
@@ -497,9 +497,9 @@ export const UserProfilePage: React.FC = () => {
           </div>
 
           <div className="space-y-3 pt-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-800">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-800">
               Patron Privileges
-            </h4>
+            </h3>
             <ul className="space-y-2 text-xs text-neutral-600">
               <li className="flex items-center gap-2">
                 <span className="text-emerald-700">✓</span>

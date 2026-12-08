@@ -805,9 +805,9 @@ export const ShopPage: React.FC = () => {
           {/* Product Cards Grid */}
           {filteredProducts.length === 0 ? (
             <div className="bg-white p-12 rounded-2xl border border-[#EBE4DD] text-center space-y-4">
-              <h3 className="font-serif text-xl font-bold text-neutral-800">
+              <h2 className="font-serif text-xl font-bold text-neutral-800">
                 No matching products in {pageTitle}
-              </h3>
+              </h2>
               <p className="text-xs sm:text-sm text-neutral-500 max-w-md mx-auto">
                 Try clearing one of your selected brand, color, size, or price filters to view all items in this category.
               </p>

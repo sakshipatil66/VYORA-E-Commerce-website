@@ -1,0 +1,616 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import netlifyApiHandler from '../netlify/functions/api.mjs';
+
+const projectRoot = resolve(import.meta.dirname, '..');
+const tsxCli = join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+
+const cleanupSqliteFiles = (dbPath) => {
+  for (const suffix of ['', '-shm', '-wal']) {
+    const target = `${dbPath}${suffix}`;
+    if (existsSync(target)) rmSync(target, { force: true });
+  }
+};
+
+const startServerProcess = async ({ env, dbPath }) => {
+  const port = 34000 + Math.floor(Math.random() * 18000);
+  const qaPreload = join(tmpdir(), `tsx-qa-sec-${process.pid}-${port}.cjs`);
+  writeFileSync(qaPreload, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
+
+  let output = '';
+  const server = spawn(process.execPath, [tsxCli, 'server.ts'], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${qaPreload}`].filter(Boolean).join(' '),
+      DATABASE_PATH: dbPath,
+      PORT: String(port),
+      API_PORT: String(port),
+      ...env
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  server.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  server.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+
+  const origin = `http://127.0.0.1:${port}`;
+  let ready = false;
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if (server.exitCode !== null) break;
+    try {
+      const response = await fetch(`${origin}/api/health`);
+      if (response.ok) {
+        ready = true;
+        break;
+      }
+    } catch { /* waiting for server startup */ }
+    await delay(200);
+  }
+  assert.ok(ready, `Server failed to start on ${origin}.\n${output}`);
+
+  const stop = async () => {
+    if (server.exitCode === null) {
+      server.kill('SIGTERM');
+      await Promise.race([
+        new Promise((resolveExit) => server.once('exit', resolveExit)),
+        delay(5000)
+      ]);
+      if (server.exitCode === null) server.kill('SIGKILL');
+    }
+    cleanupSqliteFiles(dbPath);
+    if (existsSync(qaPreload)) rmSync(qaPreload, { force: true });
+  };
+
+  return { origin, baseUrl: `${origin}/api`, stop };
+};
+
+test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF checks', async () => {
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `security-rate-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test'
+    }
+  });
+
+  const previousApiUrl = process.env.VYORA_API_URL;
+  try {
+    const apiCall = async (path, { method = 'GET', token, ip, body } = {}) => {
+      const response = await fetch(`${server.baseUrl}${path}`, {
+        method,
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(ip ? { 'X-Forwarded-For': ip } : {}),
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      });
+      const payload = await response.json().catch(() => ({}));
+      return { status: response.status, headers: response.headers, payload };
+    };
+
+    // 1. Contact inquiries rate limit (5 / 15 min per IP)
+    const contactIp = '203.0.113.10';
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await apiCall('/contact/inquiries', {
+        method: 'POST',
+        ip: contactIp,
+        body: {
+          name: 'QA Shopper',
+          email: `shopper${i}@vyora.invalid`,
+          subject: 'Order timing question',
+          message: 'Checking delivery schedule for festival order.'
+        }
+      });
+      assert.equal(res.status, 201, `Contact inquiry #${i} should succeed`);
+      assert.equal(res.headers.get('x-ratelimit-limit'), '5');
+      assert.equal(res.headers.get('x-ratelimit-remaining'), String(5 - i));
+    }
+    const contactBlocked = await apiCall('/contact/inquiries', {
+      method: 'POST',
+      ip: contactIp,
+      body: {
+        name: 'QA Shopper',
+        email: 'shopper6@vyora.invalid',
+        subject: 'Order timing question',
+        message: 'Checking delivery schedule for festival order.'
+      }
+    });
+    assert.equal(contactBlocked.status, 429);
+    assert.ok(Number(contactBlocked.headers.get('retry-after')) >= 1, '429 response must include Retry-After');
+
+    // 2. Coupon validation rate limits: anonymous (IP-keyed) vs authenticated (user-keyed)
+    const sharedCouponIp = '203.0.113.11';
+    for (let i = 1; i <= 25; i += 1) {
+      const res = await apiCall('/coupons/validate', {
+        method: 'POST',
+        ip: sharedCouponIp,
+        body: { code: `UNKNOWN_${i}`, items: [] }
+      });
+      assert.notEqual(res.status, 429, `Anonymous coupon check #${i} should not be throttled`);
+    }
+    const anonCouponBlocked = await apiCall('/coupons/validate', {
+      method: 'POST',
+      ip: sharedCouponIp,
+      body: { code: 'UNKNOWN_26', items: [] }
+    });
+    assert.equal(anonCouponBlocked.status, 429);
+    assert.ok(Number(anonCouponBlocked.headers.get('retry-after')) >= 1);
+
+    // Authenticated customer on the same IP gets an independent user bucket
+    const couponSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: '203.0.113.12',
+      body: { name: 'Coupon User', email: 'coupon-user@vyora.invalid', password: 'StrongPassword123!' }
+    });
+    assert.equal(couponSignup.status, 201);
+    const couponToken = couponSignup.payload.sessionToken;
+
+    for (let i = 1; i <= 25; i += 1) {
+      const res = await apiCall('/coupons/validate', {
+        method: 'POST',
+        token: couponToken,
+        ip: sharedCouponIp,
+        body: { code: `AUTH_UNKNOWN_${i}`, items: [] }
+      });
+      assert.notEqual(res.status, 429, `Authenticated coupon check #${i} must use independent user bucket`);
+    }
+    const authCouponBlocked = await apiCall('/coupons/validate', {
+      method: 'POST',
+      token: couponToken,
+      ip: sharedCouponIp,
+      body: { code: 'AUTH_UNKNOWN_26', items: [] }
+    });
+    assert.equal(authCouponBlocked.status, 429);
+    assert.ok(Number(authCouponBlocked.headers.get('retry-after')) >= 1);
+
+    // 3. Return submission rate limit (10 / 15 min per user)
+    for (let i = 1; i <= 10; i += 1) {
+      const res = await apiCall('/returns', {
+        method: 'POST',
+        token: couponToken,
+        ip: '203.0.113.13',
+        body: { orderId: `MISSING-${i}`, reason: 'damaged', items: [{ productId: 'vyo-1', quantity: 1 }] }
+      });
+      assert.equal(res.status, 404, `Return attempt #${i} should pass rate limiter and reach order lookup`);
+    }
+    const returnBlocked = await apiCall('/returns', {
+      method: 'POST',
+      token: couponToken,
+      ip: '203.0.113.13',
+      body: { orderId: 'MISSING-11', reason: 'damaged', items: [{ productId: 'vyo-1', quantity: 1 }] }
+    });
+    assert.equal(returnBlocked.status, 429);
+    assert.ok(Number(returnBlocked.headers.get('retry-after')) >= 1);
+
+    // 4. Auth rate limits across signup, password change, and login (20 / 15 min per IP)
+    const authIp = '203.0.113.14';
+    const authUserSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: authIp,
+      body: { name: 'Auth Limit User', email: 'auth-limit@vyora.invalid', password: 'InitialPassword123!' }
+    });
+    assert.equal(authUserSignup.status, 201);
+    const pwdChanged = await apiCall('/auth/password', {
+      method: 'POST',
+      token: authUserSignup.payload.sessionToken,
+      ip: authIp,
+      body: { currentPassword: 'InitialPassword123!', newPassword: 'UpdatedPassword123!' }
+    });
+    assert.equal(pwdChanged.status, 200);
+    const updatedToken = pwdChanged.payload.sessionToken;
+
+    for (let i = 1; i <= 18; i += 1) {
+      const attempt = await apiCall('/auth/login', {
+        method: 'POST',
+        ip: authIp,
+        body: { identity: 'auth-limit@vyora.invalid', password: 'WrongPassword123!' }
+      });
+      assert.equal(attempt.status, 401, `Login attempt #${i + 2} should reach credential check`);
+    }
+
+    const loginBlocked = await apiCall('/auth/login', {
+      method: 'POST',
+      ip: authIp,
+      body: { identity: 'auth-limit@vyora.invalid', password: 'UpdatedPassword123!' }
+    });
+    assert.equal(loginBlocked.status, 429);
+    assert.ok(Number(loginBlocked.headers.get('retry-after')) >= 1);
+
+    const signupBlocked = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: authIp,
+      body: { name: 'Blocked', email: 'blocked-signup@vyora.invalid', password: 'StrongPassword123!' }
+    });
+    assert.equal(signupBlocked.status, 429);
+    assert.ok(Number(signupBlocked.headers.get('retry-after')) >= 1);
+
+    const passwordBlocked = await apiCall('/auth/password', {
+      method: 'POST',
+      token: updatedToken,
+      ip: authIp,
+      body: { currentPassword: 'UpdatedPassword123!', newPassword: 'AnotherPassword123!' }
+    });
+    assert.equal(passwordBlocked.status, 429);
+    assert.ok(Number(passwordBlocked.headers.get('retry-after')) >= 1);
+
+    // 5. Netlify proxy forwarding, spoofing protection, cookie & CSRF enforcement
+    process.env.VYORA_API_URL = server.origin;
+    const proxySiteOrigin = 'https://vyora-storefront.netlify.app';
+    const proxyTrustedIp = '198.51.100.77';
+
+    // 5a. Login through proxy preserves Set-Cookie and forwards trusted client IP despite spoofed XFF
+    const proxyLoginRes = await netlifyApiHandler(
+      new Request(`${proxySiteOrigin}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: proxySiteOrigin,
+          referer: `${proxySiteOrigin}/account`,
+          'x-forwarded-for': '10.0.0.99',
+          'x-real-ip': '10.0.0.99',
+          'x-forwarded-host': 'attacker.example'
+        },
+        body: JSON.stringify({ identity: 'auth-limit@vyora.invalid', password: 'UpdatedPassword123!' })
+      }),
+      { ip: proxyTrustedIp }
+    );
+    assert.equal(proxyLoginRes.status, 200);
+    const setCookieHeader = proxyLoginRes.headers.get('set-cookie') || '';
+    const sessionPairMatch = setCookieHeader.match(/vyora_session=[^;]+/);
+    assert.ok(sessionPairMatch, 'Netlify proxy must forward vyora_session cookie');
+    const cookieHeader = sessionPairMatch[0];
+
+    // 5b. Cookie-authenticated same-origin POST passes CSRF check using forwarded Origin + derived X-Forwarded-Host
+    const catalogRes = await apiCall('/products');
+    const activeProduct = catalogRes.payload.find((product) => product.isActive && product.stockQuantity > 0);
+    assert.ok(activeProduct);
+
+    const sameOriginCartRes = await netlifyApiHandler(
+      new Request(`${proxySiteOrigin}/api/cart/items`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: cookieHeader,
+          origin: proxySiteOrigin,
+          referer: `${proxySiteOrigin}/shop`
+        },
+        body: JSON.stringify({ productId: activeProduct.id, quantity: 1 })
+      }),
+      { ip: proxyTrustedIp }
+    );
+    assert.equal(sameOriginCartRes.status, 201);
+
+    // 5c. Cross-site cookie POST is blocked even when attacker injects spoofed X-Forwarded-Host / X-Requested-With
+    const crossSiteCartRes = await netlifyApiHandler(
+      new Request(`${proxySiteOrigin}/api/cart/items`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: cookieHeader,
+          origin: 'https://evil.example',
+          referer: 'https://evil.example/exploit.html',
+          'x-forwarded-host': 'evil.example',
+          'x-requested-with': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({ productId: activeProduct.id, quantity: 1 })
+      }),
+      { ip: proxyTrustedIp }
+    );
+    assert.equal(crossSiteCartRes.status, 403, 'Spoofed proxy headers must not bypass CSRF protection');
+
+    // 5d. Client cannot bypass IP rate limits through Netlify proxy by rotating spoofed X-Forwarded-For headers
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await netlifyApiHandler(
+        new Request(`${proxySiteOrigin}/api/contact/inquiries`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': `192.0.2.${i}`,
+            'x-real-ip': `192.0.2.${i}`
+          },
+          body: JSON.stringify({
+            name: 'Proxy User',
+            email: `proxy${i}@vyora.invalid`,
+            subject: 'Proxy check',
+            message: 'Testing trusted client IP preservation behind Netlify proxy.'
+          })
+        }),
+        { ip: proxyTrustedIp }
+      );
+      assert.equal(res.status, 201);
+    }
+    const proxySpoofBlocked = await netlifyApiHandler(
+      new Request(`${proxySiteOrigin}/api/contact/inquiries`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '192.0.2.250',
+          'x-real-ip': '192.0.2.250'
+        },
+        body: JSON.stringify({
+          name: 'Proxy User',
+          email: 'proxy6@vyora.invalid',
+          subject: 'Proxy check',
+          message: 'Sixth attempt with rotated spoofed XFF must still hit 429.'
+        })
+      }),
+      { ip: proxyTrustedIp }
+    );
+    assert.equal(proxySpoofBlocked.status, 429);
+    assert.ok(Number(proxySpoofBlocked.headers.get('retry-after')) >= 1);
+  } finally {
+    if (previousApiUrl === undefined) delete process.env.VYORA_API_URL;
+    else process.env.VYORA_API_URL = previousApiUrl;
+    await server.stop();
+  }
+});
+
+test('RAZORPAY_MODE guards and production DATABASE_PATH fail-closed startup checks', async () => {
+  const qaPreload = join(tmpdir(), `tsx-qa-rzp-${process.pid}.cjs`);
+  writeFileSync(qaPreload, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
+  const nodeOpts = [process.env.NODE_OPTIONS, `--require=${qaPreload}`].filter(Boolean).join(' ');
+
+  try {
+    // 1. Invalid RAZORPAY_MODE fails closed on startup
+    const invalidMode = spawnSync(process.execPath, [tsxCli, 'server.ts'], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: nodeOpts,
+        NODE_ENV: 'test',
+        VYORA_TEST_MODE: '1',
+        RAZORPAY_MODE: 'staging_invalid',
+        DATABASE_PATH: join(projectRoot, 'data', 'isolated-test', `invalid-mode-${process.pid}.sqlite`)
+      },
+      encoding: 'utf8',
+      timeout: 8000
+    });
+    assert.notEqual(invalidMode.status, 0);
+    assert.match(invalidMode.stderr, /RAZORPAY_MODE must be either "test" or "live"/);
+
+    // 2. RAZORPAY_MODE=live fails closed in isolated VYORA_TEST_MODE=1
+    const liveInTest = spawnSync(process.execPath, [tsxCli, 'server.ts'], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: nodeOpts,
+        NODE_ENV: 'test',
+        VYORA_TEST_MODE: '1',
+        RAZORPAY_MODE: 'live',
+        DATABASE_PATH: join(projectRoot, 'data', 'isolated-test', `live-in-test-${process.pid}.sqlite`)
+      },
+      encoding: 'utf8',
+      timeout: 8000
+    });
+    assert.notEqual(liveInTest.status, 0);
+    assert.match(liveInTest.stderr, /RAZORPAY_MODE=live cannot be used when VYORA_TEST_MODE=1/);
+
+    // 3. NODE_ENV=production without DATABASE_PATH fails closed on startup
+    const missingProdDb = spawnSync(process.execPath, [tsxCli, 'server.ts'], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: nodeOpts,
+        NODE_ENV: 'production',
+        VYORA_TEST_MODE: '',
+        DATABASE_PATH: ''
+      },
+      encoding: 'utf8',
+      timeout: 8000
+    });
+    assert.notEqual(missingProdDb.status, 0);
+    assert.match(missingProdDb.stderr, /Refusing to start in production without DATABASE_PATH/);
+  } finally {
+    if (existsSync(qaPreload)) rmSync(qaPreload, { force: true });
+  }
+
+  // 4. RAZORPAY_MODE=test rejects live keys (rzp_live_*) without touching production DB or making payments
+  const testModeDb = join(tmpdir(), `vyora-rzp-test-${process.pid}-${Date.now()}.sqlite`);
+  const testModeServer = await startServerProcess({
+    dbPath: testModeDb,
+    env: {
+      NODE_ENV: 'development',
+      VYORA_TEST_MODE: '0',
+      RAZORPAY_MODE: 'test',
+      RAZORPAY_KEY_ID: 'rzp_live_DummyRejectedInTestMode123',
+      RAZORPAY_KEY_SECRET: 'dummy_non_operational_secret'
+    }
+  });
+  try {
+    const res = await fetch(`${testModeServer.baseUrl}/payments/config`);
+    assert.equal(res.status, 200);
+    const payload = await res.json();
+    assert.equal(payload.configured, false);
+    assert.equal(payload.mode, 'test');
+    assert.equal(payload.keyId, null);
+    assert.match(payload.error, /valid Razorpay Test Mode key beginning with rzp_test_/);
+  } finally {
+    await testModeServer.stop();
+  }
+
+  // 5. RAZORPAY_MODE=live rejects test keys (rzp_test_*) without making any gateway calls
+  const liveModeDb = join(tmpdir(), `vyora-rzp-live-reject-${process.pid}-${Date.now()}.sqlite`);
+  const liveModeServer = await startServerProcess({
+    dbPath: liveModeDb,
+    env: {
+      NODE_ENV: 'development',
+      VYORA_TEST_MODE: '0',
+      RAZORPAY_MODE: 'live',
+      RAZORPAY_KEY_ID: 'rzp_test_DummyRejectedInLiveMode123',
+      RAZORPAY_KEY_SECRET: 'dummy_non_operational_secret'
+    }
+  });
+  try {
+    const res = await fetch(`${liveModeServer.baseUrl}/payments/config`);
+    assert.equal(res.status, 200);
+    const payload = await res.json();
+    assert.equal(payload.configured, false);
+    assert.equal(payload.mode, 'live');
+    assert.equal(payload.keyId, null);
+    assert.match(payload.error, /valid Razorpay Live Mode key beginning with rzp_live_/);
+  } finally {
+    await liveModeServer.stop();
+  }
+});
+
+test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client IP resolution', async () => {
+  const qaPreload = join(tmpdir(), `tsx-qa-origins-${process.pid}.cjs`);
+  writeFileSync(qaPreload, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
+  const nodeOpts = [process.env.NODE_OPTIONS, `--require=${qaPreload}`].filter(Boolean).join(' ');
+
+  try {
+    const wildcardOriginCheck = spawnSync(process.execPath, [tsxCli, 'server.ts'], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: nodeOpts,
+        NODE_ENV: 'test',
+        VYORA_TEST_MODE: '1',
+        ALLOWED_ORIGINS: '*',
+        DATABASE_PATH: join(projectRoot, 'data', 'isolated-test', `wildcard-origins-${process.pid}.sqlite`)
+      },
+      encoding: 'utf8',
+      timeout: 8000
+    });
+    assert.notEqual(wildcardOriginCheck.status, 0);
+    assert.match(wildcardOriginCheck.stderr, /ALLOWED_ORIGINS cannot contain wildcard/);
+  } finally {
+    if (existsSync(qaPreload)) rmSync(qaPreload, { force: true });
+  }
+
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `security-proxy-${process.pid}-${Date.now()}.sqlite`);
+  const proxySecret = 'qa-only-shared-proxy-secret-value';
+  const allowedSiteOrigin = 'https://vyora-storefront.netlify.app';
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test',
+      VYORA_PROXY_SECRET: proxySecret,
+      ALLOWED_ORIGINS: allowedSiteOrigin
+    }
+  });
+
+  const previousApiUrl = process.env.VYORA_API_URL;
+  const previousProxySecret = process.env.VYORA_PROXY_SECRET;
+  try {
+    // 1. Direct health probe succeeds without proxy secret
+    const healthRes = await fetch(`${server.baseUrl}/health`);
+    assert.equal(healthRes.status, 200);
+
+    // 2. Direct unauthenticated API calls (no proxy secret or wrong proxy secret) are rejected with 403
+    const directMissingSecret = await fetch(`${server.baseUrl}/products`);
+    assert.equal(directMissingSecret.status, 403);
+    const directWrongSecret = await fetch(`${server.baseUrl}/products`, {
+      headers: { 'X-Vyora-Proxy-Secret': 'wrong-secret' }
+    });
+    assert.equal(directWrongSecret.status, 403);
+
+    // 3. Direct call with invalid Origin is rejected even on GET /health
+    const blockedHealthOrigin = await fetch(`${server.baseUrl}/health`, {
+      headers: { Origin: 'https://untrusted.example' }
+    });
+    assert.equal(blockedHealthOrigin.status, 403);
+
+    // 4. Verified proxy requests pass, while unauthorized browser origins are rejected
+    process.env.VYORA_API_URL = server.origin;
+    process.env.VYORA_PROXY_SECRET = proxySecret;
+
+    const evilOriginViaProxy = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/products`, {
+        method: 'GET',
+        headers: { origin: 'https://evil.example' }
+      }),
+      { ip: '198.51.100.88' }
+    );
+    assert.equal(evilOriginViaProxy.status, 403);
+
+    const allowedGetViaProxy = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/products`, {
+        method: 'GET',
+        headers: { origin: allowedSiteOrigin }
+      }),
+      { ip: '198.51.100.88' }
+    );
+    assert.equal(allowedGetViaProxy.status, 200);
+
+    // 5. Client attempting to spoof X-Vyora-Proxy-Secret / X-Forwarded-For / X-Nf-Client-Connection-Ip through Netlify
+    // cannot bypass rate limit for their actual context.ip (198.51.100.88)
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await netlifyApiHandler(
+        new Request(`${allowedSiteOrigin}/api/contact/inquiries`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: allowedSiteOrigin,
+            referer: `${allowedSiteOrigin}/contact`,
+            'x-vyora-proxy-secret': 'spoofed',
+            'x-forwarded-for': `203.0.113.${i}`,
+            'x-nf-client-connection-ip': `203.0.113.${i}`
+          },
+          body: JSON.stringify({
+            name: 'Trusted Proxy User',
+            email: `trusted${i}@vyora.invalid`,
+            subject: 'Order delivery check',
+            message: 'Confirming proxy client IP isolation under shared secret.'
+          })
+        }),
+        { ip: '198.51.100.88' }
+      );
+      assert.equal(res.status, 201);
+    }
+    const sixthBlocked = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/contact/inquiries`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: allowedSiteOrigin,
+          'x-forwarded-for': '203.0.113.200'
+        },
+        body: JSON.stringify({
+          name: 'Trusted Proxy User',
+          email: 'trusted6@vyora.invalid',
+          subject: 'Order delivery check',
+          message: 'Sixth attempt must hit 429 on context.ip 198.51.100.88.'
+        })
+      }),
+      { ip: '198.51.100.88' }
+    );
+    assert.equal(sixthBlocked.status, 429);
+
+    // Distinct client IP through the same verified proxy gets its own bucket
+    const distinctClientRes = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/contact/inquiries`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: allowedSiteOrigin
+        },
+        body: JSON.stringify({
+          name: 'Second Client',
+          email: 'second@vyora.invalid',
+          subject: 'Product inquiry',
+          message: 'Distinct client IP behind Netlify proxy must not be throttled.'
+        })
+      }),
+      { ip: '198.51.100.89' }
+    );
+    assert.equal(distinctClientRes.status, 201);
+  } finally {
+    if (previousApiUrl === undefined) delete process.env.VYORA_API_URL;
+    else process.env.VYORA_API_URL = previousApiUrl;
+    if (previousProxySecret === undefined) delete process.env.VYORA_PROXY_SECRET;
+    else process.env.VYORA_PROXY_SECRET = previousProxySecret;
+    await server.stop();
+  }
+});
+

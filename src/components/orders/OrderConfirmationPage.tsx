@@ -92,9 +92,9 @@ export const OrderConfirmationPage: React.FC = () => {
 
         {/* Item preview */}
         <div className="border-t border-b border-[#F3ECE7] py-4 text-left space-y-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-700">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-700">
             Package Contents ({currentOrder.items.length})
-          </h4>
+          </h2>
           <div className="space-y-2">
             {currentOrder.items.map((item, idx) => {
               const matchedProd = products.find((p) => p.id === item.productId);

@@ -2,10 +2,11 @@ import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash, createHmac, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import tls from 'node:tls';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { INITIAL_PRODUCTS } from './src/data/products';
@@ -57,9 +58,16 @@ if (envResult?.error && (envResult.error as NodeJS.ErrnoException).code !== 'ENO
 const envFileValues = envResult?.parsed || {};
 const environmentValue = (name: string) =>
   process.env[name]?.trim() || envFileValues[name]?.trim() || '';
+type RazorpayMode = 'test' | 'live';
+const rawRazorpayMode = environmentValue('RAZORPAY_MODE').toLowerCase();
+if (rawRazorpayMode && rawRazorpayMode !== 'test' && rawRazorpayMode !== 'live') {
+  throw new Error('RAZORPAY_MODE must be either "test" or "live" (default: "test").');
+}
+const razorpayMode: RazorpayMode = rawRazorpayMode === 'live' ? 'live' : 'test';
 const configuredKeyId = environmentValue('RAZORPAY_KEY_ID');
 const configuredKeySecret = environmentValue('RAZORPAY_KEY_SECRET');
 const razorpayCredentialDiagnostics = {
+  mode: razorpayMode,
   envFileLoaded: Boolean(envFilePresent && !envResult?.error),
   keyIdPresent: Boolean(configuredKeyId),
   keySecretPresent: Boolean(configuredKeySecret),
@@ -76,6 +84,7 @@ console.info('[startup] API environment diagnostics', {
   envPath,
   envFilePresent,
   envFileLoaded: razorpayCredentialDiagnostics.envFileLoaded,
+  razorpayMode,
   keyIdInEnvFile: Boolean(envFileValues.RAZORPAY_KEY_ID?.trim()),
   keySecretInEnvFile: Boolean(envFileValues.RAZORPAY_KEY_SECRET?.trim()),
   keyIdPresent: razorpayCredentialDiagnostics.keyIdPresent,
@@ -93,6 +102,28 @@ console.info('[startup] API environment diagnostics', {
 });
 const port = Number(process.env.PORT || process.env.API_PORT) || 3000;
 app.set('trust proxy', 1);
+const configuredProxySecret = environmentValue('VYORA_PROXY_SECRET');
+const rawAllowedOrigins = environmentValue('ALLOWED_ORIGINS');
+const allowedOrigins = new Set<string>();
+const allowedOriginHosts = new Set<string>();
+if (rawAllowedOrigins) {
+  for (const entry of rawAllowedOrigins.split(',').map((item) => item.trim()).filter(Boolean)) {
+    if (entry === '*') {
+      throw new Error('ALLOWED_ORIGINS cannot contain wildcard "*". Specify explicit http(s) origins.');
+    }
+    let parsedOrigin: URL;
+    try {
+      parsedOrigin = new URL(entry);
+    } catch {
+      throw new Error(`ALLOWED_ORIGINS contains an invalid origin: ${entry}`);
+    }
+    if (!['http:', 'https:'].includes(parsedOrigin.protocol) || parsedOrigin.pathname !== '/' || parsedOrigin.search || parsedOrigin.hash) {
+      throw new Error(`ALLOWED_ORIGINS entries must be bare http(s) origins without paths or queries: ${entry}`);
+    }
+    allowedOrigins.add(parsedOrigin.origin.toLowerCase());
+    allowedOriginHosts.add(parsedOrigin.host.toLowerCase());
+  }
+}
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const sessionCookie = 'vyora_session';
 const testDatabaseMode = environmentValue('VYORA_TEST_MODE') === '1';
@@ -141,17 +172,24 @@ if (testRazorpayMockUrl) {
     throw new Error('VYORA_TEST_RAZORPAY_MOCK_URL is allowed only in isolated test mode and must target loopback HTTP.');
   }
 }
+if (testDatabaseMode && razorpayMode === 'live') {
+  throw new Error('RAZORPAY_MODE=live cannot be used when VYORA_TEST_MODE=1 is enabled.');
+}
 if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) {
   throw new Error('Production mode cannot open an isolated test database.');
 }
 if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-  console.warn('[startup] DATABASE_PATH is not set in production; using ephemeral local path:', databasePath);
+  throw new Error('Refusing to start in production without DATABASE_PATH set to a persistent SQLite file.');
+}
+if (existsSync(resolvedDatabasePath) && statSync(resolvedDatabasePath).isDirectory()) {
+  throw new Error('DATABASE_PATH must point to a SQLite database file, not a directory.');
 }
 mkdirSync(dirname(databasePath), { recursive: true });
 
 const database = new DatabaseSync(databasePath);
 database.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
   PRAGMA busy_timeout = 5000;
   PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS users (
@@ -793,6 +831,24 @@ database.exec(`
     updated_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_payment_rollback_refunds_status ON payment_rollback_refunds(status, updated_at DESC);
+  CREATE TABLE IF NOT EXISTS product_reviews (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    user_name TEXT NOT NULL,
+    user_city TEXT NOT NULL DEFAULT 'India',
+    rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
+    title TEXT NOT NULL DEFAULT '',
+    comment TEXT NOT NULL,
+    verified_purchase INTEGER NOT NULL DEFAULT 0,
+    helpful_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','hidden')),
+    admin_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status ON product_reviews(product_id, status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_product_reviews_status ON product_reviews(status, created_at DESC);
 `);
 
 app.disable('x-powered-by');
@@ -806,9 +862,62 @@ app.use((req, res, next) => {
   next();
 });
 
+const hasVerifiedProxy = (req: Request): boolean => {
+  if (!configuredProxySecret) return false;
+  const provided = req.get('x-vyora-proxy-secret') || '';
+  if (!provided) return false;
+  const expectedBuf = Buffer.from(configuredProxySecret, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  return expectedBuf.length === providedBuf.length && timingSafeEqual(providedBuf, expectedBuf);
+};
+
+const resolveClientIp = (req: Request): string => {
+  if (hasVerifiedProxy(req)) {
+    const trustedNfIp = (req.get('x-nf-client-connection-ip') || '').trim();
+    if (trustedNfIp && isIP(trustedNfIp) !== 0) return trustedNfIp;
+  }
+  return req.ip || 'unknown';
+};
+
 app.use('/api', (req, res, next) => {
+  const isWebhookRoute = req.path === '/webhooks/razorpay' || req.path === '/webhooks/whatsapp';
+  if (isWebhookRoute) return next();
+
+  const isHealthRoute = req.method === 'GET' && req.path === '/health';
+  const proxyVerified = hasVerifiedProxy(req);
+  if (configuredProxySecret && !isHealthRoute && !proxyVerified) {
+    return res.status(403).json({ error: 'Proxy authentication is required.' });
+  }
+
+  const originHeader = req.get('origin');
+  const refererHeader = req.get('referer');
+
+  if (allowedOrigins.size > 0) {
+    if (originHeader) {
+      let originAllowed = false;
+      try {
+        originAllowed = allowedOrigins.has(new URL(originHeader).origin.toLowerCase());
+      } catch {
+        originAllowed = false;
+      }
+      if (!originAllowed) {
+        return res.status(403).json({ error: 'Origin is not allowed.' });
+      }
+    } else if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && refererHeader) {
+      let refererAllowed = false;
+      try {
+        refererAllowed = allowedOrigins.has(new URL(refererHeader).origin.toLowerCase());
+      } catch {
+        refererAllowed = false;
+      }
+      if (!refererAllowed) {
+        return res.status(403).json({ error: 'Origin is not allowed.' });
+      }
+    }
+  }
+
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  if (req.path === '/webhooks/razorpay' || req.path === '/webhooks/whatsapp') return next();
+
   const authHeader = req.get('authorization') || '';
   if (/^Bearer\s+/i.test(authHeader)) return next();
   const rawCookie = req.headers.cookie || '';
@@ -817,28 +926,43 @@ app.use('/api', (req, res, next) => {
     .some((part) => part.trim().startsWith(`${sessionCookie}=`));
   if (!hasSessionCookie) return next();
 
+  const trustedForwardedHost = proxyVerified
+    ? req.get('x-forwarded-host')
+    : !configuredProxySecret && allowedOriginHosts.size === 0
+      ? req.get('x-forwarded-host')
+      : undefined;
   const expectedHosts = new Set(
-    [req.get('x-forwarded-host'), req.get('host')]
+    [trustedForwardedHost, req.get('host'), ...allowedOriginHosts]
       .flatMap((value) => (value ? value.split(',').map((host) => host.trim().toLowerCase()) : []))
       .filter(Boolean)
   );
-  const originHeader = req.get('origin');
-  const refererHeader = req.get('referer');
   if (originHeader) {
     try {
-      const originHost = new URL(originHeader).host.toLowerCase();
-      if (expectedHosts.has(originHost)) return next();
+      const originUrl = new URL(originHeader);
+      const originHost = originUrl.host.toLowerCase();
+      if (
+        expectedHosts.has(originHost) &&
+        (allowedOrigins.size === 0 || allowedOrigins.has(originUrl.origin.toLowerCase()))
+      ) {
+        return next();
+      }
     } catch { /* rejected below */ }
     return res.status(403).json({ error: 'Cross-site request blocked.' });
   }
   if (refererHeader) {
     try {
-      const refererHost = new URL(refererHeader).host.toLowerCase();
-      if (expectedHosts.has(refererHost)) return next();
+      const refererUrl = new URL(refererHeader);
+      const refererHost = refererUrl.host.toLowerCase();
+      if (
+        expectedHosts.has(refererHost) &&
+        (allowedOrigins.size === 0 || allowedOrigins.has(refererUrl.origin.toLowerCase()))
+      ) {
+        return next();
+      }
     } catch { /* rejected below */ }
     return res.status(403).json({ error: 'Cross-site request blocked.' });
   }
-  if (req.get('x-requested-with')) return next();
+  if (allowedOrigins.size === 0 && req.get('x-requested-with')) return next();
   return res.status(403).json({ error: 'Cross-site request blocked.' });
 });
 
@@ -898,6 +1022,9 @@ const fail = (status: number, message: string, expose = false): never => {
 
 const getRazorpayCredentials = () => {
   if (testDatabaseMode) {
+    if (razorpayMode === 'live') {
+      return { credentials: null, error: 'Razorpay Live Mode is disabled in the isolated VYORA test environment.' };
+    }
     if (testRazorpayMockUrl) {
       return { credentials: { keyId: 'rzp_test_local_mock', keySecret: 'qa-only-secret' }, error: null };
     }
@@ -906,16 +1033,33 @@ const getRazorpayCredentials = () => {
   const keyId = configuredKeyId;
   const keySecret = configuredKeySecret;
   if (!keyId && !keySecret) {
-    return { credentials: null, error: 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the project .env file using Razorpay Test Mode credentials.' };
+    return {
+      credentials: null,
+      error: razorpayMode === 'live'
+        ? 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET for Razorpay Live Mode.'
+        : 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the project .env file using Razorpay Test Mode credentials.'
+    };
   }
   if (!keyId) {
-    return { credentials: null, error: 'RAZORPAY_KEY_ID is missing from the project .env file.' };
+    return { credentials: null, error: 'RAZORPAY_KEY_ID is missing from the server environment.' };
   }
   if (!keySecret) {
-    return { credentials: null, error: 'RAZORPAY_KEY_SECRET is missing from the project .env file.' };
+    return { credentials: null, error: 'RAZORPAY_KEY_SECRET is missing from the server environment.' };
+  }
+  if (razorpayMode === 'live') {
+    if (!/^rzp_live_[A-Za-z0-9]+$/.test(keyId)) {
+      return {
+        credentials: null,
+        error: 'RAZORPAY_MODE is set to "live", so RAZORPAY_KEY_ID must be a valid Razorpay Live Mode key beginning with rzp_live_.'
+      };
+    }
+    return { credentials: { keyId, keySecret }, error: null };
   }
   if (!/^rzp_test_[A-Za-z0-9]+$/.test(keyId)) {
-    return { credentials: null, error: 'RAZORPAY_KEY_ID must be a valid Razorpay Test Mode key beginning with rzp_test_.' };
+    return {
+      credentials: null,
+      error: 'RAZORPAY_KEY_ID must be a valid Razorpay Test Mode key beginning with rzp_test_. Live Mode is disabled by default.'
+    };
   }
   return { credentials: { keyId, keySecret }, error: null };
 };
@@ -1613,6 +1757,7 @@ const requestPermission = (path: string): CmsPermission | null => {
   if (route.startsWith('/loyalty')) return 'manage_customers';
   if (route.startsWith('/insights')) return 'view_advanced_analytics';
   if (route.startsWith('/campaign-performance')) return 'manage_campaigns';
+  if (route.startsWith('/reviews')) return 'manage_reviews';
   if (route.startsWith('/search')) return 'view_overview';
   if (route.startsWith('/analytics')) return 'view_reports';
   if (route.startsWith('/content/home-banners')) return 'manage_banners';
@@ -1667,7 +1812,7 @@ const recordAdminActivity = (
     targetEntity,
     targetId,
     JSON.stringify(metadata),
-    req.ip || ''
+    resolveClientIp(req)
   );
 };
 
@@ -2136,7 +2281,7 @@ app.put('/api/admin/content/brand-story', ...authenticate((req, res) => {
   res.json(nextRecord);
 }));
 
-app.post('/api/contact/inquiries', (req, res) => {
+app.post('/api/contact/inquiries', (req, res, next) => contactInquiryRateLimit(req, res, next), (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
@@ -2282,12 +2427,14 @@ const collectAdminNotifications = () => {
   for (const row of returns) insertAdminNotification(`return:${row.id}:${row.status}`, 'return_requested', 'warning', 'Return request updated', `Return ${row.id} for order ${row.order_id} is ${row.status}.`, 'returns', row.id, row.created_at);
   const refundRows = database.prepare("SELECT id,order_id,status,updated_at FROM refund_records WHERE updated_at >= datetime('now','-30 days') ORDER BY updated_at DESC LIMIT 100").all() as {id:string;order_id:string;status:string;updated_at:string}[];
   for (const row of refundRows) insertAdminNotification(`refund:${row.id}:${row.status}`, 'refund_status', row.status === 'failed'?'critical':'info', 'Refund status updated', `Refund for order ${row.order_id}: ${row.status}.`, 'refunds', row.id, row.updated_at);
+  const pendingReviews = database.prepare("SELECT id,product_id,user_name,created_at FROM product_reviews WHERE status='pending' ORDER BY created_at DESC LIMIT 50").all() as {id:string;product_id:string;user_name:string;created_at:string}[];
+  for (const row of pendingReviews) insertAdminNotification(`review:${row.id}:pending`, 'review_pending', 'info', 'Review awaiting moderation', `${row.user_name} reviewed ${row.product_id}.`, 'reviews', row.id, row.created_at);
 };
 app.get('/api/admin/notifications', ...authenticate((req, res) => {
   collectAdminNotifications();
   const rows = database.prepare(`SELECT n.*, CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS is_read FROM admin_notifications n LEFT JOIN admin_notification_reads r ON r.notification_id=n.id AND r.user_id=? ORDER BY n.created_at DESC LIMIT 100`).all(req.user!.id) as Record<string, unknown>[];
   const permissions = new Set(effectiveStaffPermissions(req.user!));
-  const targetPermission: Record<string,CmsPermission> = {orders:'manage_orders',customers:'manage_customers',contact:'manage_contact',inventory:'manage_inventory',returns:'manage_returns',refunds:'manage_refunds'};
+  const targetPermission: Record<string,CmsPermission> = {orders:'manage_orders',customers:'manage_customers',contact:'manage_contact',inventory:'manage_inventory',returns:'manage_returns',refunds:'manage_refunds',reviews:'manage_reviews'};
   const visibleRows = rows.filter((row) => permissions.has(targetPermission[String(row.target_tab)]));
   res.json({ notifications: visibleRows.map((row) => ({ id: row.id, eventKey: row.event_key, type: row.type, severity: row.severity, title: row.title, message: row.message, targetTab: row.target_tab, entityId: row.entity_id, isRead: Boolean(row.is_read), createdAt: row.created_at })), unreadCount: visibleRows.filter((row) => !row.is_read).length });
 }));
@@ -2419,6 +2566,7 @@ app.get('/api/admin/search', ...authenticate((req, res) => {
   if (permissions.has('manage_customers')) for (const row of database.prepare("SELECT id,name FROM users WHERE role='customer' AND (name LIKE ? OR id LIKE ?) LIMIT 8").all(like,like) as {id:string;name:string}[]) results.push({type:'Customer',id:row.id,label:row.name,detail:row.id,targetTab:'customers'});
   if (permissions.has('manage_coupons')) for (const row of database.prepare('SELECT code FROM coupons WHERE code LIKE ? LIMIT 8').all(like) as {code:string}[]) results.push({type:'Coupon',id:row.code,label:row.code,targetTab:'coupons'});
   if (permissions.has('manage_contact')) for (const row of database.prepare('SELECT id,subject,status FROM contact_inquiries WHERE subject LIKE ? OR id LIKE ? LIMIT 8').all(like,like) as {id:string;subject:string;status:string}[]) results.push({type:'Inquiry',id:row.id,label:row.subject||'Contact inquiry',detail:row.status,targetTab:'contact'});
+  if (permissions.has('manage_reviews')) for (const row of database.prepare('SELECT id,user_name,title,status FROM product_reviews WHERE title LIKE ? OR user_name LIKE ? OR product_id LIKE ? LIMIT 8').all(like,like,like) as {id:string;user_name:string;title:string;status:string}[]) results.push({type:'Review',id:row.id,label:row.title||row.user_name,detail:row.status,targetTab:'reviews'});
   if (permissions.has('manage_cms')) for (const row of searchCmsSettings(like)) results.push({type:'CMS content',id:row.key,label:row.key,targetTab:'siteContent'});
   res.json({results:results.slice(0,30)});
 }));
@@ -2582,19 +2730,117 @@ const issueSession = (userId: string, req: Request, res: Response) => {
   return token;
 };
 
-const authAttempts = new Map<string, { count: number; resetAt: number }>();
-const authRateLimit = (req: Request, _res: Response, next: NextFunction) => {
-  const key = req.ip || 'unknown';
-  const now = Date.now();
-  const current = authAttempts.get(key);
-  if (!current || current.resetAt < now) {
-    authAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+type RateLimitBucket = { count: number; resetAt: number };
+const rateLimiterStores: Map<string, RateLimitBucket>[] = [];
+
+const createRateLimiter = ({
+  windowMs,
+  maxRequests,
+  message,
+  keyGenerator,
+  maxBuckets = 10_000
+}: {
+  windowMs: number;
+  maxRequests: number;
+  message: string;
+  keyGenerator?: (req: AuthenticatedRequest) => string;
+  maxBuckets?: number;
+}) => {
+  const buckets = new Map<string, RateLimitBucket>();
+  rateLimiterStores.push(buckets);
+
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    if (buckets.size >= maxBuckets) {
+      for (const [bucketKey, entry] of buckets) {
+        if (entry.resetAt <= now) buckets.delete(bucketKey);
+      }
+      if (buckets.size >= maxBuckets) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey !== undefined) buckets.delete(oldestKey);
+      }
+    }
+
+    const key = keyGenerator ? keyGenerator(req) : resolveClientIp(req);
+    const existing = buckets.get(key);
+    let bucket: RateLimitBucket;
+    if (!existing || existing.resetAt <= now) {
+      bucket = { count: 1, resetAt: now + windowMs };
+      buckets.set(key, bucket);
+    } else {
+      existing.count += 1;
+      bucket = existing;
+    }
+
+    const remaining = Math.max(0, maxRequests - bucket.count);
+    res.setHeader('X-RateLimit-Limit', String(maxRequests));
+    res.setHeader('X-RateLimit-Remaining', String(remaining));
+    res.setHeader('X-RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+
+    if (bucket.count > maxRequests) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      return next(Object.assign(new Error(message), { status: 429 }));
+    }
     return next();
-  }
-  current.count += 1;
-  if (current.count > 20) return next(Object.assign(new Error('Too many sign-in attempts. Try again later.'), { status: 429 }));
-  next();
+  };
 };
+
+setInterval(() => {
+  const now = Date.now();
+  for (const store of rateLimiterStores) {
+    for (const [key, entry] of store) {
+      if (entry.resetAt <= now) store.delete(key);
+    }
+  }
+}, 5 * 60 * 1000).unref();
+
+const authRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
+  message: 'Too many sign-in attempts. Try again later.'
+});
+
+const contactInquiryRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 5,
+  message: 'Too many contact inquiries submitted. Please wait a few minutes and try again.'
+});
+
+const couponValidateRateLimit = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxRequests: 25,
+  message: 'Too many coupon validation attempts. Please wait a few minutes and try again.',
+  keyGenerator: (req) => {
+    const token = getSessionToken(req);
+    const user = token ? getSessionUser(req) : null;
+    return user ? `user:${user.id}` : `ip:${resolveClientIp(req)}`;
+  }
+});
+
+const returnRequestRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
+  message: 'Too many return requests submitted in a short period. Please try again shortly.',
+  keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${resolveClientIp(req)}`)
+});
+
+const reviewSubmitRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
+  message: 'Too many reviews submitted in a short period. Please wait a few minutes before submitting another review.',
+  keyGenerator: (req) => {
+    const user = getSessionUser(req);
+    return user ? `user:${user.id}` : `ip:${resolveClientIp(req)}`;
+  }
+});
+
+const reviewHelpfulRateLimit = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxRequests: 30,
+  message: 'Too many helpful votes in a short period. Please try again shortly.',
+  keyGenerator: (req) => `ip:${resolveClientIp(req)}`
+});
 
 type ProductDbRow = {
   id: string;
@@ -2726,6 +2972,201 @@ app.get('/api/products', (_req, res) => {
   res.json(rows.map(hydrateProductRow));
 });
 
+type ReviewDbRow = {
+  id: string;
+  product_id: string;
+  product_name?: string | null;
+  user_id: string | null;
+  user_name: string;
+  user_city: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verified_purchase: number;
+  helpful_count: number;
+  status: 'pending' | 'approved' | 'rejected' | 'hidden';
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+};
+
+const formatReviewDate = (iso: string): string => {
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return iso;
+  return new Date(parsed).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+};
+
+const hydrateReviewRow = (row: ReviewDbRow) => ({
+  id: row.id,
+  productId: row.product_id,
+  ...(row.product_name ? { productName: row.product_name } : {}),
+  ...(row.user_id ? { userId: row.user_id } : {}),
+  userName: row.user_name,
+  userCity: row.user_city,
+  rating: Number(row.rating),
+  date: formatReviewDate(row.created_at),
+  title: row.title,
+  comment: row.comment,
+  verifiedPurchase: Boolean(row.verified_purchase),
+  helpfulCount: Number(row.helpful_count || 0),
+  status: row.status,
+  adminNote: row.admin_note || '',
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
+});
+
+const syncProductReviewAggregates = (productId: string) => {
+  const prodRow = database
+    .prepare('SELECT data_json FROM products WHERE id = ?')
+    .get(productId) as { data_json: string } | undefined;
+  if (!prodRow) return;
+  const parsed = JSON.parse(prodRow.data_json) as Product;
+  const dbRows = database
+    .prepare("SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'")
+    .all(productId) as { id: string; rating: number }[];
+  if (dbRows.length === 0) return;
+  const dbIds = new Set(dbRows.map((item) => item.id));
+  const seedRatings = (parsed.reviews || [])
+    .filter((item) => !dbIds.has(item.id))
+    .map((item) => Number(item.rating || 5));
+  const combined = [...seedRatings, ...dbRows.map((item) => Number(item.rating))];
+  if (combined.length === 0) return;
+  const avg = Number((combined.reduce((sum, val) => sum + val, 0) / combined.length).toFixed(1));
+  parsed.rating = avg;
+  parsed.reviewCount = combined.length;
+  database.prepare('UPDATE products SET data_json = ? WHERE id = ?').run(JSON.stringify(parsed), productId);
+};
+
+app.get('/api/reviews', (req, res) => {
+  const productId = typeof req.query.productId === 'string' ? req.query.productId.trim().slice(0, 100) : '';
+  const rows = (productId
+    ? database.prepare(
+        `SELECT r.*, p.name AS product_name
+         FROM product_reviews r
+         LEFT JOIN products p ON p.id = r.product_id
+         WHERE r.product_id = ? AND r.status = 'approved'
+         ORDER BY r.created_at DESC
+         LIMIT 100`
+      ).all(productId)
+    : database.prepare(
+        `SELECT r.*, p.name AS product_name
+         FROM product_reviews r
+         LEFT JOIN products p ON p.id = r.product_id
+         WHERE r.status = 'approved'
+         ORDER BY r.created_at DESC
+         LIMIT 100`
+      ).all()) as ReviewDbRow[];
+  res.json({ reviews: rows.map(hydrateReviewRow) });
+});
+
+app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
+  const productId = typeof req.body.productId === 'string' ? req.body.productId.trim().slice(0, 100) : '';
+  const userName = typeof req.body.userName === 'string' ? req.body.userName.trim().slice(0, 80) : '';
+  const userCity = typeof req.body.userCity === 'string' && req.body.userCity.trim()
+    ? req.body.userCity.trim().slice(0, 100)
+    : 'India';
+  const rating = Number(req.body.rating);
+  const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
+  const comment = typeof req.body.comment === 'string' ? req.body.comment.trim().slice(0, 1500) : '';
+
+  if (!productId) return fail(400, 'Select a product to review.');
+  if (userName.length < 2) return fail(400, 'Enter your name (at least 2 characters).');
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return fail(400, 'Rating must be between 1 and 5 stars.');
+  if (comment.length < 10) return fail(400, 'Please share at least 10 characters in your review.');
+
+  const prodRow = database
+    .prepare('SELECT id, name FROM products WHERE id = ? AND COALESCE(is_active, 1) = 1')
+    .get(productId) as { id: string; name: string } | undefined;
+  if (!prodRow) return fail(404, 'Product not found.');
+
+  const sessionUser = getSessionUser(req);
+  let verifiedPurchase = false;
+  if (sessionUser) {
+    const orderRows = database
+      .prepare("SELECT data_json FROM orders WHERE user_id = ? AND status <> 'cancelled'")
+      .all(sessionUser.id) as { data_json: string }[];
+    verifiedPurchase = orderRows.some((row) => {
+      try {
+        const parsedOrder = JSON.parse(row.data_json) as { items?: { productId?: string }[] };
+        return Array.isArray(parsedOrder.items) && parsedOrder.items.some((item) => item.productId === productId);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  const status: 'approved' | 'pending' = verifiedPurchase ? 'approved' : 'pending';
+  const id = `rev-${randomUUID().slice(0, 12)}`;
+  const now = new Date().toISOString();
+
+  database.prepare(`
+    INSERT INTO product_reviews (
+      id, product_id, user_id, user_name, user_city, rating, title, comment,
+      verified_purchase, helpful_count, status, admin_note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)
+  `).run(
+    id,
+    productId,
+    sessionUser?.id ?? null,
+    userName,
+    userCity,
+    rating,
+    title || 'Patron Experience',
+    comment,
+    verifiedPurchase ? 1 : 0,
+    status,
+    now,
+    now
+  );
+
+  if (status === 'approved') {
+    syncProductReviewAggregates(productId);
+  } else {
+    insertAdminNotification(
+      `review:${id}:pending`,
+      'review_pending',
+      'info',
+      'Review awaiting moderation',
+      `${userName} submitted a ${rating}★ review for ${prodRow.name}.`,
+      'reviews',
+      id,
+      now
+    );
+  }
+
+  const created = database.prepare(
+    'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?'
+  ).get(id) as ReviewDbRow;
+
+  res.status(201).json({
+    review: hydrateReviewRow(created),
+    moderationMessage:
+      status === 'approved'
+        ? 'Thank you! Your verified review is now live on the product page.'
+        : 'Thank you! Your review has been queued for concierge moderation and will publish shortly.'
+  });
+});
+
+app.post('/api/reviews/:reviewId/helpful', reviewHelpfulRateLimit, (req, res) => {
+  const reviewId = String(req.params.reviewId || '').trim();
+  if (!reviewId) return res.status(400).json({ error: 'Review ID is required.' });
+  const now = new Date().toISOString();
+  const updated = database
+    .prepare("UPDATE product_reviews SET helpful_count = helpful_count + 1, updated_at = ? WHERE id = ? AND status = 'approved'")
+    .run(now, reviewId);
+  if (updated.changes === 0) {
+    return res.status(404).json({ error: 'Approved review not found.' });
+  }
+  const row = database
+    .prepare('SELECT helpful_count FROM product_reviews WHERE id = ?')
+    .get(reviewId) as { helpful_count: number };
+  res.json({ reviewId, helpfulCount: Number(row.helpful_count) });
+});
+
 app.get('/api/categories', (_req, res) => {
   const rows = database.prepare('SELECT id, label, description, image FROM categories ORDER BY rowid').all();
   res.json({ categories: rows });
@@ -2743,7 +3184,7 @@ app.get('/api/coupons', (_req, res) => {
   res.json({ coupons: validOffers });
 });
 
-app.post('/api/coupons/validate', (req, res) => {
+app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
   try {
     const code = typeof req.body.code === 'string' ? req.body.code.trim().toUpperCase() : '';
     if (!code) fail(400, 'Enter a coupon code');
@@ -2783,6 +3224,7 @@ app.get('/api/payments/config', (_req, res) => {
   const { credentials, error } = getRazorpayCredentials();
   res.json({
     configured: Boolean(credentials),
+    mode: razorpayMode,
     keyId: credentials?.keyId || null,
     diagnostics: razorpayCredentialDiagnostics,
     ...(error ? { error } : {})
@@ -2877,7 +3319,7 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
   if (row === undefined) return fail(401, 'The email/phone or password is incorrect');
   if (!(await verifyPassword(password, String(row.password_hash)))) {
     if (row.role === 'admin') database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.failed', 'admin_account', String(row.id), '{}', String(req.ip || ''));
+      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.failed', 'admin_account', String(row.id), '{}', resolveClientIp(req));
     return fail(401, 'The email/phone or password is incorrect');
   }
   if (Number(row.is_active ?? 1) === 0) {
@@ -2886,7 +3328,7 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
   database.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), String(row.id));
   if (row.role === 'admin') {
     database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.success', 'admin_account', String(row.id), '{}', String(req.ip || ''));
+      .run(randomUUID(), String(row.id), String(row.name), String(row.staff_role || 'super_admin'), 'login.success', 'admin_account', String(row.id), '{}', resolveClientIp(req));
   }
   const sessionToken = issueSession(String(row.id), req, res);
   res.json({ user: publicUser(userById(String(row.id))!), sessionToken });
@@ -2894,7 +3336,7 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
 
 app.get('/api/auth/me', ...authenticate((req, res) => res.json({ user: req.user })));
 
-app.post('/api/auth/password', ...authenticate(async (req, res) => {
+app.post('/api/auth/password', authRateLimit, ...authenticate(async (req, res) => {
   const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
   const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
   if (!currentPassword || newPassword.length < 12 || newPassword.length > 1024) fail(400, 'Enter your current password and a new password of at least 12 characters');
@@ -3682,6 +4124,91 @@ app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, r
   } catch (error) { database.exec('ROLLBACK'); throw error; }
   recordAdminActivity(req, `order_cancellation.${decision}`, 'order', result.requestId, { note });
   res.json({ ...result, status: decision });
+}));
+
+app.get('/api/admin/reviews', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_reviews');
+  const rows = database.prepare(`
+    SELECT r.*, p.name AS product_name
+    FROM product_reviews r
+    LEFT JOIN products p ON p.id = r.product_id
+    ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'hidden' THEN 2 ELSE 3 END, r.created_at DESC
+    LIMIT 300
+  `).all() as ReviewDbRow[];
+  const reviews = rows.map(hydrateReviewRow);
+  const totalReviews = reviews.length;
+  const pendingReviews = reviews.filter((r) => r.status === 'pending').length;
+  const approvedReviews = reviews.filter((r) => r.status === 'approved').length;
+  const rejectedReviews = reviews.filter((r) => r.status === 'rejected').length;
+  const hiddenReviews = reviews.filter((r) => r.status === 'hidden').length;
+  const averageRating = totalReviews > 0
+    ? Number((reviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews).toFixed(1))
+    : 0;
+
+  const byProduct = new Map<string, { productId: string; productName: string; approvedCount: number; pendingCount: number; ratings: number[] }>();
+  for (const rev of reviews) {
+    const pid = rev.productId || 'unknown';
+    const existing = byProduct.get(pid) || {
+      productId: pid,
+      productName: rev.productName || pid,
+      approvedCount: 0,
+      pendingCount: 0,
+      ratings: []
+    };
+    if (rev.status === 'approved') existing.approvedCount += 1;
+    if (rev.status === 'pending') existing.pendingCount += 1;
+    existing.ratings.push(rev.rating);
+    byProduct.set(pid, existing);
+  }
+  const productSummaries = [...byProduct.values()].map((entry) => ({
+    productId: entry.productId,
+    productName: entry.productName,
+    approvedCount: entry.approvedCount,
+    pendingCount: entry.pendingCount,
+    averageRating: entry.ratings.length > 0
+      ? Number((entry.ratings.reduce((s, v) => s + v, 0) / entry.ratings.length).toFixed(1))
+      : 0
+  }));
+
+  res.json({
+    reviews,
+    stats: {
+      totalReviews,
+      pendingReviews,
+      approvedReviews,
+      rejectedReviews,
+      hiddenReviews,
+      averageRating
+    },
+    productSummaries
+  });
+}));
+
+app.patch('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_reviews');
+  const reviewId = String(req.params.reviewId || '').trim();
+  const status = typeof req.body.status === 'string' ? req.body.status.trim() : '';
+  const adminNote = typeof req.body.adminNote === 'string' ? req.body.adminNote.trim().slice(0, 300) : '';
+  if (!['pending', 'approved', 'rejected', 'hidden'].includes(status)) {
+    fail(400, 'Select a valid moderation status (pending, approved, rejected, or hidden).');
+  }
+  const existing = database
+    .prepare('SELECT id, product_id FROM product_reviews WHERE id = ?')
+    .get(reviewId) as { id: string; product_id: string } | undefined;
+  if (!existing) return fail(404, 'Review record not found.');
+
+  const now = new Date().toISOString();
+  database
+    .prepare('UPDATE product_reviews SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?')
+    .run(status, adminNote, now, reviewId);
+
+  syncProductReviewAggregates(existing.product_id);
+  recordAdminActivity(req, 'review.moderated', 'product_review', reviewId, { status, adminNote });
+
+  const updated = database.prepare(
+    'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?'
+  ).get(reviewId) as ReviewDbRow;
+  res.json({ review: hydrateReviewRow(updated) });
 }));
 
 const humanizeOrderStatus = (status: string) =>
@@ -5818,7 +6345,7 @@ app.get('/api/returns/:returnId', ...authenticate((req, res) => {
   res.json({ returnRequest: rr });
 }));
 
-app.post('/api/returns', ...authenticate((req, res) => {
+app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((req, res) => {
   const orderId = typeof req.body.orderId === 'string' ? req.body.orderId.trim() : '';
   const reason = req.body.reason as ReturnReason;
   const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 600) : '';
@@ -6562,7 +7089,7 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   if (mode === 'razorpay' && !getRazorpayCredentials().credentials) {
     fail(
       503,
-      'Razorpay Test Mode credentials are not configured on this server. Configure RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET or use Manual Refund Tracking.',
+      `Razorpay ${razorpayMode === 'live' ? 'Live' : 'Test'} Mode credentials are not configured on this server. Configure RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET or use Manual Refund Tracking.`,
       true
     );
   }
@@ -7001,6 +7528,16 @@ async function startServer() {
       new Promise<void>((resolve) => httpServer.close(() => resolve())),
       viteServer ? viteServer.close() : Promise.resolve()
     ]).finally(() => {
+      try {
+        database.exec('PRAGMA wal_checkpoint(PASSIVE);');
+      } catch {
+        // Best-effort WAL checkpoint during shutdown
+      }
+      try {
+        database.close();
+      } catch (closeError) {
+        console.error('[shutdown] Failed to close SQLite database cleanly:', closeError);
+      }
       process.exit(0);
     });
   };

@@ -281,12 +281,12 @@ export const Header: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-[#FAF7F5]/95 backdrop-blur-md border-b border-[#E6DBD1] transition-all">
       {/* Row 1: Brand Wordmark + Pune Location Selector + Modern Inline Search Bar + Actions */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-3 lg:gap-5">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
         {/* Zone 1: Brand + Desktop Location Selector */}
-        <div className="flex items-center gap-3 lg:gap-4 shrink-0">
+        <div className="flex items-center gap-2 lg:gap-4 min-w-0 shrink-0">
           <button
             onClick={() => handleNavClick('home')}
-            className="group flex items-center gap-2.5 text-left focus:outline-none cursor-pointer"
+            className="group flex items-center gap-2.5 text-left focus:outline-none cursor-pointer shrink-0"
           >
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-gradient-to-br from-[#5B112B] to-[#380811] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] font-serif text-xl font-bold shadow-xs transition-transform duration-300 group-hover:scale-105">
               V
@@ -295,27 +295,27 @@ export const Header: React.FC = () => {
               <span className="font-serif text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
                 VYORA
               </span>
-              <span className="text-[9px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 hidden sm:block">
+              <span className="text-[10px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 hidden lg:block">
                 Indian Luxury Marketplace
               </span>
             </div>
           </button>
 
           {/* Desktop Pune Location Selector */}
-          <div className="hidden md:block">
+          <div className="hidden md:block shrink-0">
             <LocationSelector />
           </div>
         </div>
 
         {/* Zone 2: Modern Inline Search Bar (Desktop & Tablet) */}
-        <div ref={searchDesktopRef} className="hidden md:block flex-1 max-w-xl relative">
+        <div ref={searchDesktopRef} className="hidden md:block flex-1 min-w-0 max-w-xl relative">
           <form
             onSubmit={handleSearchFormSubmit}
             role="search"
             aria-label="Search products, brands, and categories"
-            className="flex items-center w-full bg-white border border-[#DFD2C5] focus-within:border-[#7A1438] focus-within:ring-2 focus-within:ring-[#7A1438]/15 rounded-full overflow-hidden shadow-2xs transition-all"
+            className="flex items-center w-full min-w-0 bg-white border border-[#DFD2C5] focus-within:border-[#7A1438] focus-within:ring-2 focus-within:ring-[#7A1438]/15 rounded-full overflow-hidden shadow-2xs transition-all"
           >
-            <div className="pl-3.5 pr-2 text-[#7A1438] flex items-center pointer-events-none">
+            <div className="pl-3 pr-1.5 text-[#7A1438] flex items-center pointer-events-none shrink-0">
               <Search className="w-4 h-4" />
             </div>
             <input
@@ -326,8 +326,8 @@ export const Header: React.FC = () => {
                 setInputVal(e.target.value);
                 setIsDropdownOpen(true);
               }}
-              placeholder="Search products, categories, brands, keywords, or ID..."
-              className="w-full py-2.5 text-xs sm:text-[13px] text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
+              placeholder="Search products, categories, brands, keywords..."
+              className="w-full min-w-0 flex-1 py-2.5 text-xs sm:text-[13px] text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
             />
             {inputVal && (
               <button
@@ -478,9 +478,9 @@ export const Header: React.FC = () => {
       <div className="hidden lg:block border-t border-[#EDE3DA] bg-[#F7F1EB]/90">
         <nav
           aria-label="Marketplace categories"
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-5 h-11"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 xl:gap-5 min-h-11"
         >
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 xl:gap-x-6">
             <button
               onClick={() => handleNavClick('shop', 'all', null)}
               className={navLinkClass(activePage === 'shop' && selectedCategory === 'all')}
@@ -507,20 +507,25 @@ export const Header: React.FC = () => {
             >
               Men
             </button>
-            {categories.filter((category) => PRIMARY_CATEGORY_IDS.includes(category.id)).map((category) => (
-              <button
-                key={category.id}
-                onClick={() => handleNavClick('shop', category.id, null)}
-                className={navLinkClass(activePage === 'shop' && selectedCategory === category.id)}
-              >
-                {category.label}
-              </button>
-            ))}
+            {categories.filter((category) => PRIMARY_CATEGORY_IDS.includes(category.id)).map((category) => {
+              const shortLabel = resolveCategoryMeta(category.id, categories).shortLabel;
+              return (
+                <button
+                  key={category.id}
+                  onClick={() => handleNavClick('shop', category.id, null)}
+                  className={navLinkClass(activePage === 'shop' && selectedCategory === category.id)}
+                >
+                  <span className="xl:hidden">{shortLabel}</span>
+                  <span className="hidden xl:inline">{category.label}</span>
+                </button>
+              );
+            })}
 
             {/* More Categories Mega Popover */}
             <div className="relative group">
               <button className="flex items-center gap-1 whitespace-nowrap shrink-0 py-2 text-[13px] font-medium text-[#3F332E] hover:text-[#7A1438] transition-colors cursor-pointer">
-                <span>More Categories</span>
+                <span>More</span>
+                <span className="hidden xl:inline">Categories</span>
                 <ChevronDown className="w-3.5 h-3.5 text-neutral-400 transition-transform duration-200 group-hover:rotate-180" />
               </button>
 

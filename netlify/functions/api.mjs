@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 const jsonResponse = (status, error) =>
   new Response(JSON.stringify({ error }), {
     status,
@@ -6,7 +8,45 @@ const jsonResponse = (status, error) =>
 
 const DEFAULT_API_URL = 'https://vyora-api-b2xc.onrender.com';
 
-export default async (request) => {
+const FORWARDED_REQUEST_HEADERS = [
+  'accept',
+  'authorization',
+  'content-type',
+  'cookie',
+  'origin',
+  'referer'
+];
+
+const FORWARDED_RESPONSE_HEADERS = [
+  'cache-control',
+  'content-type',
+  'etag',
+  'location',
+  'retry-after',
+  'vary',
+  'x-ratelimit-limit',
+  'x-ratelimit-remaining',
+  'x-ratelimit-reset'
+];
+
+const sanitizeSingleLine = (value) =>
+  typeof value === 'string' && !/[\r\n\0]/.test(value) ? value.trim() : '';
+
+const resolveTrustedClientIp = (request, context) => {
+  const candidates = [
+    context?.ip,
+    request.headers.get('x-nf-client-connection-ip')
+  ];
+  for (const candidate of candidates) {
+    const cleaned = sanitizeSingleLine(candidate);
+    if (cleaned && isIP(cleaned) !== 0) {
+      return cleaned;
+    }
+  }
+  return '';
+};
+
+export default async (request, context = {}) => {
   const configuredApiUrl = (process.env.VYORA_API_URL || DEFAULT_API_URL).trim();
 
   let apiOrigin;
@@ -33,10 +73,32 @@ export default async (request) => {
   const targetUrl = new URL(`/api${apiPath}`, apiOrigin);
   targetUrl.search = incomingUrl.search;
 
+  // Build headers from an empty allowlist so client-supplied proxy headers
+  // (e.g. X-Forwarded-For, X-Real-IP, Forwarded, X-Forwarded-Host) are never copied.
   const headers = new Headers();
-  for (const name of ['accept', 'authorization', 'content-type', 'cookie']) {
-    const value = request.headers.get(name);
+  for (const name of FORWARDED_REQUEST_HEADERS) {
+    const value = sanitizeSingleLine(request.headers.get(name));
     if (value) headers.set(name, value);
+  }
+
+  if (incomingUrl.host) {
+    headers.set('x-forwarded-host', incomingUrl.host);
+  }
+  const incomingProto = incomingUrl.protocol.replace(/:$/, '');
+  if (incomingProto === 'http' || incomingProto === 'https') {
+    headers.set('x-forwarded-proto', incomingProto);
+  }
+
+  const trustedClientIp = resolveTrustedClientIp(request, context);
+  if (trustedClientIp) {
+    headers.set('x-nf-client-connection-ip', trustedClientIp);
+    headers.set('x-real-ip', trustedClientIp);
+    headers.set('x-forwarded-for', trustedClientIp);
+  }
+
+  const proxySecret = sanitizeSingleLine(process.env.VYORA_PROXY_SECRET || '');
+  if (proxySecret) {
+    headers.set('x-vyora-proxy-secret', proxySecret);
   }
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
@@ -54,7 +116,7 @@ export default async (request) => {
   }
 
   const responseHeaders = new Headers();
-  for (const name of ['cache-control', 'content-type', 'etag', 'location', 'vary']) {
+  for (const name of FORWARDED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }

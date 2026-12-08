@@ -539,7 +539,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto w-full max-w-3xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
               <div>

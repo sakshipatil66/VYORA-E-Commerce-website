@@ -53,7 +53,7 @@ export const ModuleDistribution: React.FC<{ title: string; items: Array<{ label:
       <div className="flex items-center justify-between gap-3"><h3 className="font-serif text-lg text-[#32101E]">{title}</h3><span className="text-[10px] font-semibold text-[#8b7a71]">{unit === '₹' ? `₹${Math.round(total).toLocaleString('en-IN')}` : `${total.toLocaleString('en-IN')} ${unit}`}</span></div>
       {items.length ? <div className="mt-5 grid min-w-0 items-center gap-5 sm:grid-cols-[minmax(128px,auto)_minmax(0,1fr)]">
         <div className="mx-auto grid h-36 w-36 shrink-0 place-items-center rounded-full" style={{ background: total ? `conic-gradient(${segments.join(', ')})` : '#eee6df' }} role="img" aria-label={`${title}: ${total.toLocaleString('en-IN')} ${unit}`}>
-          <div className="grid h-24 w-24 place-items-center rounded-full bg-white text-center shadow-inner"><strong className="font-serif text-2xl tabular-nums text-[#32101E]">{total.toLocaleString('en-IN')}</strong><span className="text-[9px] uppercase tracking-[.14em] text-[#897970]">{unit}</span></div>
+          <div className="grid h-24 w-24 place-items-center rounded-full bg-white text-center shadow-inner"><strong className="font-serif text-2xl tabular-nums text-[#32101E]">{total.toLocaleString('en-IN')}</strong><span className="text-[10px] uppercase tracking-[.14em] text-[#897970]">{unit}</span></div>
         </div>
         <ul className="grid min-w-0 gap-2 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-1">
           {items.map((item, index) => (

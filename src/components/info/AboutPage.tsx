@@ -36,7 +36,7 @@ export const AboutPage: React.FC = () => {
       {brandStory && (brandStory.mission || brandStory.vision || brandStory.values.length > 0 || brandStory.milestones.length > 0) && <section className="space-y-8 rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] p-5 sm:p-8">
         {(brandStory.mission || brandStory.vision) && <div className="grid gap-4 md:grid-cols-2">{brandStory.mission && <article className="rounded-xl border border-[#EBE4DD] bg-white p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our mission</p><p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.mission}</p></article>}{brandStory.vision && <article className="rounded-xl border border-[#EBE4DD] bg-white p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our vision</p><p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.vision}</p></article>}</div>}
         {brandStory.values.length > 0 && <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Values we carry</p><div className="mt-3 flex flex-wrap gap-2">{brandStory.values.map((value) => <span key={value} className="rounded-full border border-[#decdb4] bg-white px-3 py-2 text-xs font-medium text-[#54353a]">{value}</span>)}</div></div>}
-        {brandStory.milestones.length > 0 && <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our journey</p><div className="mt-4 space-y-4 border-l border-[#C5A46D] pl-5">{brandStory.milestones.map((milestone) => <article key={milestone.id} className="relative grid gap-3 sm:grid-cols-[72px_1fr]"><span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border-2 border-[#FAF7F5] bg-[#8A5D32]"/><p className="font-serif text-sm font-semibold text-[#6D3D40]">{milestone.year}</p><div>{milestone.image && <img src={milestone.image} alt={milestone.imageAlt || milestone.title} loading="lazy" className="mb-3 max-h-56 w-full rounded-xl object-cover"/>}<h3 className="font-serif text-lg font-semibold text-neutral-900">{milestone.title}</h3><p className="mt-1 text-sm leading-6 text-neutral-600">{milestone.description}</p></div></article>)}</div></div>}
+        {brandStory.milestones.length > 0 && <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our journey</p><div className="mt-4 space-y-4 border-l border-[#C5A46D] pl-5">{brandStory.milestones.map((milestone) => <article key={milestone.id} className="relative grid gap-3 sm:grid-cols-[72px_1fr]"><span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border-2 border-[#FAF7F5] bg-[#8A5D32]"/><p className="font-serif text-sm font-semibold text-[#6D3D40]">{milestone.year}</p><div>{milestone.image && <img src={milestone.image} alt={milestone.imageAlt || milestone.title} loading="lazy" className="mb-3 max-h-56 w-full rounded-xl object-cover"/>}<h2 className="font-serif text-lg font-semibold text-neutral-900">{milestone.title}</h2><p className="mt-1 text-sm leading-6 text-neutral-600">{milestone.description}</p></div></article>)}</div></div>}
       </section>}
 
       {/* Visual Editorial Banner */}
@@ -50,9 +50,9 @@ export const AboutPage: React.FC = () => {
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-6 sm:p-10">
           <div className="text-white max-w-lg">
             <span className="text-xs uppercase font-bold text-[#D4AF37] tracking-wider">{cmsContent?.about.promiseTitle || 'Our Sacred Promise'}</span>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold mt-1">
+            <h2 className="font-serif text-xl sm:text-2xl font-bold mt-1">
               {cmsContent?.about.promiseDescription || 'Zero Imitations. 100% Certified Direct Artisan Hands.'}
-            </h3>
+            </h2>
           </div>
         </div>
       </div>
@@ -63,9 +63,9 @@ export const AboutPage: React.FC = () => {
           <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
             <Award className="w-5 h-5" />
           </div>
-          <h3 className="font-serif text-base font-bold text-neutral-900">
+          <h2 className="font-serif text-base font-bold text-neutral-900">
             Certified Purity
-          </h3>
+          </h2>
           <p className="text-xs text-neutral-600 leading-relaxed font-light">
             Every raw silk saree carries the official Silk Mark of India. Every silver piece is BIS hallmarked 925, and all Ayurvedic serums carry Ministry of AYUSH GMP verification.
           </p>
@@ -75,9 +75,9 @@ export const AboutPage: React.FC = () => {
           <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
             <HeartHandshake className="w-5 h-5" />
           </div>
-          <h3 className="font-serif text-base font-bold text-neutral-900">
+          <h2 className="font-serif text-base font-bold text-neutral-900">
             Direct Weaver Dignity
-          </h3>
+          </h2>
           <p className="text-xs text-neutral-600 leading-relaxed font-light">
             By eliminating up to 5 distributor markups, our artisan guilds earn up to 4× standard market wages, keeping younger generations inspired to continue their families' ancestral looms.
           </p>
@@ -87,9 +87,9 @@ export const AboutPage: React.FC = () => {
           <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <h3 className="font-serif text-base font-bold text-neutral-900">
+          <h2 className="font-serif text-base font-bold text-neutral-900">
             Conscious Packaging
-          </h3>
+          </h2>
           <p className="text-xs text-neutral-600 leading-relaxed font-light">
             We use unbleached cotton muslin bags, natural cedar wood tags, and recyclable corrugated boxes crafted from post-consumer agricultural waste.
           </p>
@@ -98,9 +98,9 @@ export const AboutPage: React.FC = () => {
 
       {/* Guild Clusters Map Description */}
       <div className="bg-[#FAF7F5] p-8 rounded-2xl border border-[#EBE4DD] space-y-4">
-        <h3 className="font-serif text-xl font-bold text-neutral-900">
+        <h2 className="font-serif text-xl font-bold text-neutral-900">
           Our Primary Maker Clusters Across India
-        </h3>
+        </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
           <div>
             <strong className="text-neutral-900 block font-sans">Varanasi, UP</strong>

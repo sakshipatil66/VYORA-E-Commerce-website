@@ -434,9 +434,9 @@ const HomePageContent: React.FC = () => {
               <Gift className="w-3.5 h-3.5" />
               <span>Grand Season Privilege · Dispatching from Pune, Maharashtra, India</span>
             </div>
-            <h3 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight">
+            <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight">
               Flat ₹1,000 Off on Orders Above ₹7,500
-            </h3>
+            </h2>
             <p className="text-xs sm:text-sm text-rose-100/85 font-light leading-relaxed">
               Applicable across handloom sarees & sherwanis, Polki jewellery, teakwood Bluetooth speakers, leather travel bags, and brass decor — with insured delivery to {locationLabel}.
             </p>

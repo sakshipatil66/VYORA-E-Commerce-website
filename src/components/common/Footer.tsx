@@ -188,7 +188,7 @@ export const Footer: React.FC = () => {
                 <span className="font-serif text-2xl font-bold tracking-[0.06em] text-white block leading-none">
                   VYORA
                 </span>
-                <span className="text-[9px] uppercase tracking-[0.22em] text-[#D4AF37] font-semibold mt-1 block">
+                <span className="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37] font-semibold mt-1 block">
                   Modern Indian Marketplace
                 </span>
               </div>

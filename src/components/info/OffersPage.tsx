@@ -67,9 +67,9 @@ export const OffersPage: React.FC = () => {
                         : `₹${coupon.discountValue.toLocaleString('en-IN')} OFF`}
                     </span>
                   </div>
-                  <h3 className="font-serif text-base font-bold text-neutral-900">
+                  <h2 className="font-serif text-base font-bold text-neutral-900">
                     {coupon.description}
-                  </h3>
+                  </h2>
                   <p className="text-xs text-neutral-500 mt-2 font-mono tabular-nums">
                     Valid on minimum order of ₹{coupon.minOrderValue.toLocaleString('en-IN')}
                     {coupon.maxDiscount ? ` · Max savings ₹${coupon.maxDiscount.toLocaleString('en-IN')}` : ''}
@@ -124,9 +124,9 @@ export const OffersPage: React.FC = () => {
 
       {/* Banking & Partner Privileges */}
       <div className="bg-[#FAF7F5] p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-4">
-        <h3 className="font-serif text-lg font-bold text-neutral-900">
+        <h2 className="font-serif text-lg font-bold text-neutral-900">
           Bank & Payment Privileges
-        </h3>
+        </h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div className="p-4 bg-white rounded-xl border border-[#EBE4DD]">
             <p className="font-bold text-neutral-900">HDFC Bank Credit Cards</p>

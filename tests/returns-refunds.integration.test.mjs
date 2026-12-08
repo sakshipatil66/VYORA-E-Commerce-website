@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,7 +11,7 @@ import test from 'node:test';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const databasePath = join(projectRoot, 'data', 'isolated-test', `returns-refunds-${process.pid}-${Date.now()}.sqlite`);
-const qaPreload = join(projectRoot, 'work', `tsx-qa-preload-${process.pid}.cjs`);
+const qaPreload = join(tmpdir(), `tsx-qa-preload-${process.pid}.cjs`);
 const port = 32000 + Math.floor(Math.random() * 20000);
 const baseUrl = `http://127.0.0.1:${port}/api`;
 const uncertainGatewayKey = 'qa-ambiguous-refund-001';

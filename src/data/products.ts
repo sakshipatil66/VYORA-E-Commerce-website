@@ -1,0 +1,1226 @@
+import { Product } from '../types';
+
+export const INITIAL_PRODUCTS: Product[] = [
+  // 1. FASHION (Women's & Men's)
+  {
+    id: 'vyo-fash-01',
+    name: 'Kanjivaram Zari Crimson Bridal Saree',
+    brand: 'Kashi Looms Atelier',
+    category: 'fashion',
+    subCategory: 'Banarasi & Silk Sarees',
+    tagline: 'Pure mulberry Katan silk handwoven with real tested zari korvai borders',
+    description:
+      'Woven over 18 days by master Kanjivaram and Varanasi artisans, this bridal crimson saree pairs deep sindoor mulberry silk with intricate antique gold temple borders and an unstitched matching silk blouse piece.',
+    originalPrice: 28900,
+    discountPrice: 18499,
+    discountPercent: 36,
+    rating: 4.9,
+    reviewCount: 312,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Silk Mark',
+    sizes: ['Free Size (6.3m)'],
+    colors: [
+      { name: 'Crimson Sindoor', hex: '#7A1438' },
+      { name: 'Royal Emerald', hex: '#115E59' }
+    ],
+    inStock: true,
+    stockQuantity: 18,
+    artisanOrigin: 'Varanasi & Kanchipuram Guild',
+    fabricDetails: '100% Pure Mulberry Katan Silk with Tested Gold Zari',
+    careInstructions: ['Dry clean only', 'Store wrapped in pure muslin cloth away from direct light'],
+    highlights: [
+      'Official Silk Mark India holographic tag included',
+      '6.3m length including 0.85m unstitched woven blouse piece',
+      'Hand-knotted silk tassels along the pallu'
+    ],
+    warranty: 'Authenticity & Loom Provenance Guarantee',
+    returnPolicy: '7-Day Doorstep Return with Unbroken Silk Mark Tag',
+    featured: true,
+    isBestseller: true,
+    isTrending: true,
+    isNewArrival: false
+  },
+  {
+    id: 'vyo-fash-07',
+    name: 'Kashi Pure Katan Silk Banarasi Saree',
+    brand: 'Varanasi Heritage Weaves',
+    category: 'fashion',
+    subCategory: 'Banarasi & Silk Sarees',
+    tagline: 'Handcrafted kadhua floral jaal weave with heirloom zari pallu',
+    description:
+      'An heirloom Banarasi Katan silk drape featuring painstaking hand-interlocked kadhua motifs in antique gold zari across a rich wine-burgundy body.',
+    originalPrice: 24500,
+    discountPrice: 15999,
+    discountPercent: 35,
+    rating: 4.9,
+    reviewCount: 248,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Bestseller',
+    sizes: ['Free Size (6.2m)'],
+    colors: [{ name: 'Burgundy Wine', hex: '#5B112B' }],
+    inStock: true,
+    stockQuantity: 14,
+    artisanOrigin: 'Madanpura, Varanasi',
+    fabricDetails: 'Pure Katan Mulberry Silk',
+    careInstructions: ['Dry clean only', 'Refold every 3 months to preserve zari sheen'],
+    highlights: [
+      'Handwoven kadhua motif without loose threads on reverse',
+      'Silk Mark certified pure mulberry silk',
+      'Presented in archival cotton saree bag'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true,
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-fash-02',
+    name: 'Chanderi Tissue Gold-Border Kurta Set',
+    brand: 'Malwa Loom Collective',
+    category: 'fashion',
+    subCategory: 'Chanderi Kurtis',
+    tagline: 'Handspun Chanderi silk-cotton kurta with organza scalloped dupatta',
+    description:
+      'Lightweight luminous Chanderi silk-cotton three-piece ensemble finished with delicate gota patti edging and breathable mulmul lining.',
+    originalPrice: 8990,
+    discountPrice: 5499,
+    discountPercent: 39,
+    rating: 4.8,
+    reviewCount: 164,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Flash Vault',
+    sizes: ['XS', 'S', 'M', 'L', 'XL'],
+    colors: [
+      { name: 'Ivory Champagne', hex: '#E8DCC8' },
+      { name: 'Rosewood', hex: '#7A1438' }
+    ],
+    inStock: true,
+    stockQuantity: 26,
+    artisanOrigin: 'Chanderi, Madhya Pradesh',
+    fabricDetails: 'Chanderi Silk-Cotton with 100% Cotton Mulmul Lining',
+    careInstructions: ['Dry clean recommended', 'Steam iron on low setting'],
+    highlights: [
+      'Includes kurta, tapered trousers, and scalloped organza dupatta',
+      'Breathable all-day festive comfort',
+      'Hand-finished zari sleeve cuffs'
+    ],
+    isFlashSale: true,
+    isNewArrival: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-fash-03',
+    name: 'Jaipur Zardozi Organza Bridal Lehenga',
+    brand: 'Rajputana Trousseau',
+    category: 'fashion',
+    subCategory: 'Bridal Lehengas',
+    tagline: 'Hand-embroidered silk organza lehenga with double festive dupatta',
+    description:
+      'Crafted in Jaipur with resham, dori, and antique sequin zardozi work across 16 kalis for effortless movement and regal volume.',
+    originalPrice: 44000,
+    discountPrice: 31999,
+    discountPercent: 27,
+    rating: 4.9,
+    reviewCount: 92,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Couture',
+    sizes: ['S', 'M', 'L', 'Custom Fit'],
+    colors: [{ name: 'Garnet Red', hex: '#7F1D1D' }],
+    inStock: true,
+    stockQuantity: 9,
+    artisanOrigin: 'Jaipur, Rajasthan',
+    fabricDetails: 'Pure Silk Organza with Satin Cancan Underskirt',
+    careInstructions: ['Specialist bridal dry clean only'],
+    highlights: [
+      '16-kali flare with structured bridal drape',
+      'Includes embroidered blouse piece & double dupatta',
+      'Ships in rigid bridal keepsake garment box'
+    ],
+    featured: true,
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-men-01',
+    name: 'Rajputana Raw Silk Hand-Embroidered Sherwani',
+    brand: 'Jodhpur Royal Tailors',
+    category: 'fashion',
+    subCategory: 'Men Sherwanis',
+    tagline: 'Ivory raw silk achkan sherwani with antique brass buttons & stole',
+    description:
+      'Tailored in Jodhpur from slubbed tussar-raw silk with subtle tonal resham embroidery at the mandarin collar and cuffs, paired with churidar trousers.',
+    originalPrice: 26500,
+    discountPrice: 17999,
+    discountPercent: 32,
+    rating: 4.9,
+    reviewCount: 118,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Mens Couture',
+    sizes: ['38 (S)', '40 (M)', '42 (L)', '44 (XL)'],
+    colors: [
+      { name: 'Royal Ivory', hex: '#F3ECE1' },
+      { name: 'Midnight Wine', hex: '#380811' }
+    ],
+    inStock: true,
+    stockQuantity: 15,
+    artisanOrigin: 'Jodhpur, Rajasthan',
+    fabricDetails: '100% Raw Silk Outer with Bemberg Cupro Lining',
+    careInstructions: ['Dry clean only'],
+    highlights: [
+      'Handcrafted antique gold-plated crest buttons',
+      'Includes tailored churidar trouser & velvet pocket square',
+      'Structured shoulder silhouette with breathable lining'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-men-02',
+    name: 'Jodhpur Bandhgala Jacquard Nehru Jacket',
+    brand: 'Jodhpur Royal Tailors',
+    category: 'fashion',
+    subCategory: 'Men Bandhgalas',
+    tagline: 'Brocade silk-wool bandhgala waistcoat with horn buttons',
+    description:
+      'A sharp, ceremonial Jodhpur Nehru jacket woven in subtle geometric jacquard, engineered to layer effortlessly over kurtas or crisp linen shirts.',
+    originalPrice: 11500,
+    discountPrice: 7499,
+    discountPercent: 35,
+    rating: 4.8,
+    reviewCount: 141,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Tailored',
+    sizes: ['38 (S)', '40 (M)', '42 (L)', '44 (XL)'],
+    colors: [
+      { name: 'Deep Maroon', hex: '#4A0E17' },
+      { name: 'Obsidian Black', hex: '#1C1917' }
+    ],
+    inStock: true,
+    stockQuantity: 22,
+    artisanOrigin: 'Jodhpur, Rajasthan',
+    fabricDetails: 'Silk-Wool Jacquard Blend',
+    careInstructions: ['Dry clean only'],
+    highlights: [
+      'Double-welt chest pocket with silk pocket square',
+      'Breathable jacquard weave suitable across seasons',
+      'Hand-finished mandarin collar'
+    ],
+    isBestseller: true,
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-men-03',
+    name: 'Lucknowi Chikankari Mulberry Silk Kurta Set',
+    brand: 'Awadh Thread Guild',
+    category: 'fashion',
+    subCategory: 'Men Festive Kurtas',
+    tagline: 'Fine hand-embroidered shadow-work silk kurta with cotton pyjama',
+    description:
+      'Hand-embroidered over 72 hours by Awadhi Chikankari artisans on lustrous mulberry silk-cotton, balanced for festive mornings and evening receptions.',
+    originalPrice: 8200,
+    discountPrice: 5299,
+    discountPercent: 35,
+    rating: 4.7,
+    reviewCount: 89,
+    images: [
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    badge: 'Handloom',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: [{ name: 'Pearl Sand', hex: '#EAE0D0' }],
+    inStock: true,
+    stockQuantity: 24,
+    artisanOrigin: 'Lucknow, Uttar Pradesh',
+    fabricDetails: 'Mulberry Silk-Cotton Blend',
+    careInstructions: ['Dry clean or gentle cold hand wash'],
+    highlights: [
+      'Authentic Awadhi bakhiya & phanda needlework',
+      'Mother-of-pearl placket buttons',
+      'Includes matching drawstring trouser'
+    ],
+    isTrending: true
+  },
+
+  // 2. JEWELLERY
+  {
+    id: 'vyo-jewel-01',
+    name: 'Maharani Uncut Polki Emerald Choker',
+    brand: 'Johari Bazaar Atelier',
+    category: 'jewellery',
+    subCategory: 'Polki Chokers',
+    tagline: '22K gold vermeil over BIS 925 silver with uncut Polki & emerald drops',
+    description:
+      'Set in traditional jadau style by Jaipur kundan-polki karigars, this bridal choker features glass-filled uncut polki stones, hand-strung baroque pearls, and Zambian emerald beads.',
+    originalPrice: 24999,
+    discountPrice: 15999,
+    discountPercent: 36,
+    rating: 4.9,
+    reviewCount: 287,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200',
+    badge: 'BIS 925',
+    sizes: ['Adjustable Silk Dori'],
+    colors: [
+      { name: 'Emerald & Gold', hex: '#065F46' },
+      { name: 'Ruby & Pearl', hex: '#9F1239' }
+    ],
+    inStock: true,
+    stockQuantity: 16,
+    artisanOrigin: 'Johari Bazaar, Jaipur',
+    fabricDetails: 'BIS 925 Sterling Silver with 22K Micron Gold Plating',
+    careInstructions: ['Store in provided anti-tarnish zip pouch', 'Apply perfume before wearing'],
+    highlights: [
+      'Includes matching Polki stud-drop earrings',
+      'Nickel-free hypoallergenic 925 sterling silver base',
+      'Lifetime gold re-plating privilege at VYORA'
+    ],
+    warranty: 'Lifetime Plating Care & 925 Purity Certificate',
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-jewel-02',
+    name: 'Hyderabadi Nizami Baroque Pearl Jhumkas',
+    brand: 'Deccan Gem Guild',
+    category: 'jewellery',
+    subCategory: 'Earrings & Jhumkas',
+    tagline: 'Handcrafted temple gold-vermeil jhumkas with Basra-style pearl drops',
+    description:
+      'Intricately cast in 925 sterling silver and finished with antique temple patina, crowned with delicate freshwater pearl clusters.',
+    originalPrice: 6800,
+    discountPrice: 3999,
+    discountPercent: 41,
+    rating: 4.8,
+    reviewCount: 194,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200',
+    badge: 'Flash Vault',
+    sizes: ['Standard (14g pair)'],
+    colors: [{ name: 'Antique Gold', hex: '#C59B27' }],
+    inStock: true,
+    stockQuantity: 32,
+    artisanOrigin: 'Hyderabad, Telangana',
+    highlights: [
+      'Featherweight hollow-dome comfort for all-evening wear',
+      'Push-back sterling silver post with supportive ear-lobe pad',
+      'Velvet presentation box included'
+    ],
+    isFlashSale: true,
+    isBestseller: true,
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-jewel-03',
+    name: 'Navratna 925 Silver Royal Kada',
+    brand: 'Johari Bazaar Atelier',
+    category: 'jewellery',
+    subCategory: 'Bracelets & Kadas',
+    tagline: 'Nine sacred gemstones set in hinged antique silver-gold bangle',
+    description:
+      'Inspired by Mughal court jewellery, this hinged oval kada houses nine hand-cut natural gemstones encircled by meenakari enamel work on the inner band.',
+    originalPrice: 12900,
+    discountPrice: 8999,
+    discountPercent: 30,
+    rating: 4.9,
+    reviewCount: 132,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200',
+    badge: 'Meenakari',
+    sizes: ['2.4', '2.6', '2.8'],
+    colors: [{ name: 'Navratna Gold', hex: '#D4AF37' }],
+    inStock: true,
+    stockQuantity: 19,
+    artisanOrigin: 'Jaipur, Rajasthan',
+    highlights: [
+      'Concealed screw-hinge clasp for effortless wrist fit',
+      'Reversible hand-painted Jaipur meenakari interior',
+      'Hallmarked 925 silver purity stamp'
+    ],
+    featured: true,
+    isTrending: true
+  },
+
+  // 3. BEAUTY & AYURVEDA
+  {
+    id: 'vyo-beauty-01',
+    name: '24K Swarna Kumkumadi Night Elixir',
+    brand: 'Kottakkal Vaidya House',
+    category: 'beauty',
+    subCategory: 'Facial Serums & Oils',
+    tagline: 'Cold-pressed 26-herb Kashmiri Mongra saffron & lotus radiance tailam',
+    description:
+      'Prepared in traditional bronze uruli vessels over 21 days using Pampore saffron, red sandalwood, vetiver, and pure sesame oil to visibly brighten and nourish overnight.',
+    originalPrice: 3600,
+    discountPrice: 2499,
+    discountPercent: 31,
+    rating: 4.9,
+    reviewCount: 418,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200',
+    badge: 'Ayush GMP',
+    sizes: ['30ml Dropper', '50ml Atelier Reserve'],
+    inStock: true,
+    stockQuantity: 48,
+    artisanOrigin: 'Kottakkal, Kerala',
+    highlights: [
+      '100% mineral-oil free, paraben-free, synthetic-fragrance free',
+      'Infused with GI-certified Pampore saffron strands',
+      'UV-shielded violet glass apothecary bottle'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-beauty-02',
+    name: 'Kannauj Aged Assam Oudh Extrait de Parfum',
+    brand: 'Noor-e-Kannauj',
+    category: 'beauty',
+    subCategory: 'Attars & Perfumes',
+    tagline: 'Deg-bhapka copper-distilled agarwood & wild Bulgarian rose extrait',
+    description:
+      'Matured for 18 months in camel-skin kuppis before bottling, blending smoky Assam agarwood with Mysore sandalwood and Kannauj Damask rose.',
+    originalPrice: 5400,
+    discountPrice: 3899,
+    discountPercent: 28,
+    rating: 4.8,
+    reviewCount: 176,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200',
+    badge: 'Deg-Bhapka',
+    sizes: ['15ml Attar', '50ml EDP'],
+    inStock: true,
+    stockQuantity: 34,
+    artisanOrigin: 'Kannauj, Uttar Pradesh',
+    highlights: [
+      '32% pure parfum oil concentration for 12+ hour longevity',
+      'Zero synthetic phthalates or harsh fixatives',
+      'Hand-engraved brass travel cap'
+    ],
+    isNewArrival: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-beauty-03',
+    name: 'Pushkar Damask Rose & Vetiver Facial Mist',
+    brand: 'Kottakkal Vaidya House',
+    category: 'beauty',
+    subCategory: 'Hydrosols & Toners',
+    tagline: 'Single-distillation steam hydrosol from dawn-picked Pushkar roses',
+    description:
+      'Pure first-run copper-still hydrosol harvested at sunrise in Pushkar, balancing skin pH and refreshing complexion throughout humid days.',
+    originalPrice: 1450,
+    discountPrice: 999,
+    discountPercent: 31,
+    rating: 4.8,
+    reviewCount: 229,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200',
+    badge: 'Budget Buy',
+    sizes: ['100ml Mist', '200ml Mist'],
+    inStock: true,
+    stockQuantity: 64,
+    artisanOrigin: 'Pushkar, Rajasthan',
+    highlights: [
+      'Single-ingredient pure steam-distilled Rosa damascena',
+      'Alcohol-free fine micro-atomizer spray',
+      'Soothes post-sun sensitivity'
+    ],
+    isBudgetFriendly: true,
+    isBestseller: true
+  },
+
+  // 4. ELECTRONICS & AUDIO
+  {
+    id: 'vyo-elec-01',
+    name: 'Malhar Teak & Brass Bluetooth Speaker',
+    brand: 'Swar Acoustic Studio',
+    category: 'electronics',
+    subCategory: 'Wireless Speakers',
+    tagline: '60W warm acoustic walnut & solid brass wireless studio speaker',
+    description:
+      'Acoustic-grade Malabar teak enclosure paired with spun-brass rotary volume dials, dual 30W neodymium drivers, Bluetooth 5.3 aptX HD, and 18-hour USB-C battery life.',
+    originalPrice: 16999,
+    discountPrice: 11499,
+    discountPercent: 32,
+    rating: 4.9,
+    reviewCount: 263,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+    badge: 'Flagship Audio',
+    sizes: ['Studio 60W'],
+    colors: [
+      { name: 'Warm Teak & Brass', hex: '#8B5A2B' },
+      { name: 'Ebony Walnut', hex: '#292524' }
+    ],
+    inStock: true,
+    stockQuantity: 21,
+    artisanOrigin: 'Bengaluru Acoustic Lab',
+    dimensions: '34 cm × 16 cm × 18 cm',
+    weight: '2.8 kg',
+    highlights: [
+      'Bluetooth 5.3 + 3.5mm Aux + USB-C DAC lossless playback',
+      'Hand-oiled solid teak cabinet for natural bass resonance',
+      '18-hour rechargeable battery with fast PD charging'
+    ],
+    warranty: '1-Year VYORA Direct Replacement Warranty',
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-elec-02',
+    name: 'ChronoHeritage AMOLED Leather Smartwatch',
+    brand: 'Swar Acoustic Studio',
+    category: 'electronics',
+    subCategory: 'Smart Wearables',
+    tagline: '1.43" sapphire-glass AMOLED display with full-grain Jaipur leather strap',
+    description:
+      'Combines timeless mechanical watch proportions with a crisp 1000-nit AMOLED dial, Bluetooth calling, SpO2 & heart-rate telemetry, and 10-day battery endurance.',
+    originalPrice: 12999,
+    discountPrice: 7799,
+    discountPercent: 40,
+    rating: 4.8,
+    reviewCount: 185,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+    badge: 'Flash Vault',
+    sizes: ['44mm Dial'],
+    colors: [
+      { name: 'Cognac & Gold', hex: '#92400E' },
+      { name: 'Graphite Steel', hex: '#374151' }
+    ],
+    inStock: true,
+    stockQuantity: 29,
+    artisanOrigin: 'Bengaluru & Jaipur',
+    highlights: [
+      'IP68 water resistance & sapphire-coated crystal glass',
+      'Dual strap pack: vegetable-tanned leather + fluoroelastomer sport',
+      '10-day battery life with magnetic fast dock'
+    ],
+    warranty: '1-Year Indian Service Warranty',
+    isFlashSale: true,
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-elec-03',
+    name: 'Raaga Hybrid ANC Over-Ear Headphones',
+    brand: 'Swar Acoustic Studio',
+    category: 'electronics',
+    subCategory: 'Headphones',
+    tagline: '42dB adaptive noise cancellation with lambskin memory earcups',
+    description:
+      'Tuned for rich vocals and classical acoustics with 40mm beryllium-coated drivers, multipoint Bluetooth 5.3, and 45 hours of playback.',
+    originalPrice: 10999,
+    discountPrice: 6999,
+    discountPercent: 36,
+    rating: 4.7,
+    reviewCount: 142,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+    sizes: ['One Size'],
+    colors: [{ name: 'Burgundy & Brushed Brass', hex: '#5B112B' }],
+    inStock: true,
+    stockQuantity: 25,
+    highlights: [
+      'Up to 42dB hybrid ANC with transparency mode',
+      '45-hour battery + 10-min USB-C quick charge for 5 hours',
+      'Hardcanvas linen travel case included'
+    ],
+    isTrending: true
+  },
+
+  // 5. HOME & LIVING
+  {
+    id: 'vyo-home-01',
+    name: 'Moradabad Hand-Hammered Brass Urli',
+    brand: 'Peetal Craft Guild',
+    category: 'home',
+    subCategory: 'Brassware & Decor',
+    tagline: 'Heavy-gauge solid peetal lotus urli bowl for floating florals',
+    description:
+      'Cast and hand-planished in Moradabad by fourth-generation brass artisans, featuring a scalloped lotus rim and gleaming satin-gold finish ideal for foyers and courtyards.',
+    originalPrice: 6499,
+    discountPrice: 4199,
+    discountPercent: 35,
+    rating: 4.9,
+    reviewCount: 274,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200',
+    badge: 'Solid Peetal',
+    sizes: ['12-Inch Diameter', '16-Inch Grand'],
+    colors: [{ name: 'Antique Brass', hex: '#B8860B' }],
+    inStock: true,
+    stockQuantity: 28,
+    artisanOrigin: 'Moradabad, Uttar Pradesh',
+    dimensions: '30.5 cm × 30.5 cm × 11 cm',
+    weight: '1.9 kg',
+    careInstructions: ['Wipe dry after floral use', 'Polish gently with tamarind or brass care cloth'],
+    highlights: [
+      '100% solid virgin brass — zero zinc-alloy fillers',
+      'Lacquer-sealed rim for lasting lustre',
+      'Perfect for festive diyas and rose petals'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-home-02',
+    name: 'Sanganer Block-Printed Mulmul Cotton Dohar',
+    brand: 'Jaipur Block House',
+    category: 'home',
+    subCategory: 'Bedding & Dohars',
+    tagline: '3-layer breathable hand-block printed Jaipur summer quilt',
+    description:
+      'Hand-stamped with carved teak blocks using natural indigo and madder dyes over three featherlight layers of 100% pure cotton mulmul.',
+    originalPrice: 4800,
+    discountPrice: 2999,
+    discountPercent: 38,
+    rating: 4.8,
+    reviewCount: 203,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200',
+    badge: 'Flash Vault',
+    sizes: ['Single (150×225cm)', 'King (230×250cm)'],
+    colors: [
+      { name: 'Madder Rose & Ivory', hex: '#9F1239' },
+      { name: 'Indigo Botanical', hex: '#1E3A8A' }
+    ],
+    inStock: true,
+    stockQuantity: 35,
+    artisanOrigin: 'Sanganer, Jaipur',
+    highlights: [
+      'Ultra-soft 3-ply pure combed cotton mulmul',
+      'Reversible hand-block floral motifs',
+      'Machine washable on gentle cycle'
+    ],
+    isFlashSale: true,
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-home-03',
+    name: 'Saharanpur Carved Sheesham Ambient Lamp',
+    brand: 'Peetal Craft Guild',
+    category: 'home',
+    subCategory: 'Lighting & Lamps',
+    tagline: 'Hand-lattice rosewood table lamp with warm linen drum shade',
+    description:
+      'Carved from seasoned North Indian Sheesham wood with geometric jaali lattice panels that cast warm amber patterns across bedside tables and study corners.',
+    originalPrice: 5900,
+    discountPrice: 3799,
+    discountPercent: 36,
+    rating: 4.8,
+    reviewCount: 117,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200',
+    sizes: ['38 cm Height'],
+    colors: [{ name: 'Natural Rosewood', hex: '#5C3A21' }],
+    inStock: true,
+    stockQuantity: 19,
+    artisanOrigin: 'Saharanpur, Uttar Pradesh',
+    highlights: [
+      'Includes warm-white E27 LED bulb & braided fabric cord',
+      'Hand-carved solid Sheesham hardwood base',
+      'BIS-certified inline switch and Indian 2-pin plug'
+    ],
+    isTrending: true
+  },
+
+  // 6. FOOTWEAR
+  {
+    id: 'vyo-foot-01',
+    name: 'Zardozi Crimson Bridal Velvet Juttis',
+    brand: 'Patiala Heritage Footwear',
+    category: 'footwear',
+    subCategory: 'Bridal Juttis',
+    tagline: 'Hand-embroidered silk velvet juttis with double-cushioned sole',
+    description:
+      'Crafted in Patiala with metallic dabka, pearl, and nakshi zardozi over plush crimson velvet, lined with supple vegetable-tanned leather and memory-foam cushioning.',
+    originalPrice: 4499,
+    discountPrice: 2899,
+    discountPercent: 36,
+    rating: 4.9,
+    reviewCount: 342,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+    badge: 'Bestseller',
+    sizes: ['EU 36 / UK 3', 'EU 37 / UK 4', 'EU 38 / UK 5', 'EU 39 / UK 6', 'EU 40 / UK 7'],
+    colors: [
+      { name: 'Crimson Velvet', hex: '#7A1438' },
+      { name: 'Antique Gold', hex: '#C59B27' }
+    ],
+    inStock: true,
+    stockQuantity: 40,
+    artisanOrigin: 'Patiala, Punjab',
+    highlights: [
+      'Anti-bite heel collar with memory foam footbed',
+      'Non-slip textured natural leather outsole',
+      'Includes satin dust bag for storage'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-foot-02',
+    name: 'Jodhpur Hand-Sewn Tan Leather Mojaris',
+    brand: 'Marwar Leather Craft',
+    category: 'footwear',
+    subCategory: 'Men Mojaris',
+    tagline: 'Burnished chestnut buffalo leather mojaris for sherwanis & kurtas',
+    description:
+      'Hand-stitched in Jodhpur with waxed cotton thread and natural cushioned arch insoles that mold to your stride.',
+    originalPrice: 4999,
+    discountPrice: 3299,
+    discountPercent: 34,
+    rating: 4.8,
+    reviewCount: 158,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+    sizes: ['UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'],
+    colors: [{ name: 'Burnished Chestnut', hex: '#78350F' }],
+    inStock: true,
+    stockQuantity: 28,
+    artisanOrigin: 'Jodhpur, Rajasthan',
+    highlights: [
+      'Full-grain hand-burnished leather upper',
+      'Breathable leather lining prevents moisture buildup',
+      'Reinforced heel counter for festive longevity'
+    ],
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-foot-03',
+    name: 'Zari Champagne Metallic Block Heels',
+    brand: 'Patiala Heritage Footwear',
+    category: 'footwear',
+    subCategory: 'Festive Heels',
+    tagline: '2.5-inch cushioned block-heel mules woven with antique zari',
+    description:
+      'Designed for effortless outdoor sangeet & reception comfort with a broad balanced block heel and hand-braided metallic straps.',
+    originalPrice: 5200,
+    discountPrice: 3499,
+    discountPercent: 33,
+    rating: 4.7,
+    reviewCount: 121,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+    sizes: ['EU 36', 'EU 37', 'EU 38', 'EU 39', 'EU 40'],
+    colors: [{ name: 'Champagne Gold', hex: '#D4AF37' }],
+    inStock: true,
+    stockQuantity: 22,
+    highlights: [
+      '2.5-inch lawn-friendly wide block heel',
+      'Memory-gel forefoot padding',
+      'Vegan metallic zari upper'
+    ],
+    isTrending: true
+  },
+
+  // 7. BAGS & LUGGAGE
+  {
+    id: 'vyo-bags-01',
+    name: 'Royal Bengal Leather Duffle Bag',
+    brand: 'Shantiniketan Saddlery',
+    category: 'bags',
+    subCategory: 'Travel Duffles',
+    tagline: 'Full-grain vegetable-tanned cabin weekender with solid brass hardware',
+    description:
+      'Hand-crafted from oiled full-grain buffalo leather that develops a rich cognac patina over decades, sized for domestic and international cabin overhead compartments.',
+    originalPrice: 14500,
+    discountPrice: 9499,
+    discountPercent: 34,
+    rating: 4.9,
+    reviewCount: 211,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200',
+    badge: 'Full-Grain',
+    sizes: ['45L Cabin Weekender'],
+    colors: [
+      { name: 'Heritage Cognac', hex: '#7C2D12' },
+      { name: 'Espresso Brown', hex: '#3F271E' }
+    ],
+    inStock: true,
+    stockQuantity: 18,
+    artisanOrigin: 'Kolkata Leather Atelier',
+    dimensions: '52 cm × 26 cm × 28 cm',
+    highlights: [
+      'Heavy-gauge YKK brass zippers & detachable shoulder strap',
+      'Padded 16-inch laptop compartment + dedicated shoe pocket',
+      'Cotton-canvas herringbone lining'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-bags-02',
+    name: 'Begum Zardozi Velvet Bridal Potli',
+    brand: 'Delhi Trousseau Co.',
+    category: 'bags',
+    subCategory: 'Potlis & Clutches',
+    tagline: 'Hand-beaded pearl drawstring potli with braided gold sling',
+    description:
+      'Sumptuous raw-silk velvet pouch adorned with glass pearls, zardozi floral medallions, and tassel-tipped satin drawstrings.',
+    originalPrice: 3800,
+    discountPrice: 2499,
+    discountPercent: 34,
+    rating: 4.8,
+    reviewCount: 184,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200',
+    sizes: ['Fits 6.7" Phone + Essentials'],
+    colors: [
+      { name: 'Wine Maroon', hex: '#5B112B' },
+      { name: 'Champagne Ivory', hex: '#E6D7C3' }
+    ],
+    inStock: true,
+    stockQuantity: 36,
+    highlights: [
+      'Spacious gusseted base fits smartphone, keys, and lip colour',
+      'Detachable braided gold pearl wrist handle',
+      'Satin interior pocket'
+    ],
+    isNewArrival: true
+  },
+  {
+    id: 'vyo-bags-03',
+    name: 'Jaipur Canvas & Saddle Leather Work Tote',
+    brand: 'Shantiniketan Saddlery',
+    category: 'bags',
+    subCategory: 'Work Totes',
+    tagline: 'Waxed 18oz cotton canvas structured tote with 15" laptop sleeve',
+    description:
+      'Everyday urban work tote combining water-resistant waxed Jaipur canvas with full-grain bridle leather handles and solid brass rivets.',
+    originalPrice: 6900,
+    discountPrice: 4499,
+    discountPercent: 35,
+    rating: 4.8,
+    reviewCount: 97,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200',
+    sizes: ['15-Inch Laptop'],
+    colors: [{ name: 'Sand & Tan', hex: '#A8896C' }],
+    inStock: true,
+    stockQuantity: 24,
+    highlights: [
+      'Water-repellent 18oz waxed heritage canvas',
+      'Fits 15-inch MacBook / ultrabook securely',
+      'Key leash and twin bottle pockets inside'
+    ],
+    isTrending: true
+  },
+
+  // 8. TOYS & GAMES
+  {
+    id: 'vyo-toys-01',
+    name: 'Channapatna Vegetable-Dyed Rainbow Stacker',
+    brand: 'Kaveri Woodcraft',
+    category: 'toys',
+    subCategory: 'Wooden Toys',
+    tagline: 'GI-tagged ivory-wood Montessori stacking rings with natural lac dye',
+    description:
+      'Turned on traditional lathes in Channapatna using Wrightia tinctoria wood and glazed exclusively with organic vegetable pigments and beeswax.',
+    originalPrice: 1899,
+    discountPrice: 1299,
+    discountPercent: 32,
+    rating: 4.9,
+    reviewCount: 154,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200',
+    badge: 'GI Tagged',
+    sizes: ['9-Piece Set'],
+    inStock: true,
+    stockQuantity: 42,
+    artisanOrigin: 'Channapatna, Karnataka',
+    highlights: [
+      '100% food-grade vegetable dyes — zero lead or synthetic lacquer',
+      'Smooth rounded child-safe edges',
+      'Unbleached cotton storage pouch included'
+    ],
+    isBestseller: true,
+    isBudgetFriendly: true
+  },
+  {
+    id: 'vyo-toys-02',
+    name: 'Amritsar Weighted Sheesham & Boxwood Chess Set',
+    brand: 'Kaveri Woodcraft',
+    category: 'toys',
+    subCategory: 'Board Games',
+    tagline: '17-inch inlaid folding rosewood chessboard with Staunton pieces',
+    description:
+      'Tournament-proportioned Staunton chessmen hand-carved from golden boxwood and dark Sheesham with green felt bases and magnetic storage tray.',
+    originalPrice: 6499,
+    discountPrice: 4399,
+    discountPercent: 32,
+    rating: 4.9,
+    reviewCount: 109,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200',
+    badge: 'Heirloom',
+    sizes: ['17-Inch Board (3.75" King)'],
+    inStock: true,
+    stockQuantity: 17,
+    artisanOrigin: 'Amritsar, Punjab',
+    highlights: [
+      'Double-weighted pieces with cushioned billiard-felt bases',
+      'Includes 2 extra queens & velvet-lined storage slots',
+      'Hand-rubbed beeswax satin sheen'
+    ],
+    featured: true,
+    isNewArrival: true
+  },
+
+  // 9. BOOKS & STATIONERY
+  {
+    id: 'vyo-stat-01',
+    name: 'Sanganer Hand-Bound Khadi Cotton Journal',
+    brand: 'Kagzi Paper Guild',
+    category: 'stationery',
+    subCategory: 'Journals & Notebooks',
+    tagline: '200gsm deckle-edge recycled cotton rag paper with brass clasp',
+    description:
+      'Hand-sewn in Sanganer using traditional Coptic stitch binding over acid-free 100% cotton khadi paper that handles fountain pen inks and watercolour washes without bleed.',
+    originalPrice: 1499,
+    discountPrice: 949,
+    discountPercent: 37,
+    rating: 4.8,
+    reviewCount: 205,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200',
+    badge: 'Cotton Rag',
+    sizes: ['A5 (160 Pages)'],
+    colors: [
+      { name: 'Royal Indigo', hex: '#1E3A8A' },
+      { name: 'Burgundy Wine', hex: '#5B112B' }
+    ],
+    inStock: true,
+    stockQuantity: 55,
+    artisanOrigin: 'Sanganer, Jaipur',
+    highlights: [
+      'Tree-free 200gsm archival cotton rag sheets',
+      'Lays completely flat 180° for sketching and writing',
+      'Hand-cast solid brass lock clasp'
+    ],
+    isBestseller: true,
+    isBudgetFriendly: true
+  },
+  {
+    id: 'vyo-stat-02',
+    name: 'Solid Brass Atelier Fountain Pen & Ink Set',
+    brand: 'Kagzi Paper Guild',
+    category: 'stationery',
+    subCategory: 'Writing Instruments',
+    tagline: 'Precision-machined unlacquered brass pen with German iridium nib',
+    description:
+      'Balanced hexagonal solid brass barrel engineered to develop a personal patina, paired with a smooth Fine-point iridium nib and 30ml walnut-brown bottled ink.',
+    originalPrice: 3900,
+    discountPrice: 2699,
+    discountPercent: 31,
+    rating: 4.9,
+    reviewCount: 88,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200',
+    sizes: ['Fine Nib (0.5mm)'],
+    inStock: true,
+    stockQuantity: 30,
+    artisanOrigin: 'Pune, Maharashtra',
+    highlights: [
+      'Includes brass converter + 2 international ink cartridges',
+      '30ml botanical sepia fountain pen ink bottle',
+      'Presented in cedarwood desk tray'
+    ],
+    isNewArrival: true
+  },
+
+  // 10. SPORTS & FITNESS
+  {
+    id: 'vyo-fit-01',
+    name: 'Rishikesh Organic Cork & Natural Rubber Yoga Mat',
+    brand: 'Prana Earth Atelier',
+    category: 'fitness',
+    subCategory: 'Yoga Mats',
+    tagline: '5mm extra-grip antimicrobial cork surface with laser alignment lines',
+    description:
+      'Crafted from sustainably harvested high-density cork bonded to biodegradable natural tree rubber—delivering superior wet grip as your practice warms up.',
+    originalPrice: 4500,
+    discountPrice: 2999,
+    discountPercent: 33,
+    rating: 4.9,
+    reviewCount: 173,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200',
+    badge: 'PVC Free',
+    sizes: ['183cm × 66cm (5mm)'],
+    inStock: true,
+    stockQuantity: 34,
+    artisanOrigin: 'Rishikesh & Kochi',
+    highlights: [
+      'Zero PVC, TPE, or synthetic chemical adhesives',
+      'Includes woven organic cotton carry strap',
+      'Naturally antimicrobial & odour-resistant surface'
+    ],
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-fit-02',
+    name: 'Hammered Pure Tamba Copper Hydration Flask (1L)',
+    brand: 'Prana Earth Atelier',
+    category: 'fitness',
+    subCategory: 'Hydration & Copperware',
+    tagline: '99.7% pure food-grade copper Ayurvedic vessel with leakproof seal',
+    description:
+      'Hand-hammered single-sheet pure copper water bottle with food-grade silicone washer cap for spill-free studio and travel hydration.',
+    originalPrice: 1999,
+    discountPrice: 1299,
+    discountPercent: 35,
+    rating: 4.8,
+    reviewCount: 267,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200',
+    badge: 'Pure Tamba',
+    sizes: ['1000 ml'],
+    inStock: true,
+    stockQuantity: 52,
+    artisanOrigin: 'Moradabad, Uttar Pradesh',
+    highlights: [
+      'Joint-free spun pure copper body',
+      'Natural Ayurvedic Tamra Jal trace mineral infusion',
+      'Recyclable kraft gift cylinder'
+    ],
+    isBudgetFriendly: true,
+    isNewArrival: true
+  },
+
+  // 11. GOURMET PANTRY (ESSENTIALS)
+  {
+    id: 'vyo-ess-01',
+    name: 'A2 Gir Cow Bilona Ashwagandha Cultured Ghee',
+    brand: 'Vedic Harvest Reserve',
+    category: 'essentials',
+    subCategory: 'A2 Ghee & Elixirs',
+    tagline: 'Slow-churned wooden bilona cultured ghee infused with Nagori ashwagandha',
+    description:
+      'Prepared in small batches from grass-fed Gir cow curd hand-churned in clay pots before sunrise, gently infused with restorative root botanicals.',
+    originalPrice: 2299,
+    discountPrice: 1599,
+    discountPercent: 30,
+    rating: 4.9,
+    reviewCount: 319,
+    images: [
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200',
+    badge: 'Bilona Method',
+    sizes: ['500ml Glass Jar'],
+    inStock: true,
+    stockQuantity: 44,
+    artisanOrigin: 'Satara, Maharashtra',
+    highlights: [
+      'Traditional curd-churned bilona process (not cream-separated)',
+      'Lab-tested A2 beta-casein purity',
+      'Amber UV-protected glass jar'
+    ],
+    featured: true,
+    isBestseller: true
+  },
+  {
+    id: 'vyo-ess-02',
+    name: 'Pampore GI-Tagged Grade-A1 Mongra Saffron',
+    brand: 'Vedic Harvest Reserve',
+    category: 'essentials',
+    subCategory: 'Spices & Saffron',
+    tagline: 'Pure crimson stigma strands from the autumn harvest in Pampore, Kashmir',
+    description:
+      'Hand-picked Grade-A1 Mongra kesar containing only deep-red stigma tips for rich colour, floral aroma, and potent crocin concentration.',
+    originalPrice: 1850,
+    discountPrice: 1299,
+    discountPercent: 30,
+    rating: 4.9,
+    reviewCount: 254,
+    images: [
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200',
+    badge: 'GI Certified',
+    sizes: ['2g Keepsake Tin', '5g Reserve Tin'],
+    inStock: true,
+    stockQuantity: 60,
+    artisanOrigin: 'Pampore, Kashmir',
+    highlights: [
+      'ISO 3632 Category-I certified crocin > 240',
+      'Zero yellow styles or artificial dye',
+      'Airtight brass-finish apothecary tin'
+    ],
+    isBudgetFriendly: true,
+    isTrending: true
+  },
+
+  // 12. GIFTS & HAMPERS
+  {
+    id: 'vyo-gift-01',
+    name: 'The Royal Heritage Festive Keepsake Trunk',
+    brand: 'VYORA Atelier Gifting',
+    category: 'gifting',
+    subCategory: 'Festive Trunks',
+    tagline: 'Handcrafted velvet trunk with brass diya, Assam oudh candle & Darjeeling tea',
+    description:
+      'An opulent gifting chest curated for weddings, Diwali, and housewarmings—housing twin Moradabad brass diyas, a hand-poured sandalwood-oudh soy candle, 100g Darjeeling first flush tea, and roasted Kashmiri almonds.',
+    originalPrice: 6999,
+    discountPrice: 4499,
+    discountPercent: 36,
+    rating: 4.9,
+    reviewCount: 198,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200',
+    badge: 'Luxury Trunk',
+    sizes: ['4-Piece Curated Trunk'],
+    inStock: true,
+    stockQuantity: 27,
+    artisanOrigin: 'Pune & Pan-India Guilds',
+    highlights: [
+      'Reusable heirloom velvet & brass-clasped keepsake trunk',
+      'Includes personalized wax-sealed gold foil note card',
+      'Direct insured delivery across India'
+    ],
+    featured: true,
+    isBestseller: true,
+    isTrending: true
+  },
+  {
+    id: 'vyo-gift-02',
+    name: 'Serene Sanctuary Spa & Botanical Gift Box',
+    brand: 'VYORA Atelier Gifting',
+    category: 'gifting',
+    subCategory: 'Wellness Hampers',
+    tagline: 'Kumkumadi trial elixir, Pushkar rose mist & handwoven khadi towel',
+    description:
+      'Thoughtfully composed wellness box bringing together Kottakkal botanical skincare and a handloom organic cotton facial towel in a rigid gold-embossed box.',
+    originalPrice: 3999,
+    discountPrice: 2599,
+    discountPercent: 35,
+    rating: 4.8,
+    reviewCount: 136,
+    images: [
+      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200'
+    ],
+    primaryImage:
+      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200',
+    sizes: ['3-Piece Wellness Box'],
+    inStock: true,
+    stockQuantity: 31,
+    artisanOrigin: 'Pune, Maharashtra',
+    highlights: [
+      'Travel-friendly apothecary glass bottles',
+      '100% pure unbleached khadi cotton waffle towel',
+      'Ready-to-gift satin ribbon packaging'
+    ],
+    isNewArrival: true
+  }
+];

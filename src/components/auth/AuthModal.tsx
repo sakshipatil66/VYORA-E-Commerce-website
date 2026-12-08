@@ -3,7 +3,7 @@ import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Phone, UserRound, X } from 
 import { useStore } from '../../context/StoreContext';
 
 export const AuthModal: React.FC = () => {
-  const { isAuthModalOpen, setIsAuthModalOpen, currentUser, authenticateUser } = useStore();
+  const { isAuthModalOpen, setIsAuthModalOpen, currentUser, authenticateUser, activePage, setActivePage } = useStore();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [identity, setIdentity] = useState('');
   const [name, setName] = useState('');
@@ -13,6 +13,13 @@ export const AuthModal: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isAuthModalOpen) return null;
+
+  const closeAuthModal = () => {
+    setIsAuthModalOpen(false);
+    if (!currentUser && activePage === 'login') {
+      setActivePage('home');
+    }
+  };
 
   const changeMode = () => {
     setMode((current) => current === 'signin' ? 'signup' : 'signin');
@@ -67,7 +74,7 @@ export const AuthModal: React.FC = () => {
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 sm:items-center"
       role="presentation"
       onMouseDown={(event) => {
-        if (currentUser && event.target === event.currentTarget) setIsAuthModalOpen(false);
+        if (event.target === event.currentTarget) closeAuthModal();
       }}
     >
       <section
@@ -77,16 +84,14 @@ export const AuthModal: React.FC = () => {
         className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] shadow-2xl"
       >
         <div className="relative bg-[#4A0E17] px-7 pb-7 pt-8 text-white">
-          {currentUser && (
-            <button
-              type="button"
-              onClick={() => setIsAuthModalOpen(false)}
-              aria-label="Close sign in"
-              className="absolute right-4 top-4 rounded-full p-2 text-rose-200 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={closeAuthModal}
+            aria-label="Close sign in"
+            className="absolute right-4 top-4 rounded-full p-2 text-rose-200 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
           <div className="mb-6 flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5B112B] font-serif text-lg font-bold text-[#D4AF37]">V</div>
             <span className="font-serif text-lg font-bold tracking-tight">VYORA</span>

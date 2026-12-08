@@ -177,7 +177,7 @@
 
 .vyora-admin-shell main th {
   border-color: var(--admin-border);
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.08em;
 }
 
@@ -235,15 +235,6 @@
 }
 
 
-/* Remove decorative separators from CMS cards and lists; keep table rules. */
 .vyora-admin-shell main tbody.divide-y > :not([hidden]) ~ :not([hidden]) {
   border-color: #eee6df !important;
-}
-
-.vyora-admin-shell main :is(article, section) > div.border-b {
-  border-bottom-width: 0 !important;
-}
-
-.vyora-admin-shell main :is(article, section) > div.border-t {
-  border-top-width: 0 !important;
 }

@@ -103,7 +103,7 @@ export const OrderTrackingPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
+      <nav className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900">
           Home
         </button>
@@ -121,9 +121,9 @@ export const OrderTrackingPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="break-all font-serif text-xl font-bold text-neutral-900 sm:text-2xl">
+              <h1 className="break-all font-serif text-xl font-bold text-neutral-900 sm:text-2xl">
                 Tracking Order #{order.id}
-              </span>
+              </h1>
               <span
                 className={`text-xs uppercase font-bold px-2 py-0.5 rounded border ${
                   isCancelled
@@ -204,9 +204,9 @@ export const OrderTrackingPage: React.FC = () => {
                     >
                       <Icon className="w-4 h-4" />
                     </div>
-                    <h5 className={`text-xs font-bold mt-2.5 ${isCompleted || isCurrent ? 'text-neutral-900' : 'text-neutral-400'}`}>
+                    <h2 className={`text-xs font-bold mt-2.5 ${isCompleted || isCurrent ? 'text-neutral-900' : 'text-neutral-400'}`}>
                       {step.label}
-                    </h5>
+                    </h2>
                     <p className="text-[10px] text-neutral-500 mt-0.5 leading-tight max-w-[120px]">
                       {step.desc}
                     </p>
@@ -241,15 +241,15 @@ export const OrderTrackingPage: React.FC = () => {
         {/* Courier Shipment History */}
         {shipmentHistory.length > 0 && (
           <div className="border-t border-[#EBE4DD] pt-5 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#7A1438]">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#7A1438]">
               Shipment Tracking History
-            </h3>
+            </h2>
             <div className="space-y-2 rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/60 p-4">
               {shipmentHistory
                 .slice()
                 .reverse()
                 .map((ev) => (
-                  <div key={ev.id} className="flex items-start justify-between gap-3 text-xs">
+                  <div key={ev.id} className="flex flex-wrap items-start justify-between gap-2 text-xs">
                     <div>
                       <span className="font-semibold text-neutral-900">
                         {ev.shipmentStatus.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
@@ -276,9 +276,9 @@ export const OrderTrackingPage: React.FC = () => {
           <div className="border-t border-[#EBE4DD] pt-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#7A1438]">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#7A1438]">
                   Returns &amp; Refunds
-                </h3>
+                </h2>
                 <p className="text-xs text-neutral-500 mt-0.5">{eligibility.reason}</p>
               </div>
               {eligibility.eligible && (

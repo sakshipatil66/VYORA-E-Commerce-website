@@ -584,7 +584,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto w-full max-w-xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7"
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7"
           >
             <form onSubmit={(e) => void handleSubmitRefund(e)} className="space-y-4">
               <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
@@ -637,7 +637,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                       <p className="mt-0.5 break-all font-mono text-[10px] text-[#7c6a61]">{selectedOrderSummary.paymentId ? `Ref ${selectedOrderSummary.paymentId}` : 'No gateway payment reference'}</p>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-white/80 p-3">
+                  <div className="grid grid-cols-1 gap-2 rounded-lg bg-white/80 p-3 sm:grid-cols-3">
                   <div>
                     <span className="text-[10px] uppercase tracking-[.08em] text-[#96847a]">Order Paid</span>
                     <p className="mt-0.5 font-mono font-bold text-[#3d302b]">

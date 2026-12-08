@@ -295,9 +295,9 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       {/* Helpful Footer CTA */}
       <div className="rounded-2xl bg-[#F6EFE9] border border-[#E5D9CE] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h3 className="font-serif text-base sm:text-lg font-bold text-neutral-900">
+          <h2 className="font-serif text-base sm:text-lg font-bold text-neutral-900">
             Have a question for our Pune Concierge Desk?
-          </h3>
+          </h2>
           <p className="text-xs text-neutral-600">
             Reach out to VYORA Customer Support in Pune, Maharashtra, India or browse our interactive FAQ guide.
           </p>

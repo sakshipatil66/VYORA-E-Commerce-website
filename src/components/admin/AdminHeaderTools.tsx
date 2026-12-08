@@ -8,7 +8,7 @@ export const AdminNotificationButton: React.FC<{ user: User | null; unreadCount:
   if(!canSee)return null;
   return <button type="button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} title="Open Smart Alerts" onClick={() => onNavigate('notifications')} className="relative rounded-full border border-[#E8DDD5] p-2.5 text-[#5B112B] hover:bg-[#F6F1EC]">
     <Bell className="h-4 w-4" />
-    {unreadCount > 0 && <span className="absolute -right-1 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#742D49] px-1 text-[8px] font-bold text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+    {unreadCount > 0 && <span className="absolute -right-1 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#742D49] px-1 text-[10px] font-bold text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
   </button>;
 };
 
@@ -28,7 +28,7 @@ export const AdminGlobalSearch: React.FC<{ user: User|null; onSelect: (result: {
         {query&&<button type="button" onClick={()=>{setQuery('');setOpen(false)}} aria-label="Clear search"><X size={12}/></button>}
         {mobileOpen&&<button type="button" onClick={()=>{setMobileOpen(false);setOpen(false);}} aria-label="Close search" className="sm:hidden"><X size={15}/></button>}
       </div>
-      {open&&<div className="absolute right-0 z-50 mt-2 w-full overflow-hidden rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] shadow-2xl sm:w-80">{loading?<p className="p-4 text-xs text-[#88786e]">Searching…</p>:error?<p role="alert" className="p-4 text-xs text-rose-700">{error}</p>:results.length?results.map((result,index)=><button key={`${result.type}-${result.id}-${index}`} type="button" onClick={()=>{onSelect(result);setOpen(false);setMobileOpen(false);setQuery('');}} className="flex w-full items-center justify-between gap-3 border-b border-[#f0e9e2] px-4 py-3 text-left hover:bg-[#fbf6f0]"><span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#49352f]">{result.label}</span>{result.detail&&<span className="block truncate text-[10px] text-[#88786e]">{result.detail}</span>}</span><span className="rounded-full bg-[#f4ede6] px-2 py-1 text-[9px] text-[#795d55]">{result.type}</span></button>):<p className="p-4 text-xs text-[#88786e]">No authorized matches.</p>}</div>}
+      {open&&<div className="absolute right-0 z-50 mt-2 w-full overflow-hidden rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] shadow-2xl sm:w-80">{loading?<p className="p-4 text-xs text-[#88786e]">Searching…</p>:error?<p role="alert" className="p-4 text-xs text-rose-700">{error}</p>:results.length?results.map((result,index)=><button key={`${result.type}-${result.id}-${index}`} type="button" onClick={()=>{onSelect(result);setOpen(false);setMobileOpen(false);setQuery('');}} className="flex w-full items-center justify-between gap-3 border-b border-[#f0e9e2] px-4 py-3 text-left hover:bg-[#fbf6f0]"><span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#49352f]">{result.label}</span>{result.detail&&<span className="block truncate text-[10px] text-[#88786e]">{result.detail}</span>}</span><span className="rounded-full bg-[#f4ede6] px-2 py-1 text-[10px] text-[#795d55]">{result.type}</span></button>):<p className="p-4 text-xs text-[#88786e]">No authorized matches.</p>}</div>}
     </div>
   </>;
 };

@@ -18,6 +18,7 @@ import {
   MapPin
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { api } from '../../lib/api';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { Review } from '../../types';
@@ -45,6 +46,7 @@ export const ProductDetailPage: React.FC = () => {
     toggleCompare,
     isInCompare,
     recentlyViewedIds,
+    currentUser,
     addToast
   } = useStore();
 
@@ -115,11 +117,59 @@ export const ProductDetailPage: React.FC = () => {
     ]
   );
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
-  const [newReviewAuthor, setNewReviewAuthor] = useState('');
+  const [newReviewAuthor, setNewReviewAuthor] = useState(currentUser?.name || '');
   const [newReviewCity, setNewReviewCity] = useState('Pune, Maharashtra, India');
   const [newReviewRating, setNewReviewRating] = useState(5);
   const [newReviewTitle, setNewReviewTitle] = useState('');
   const [newReviewText, setNewReviewText] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const [helpfulVotedIds, setHelpfulVotedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    let active = true;
+    const baseReviews = product.reviews && product.reviews.length > 0 ? product.reviews : [];
+    setReviewsList(baseReviews);
+    api
+      .productReviews(product.id)
+      .then((res) => {
+        if (!active) return;
+        const dbReviews = res.reviews || [];
+        const dbIds = new Set(dbReviews.map((item) => item.id));
+        const merged = [...dbReviews, ...baseReviews.filter((item) => !dbIds.has(item.id))];
+        setReviewsList(
+          merged.length > 0
+            ? merged
+            : [
+                {
+                  id: 'r-seed-01',
+                  userName: 'Ananya Kulkarni',
+                  userCity: 'Pune, Maharashtra, India',
+                  rating: 5,
+                  date: '12 Oct 2026',
+                  title: 'Remarkable authenticity & Pune priority delivery',
+                  comment:
+                    'Arrived in Pune, Maharashtra, India the very next afternoon in a protective box with authenticity certification. Exceptional craftsmanship.',
+                  verifiedPurchase: true,
+                  helpfulCount: 24
+                }
+              ]
+        );
+      })
+      .catch(() => {
+        // Keep bundled curated reviews when API returns no extra entries
+      });
+    return () => {
+      active = false;
+    };
+  }, [product?.id]);
+
+  useEffect(() => {
+    if (currentUser?.name && !newReviewAuthor) {
+      setNewReviewAuthor(currentUser.name);
+    }
+  }, [currentUser?.name, newReviewAuthor]);
 
   if (!product) {
     return (
@@ -180,27 +230,69 @@ export const ProductDetailPage: React.FC = () => {
     addToast('Product link & details copied to clipboard!');
   };
 
-  const handleAddReview = (e: React.FormEvent) => {
+  const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReviewAuthor || !newReviewText) return;
-    const newRev: Review = {
-      id: `rev-${Date.now()}`,
-      userName: newReviewAuthor,
-      userCity: newReviewCity || 'Pune, Maharashtra, India',
-      rating: newReviewRating,
-      date: 'Just now',
-      title: newReviewTitle || 'Verified Patron Experience',
-      comment: newReviewText,
-      verifiedPurchase: true,
-      helpfulCount: 1
-    };
-    setReviewsList([newRev, ...reviewsList]);
-    setIsWriteReviewOpen(false);
-    setNewReviewAuthor('');
-    setNewReviewCity('Pune, Maharashtra, India');
-    setNewReviewTitle('');
-    setNewReviewText('');
-    addToast('Thank you! Your verified review has been published.');
+    if (!product || submittingReview) return;
+    if (!newReviewAuthor.trim() || newReviewText.trim().length < 10) {
+      setReviewError('Please enter your name and at least 10 characters in your review.');
+      return;
+    }
+    setReviewError('');
+    setSubmittingReview(true);
+    try {
+      const response = await api.createProductReview({
+        productId: product.id,
+        userName: newReviewAuthor.trim(),
+        userCity: newReviewCity.trim() || 'Pune, Maharashtra, India',
+        rating: newReviewRating,
+        title: newReviewTitle.trim() || 'Patron Experience',
+        comment: newReviewText.trim()
+      });
+      if (response.review.status === 'approved') {
+        setReviewsList((prev) => [response.review, ...prev.filter((r) => r.id !== response.review.id)]);
+      }
+      setIsWriteReviewOpen(false);
+      setNewReviewTitle('');
+      setNewReviewText('');
+      addToast(response.moderationMessage || 'Thank you! Your review has been received.');
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Could not submit your review. Please try again.');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const handleMarkHelpful = async (reviewId: string) => {
+    if (helpfulVotedIds.includes(reviewId)) {
+      addToast('You have already marked this review as helpful.');
+      return;
+    }
+    setHelpfulVotedIds((prev) => [...prev, reviewId]);
+    if (reviewId.startsWith('r-seed-') || reviewId.startsWith('rev-seed')) {
+      setReviewsList((prev) =>
+        prev.map((item) =>
+          item.id === reviewId ? { ...item, helpfulCount: item.helpfulCount + 1 } : item
+        )
+      );
+      addToast('Thank you for your feedback!');
+      return;
+    }
+    try {
+      const res = await api.markReviewHelpful(reviewId);
+      setReviewsList((prev) =>
+        prev.map((item) =>
+          item.id === reviewId ? { ...item, helpfulCount: res.helpfulCount } : item
+        )
+      );
+      addToast('Thank you for your feedback!');
+    } catch {
+      setReviewsList((prev) =>
+        prev.map((item) =>
+          item.id === reviewId ? { ...item, helpfulCount: item.helpfulCount + 1 } : item
+        )
+      );
+      addToast('Thank you for your feedback!');
+    }
   };
 
   // Frequently Bought Together Items
@@ -328,9 +420,9 @@ export const ProductDetailPage: React.FC = () => {
               </span>
               <span className="font-mono text-[11px] text-neutral-500">ID: {product.id}</span>
             </div>
-            <h4 className="font-serif text-base font-bold text-neutral-900">
+            <h2 className="font-serif text-base font-bold text-neutral-900">
               Direct from {product.artisanOrigin || 'Master Guild Artisans of India'}
-            </h4>
+            </h2>
             <p className="text-xs text-neutral-600 leading-relaxed font-light">
               {product.description}
             </p>
@@ -585,9 +677,9 @@ export const ProductDetailPage: React.FC = () => {
             <Sparkles className="w-4 h-4" />
             <span>Complete The Ensemble</span>
           </div>
-          <h3 className="font-serif text-lg font-bold text-neutral-900 mb-4">
+          <h2 className="font-serif text-lg font-bold text-neutral-900 mb-4">
             Frequently Bought Together (Save Extra ₹{bundleSavings})
-          </h3>
+          </h2>
 
           <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
             <div className="flex flex-wrap items-center gap-4">
@@ -650,14 +742,14 @@ export const ProductDetailPage: React.FC = () => {
       {/* Product Highlights & Specifications */}
       <div className="mt-16 pt-12 border-t border-[#EBE4DD] space-y-10">
         <div>
-          <h3 className="font-serif text-xl font-bold text-neutral-900 mb-4">
+          <h2 className="font-serif text-xl font-bold text-neutral-900 mb-4">
             Highlights & Craft Specifications
-          </h3>
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white p-6 rounded-xl border border-[#EBE4DD]">
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#7A1438] mb-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A1438] mb-3">
                 Key Details & Dimensions
-              </h4>
+              </h3>
               <ul className="space-y-2 text-xs text-neutral-700">
                 {product.highlights.map((h, i) => (
                   <li key={i} className="flex items-start gap-2">
@@ -680,9 +772,9 @@ export const ProductDetailPage: React.FC = () => {
               </ul>
             </div>
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#7A1438] mb-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A1438] mb-3">
                 Preservation & Care
-              </h4>
+              </h3>
               <ul className="space-y-2 text-xs text-neutral-700">
                 {(
                   product.careInstructions || [
@@ -719,9 +811,9 @@ export const ProductDetailPage: React.FC = () => {
               <HelpCircle className="w-4 h-4" />
               <span>Questions & Answers</span>
             </div>
-            <h4 className="font-serif text-lg font-bold text-neutral-900">
+            <h2 className="font-serif text-lg font-bold text-neutral-900">
               Patron Inquiries about this Creation
-            </h4>
+            </h2>
             <div className="space-y-3 divide-y divide-[#F3ECE7]">
               {product.qaList.map((qa) => (
                 <div key={qa.id} className="pt-3 first:pt-0 space-y-1 text-xs">
@@ -740,15 +832,18 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Customer Reviews & Ratings Module */}
         <div>
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div>
-              <h3 className="font-serif text-xl font-bold text-neutral-900">
+              <h2 className="font-serif text-xl font-bold text-neutral-900">
                 Patron Reviews ({reviewsList.length})
-              </h3>
+              </h2>
               <p className="text-xs text-neutral-500">Verified experiences from real collectors</p>
             </div>
             <button
-              onClick={() => setIsWriteReviewOpen(true)}
+              onClick={() => {
+                setReviewError('');
+                setIsWriteReviewOpen(true);
+              }}
               className="py-2 px-4 text-xs font-semibold text-[#5B112B] bg-[#F3ECE7] hover:bg-[#5B112B] hover:text-white rounded-md transition-colors cursor-pointer"
             >
               Write a Review
@@ -757,10 +852,10 @@ export const ProductDetailPage: React.FC = () => {
 
           {isWriteReviewOpen && (
             <div className="mb-6 p-6 bg-white rounded-xl border border-[#EBE4DD] space-y-4 shadow-sm">
-              <h4 className="font-serif text-base font-bold text-[#4A0E17]">
+              <h3 className="font-serif text-base font-bold text-[#4A0E17]">
                 Share Your Experience with {product.name}
-              </h4>
-              <form onSubmit={handleAddReview} className="space-y-3">
+              </h3>
+              <form onSubmit={(e) => void handleAddReview(e)} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-semibold text-neutral-700 block mb-1">
@@ -832,9 +927,16 @@ export const ProductDetailPage: React.FC = () => {
                   />
                 </div>
 
+                {reviewError && (
+                  <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                    {reviewError}
+                  </p>
+                )}
+
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
+                    disabled={submittingReview}
                     onClick={() => setIsWriteReviewOpen(false)}
                     className="py-2 px-4 text-xs text-neutral-600 hover:text-neutral-900 cursor-pointer"
                   >
@@ -842,9 +944,10 @@ export const ProductDetailPage: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    className="py-2 px-5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors cursor-pointer"
+                    disabled={submittingReview}
+                    className="py-2 px-5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    Publish Review
+                    {submittingReview ? 'Submitting…' : 'Publish Review'}
                   </button>
                 </div>
               </form>
@@ -857,8 +960,8 @@ export const ProductDetailPage: React.FC = () => {
                 key={rev.id}
                 className="p-5 bg-white rounded-xl border border-[#EBE4DD] space-y-2"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="flex">
                       {[...Array(rev.rating)].map((_, idx) => (
                         <Star key={idx} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -871,8 +974,8 @@ export const ProductDetailPage: React.FC = () => {
 
                 <p className="text-xs text-neutral-700 leading-relaxed font-light">{rev.comment}</p>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[#F3ECE7] text-[11px] text-neutral-500">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F3ECE7] text-[11px] text-neutral-500">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-neutral-900">{rev.userName}</span>
                     <span>·</span>
                     <span>{rev.userCity}</span>
@@ -886,8 +989,13 @@ export const ProductDetailPage: React.FC = () => {
                     )}
                   </div>
                   <button
-                    onClick={() => addToast('Thank you for your feedback!')}
-                    className="text-[11px] hover:text-neutral-900 cursor-pointer"
+                    type="button"
+                    onClick={() => void handleMarkHelpful(rev.id)}
+                    className={`text-[11px] cursor-pointer transition-colors ${
+                      helpfulVotedIds.includes(rev.id)
+                        ? 'font-semibold text-[#5B112B]'
+                        : 'hover:text-neutral-900'
+                    }`}
                   >
                     Helpful ({rev.helpfulCount})
                   </button>

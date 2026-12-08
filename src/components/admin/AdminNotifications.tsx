@@ -116,7 +116,7 @@ export const AdminNotifications: React.FC<Props> = ({ onUnreadCountChange, onNav
                   <span className="block truncate text-xs font-semibold text-[#32101E]">{item.title}</span>
                   <span className="mt-1 block truncate text-[10px] text-[#755f56]">{item.message}</span>
                 </span>
-                <span className="shrink-0 text-[9px] text-[#9a897f]">{dateLabel(item.createdAt)}</span>
+                <span className="shrink-0 text-[10px] text-[#9a897f]">{dateLabel(item.createdAt)}</span>
               </button>
             ))}
           </div>
@@ -181,8 +181,8 @@ export const AdminNotifications: React.FC<Props> = ({ onUnreadCountChange, onNav
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-semibold text-[#32101E]">{item.title}</h3>
-                      {!item.isRead && <span className="rounded-full bg-[#f5e8ec] px-2 py-0.5 text-[9px] font-bold uppercase text-[#742D49]">New</span>}
-                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold capitalize ${severityClass(item.severity)}`}>{item.severity}</span>
+                      {!item.isRead && <span className="rounded-full bg-[#f5e8ec] px-2 py-0.5 text-[10px] font-bold uppercase text-[#742D49]">New</span>}
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${severityClass(item.severity)}`}>{item.severity}</span>
                     </div>
                     <p className="mt-1 text-xs leading-5 text-[#755f56]">{item.message}</p>
                     <p className="mt-2 text-[10px] text-[#a08e83]">{dateLabel(item.createdAt)}</p>

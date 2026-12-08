@@ -79,9 +79,9 @@ export const FAQPage: React.FC = () => {
                   <span className="text-[10px] uppercase font-bold text-[#7A1438] block mb-1">
                     {faq.category}
                   </span>
-                  <h3 className="font-serif text-sm sm:text-base font-bold text-neutral-900">
+                  <h2 className="font-serif text-sm sm:text-base font-bold text-neutral-900">
                     {faq.question}
-                  </h3>
+                  </h2>
                 </div>
                 <div className="p-1 rounded-full bg-[#FAF7F5] text-neutral-500 shrink-0">
                   {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}

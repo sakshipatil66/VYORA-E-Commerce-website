@@ -87,6 +87,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
   const [draft, setDraft] = useState<OrderShipmentInfo>({});
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const orders = data?.shipments || [];
   const stats = data?.stats;
@@ -117,6 +118,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
   );
 
   const openEditor = (order: Order) => {
+    setFormError('');
     setSelectedOrderId(order.id);
     setDraft({
       courierName: order.shipment?.courierName || order.courierName || '',
@@ -172,8 +174,9 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
       (value) => value !== undefined && Number.isFinite(value) && value > 0
     );
 
+    setFormError('');
     if (hasPackageDetails && !hasCompletePackageDetails) {
-      window.alert('Please enter all four package measurements with values greater than zero, or leave all four blank.');
+      setFormError('Please enter all four package measurements with values greater than zero, or leave all four blank.');
       return;
     }
 
@@ -186,7 +189,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
     ].includes(nextStatus);
 
     if (requiresCourierDetails && (!draft.courierName?.trim() || !draft.trackingNumber?.trim())) {
-      window.alert('Please enter the Courier Partner and AWB / Tracking Number before updating this shipment status.');
+      setFormError('Please enter the Courier Partner and AWB / Tracking Number before updating this shipment status.');
       return;
     }
 
@@ -194,11 +197,14 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
     try {
       const ok = await onUpdateShipment(selectedOrder.id, draft);
       if (ok) {
+        setFormError('');
         setSelectedOrderId(null);
+      } else {
+        setFormError('Shipment update could not be saved. Please review the details and try again.');
       }
     } catch (error) {
       console.error('Shipment update failed:', error);
-      window.alert('Shipment update failed. Please try again.');
+      setFormError(error instanceof Error ? error.message : 'Shipment update failed. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -215,7 +221,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
   return (
     <>
       {/* KPI Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
+      <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
         <article className={`${cardClass} p-5`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Shipments</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">{loading && !stats ? '—' : shipmentCounts.total}</p>
@@ -436,14 +442,14 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto w-full max-w-2xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">
                   Consignment management
                 </p>
-                <h3 className="mt-1 font-serif text-2xl text-[#341016]">Order #{selectedOrder.id}</h3>
+                <h2 className="mt-1 font-serif text-2xl text-[#341016]">Order #{selectedOrder.id}</h2>
                 <p className="mt-1 text-xs text-[#806f65]">
                   {selectedOrder.shippingAddress.fullName} · {selectedOrder.shippingAddress.street},{' '}
                   {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state}{' '}
@@ -596,6 +602,12 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                   />
                 </label>
               </div>
+
+              {formError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                  {formError}
+                </p>
+              )}
 
               {selectedOrder.status !== 'cancelled' && (
                 <div className="flex justify-end gap-2 border-t border-[#eee4dc] pt-4">

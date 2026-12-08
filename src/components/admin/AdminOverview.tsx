@@ -389,7 +389,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       </section>
 
       {/* Primary KPI Row */}
-      <section className="admin-kpi-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <section className="admin-kpi-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {primaryKpis.map(({ label, value, note, icon: Icon, tone, delta, onClick }) => {
           const content = <>
             <div className="flex items-start justify-between gap-3">
@@ -440,14 +440,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   <defs><linearGradient id="overviewRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8D4054" stopOpacity=".5"/><stop offset="100%" stopColor="#C5A46D" stopOpacity=".16"/></linearGradient></defs>
                   {[0, 1, 2, 3, 4].map((step) => {
                     const y = 32 + step * 39.5;
-                    return <g key={step}><line x1="48" x2="980" y1={y} y2={y} stroke="#eee4dc" strokeDasharray={step === 4 ? undefined : '3 5'}/><text x="40" y={y + 4} textAnchor="end" fill="#9a877d" className="text-[24px] sm:text-[11px]">{money(maxBucketRevenue * (4 - step) / 4)}</text></g>;
+                    return <g key={step}><line x1="48" x2="980" y1={y} y2={y} stroke="#eee4dc" strokeDasharray={step === 4 ? undefined : '3 5'}/><text x="40" y={y + 4} textAnchor="end" fill="#9a877d" fontSize={12}>{money(maxBucketRevenue * (4 - step) / 4)}</text></g>;
                   })}
                   {revenueAreaPath && <path d={revenueAreaPath} fill="url(#overviewRevenueFill)"/>}
                   {chartPoints.length > 1 && <path d={revenueLinePath} fill="none" stroke="#5B112B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>}
                   {chartPoints.length > 1 && <path d={collectedLinePath} fill="none" stroke="#758C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>}
                   {chartPoints.map((point, index) => (point.orderRevenue > 0 || point.collectedRevenue > 0) && <circle key={point.key} cx={point.x} cy={point.y} r="4" fill="#C5A46D" stroke="#fff" strokeWidth="2" tabIndex={0} role="img" aria-label={`${point.label}: ${money(point.orderRevenue)} revenue`} onMouseEnter={() => setActiveRevenuePoint(index)} onMouseLeave={() => setActiveRevenuePoint((active) => active === index ? null : active)} onFocus={() => setActiveRevenuePoint(index)} onBlur={() => setActiveRevenuePoint((active) => active === index ? null : active)}><title>{`${point.label}: ${money(point.orderRevenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title></circle>)}
                 </svg>
-              <div className="-mt-1 flex justify-between gap-2 px-2 pt-2 text-[9px] text-[#897970]">
+              <div className="-mt-1 flex justify-between gap-2 px-2 pt-2 text-[10px] text-[#897970]">
                   {chartPoints.filter((_, index) => index % revenueLabelInterval === 0 || index === chartPoints.length - 1).map((point) => <span key={point.key} className="truncate">{point.label}</span>)}
                 </div>
               </div>
@@ -476,7 +476,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             <span className="text-[10px] font-semibold text-[#8b7a71]">{money(categoryTotal)} total</span>
           </div>
 
-          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100" transform="rotate(-90 60 60)"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71] text-[7px]">CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] text-[9px] font-semibold">{money(categoryTotal)}</text></svg><div className="min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="hidden shrink-0 text-[#8b7a71] sm:inline">{money(item.revenue)}</span></div>)}</div></div>}
+          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100" transform="rotate(-90 60 60)"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71]" fontSize={7.5}>CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] font-semibold" fontSize={10}>{money(categoryTotal)}</text></svg><div className="min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="hidden shrink-0 text-[#8b7a71] sm:inline">{money(item.revenue)}</span></div>)}</div></div>}
         </div>
         {recentActivity || <div className={`${cardClass} p-5`}><h3 className="font-serif text-xl text-[#3b191e]">Recent activity</h3><p className="mt-3 text-xs text-[#928178]">Activity is not available for your current permissions.</p></div>}
       </section>

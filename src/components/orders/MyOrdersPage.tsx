@@ -150,7 +150,7 @@ export const MyOrdersPage: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center mx-auto">
             <Package className="w-7 h-7" />
           </div>
-          <h3 className="font-serif text-lg font-bold text-neutral-900">No orders found</h3>
+          <h2 className="font-serif text-lg font-bold text-neutral-900">No orders found</h2>
           <p className="text-xs text-neutral-500">You haven&apos;t placed any orders in this category yet.</p>
           <button
             onClick={() => setActivePage('shop')}
@@ -245,7 +245,7 @@ export const MyOrdersPage: React.FC = () => {
                             className="w-16 h-20 object-cover rounded-md bg-[#FAF7F5] shrink-0"
                           />
                           <div>
-                            <h4 className="text-sm font-semibold text-neutral-900">{it.name}</h4>
+                            <h2 className="text-sm font-semibold text-neutral-900">{it.name}</h2>
                             {/* Zero-Pill discipline: unboxed metadata */}
                             <div className="flex items-center gap-2 text-xs text-neutral-500 mt-1">
                               <span>Qty: {it.quantity}</span>

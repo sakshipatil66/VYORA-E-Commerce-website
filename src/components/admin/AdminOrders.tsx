@@ -147,6 +147,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [cancellationRequests, setCancellationRequests] = useState<{ id: string; order_id: string; reason: string; status: string; created_at: string; customer_name?: string; customer_email?: string }[]>([]);
   const [cancellationAction, setCancellationAction] = useState('');
+  const [cancellationError, setCancellationError] = useState('');
   const [rejectCancellationTarget, setRejectCancellationTarget] = useState<{ id: string; order_id: string } | null>(null);
 
   const refreshCancellationRequests = async () => {
@@ -159,13 +160,14 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const decideCancellation = async (requestId: string, orderId: string, decision: 'approve' | 'reject', note = '') => {
     if (decision === 'reject' && note.trim().length < 3) return;
     setCancellationAction(requestId);
+    setCancellationError('');
     try {
       await api.decideCancellationRequest(requestId, decision, note);
       if (decision === 'approve') await onUpdateStatus(orderId, 'cancelled');
       await refreshCancellationRequests();
       if (decision === 'reject') setRejectCancellationTarget(null);
     } catch (error) {
-      window.alert(`Could not ${decision} cancellation: ${(error as Error).message}`);
+      setCancellationError(`Could not ${decision} cancellation: ${(error as Error).message}`);
     } finally { setCancellationAction(''); }
   };
 
@@ -326,6 +328,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
           <div className="mx-4 mb-4 rounded-2xl bg-[#faf5f1] p-4 sm:mx-6">
             <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#9A7555]">Customer requests</p>
             <h3 className="mt-1 font-serif text-lg text-[#32101E]">Pending cancellations</h3>
+            {cancellationError && (
+              <p role="alert" className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {cancellationError}
+              </p>
+            )}
             <div className="mt-3 grid gap-2">
               {cancellationRequests.filter((request) => request.status === 'pending').map((request) => (
                 <div key={request.id} className="flex flex-col gap-3 rounded-xl bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -465,7 +472,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                     <td className="px-4 py-3.5">
                       <p className="font-medium text-[#55463f]">{order.paymentMethod}</p>
                       <span
-                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           order.paymentStatus === 'Paid'
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-amber-50 text-amber-800'
@@ -600,7 +607,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto w-full max-w-4xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-6"
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-6"
           >
             {/* Header */}
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">

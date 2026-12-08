@@ -355,7 +355,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         </button>
       </section>
 
-      {summary && <section className={cardClass + ' grid min-w-0 gap-5 p-5 md:grid-cols-[auto_1fr] md:items-center'}><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#89786e]">Inventory health</p><h2 className="mt-1 font-serif text-xl text-[#3b191e]">Stock distribution</h2><p className="mt-1 text-xs text-[#8b7b72]">SKUs grouped by each product’s low-stock threshold.</p></div>{(() => { const healthy=Math.max(0,summary.totalSkus-summary.lowStockCount-summary.outOfStockCount); const total=Math.max(1,summary.totalSkus); const lowStart=healthy/total*100; const outStart=(healthy+summary.lowStockCount)/total*100; return <div className="flex min-w-0 flex-wrap items-center gap-5"><div role="img" aria-label={'Stock health: '+healthy+' healthy, '+summary.lowStockCount+' low stock, '+summary.outOfStockCount+' out of stock'} className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{background:'conic-gradient(#527568 0% '+lowStart+'%, #C5A46D '+lowStart+'% '+outStart+'%, #A64552 '+outStart+'% 100%)'}}><div className="grid h-[68px] w-[68px] place-items-center rounded-full bg-white text-center"><b className="font-serif text-xl text-[#32101E]">{summary.totalSkus}</b><span className="text-[9px] uppercase tracking-wide text-[#88786e]">SKUs</span></div></div><div className="grid min-w-[180px] flex-1 gap-2 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">{[{label:'Healthy',count:healthy,color:'#527568'},{label:'Low stock',count:summary.lowStockCount,color:'#9B7541'},{label:'Out of stock',count:summary.outOfStockCount,color:'#A64552'}].map(row=><div key={row.label} className="flex items-center justify-between gap-2 rounded-xl bg-[#FBF8F5] px-3 py-2 text-xs"><span className="flex items-center gap-2 text-[#624e46]"><i className="h-2.5 w-2.5 rounded-sm" style={{background:row.color}}/>{row.label}</span><b className="text-[#32101E]">{row.count}</b></div>)}</div></div>; })()}</section>}
+      {summary && <section className={cardClass + ' grid min-w-0 gap-5 p-5 md:grid-cols-[auto_1fr] md:items-center'}><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#89786e]">Inventory health</p><h2 className="mt-1 font-serif text-xl text-[#3b191e]">Stock distribution</h2><p className="mt-1 text-xs text-[#8b7b72]">SKUs grouped by each product’s low-stock threshold.</p></div>{(() => { const healthy=Math.max(0,summary.totalSkus-summary.lowStockCount-summary.outOfStockCount); const total=Math.max(1,summary.totalSkus); const lowStart=healthy/total*100; const outStart=(healthy+summary.lowStockCount)/total*100; return <div className="flex min-w-0 flex-wrap items-center gap-5"><div role="img" aria-label={'Stock health: '+healthy+' healthy, '+summary.lowStockCount+' low stock, '+summary.outOfStockCount+' out of stock'} className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{background:'conic-gradient(#527568 0% '+lowStart+'%, #C5A46D '+lowStart+'% '+outStart+'%, #A64552 '+outStart+'% 100%)'}}><div className="grid h-[68px] w-[68px] place-items-center rounded-full bg-white text-center"><b className="font-serif text-xl text-[#32101E]">{summary.totalSkus}</b><span className="text-[10px] uppercase tracking-wide text-[#88786e]">SKUs</span></div></div><div className="grid min-w-[180px] flex-1 gap-2 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">{[{label:'Healthy',count:healthy,color:'#527568'},{label:'Low stock',count:summary.lowStockCount,color:'#9B7541'},{label:'Out of stock',count:summary.outOfStockCount,color:'#A64552'}].map(row=><div key={row.label} className="flex items-center justify-between gap-2 rounded-xl bg-[#FBF8F5] px-3 py-2 text-xs"><span className="flex items-center gap-2 text-[#624e46]"><i className="h-2.5 w-2.5 rounded-sm" style={{background:row.color}}/>{row.label}</span><b className="text-[#32101E]">{row.count}</b></div>)}</div></div>; })()}</section>}
 
       {/* Low-Stock & Out-of-Stock Quick Restock Strip */}
       {alertProducts.length > 0 && (
@@ -382,7 +382,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 <span className="font-mono text-[10px] font-bold text-[#7a1438]">{item.sku}</span>
                 <span className="max-w-[160px] truncate">{item.name}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                     item.stockQuantity === 0
                       ? 'bg-rose-100 text-rose-800'
                       : 'bg-amber-100 text-amber-900'
@@ -757,7 +757,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-lg rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-6 shadow-2xl"
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"
           >
             <form onSubmit={(event) => void handleAdjustSubmit(event)} className="space-y-4">
               <div className="flex items-start justify-between gap-3">

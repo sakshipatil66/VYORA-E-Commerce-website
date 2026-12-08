@@ -361,9 +361,9 @@ export const CheckoutPage: React.FC = () => {
                   1
                 </div>
                 <div>
-                  <h3 className="font-serif text-base font-bold text-neutral-900">
+                  <h2 className="font-serif text-base font-bold text-neutral-900">
                     Delivery Location & Address
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-neutral-500">
                     Default & Active Location: <strong>{formatLocationLabel(selectedLocation)}</strong>
                   </p>
@@ -642,9 +642,9 @@ export const CheckoutPage: React.FC = () => {
                 2
               </div>
               <div>
-                <h3 className="font-serif text-base font-bold text-neutral-900">
+                <h2 className="font-serif text-base font-bold text-neutral-900">
                   Choose Delivery Speed for {activeAddressLabel}
-                </h3>
+                </h2>
               </div>
             </div>
 
@@ -716,12 +716,12 @@ export const CheckoutPage: React.FC = () => {
               <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center text-xs font-bold font-mono">
                 3
               </div>
-              <h3 className="font-serif text-base font-bold text-neutral-900">
+              <h2 className="font-serif text-base font-bold text-neutral-900">
                 Select Payment Mode
-              </h3>
+              </h2>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-1">
               {[
                 { id: 'UPI', label: 'UPI', icon: Smartphone },
                 { id: 'Card', label: 'Credit / Debit Card', icon: CreditCard },
@@ -776,9 +776,9 @@ export const CheckoutPage: React.FC = () => {
         {/* Right 5 Columns: Order Summary & Action */}
         <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
           <div className="bg-white p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-5">
-            <h3 className="font-serif text-lg font-bold text-neutral-900 border-b border-[#EBE4DD] pb-3">
+            <h2 className="font-serif text-lg font-bold text-neutral-900 border-b border-[#EBE4DD] pb-3">
               Order Receipt ({cart.length} {cart.length === 1 ? 'creation' : 'creations'})
-            </h3>
+            </h2>
 
             <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
               {cart.map((item) => (
@@ -791,7 +791,7 @@ export const CheckoutPage: React.FC = () => {
                     className="w-12 h-14 object-cover rounded-md bg-[#FAF7F5] shrink-0"
                   />
                   <div className="flex-1 min-w-0">
-                    <h5 className="font-semibold text-neutral-900 truncate">{item.product.name}</h5>
+                    <h3 className="font-semibold text-neutral-900 truncate">{item.product.name}</h3>
                     <p className="text-[11px] text-neutral-500">
                       Qty: {item.quantity}
                       {item.selectedSize ? ` · Size: ${item.selectedSize}` : ''}

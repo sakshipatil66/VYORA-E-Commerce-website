@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Star,
   Tag,
   Trash2,
   Truck,
@@ -43,6 +44,7 @@ import {
   AdminInventorySummary,
   AdminRefundSummary,
   AdminReturnSummary,
+  AdminReviewSummary,
   AdminShipmentSummary,
   AnalyticsGranularity,
   AnalyticsRange,
@@ -57,6 +59,7 @@ import {
   RefundStatus,
   ReturnRequest,
   ReturnStatus,
+  ReviewModerationStatus,
   StoreCategory
 } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
@@ -87,6 +90,7 @@ const AdminCampaignPerformance = lazy(() => import('./AdminBusinessModules').the
 const AdminNotificationPreferences = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminNotificationPreferences })));
 const AdminPublishingWorkflow = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminPublishingWorkflow })));
 const AdminFulfillment = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminFulfillment })));
+const AdminReviews = lazy(() => import('./AdminReviews').then(m => ({ default: m.AdminReviews })));
 
 type AdminTab =
   | 'overview'
@@ -98,6 +102,7 @@ type AdminTab =
   | 'returns'
   | 'refunds'
   | 'customers'
+  | 'reviews'
   | 'categories'
   | 'coupons'
   | 'content'
@@ -163,6 +168,7 @@ const tabItems: { id: AdminTab; label: string; icon: React.FC<{ className?: stri
   { id: 'returns', label: 'Returns', icon: Undo2 },
   { id: 'refunds', label: 'Refunds', icon: Wallet },
   { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'reviews', label: 'Reviews & ratings', icon: Star },
   { id: 'categories', label: 'Categories', icon: Boxes },
   { id: 'coupons', label: 'Coupons', icon: BadgePercent },
   { id: 'content', label: 'Story Builder', icon: BookOpen },
@@ -180,7 +186,7 @@ const adminNavGroups: { label: string; tabs: AdminTab[] }[] = [
   { label: 'Workspace', tabs: ['overview', 'reports', 'notifications'] },
   { label: 'Catalog', tabs: ['products', 'categories', 'inventory'] },
   { label: 'Orders & service', tabs: ['orders', 'shipping', 'returns', 'refunds', 'fulfillment'] },
-  { label: 'Customers & growth', tabs: ['customers', 'coupons', 'loyalty', 'campaign-performance', 'insights'] },
+  { label: 'Customers & growth', tabs: ['customers', 'reviews', 'coupons', 'loyalty', 'campaign-performance', 'insights'] },
   { label: 'Storefront', tabs: ['content', 'siteContent', 'media', 'contact', 'publishing'] },
   { label: 'Administration', tabs: ['operations', 'activity', 'settings'] }
 ];
@@ -459,7 +465,7 @@ export const AdminDashboard: React.FC = () => {
   };
   const tabPermission: Record<AdminTab, CmsPermission> = {
     overview:'view_overview',reports:'view_reports',operations:'manage_staff',activity:'view_audit_logs',notifications:'manage_notifications',settings:'manage_settings',products:'manage_products',inventory:'manage_inventory',
-    orders:'manage_orders',shipping:'manage_shipping',returns:'manage_returns',refunds:'manage_refunds',customers:'manage_customers',
+    orders:'manage_orders',shipping:'manage_shipping',returns:'manage_returns',refunds:'manage_refunds',customers:'manage_customers',reviews:'manage_reviews',
     categories:'manage_categories',coupons:'manage_coupons',content:'manage_cms',media:'manage_media',siteContent:'manage_cms',contact:'manage_contact',
     loyalty:'manage_customers',insights:'view_advanced_analytics','campaign-performance':'manage_campaigns',fulfillment:'manage_orders',publishing:'manage_cms'
   };
@@ -497,6 +503,9 @@ export const AdminDashboard: React.FC = () => {
   const [loadingRefunds, setLoadingRefunds] = useState(true);
   const [shipmentSummary, setShipmentSummary] = useState<AdminShipmentSummary | null>(null);
   const [loadingShipments, setLoadingShipments] = useState(true);
+  const [reviewSummary, setReviewSummary] = useState<AdminReviewSummary | null>(null);
+  const [reviewsLoadError, setReviewsLoadError] = useState<string | null>(null);
+  const [loadingReviews, setLoadingReviews] = useState(true);
   const [preselectedReturnForRefund, setPreselectedReturnForRefund] = useState<ReturnRequest | null>(null);
   const [inventoryFocusProductId, setInventoryFocusProductId] = useState<string | null>(null);
   const [productStockFilterPreset, setProductStockFilterPreset] = useState<string>('all');
@@ -631,11 +640,26 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const loadReviews = async (showLoading = false) => {
+    if (!canAccess('manage_reviews')) { setLoadingReviews(false); return; }
+    if (showLoading) setLoadingReviews(true);
+    try {
+      const res = await api.adminReviews();
+      setReviewSummary(res);
+      setReviewsLoadError(null);
+    } catch (error) {
+      setReviewsLoadError(error instanceof Error ? error.message : 'Unable to load product reviews.');
+    } finally {
+      setLoadingReviews(false);
+    }
+  };
+
   useEffect(() => {
     void loadAnalytics(true);
     void loadAdminCatalogAndInventory(true);
     void loadCustomersAndCoupons(true);
     void loadReturnsRefundsAndShipping(true);
+    void loadReviews(true);
     if (canAccess('manage_orders')) refreshOrders().catch((error: Error) => addToast(`Could not load orders: ${error.message}`, 'warning'));
   }, []);
 
@@ -656,6 +680,7 @@ export const AdminDashboard: React.FC = () => {
       loadAdminCatalogAndInventory(false),
       loadCustomersAndCoupons(false),
       loadReturnsRefundsAndShipping(false),
+      loadReviews(false),
       canAccess('manage_products') ? refreshProducts().catch((error: Error) => {
         addToast(`Could not refresh storefront products: ${error.message}`, 'warning');
       }) : Promise.resolve(),
@@ -987,9 +1012,26 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleModerateReview = async (
+    reviewId: string,
+    status: ReviewModerationStatus,
+    adminNote?: string
+  ): Promise<boolean> => {
+    try {
+      await api.updateAdminReview(reviewId, { status, adminNote });
+      await Promise.all([loadReviews(false), refreshProducts()]);
+      addToast(`Review status updated to ${status}.`);
+      return true;
+    } catch (error) {
+      addToast(`Could not update review: ${(error as Error).message}`, 'warning');
+      return false;
+    }
+  };
+
   const inventoryAlertCount =
     (inventoryData?.summary.lowStockCount ?? 0) + (inventoryData?.summary.outOfStockCount ?? 0);
   const pendingReturnsCount = returnSummary?.stats.pendingReturns ?? 0;
+  const pendingReviewsCount = reviewSummary?.stats.pendingReviews ?? 0;
 
   const cardClass = 'min-w-0 rounded-2xl border border-[#E8DDD5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
 
@@ -1001,7 +1043,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#5B112B] text-[#C5A46D]"><Flower2 className="h-5 w-5" /></div>
           <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
             <p className="font-serif text-lg font-bold tracking-[.14em] text-[#32101E]">VYORA</p>
-            <p className="text-[9px] uppercase tracking-[.2em] text-[#9b8174]">Atelier · Admin</p>
+            <p className="text-[10px] uppercase tracking-[.2em] text-[#9b8174]">Atelier · Admin</p>
           </div>
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className="ml-auto rounded-lg p-2 text-[#8e7c73] lg:hidden"><X className="h-4 w-4" /></button>
         </div>
@@ -1009,16 +1051,16 @@ export const AdminDashboard: React.FC = () => {
         <nav aria-label="Admin navigation" className="mt-7 flex-1 space-y-5 overflow-y-auto pr-1">
           {visibleNavigationGroups.map((group) => (
             <div key={group.label}>
-              <p className={`admin-nav-heading mb-2 px-3 text-[9px] font-bold uppercase tracking-[.19em] text-[#A18F84] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
+              <p className={`admin-nav-heading mb-2 px-3 text-[10px] font-bold uppercase tracking-[.19em] text-[#A18F84] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
               <div className="space-y-1">
                 {group.items.map(({ id, label, icon: Icon }) => {
-                  const badge = id === 'notifications' ? notificationUnreadCount : id === 'orders' ? orders.length : id === 'returns' ? pendingReturnsCount : id === 'inventory' ? inventoryAlertCount : 0;
-                  const badgeLabel = id === 'notifications' ? `${badge} unread` : id === 'orders' ? `${badge} orders` : id === 'returns' ? `${badge} pending returns` : `${badge} inventory alerts`;
+                  const badge = id === 'notifications' ? notificationUnreadCount : id === 'orders' ? orders.length : id === 'returns' ? pendingReturnsCount : id === 'reviews' ? pendingReviewsCount : id === 'inventory' ? inventoryAlertCount : 0;
+                  const badgeLabel = id === 'notifications' ? `${badge} unread` : id === 'orders' ? `${badge} orders` : id === 'returns' ? `${badge} pending returns` : id === 'reviews' ? `${badge} pending reviews` : `${badge} inventory alerts`;
                   return <button type="button" key={id} title={sidebarCollapsed ? label : undefined} aria-label={`${label}${badge > 0 ? `, ${badgeLabel}` : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => chooseTab(id)}
                     className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${tab === id ? 'bg-[#5B112B] text-white shadow-md shadow-[#5B112B]/15' : 'text-[#71615a] hover:bg-[#f7f0eb] hover:text-[#4c1b27]'}`}>
                     <Icon className="h-4 w-4 shrink-0" />
                     <span className={`min-w-0 flex-1 truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
-                    {badge > 0 && <span className={`${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 text-[9px] font-bold ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'inventory' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
+                    {badge > 0 && <span className={`${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 text-[10px] font-bold ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'inventory' || id === 'reviews' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
                   </button>;
                 })}
               </div>
@@ -1036,18 +1078,18 @@ export const AdminDashboard: React.FC = () => {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="admin-topbar sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-[#E8DDD5] bg-[#fffdfa]/95 px-4 backdrop-blur sm:px-7 lg:px-9">
-          <div className="flex items-center gap-3">
-            <button type="button" aria-label="Open menu" onClick={() => setMobileMenuOpen(true)} className="rounded-xl border border-[#E8DDD5] p-2 text-[#634e46] lg:hidden"><Menu className="h-4 w-4" /></button>
-            <button type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} className="hidden rounded-lg border border-[#E8DDD5] p-2 text-[#806f65] transition hover:bg-[#F6F1EC] lg:grid lg:place-items-center">
+        <header className="admin-topbar sticky top-0 z-20 flex h-[68px] items-center justify-between gap-2 border-b border-[#E8DDD5] bg-[#fffdfa]/95 px-4 backdrop-blur sm:px-7 lg:px-9">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" aria-label="Open menu" onClick={() => setMobileMenuOpen(true)} className="shrink-0 rounded-xl border border-[#E8DDD5] p-2 text-[#634e46] lg:hidden"><Menu className="h-4 w-4" /></button>
+            <button type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} className="hidden shrink-0 rounded-lg border border-[#E8DDD5] p-2 text-[#806f65] transition hover:bg-[#F6F1EC] lg:grid lg:place-items-center">
               {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
             </button>
-            <div>
-              <p className="text-[9px] font-bold uppercase tracking-[.19em] text-[#C5A46D]">{adminNavGroups.find((group) => group.tabs.includes(tab))?.label || 'Store workspace'} · VYORA</p>
-              <h1 className="font-serif text-[17px] leading-tight text-[#32101E]">{tabItems.find((item) => item.id === tab)?.label}</h1>
+            <div className="min-w-0">
+              <p className="truncate text-[10px] font-bold uppercase tracking-[.19em] text-[#C5A46D]">{adminNavGroups.find((group) => group.tabs.includes(tab))?.label || 'Store workspace'} · VYORA</p>
+              <h1 className="truncate font-serif text-[17px] leading-tight text-[#32101E]">{tabItems.find((item) => item.id === tab)?.label}</h1>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <AdminGlobalSearch user={currentUser} onSelect={(result) => {
               const destination = result.targetTab as AdminTab;
               if (!tabPermission[destination] || !canAccess(tabPermission[destination])) return;
@@ -1072,7 +1114,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold text-[#49312b]">{currentUser?.name || 'Store administrator'}</p>
               <p className="mt-0.5 text-[10px] text-[#9a897f]">{currentUser?.email}</p>
-              {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-900">Demo / QA</span>}
+              {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">Demo / QA</span>}
             </div>
             <button type="button" onClick={() => void logout()} title="Sign out" aria-label="Sign out"
               className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] px-3 py-2 text-[11px] font-semibold text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
@@ -1284,6 +1326,15 @@ export const AdminDashboard: React.FC = () => {
               currentUserId={currentUser?.id}
               onInspectCustomer={handleInspectCustomer}
               onToggleCustomerStatus={handleToggleCustomerStatus}
+            />
+          )}
+
+          {tab === 'reviews' && (
+            <AdminReviews
+              data={reviewSummary}
+              loading={loadingReviews}
+              loadError={reviewsLoadError}
+              onModerateReview={handleModerateReview}
             />
           )}
 

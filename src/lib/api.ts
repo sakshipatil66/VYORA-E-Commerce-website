@@ -7,6 +7,7 @@ import {
   AdminInventorySummary,
   AdminRefundSummary,
   AdminReturnSummary,
+  AdminReviewSummary,
   AdminShipmentSummary,
   AdminNotificationSummary,
   AdminAuditLogResponse,
@@ -29,6 +30,8 @@ import {
   ReturnReason,
   ReturnRequest,
   ReturnStatus,
+  Review,
+  ReviewModerationStatus,
   StoreCategory,
   User
 } from '../types';
@@ -522,5 +525,23 @@ export const api = {
       body: JSON.stringify(category)
     }),
   deleteCategory: (categoryId: string) =>
-    request<{ success: boolean }>(`/admin/categories/${encodeURIComponent(categoryId)}`, { method: 'DELETE' })
+    request<{ success: boolean }>(`/admin/categories/${encodeURIComponent(categoryId)}`, { method: 'DELETE' }),
+  productReviews: (productId: string) =>
+    request<{ reviews: Review[] }>(`/reviews?productId=${encodeURIComponent(productId)}`),
+  createProductReview: (data: {
+    productId: string;
+    userName: string;
+    userCity: string;
+    rating: number;
+    title: string;
+    comment: string;
+  }) => request<{ review: Review; moderationMessage: string }>('/reviews', json(data)),
+  markReviewHelpful: (reviewId: string) =>
+    request<{ reviewId: string; helpfulCount: number }>(`/reviews/${encodeURIComponent(reviewId)}/helpful`, json({})),
+  adminReviews: () => request<AdminReviewSummary>('/admin/reviews'),
+  updateAdminReview: (reviewId: string, data: { status: ReviewModerationStatus; adminNote?: string }) =>
+    request<{ review: Review }>(`/admin/reviews/${encodeURIComponent(reviewId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    })
 };
