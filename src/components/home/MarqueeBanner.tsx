@@ -30,7 +30,7 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
       {items.map((text, idx) => (
         <div key={`${text}-${idx}`} className="flex items-center shrink-0">
           <span
-            className={`px-6 text-[11px] sm:text-xs font-medium uppercase tracking-[0.22em] whitespace-nowrap ${
+            className={`typo-eyebrow px-6 font-medium whitespace-nowrap ${
               isDark ? 'text-[#FAF6F2]/90' : 'text-[#4A0E17]'
             }`}
           >

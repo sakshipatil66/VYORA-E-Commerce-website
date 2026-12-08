@@ -370,13 +370,13 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
         <div className="border-b border-[#efe6de] p-5 sm:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Promotional Studio
               </p>
-              <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">
+              <h2 className="mt-1 typo-h2 text-[#3b191e]">
                 Coupons &amp; Offer Rules
               </h2>
-              <p className="mt-0.5 text-xs text-[#8e7d74]">
+              <p className="mt-0.5 typo-caption text-[#8e7d74]">
                 Manage eligibility rules, category restrictions, usage caps, and redemption logs.
               </p>
             </div>
@@ -420,14 +420,14 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
           </div>
 
           {subView === 'coupons' ? (
-            <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_minmax(150px,1fr)_minmax(150px,1fr)]">
-              <label className="relative block">
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(200px,1.5fr)_minmax(140px,1fr)_minmax(140px,1fr)]">
+              <label className="relative block min-w-0 sm:col-span-2 lg:col-span-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a08e84]" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search by code or description…"
-                  className="w-full rounded-xl border border-[#eadfd5] bg-[#fdfbf9] py-2.5 pl-9 pr-3 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                  className="w-full min-w-0 rounded-xl border border-[#eadfd5] bg-[#fdfbf9] py-2.5 pl-9 pr-3 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
                 />
               </label>
 
@@ -435,7 +435,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'all' | CouponStatusBadge)}
                 aria-label="Filter by coupon status"
-                className="rounded-xl border border-[#eadfd5] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                className="w-full min-w-0 rounded-xl border border-[#eadfd5] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
               >
                 <option value="all">All statuses</option>
                 <option value="active">Active</option>
@@ -449,7 +449,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as 'all' | 'percentage' | 'fixed')}
                 aria-label="Filter by discount type"
-                className="rounded-xl border border-[#eadfd5] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                className="w-full min-w-0 rounded-xl border border-[#eadfd5] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
               >
                 <option value="all">All discount types</option>
                 <option value="percentage">Percentage (%)</option>

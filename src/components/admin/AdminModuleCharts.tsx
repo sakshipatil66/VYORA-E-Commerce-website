@@ -7,12 +7,12 @@ export interface ModuleMetric {
 }
 
 export const ModuleMetrics: React.FC<{ items: ModuleMetric[] }> = ({ items }) => (
-  <section className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Module summary">
+  <section className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Module summary">
     {items.map((item) => (
       <article key={item.label} className="min-w-0 rounded-2xl border border-[#eadfd5] bg-white p-4 shadow-[0_5px_18px_rgba(50,16,30,.04)] sm:p-5">
-        <p className="truncate text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">{item.label}</p>
-        <p className="mt-2 truncate font-serif text-2xl tabular-nums text-[#32101E]" title={String(item.value)}>{item.value}</p>
-        {item.detail && <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[#8b7a71]">{item.detail}</p>}
+        <p className="truncate typo-label text-[#96847a]">{item.label}</p>
+        <p className="mt-2 truncate typo-kpi text-[#32101E]" title={String(item.value)}>{item.value}</p>
+        {item.detail && <p className="mt-1 line-clamp-2 typo-caption text-[#8b7a71]">{item.detail}</p>}
       </article>
     ))}
   </section>
@@ -50,20 +50,20 @@ export const ModuleDistribution: React.FC<{ title: string; items: Array<{ label:
   });
   return (
     <section className="min-w-0 rounded-2xl border border-[#eadfd5] bg-white p-4 shadow-[0_5px_18px_rgba(50,16,30,.04)] sm:p-5">
-      <div className="flex items-center justify-between gap-3"><h3 className="font-serif text-lg text-[#32101E]">{title}</h3><span className="text-[10px] font-semibold text-[#8b7a71]">{unit === '₹' ? `₹${Math.round(total).toLocaleString('en-IN')}` : `${total.toLocaleString('en-IN')} ${unit}`}</span></div>
+      <div className="flex items-center justify-between gap-3"><h3 className="typo-h3 text-[#32101E]">{title}</h3><span className="typo-caption font-semibold text-[#8b7a71] typo-num">{unit === '₹' ? `₹${Math.round(total).toLocaleString('en-IN')}` : `${total.toLocaleString('en-IN')} ${unit}`}</span></div>
       {items.length ? <div className="mt-5 grid min-w-0 items-center gap-5 sm:grid-cols-[minmax(128px,auto)_minmax(0,1fr)]">
         <div className="mx-auto grid h-36 w-36 shrink-0 place-items-center rounded-full" style={{ background: total ? `conic-gradient(${segments.join(', ')})` : '#eee6df' }} role="img" aria-label={`${title}: ${total.toLocaleString('en-IN')} ${unit}`}>
-          <div className="grid h-24 w-24 place-items-center rounded-full bg-white text-center shadow-inner"><strong className="font-serif text-2xl tabular-nums text-[#32101E]">{total.toLocaleString('en-IN')}</strong><span className="text-[10px] uppercase tracking-[.14em] text-[#897970]">{unit}</span></div>
+          <div className="grid h-24 w-24 place-items-center rounded-full bg-white text-center shadow-inner"><strong className="typo-kpi text-[#32101E]">{total.toLocaleString('en-IN')}</strong><span className="typo-badge text-[#897970]">{unit}</span></div>
         </div>
         <ul className="grid min-w-0 gap-2 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-1">
           {items.map((item, index) => (
-            <li key={item.label} className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[#FBF8F5] px-3 py-2 text-[11px]">
+            <li key={item.label} className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[#FBF8F5] px-3 py-2 text-xs">
               <span className="flex min-w-0 items-center gap-2"><i aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorFor(item, index) }}/><span className="truncate capitalize text-[#624e46]">{item.label}</span></span>
-              <span className="shrink-0 text-right"><b className="tabular-nums text-[#32101E]">{unit === '₹' ? `₹${Math.round(item.value).toLocaleString('en-IN')}` : item.value.toLocaleString('en-IN')}</b><span className="ml-1 text-[#96847a]">{percentages[index]}%</span></span>
+              <span className="shrink-0 text-right typo-num"><b className="text-[#32101E]">{unit === '₹' ? `₹${Math.round(item.value).toLocaleString('en-IN')}` : item.value.toLocaleString('en-IN')}</b><span className="ml-1.5 text-[#96847a]">{percentages[index]}%</span></span>
             </li>
           ))}
         </ul>
-      </div> : <p className="mt-4 rounded-xl bg-[#fbf8f5] p-4 text-center text-xs text-[#897970]">No records are available for this chart.</p>}
+      </div> : <p className="mt-4 rounded-xl bg-[#fbf8f5] p-4 text-center typo-caption text-[#897970]">No records are available for this chart.</p>}
     </section>
   );
 };

@@ -117,15 +117,15 @@ export const CheckoutPage: React.FC = () => {
   if (cart.length === 0) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
-        <h2 className="font-serif text-2xl font-bold text-neutral-800">
+        <h2 className="typo-h2 text-neutral-800">
           Your shopping bag is empty
         </h2>
-        <p className="text-xs text-neutral-500">
+        <p className="typo-caption text-neutral-500">
           Please select items before proceeding to checkout.
         </p>
         <button
           onClick={() => setActivePage('shop')}
-          className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] rounded-md cursor-pointer"
+          className="typo-btn-sm py-2.5 px-6 text-white bg-[#5B112B] rounded-md cursor-pointer"
         >
           Explore Collections
         </button>
@@ -337,15 +337,15 @@ export const CheckoutPage: React.FC = () => {
       {/* Title & Trust Header */}
       <div className="mb-8 border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
+          <span className="typo-eyebrow text-[#7A1438]">
             Vyora Secure Checkout
           </span>
-          <h1 className="font-serif text-3xl font-bold text-neutral-900 mt-0.5">
+          <h1 className="typo-h1 text-neutral-900 mt-0.5">
             Delivery & Payment Concierge
           </h1>
         </div>
-        <div className="flex items-center gap-2 text-xs text-neutral-600 bg-white py-1.5 px-3 rounded-md border border-[#EBE4DD]">
-          <Lock className="w-3.5 h-3.5 text-emerald-700" />
+        <div className="typo-caption flex items-center gap-2 text-neutral-600 bg-white py-1.5 px-3 rounded-md border border-[#EBE4DD]">
+          <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
           <span>Your order details are validated by the VYORA server</span>
         </div>
       </div>
@@ -354,17 +354,17 @@ export const CheckoutPage: React.FC = () => {
         {/* Left 7 Columns: Checkout Steps */}
         <div className="lg:col-span-7 space-y-8">
           {/* STEP 1: Delivery Location & Address */}
-          <section className="bg-white p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
+          <section className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center text-xs font-bold font-mono">
+                <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center typo-caption font-bold font-mono shrink-0">
                   1
                 </div>
                 <div>
-                  <h2 className="font-serif text-base font-bold text-neutral-900">
+                  <h2 className="typo-h3 text-neutral-900">
                     Delivery Location & Address
                   </h2>
-                  <p className="text-[11px] text-neutral-500">
+                  <p className="typo-caption text-neutral-500">
                     Default & Active Location: <strong>{formatLocationLabel(selectedLocation)}</strong>
                   </p>
                 </div>
@@ -372,7 +372,7 @@ export const CheckoutPage: React.FC = () => {
               {!isAddingNewAddress && (
                 <button
                   onClick={() => setIsAddingNewAddress(true)}
-                  className="flex items-center gap-1 text-xs font-semibold text-[#5B112B] hover:text-[#4A0E17] cursor-pointer"
+                  className="typo-btn-sm flex items-center gap-1 text-[#5B112B] hover:text-[#4A0E17] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add New Location / Address</span>
@@ -636,13 +636,13 @@ export const CheckoutPage: React.FC = () => {
           </section>
 
           {/* STEP 2: Location-Aware Delivery Speed Option */}
-          <section className="bg-white p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
+          <section className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center text-xs font-bold font-mono">
+              <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center typo-caption font-bold font-mono shrink-0">
                 2
               </div>
               <div>
-                <h2 className="font-serif text-base font-bold text-neutral-900">
+                <h2 className="typo-h3 text-neutral-900">
                   Choose Delivery Speed for {activeAddressLabel}
                 </h2>
               </div>
@@ -665,13 +665,13 @@ export const CheckoutPage: React.FC = () => {
                   className="mt-0.5 accent-[#7A1438]"
                 />
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-neutral-900">Standard Insured</span>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="typo-caption font-bold text-neutral-900">Standard Insured</span>
+                    <span className="typo-badge text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">
                       {cartSubtotal > 999 ? 'FREE' : '₹99'}
                     </span>
                   </div>
-                  <p className="text-xs text-neutral-600 mt-0.5">
+                  <p className="typo-caption text-neutral-600 mt-0.5">
                     Est. by <strong>{stdDateLabel}</strong> ({stdDays} business days)
                   </p>
                 </div>
@@ -693,15 +693,15 @@ export const CheckoutPage: React.FC = () => {
                   className="mt-0.5 accent-[#7A1438]"
                 />
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-neutral-900">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="typo-caption font-bold text-neutral-900">
                       {addrLoc?.isPune ? 'Pune Priority Dispatch' : 'Priority Air VIP'}
                     </span>
-                    <span className="text-[10px] font-bold text-[#7A1438] bg-rose-50 px-1.5 py-0.5 rounded font-mono">
+                    <span className="typo-badge text-[#7A1438] bg-rose-50 px-1.5 py-0.5 rounded font-mono">
                       ₹149
                     </span>
                   </div>
-                  <p className="text-xs text-neutral-600 mt-0.5">
+                  <p className="typo-caption text-neutral-600 mt-0.5">
                     Est. by <strong>{expDateLabel}</strong> ({expDays}{' '}
                     {expDays === 1 ? 'day' : 'days'})
                   </p>
@@ -711,12 +711,12 @@ export const CheckoutPage: React.FC = () => {
           </section>
 
           {/* STEP 3: Payment Method */}
-          <section className="bg-white p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
+          <section className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center text-xs font-bold font-mono">
+              <div className="w-6 h-6 rounded-full bg-[#5B112B] text-white flex items-center justify-center typo-caption font-bold font-mono shrink-0">
                 3
               </div>
-              <h2 className="font-serif text-base font-bold text-neutral-900">
+              <h2 className="typo-h3 text-neutral-900">
                 Select Payment Mode
               </h2>
             </div>
@@ -736,16 +736,16 @@ export const CheckoutPage: React.FC = () => {
                     key={m.id}
                     type="button"
                     onClick={() => setPaymentMethod(m.id as 'UPI' | 'Card' | 'Netbanking' | 'Wallet' | 'COD')}
-                    className={`p-3 rounded-lg border text-left flex flex-col items-center sm:items-start gap-1.5 transition-all cursor-pointer ${
+                    className={`typo-btn-sm p-3 rounded-lg border text-center sm:text-left flex flex-col items-center sm:items-start gap-1.5 transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#7A1438] bg-[#FAF2EB] text-[#4A0E17] font-semibold'
+                        ? 'border-[#7A1438] bg-[#FAF2EB] text-[#4A0E17]'
                         : 'border-[#EBE4DD] bg-white text-neutral-700 hover:border-neutral-400'
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 ${isSelected ? 'text-[#7A1438]' : 'text-neutral-500'}`}
                     />
-                    <span className="text-xs">{m.label}</span>
+                    <span>{m.label}</span>
                   </button>
                 );
               })}
@@ -775,14 +775,14 @@ export const CheckoutPage: React.FC = () => {
 
         {/* Right 5 Columns: Order Summary & Action */}
         <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
-          <div className="bg-white p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-5">
-            <h2 className="font-serif text-lg font-bold text-neutral-900 border-b border-[#EBE4DD] pb-3">
+          <div className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-5">
+            <h2 className="typo-h3 text-neutral-900 border-b border-[#EBE4DD] pb-3">
               Order Receipt ({cart.length} {cart.length === 1 ? 'creation' : 'creations'})
             </h2>
 
             <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
               {cart.map((item) => (
-                <div key={item.id} className="flex gap-3 text-xs">
+                <div key={item.id} className="flex gap-3 typo-caption">
                   <ProductImage
                     src={getVariantProductImage(item.product, item.selectedColor)}
                     alt={item.product.name}
@@ -797,7 +797,7 @@ export const CheckoutPage: React.FC = () => {
                       {item.selectedSize ? ` · Size: ${item.selectedSize}` : ''}
                       {item.selectedColor ? ` · ${item.selectedColor}` : ''}
                     </p>
-                    <p className="font-mono tabular-nums font-bold text-[#4A0E17] mt-0.5">
+                    <p className="font-mono typo-num font-bold text-[#4A0E17] mt-0.5">
                       ₹{(item.product.discountPrice * item.quantity).toLocaleString('en-IN')}
                     </p>
                   </div>
@@ -805,14 +805,14 @@ export const CheckoutPage: React.FC = () => {
               ))}
             </div>
 
-            <div className="p-3 bg-[#FAF7F5] rounded-lg border border-[#EBE4DD] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Gift className="w-4 h-4 text-[#BE185D]" />
+            <div className="p-3 bg-[#FAF7F5] rounded-lg border border-[#EBE4DD] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Gift className="w-4 h-4 text-[#BE185D] shrink-0" />
                 <div>
-                  <p className="text-xs font-semibold text-neutral-900">
+                  <p className="typo-caption font-semibold text-neutral-900">
                     Artisan Gift Wrapping (+₹99)
                   </p>
-                  <p className="text-[10px] text-neutral-500">
+                  <p className="text-[11px] text-neutral-500">
                     Includes handmade paper & gold ribbon
                   </p>
                 </div>
@@ -821,11 +821,11 @@ export const CheckoutPage: React.FC = () => {
                 type="checkbox"
                 checked={isGiftWrap}
                 onChange={(e) => setIsGiftWrap(e.target.checked)}
-                className="w-4 h-4 accent-[#7A1438] rounded"
+                className="w-4 h-4 accent-[#7A1438] rounded shrink-0"
               />
             </div>
 
-            <div className="space-y-2 text-xs font-mono tabular-nums pt-3 border-t border-[#F3ECE7]">
+            <div className="space-y-2 typo-caption font-mono typo-num pt-3 border-t border-[#F3ECE7]">
               <div className="flex justify-between text-neutral-600">
                 <span>Items Subtotal</span>
                 <span>₹{cartSubtotal.toLocaleString('en-IN')}</span>
@@ -858,9 +858,9 @@ export const CheckoutPage: React.FC = () => {
                   <span>₹99</span>
                 </div>
               )}
-              <div className="flex justify-between text-base font-bold text-[#4A0E17] pt-3 border-t border-[#EBE4DD] font-sans">
+              <div className="typo-h4 flex justify-between text-[#4A0E17] pt-3 border-t border-[#EBE4DD] font-sans">
                 <span>Total Amount</span>
-                <span className="font-mono tabular-nums">
+                <span className="font-mono typo-num">
                   ₹{finalPayable.toLocaleString('en-IN')}
                 </span>
               </div>
@@ -869,7 +869,7 @@ export const CheckoutPage: React.FC = () => {
             <button
               onClick={handlePlaceOrder}
               disabled={isProcessing}
-              className="w-full py-3.5 px-4 text-xs font-bold text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:bg-neutral-400 rounded-md transition-all flex items-center justify-center gap-2 shadow-md transform hover:-translate-y-0.5 cursor-pointer"
+              className="typo-btn w-full py-3.5 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:bg-neutral-400 rounded-md transition-all flex items-center justify-center gap-2 shadow-md transform hover:-translate-y-0.5 cursor-pointer"
             >
               {isProcessing ? (
                 <>
@@ -886,7 +886,7 @@ export const CheckoutPage: React.FC = () => {
               )}
             </button>
 
-            <div className="space-y-1 text-center text-[11px] text-neutral-500">
+            <div className="space-y-1 text-center typo-caption text-neutral-500">
               <p>100% Purchase Protection Guarantee</p>
               <p>Delivering to {activeAddressLabel}</p>
             </div>

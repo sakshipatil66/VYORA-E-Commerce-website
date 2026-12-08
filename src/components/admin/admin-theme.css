@@ -177,8 +177,16 @@
 
 .vyora-admin-shell main th {
   border-color: var(--admin-border);
+  font-size: 0.6875rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
+  line-height: 1.35;
+}
+
+.vyora-admin-shell main td {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  vertical-align: middle;
 }
 
 .vyora-admin-shell main tbody tr {
@@ -196,10 +204,14 @@
 .vyora-admin-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .vyora-admin-shell main select,
 .vyora-admin-shell main textarea {
+  min-width: 0;
   border-color: var(--admin-border);
   border-radius: 0.75rem;
   background-color: var(--admin-card);
   color: #49352f;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .vyora-admin-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
@@ -208,6 +220,11 @@
   border-color: var(--admin-rose);
   outline: 2px solid rgb(116 45 73 / 12%);
   outline-offset: 1px;
+}
+
+.vyora-admin-shell main .font-serif,
+.vyora-admin-shell main .font-mono {
+  font-variant-numeric: tabular-nums;
 }
 
 .vyora-admin-shell button:focus-visible,
@@ -231,6 +248,13 @@
 
   .vyora-admin-shell main [class*="overflow-x-auto"] {
     max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .vyora-admin-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .vyora-admin-shell main select,
+  .vyora-admin-shell main textarea {
+    font-size: 0.875rem;
   }
 }
 

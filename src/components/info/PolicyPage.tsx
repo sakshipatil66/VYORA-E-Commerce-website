@@ -206,7 +206,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-neutral-500 font-medium">
+      <nav aria-label="Breadcrumb" className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 font-medium">
         <button
           type="button"
           onClick={() => setActivePage('home')}
@@ -227,7 +227,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
               key={tab.id}
               type="button"
               onClick={() => switchPolicy(tab.id)}
-              className={`inline-flex items-center gap-2 py-2 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              className={`typo-btn-sm inline-flex items-center gap-2 py-2 px-4 rounded-full transition-colors cursor-pointer ${
                 isCurrent
                   ? 'bg-[#4A0E17] text-white shadow-2xs'
                   : 'bg-white hover:bg-[#F3ECE7] text-neutral-700 border border-[#E5D9CE]'
@@ -241,25 +241,25 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </div>
 
       {/* Hero Header Card */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+      <div className="rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-5 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
+        <div className="typo-eyebrow flex flex-wrap items-center justify-between gap-2 text-[#D4AF37]">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
             {doc.eyebrow}
           </span>
-          <span className="text-rose-200/80 font-mono">{doc.updatedAt}</span>
+          <span className="typo-caption text-rose-200/80 font-mono tracking-normal normal-case">{doc.updatedAt}</span>
         </div>
 
-        <h1 className="font-serif text-2xl sm:text-4xl font-bold text-white leading-tight">
+        <h1 className="typo-h1 text-white">
           {doc.title}
         </h1>
-        <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-3xl font-light">
+        <p className="typo-body-sm text-rose-100/85 max-w-3xl font-light">
           {doc.summary}
         </p>
 
         {/* Active Pune / Selected Location Bar */}
-        <div className="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-rose-100">
+        <div className="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 typo-caption">
+          <div className="flex items-center gap-2 text-rose-100 min-w-0">
             <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span>
               Active Delivery Location: <strong className="text-white">{locationLabel}</strong> · Est. Priority Arrival by{' '}
@@ -269,7 +269,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
           <button
             type="button"
             onClick={requestLocationPicker}
-            className="py-1.5 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition-colors cursor-pointer"
+            className="typo-btn-sm py-1.5 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer shrink-0"
           >
             Change Location
           </button>
@@ -277,14 +277,14 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </div>
 
       {/* Policy Sections */}
-      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-6 sm:p-10 shadow-2xs divide-y divide-[#F1E8E0]">
+      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-2xs divide-y divide-[#F1E8E0]">
         {doc.sections.map((sec, idx) => (
           <div key={sec.heading} className={idx === 0 ? 'pb-6 space-y-3' : 'py-6 space-y-3'}>
-            <h2 className="font-serif text-lg sm:text-xl font-bold text-neutral-900">
+            <h2 className="typo-h3 text-neutral-900">
               {sec.heading}
             </h2>
             {sec.paragraphs.map((p, pIdx) => (
-              <p key={pIdx} className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+              <p key={pIdx} className="typo-body-sm text-neutral-600">
                 {p}
               </p>
             ))}
@@ -293,12 +293,12 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </div>
 
       {/* Helpful Footer CTA */}
-      <div className="rounded-2xl bg-[#F6EFE9] border border-[#E5D9CE] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-[#F6EFE9] border border-[#E5D9CE] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="font-serif text-base sm:text-lg font-bold text-neutral-900">
+          <h2 className="typo-h3 text-neutral-900">
             Have a question for our Pune Concierge Desk?
           </h2>
-          <p className="text-xs text-neutral-600">
+          <p className="typo-caption text-neutral-600">
             Reach out to VYORA Customer Support in Pune, Maharashtra, India or browse our interactive FAQ guide.
           </p>
         </div>
@@ -309,14 +309,14 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
               setActivePage('contact');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="typo-btn-sm py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white transition-colors cursor-pointer"
           >
             Contact Support
           </button>
           <button
             type="button"
             onClick={() => openCategoryPage('all', null)}
-            className="inline-flex items-center gap-1.5 py-2.5 px-5 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+            className="typo-btn-sm inline-flex items-center gap-1.5 py-2.5 px-5 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] transition-colors cursor-pointer"
           >
             <span>Continue Shopping</span>
             <ArrowRight className="w-3.5 h-3.5" />

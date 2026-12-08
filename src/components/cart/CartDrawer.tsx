@@ -79,14 +79,14 @@ export const CartDrawer: React.FC = () => {
         className="absolute inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300"
       />
 
-      <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
+      <div className="absolute inset-y-0 right-0 max-w-full flex pl-4 sm:pl-10">
         <div className="w-screen max-w-md bg-[#FAF7F5] shadow-2xl flex flex-col border-l border-[#EBE4DD]">
           
           {/* Header */}
           <div className="p-4 sm:p-5 bg-white border-b border-[#EBE4DD] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-[#7A1438]" />
-              <h2 className="font-serif text-lg font-bold text-[#4A0E17]">
+              <h2 className="typo-h3 text-[#4A0E17]">
                 Shopping Bag ({cart.reduce((a, b) => a + b.quantity, 0)})
               </h2>
             </div>
@@ -312,19 +312,19 @@ export const CartDrawer: React.FC = () => {
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder={coupons[0] ? `Promo code (e.g. ${coupons[0].code})` : 'Enter promo code'}
-                        className="flex-1 py-1.5 px-3 text-xs uppercase bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438] font-mono"
+                        className="typo-input typo-num flex-1 py-1.5 px-3 uppercase bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
                       />
                       <button
                         type="submit"
                         disabled={applyingCoupon}
-                        className="py-1.5 px-3 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:opacity-50 rounded-md transition-colors cursor-pointer"
+                        className="typo-btn py-1.5 px-3 text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:opacity-50 rounded-md transition-colors cursor-pointer"
                       >
                         {applyingCoupon ? '...' : 'Apply'}
                       </button>
                     </div>
-                    {couponError && <p className="text-[11px] text-rose-700">{couponError}</p>}
+                    {couponError && <p className="typo-caption text-rose-700">{couponError}</p>}
                     {coupons.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-2 text-[10px] text-neutral-500">
+                      <div className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500">
                         <span>Try:</span>
                         {coupons.slice(0, 2).map((offer, idx) => (
                           <React.Fragment key={offer.code}>
@@ -346,7 +346,7 @@ export const CartDrawer: React.FC = () => {
               </div>
 
               {/* Price Calculation */}
-              <div className="space-y-1.5 text-xs text-neutral-600 font-mono tabular-nums pt-2 border-t border-[#F3ECE7]">
+              <div className="typo-num space-y-1.5 text-xs text-neutral-600 pt-2 border-t border-[#F3ECE7]">
                 <div className="flex justify-between">
                   <span>Bag Subtotal</span>
                   <span>₹{cartSubtotal.toLocaleString('en-IN')}</span>
@@ -365,25 +365,25 @@ export const CartDrawer: React.FC = () => {
                 )}
                 <div className="flex justify-between">
                   <span>Pan-India Delivery</span>
-                  <span>{neededForFreeDelivery === 0 ? <strong className="text-emerald-700 font-sans">FREE</strong> : '₹99'}</span>
+                  <span>{neededForFreeDelivery === 0 ? <strong className="text-emerald-700">FREE</strong> : '₹99'}</span>
                 </div>
-                <div className="flex justify-between text-sm font-bold text-[#4A0E17] pt-2 border-t border-[#EBE4DD] font-sans">
+                <div className="flex justify-between text-sm font-bold text-[#4A0E17] pt-2 border-t border-[#EBE4DD]">
                   <span>Total Payable</span>
-                  <span className="font-mono tabular-nums">₹{cartTotal.toLocaleString('en-IN')}</span>
+                  <span className="typo-num">₹{cartTotal.toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
               {/* Checkout CTA */}
               <button
                 onClick={handleCheckout}
-                className="w-full py-3 px-4 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-sm"
+                className="typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-sm"
               >
                 <span>Proceed to Secure Checkout</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              <div className="flex items-center justify-center gap-1.5 text-[10px] text-neutral-500 text-center">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <div className="typo-caption flex items-center justify-center gap-1.5 text-neutral-500 text-center">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>100% Authentic Indian Craft · 7-Day Easy Returns · Secure order placement</span>
               </div>
             </div>

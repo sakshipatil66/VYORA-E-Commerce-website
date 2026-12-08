@@ -256,7 +256,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
           <p className="mt-3 font-serif text-2xl font-semibold text-[#341016] tabular-nums">
             {money(totalLtv)}
           </p>
-          <p className="mt-1 text-[11px] text-[#8d7b72]">Net completed &amp; active spend</p>
+          <p className="mt-1 typo-caption text-[#8d7b72]">Net completed &amp; active spend</p>
         </div>
       </div>
 
@@ -267,22 +267,22 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
         <div className="border-b border-[#efe6de] p-5 sm:px-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Patron CRM
               </p>
-              <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Customer directory</h2>
-              <p className="mt-0.5 text-xs text-[#8e7d74]">
+              <h2 className="mt-1 typo-h2 text-[#3b191e]">Customer directory</h2>
+              <p className="mt-0.5 typo-caption text-[#8e7d74]">
                 Review purchase insights, order history, and account access controls.
               </p>
             </div>
-            <div className="text-xs font-medium text-[#7e6d64] font-mono tabular-nums">
+            <div className="typo-caption font-medium text-[#7e6d64] font-mono tabular-nums">
               {filteredCustomers.length} {filteredCustomers.length === 1 ? 'customer' : 'customers'}
             </div>
           </div>
 
           {/* Search & Filters */}
-          <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(140px,1fr))]">
-            <label className="relative block">
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(200px,1.5fr)_repeat(4,minmax(125px,1fr))]">
+            <label className="relative block min-w-0 sm:col-span-2 lg:col-span-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a08e84]" />
               <input
                 value={search}
@@ -291,7 +291,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                   setPage(1);
                 }}
                 placeholder="Search by name, email, or phone…"
-                className="w-full rounded-xl border border-[#eadfd5] bg-[#fdfbf9] py-2.5 pl-9 pr-3 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                className="w-full min-w-0 rounded-xl border border-[#eadfd5] bg-[#fdfbf9] py-2.5 pl-9 pr-3 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
               />
             </label>
 

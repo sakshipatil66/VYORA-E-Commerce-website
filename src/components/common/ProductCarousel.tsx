@@ -209,20 +209,18 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
       >
         <div className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}>
           {eyebrow && (
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+            <div className="typo-eyebrow flex items-center gap-1.5 text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span>{eyebrow}</span>
             </div>
           )}
           <h2
-            className={`font-serif font-bold text-neutral-900 leading-tight ${
-              compactHeader ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
-            }`}
+            className={`${compactHeader ? 'typo-h3' : 'typo-h2'} text-neutral-900`}
           >
             {title}
           </h2>
           {subtitle && (
-            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
+            <p className="typo-body-sm text-neutral-600 font-light">
               {subtitle}
             </p>
           )}

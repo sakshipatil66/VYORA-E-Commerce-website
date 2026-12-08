@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID, scrypt as scryptCallback } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
@@ -314,26 +314,29 @@ const couponRows = [
   {
     code: 'VYORA15',
     description: '15% Atelier Privilege on Orders ₹4,999+',
-    discountPercent: 15,
+    discountType: 'percentage',
+    discountValue: 15,
     maxDiscount: 3500,
     minOrderValue: 4999,
-    validCategory: 'all',
+    applicableCategories: [],
     isActive: true
   },
   {
     code: 'ROYAL20',
     description: '20% Heritage Couture Celebration',
-    discountPercent: 20,
+    discountType: 'percentage',
+    discountValue: 20,
     maxDiscount: 5000,
     minOrderValue: 7500,
-    validCategory: 'all',
+    applicableCategories: [],
     isActive: true
   }
 ];
 for (const coupon of couponRows) {
   db.prepare(`
-    INSERT OR IGNORE INTO coupons (code, data_json, is_active, usage_limit, per_user_limit, used_count, created_at, updated_at)
+    INSERT INTO coupons (code, data_json, is_active, usage_limit, per_user_limit, used_count, created_at, updated_at)
     VALUES (?, ?, ?, 500, 5, 4, ?, ?)
+    ON CONFLICT(code) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at
   `).run(coupon.code, JSON.stringify(coupon), coupon.isActive ? 1 : 0, isoDaysAgo(30), isoDaysAgo(0));
 }
 
@@ -435,29 +438,36 @@ const upsertOrder = db.prepare(`
 for (const ord of qaOrders) {
   const createdAt = isoDaysAgo(ord.daysAgo, 11);
   const subtotal = ord.items.reduce((s, item) => s + item.unitPrice * item.quantity, 0);
-  const totalAmount = Math.max(499, subtotal - (ord.discountAmount || 0));
+  const couponDiscount = ord.discountAmount || 0;
+  const totalAmount = Math.max(499, subtotal - couponDiscount);
   const address = ord.user.addresses[0];
   const deliveredAt = ord.deliveredDaysAgo !== undefined ? isoDaysAgo(ord.deliveredDaysAgo, 15) : undefined;
   const orderObj = {
     id: ord.id,
     userId: ord.user.id,
+    date: createdAt,
     customerName: ord.user.name,
     customerEmail: ord.user.email,
     customerPhone: ord.user.phone,
     items: ord.items.map((item) => ({
-      id: `${item.productId}-${ord.id}`,
       productId: item.productId,
-      product: item.product,
-      quantity: item.quantity
+      name: item.product.name,
+      price: item.unitPrice,
+      quantity: item.quantity,
+      ...(item.selectedSize ? { size: item.selectedSize } : {}),
+      ...(item.selectedColor ? { color: item.selectedColor } : {}),
+      image: item.product.primaryImage || item.product.images?.[0] || ''
     })),
-    totalAmount,
+    total: totalAmount,
     subtotal,
-    discountAmount: ord.discountAmount || 0,
-    couponCode: ord.couponCode,
-    shippingCost: 0,
+    discount: 0,
+    couponApplied: ord.couponCode || undefined,
+    couponDiscount,
+    deliveryFee: 0,
+    giftWrap: false,
     status: ord.status,
     paymentMethod: ord.paymentMethod,
-    paymentStatus: ord.status === 'cancelled' ? 'cancelled' : ord.paymentMethod === 'COD' ? 'cod_pending' : 'paid',
+    paymentStatus: ord.paymentMethod === 'COD' ? 'Pending COD' : 'Pending',
     shippingAddress: address,
     billingAddress: address,
     deliverySpeed: 'express',
@@ -509,7 +519,7 @@ for (const ord of qaOrders) {
     db.prepare(`
       INSERT OR IGNORE INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(`cu-${ord.id}`, ord.couponCode, ord.id, ord.user.id, ord.user.name, ord.user.email, ord.discountAmount, totalAmount, createdAt);
+    `).run(`cu-${ord.id}`, ord.couponCode, ord.id, ord.user.id, ord.user.name, ord.user.email, couponDiscount, totalAmount, createdAt);
   }
 }
 
@@ -527,11 +537,11 @@ db.prepare(`
 // Return Requests & Return Items
 const ret1Amount = prodMeta(p1).unitPrice;
 db.prepare(`
-  INSERT OR IGNORE INTO return_requests (
+  INSERT OR REPLACE INTO return_requests (
     id, order_id, user_id, status, reason, description, admin_notes,
     return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
     timeline_json, created_at, updated_at, approved_at, received_at, inspected_at
-  ) VALUES (?, ?, ?, 'inspected', 'size_fit', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+  ) VALUES (?, ?, ?, 'inspected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
 `).run(
   'RET-QA-2026-01',
   'VY-2026-9002',
@@ -542,8 +552,9 @@ db.prepare(`
   isoDaysAgo(-4),
   ret1Amount,
   JSON.stringify([
-    { status: 'requested', timestamp: isoDaysAgo(2, 10), note: 'Customer requested return', updatedBy: 'Kavya Iyer' },
+    { status: 'pending', timestamp: isoDaysAgo(2, 10), note: 'Customer requested return', updatedBy: 'Kavya Iyer' },
     { status: 'approved', timestamp: isoDaysAgo(2, 13), note: 'Pickup scheduled via Delhivery', updatedBy: 'Priya Sharma' },
+    { status: 'received', timestamp: isoDaysAgo(1, 12), note: 'Received at Pune inspection hub', updatedBy: 'Arjun Mehta' },
     { status: 'inspected', timestamp: isoDaysAgo(1, 16), note: 'Unworn & packaging intact — restockable', updatedBy: 'Arjun Mehta' }
   ]),
   isoDaysAgo(2, 10),
@@ -554,20 +565,20 @@ db.prepare(`
 );
 
 db.prepare(`
-  INSERT OR IGNORE INTO return_items (
+  INSERT OR REPLACE INTO return_items (
     id, return_id, order_id, product_id, product_name, sku, unit_price,
     ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
     inspection_status, restocked, restocked_at, inspected_by
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 1, 1, 0, 'passed', 1, ?, 'Arjun Mehta')
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 1, 1, 0, 'inspected', 1, ?, 'Arjun Mehta')
 `).run('RI-QA-01', 'RET-QA-2026-01', 'VY-2026-9002', p1.id, p1.name, p1.sku || '', ret1Amount, isoDaysAgo(1, 16));
 
 const ret2Amount = prodMeta(p0).unitPrice;
 db.prepare(`
-  INSERT OR IGNORE INTO return_requests (
+  INSERT OR REPLACE INTO return_requests (
     id, order_id, user_id, status, reason, description, admin_notes,
     return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
     timeline_json, created_at, updated_at
-  ) VALUES (?, ?, ?, 'requested', 'damaged_product', ?, '', 7, ?, ?, ?, 0, ?, ?, ?)
+  ) VALUES (?, ?, ?, 'pending', 'damaged', ?, '', 7, ?, ?, ?, 0, ?, ?, ?)
 `).run(
   'RET-QA-2026-02',
   'VY-2026-9001',
@@ -576,26 +587,26 @@ db.prepare(`
   isoDaysAgo(2),
   isoDaysAgo(-5),
   ret2Amount,
-  JSON.stringify([{ status: 'requested', timestamp: isoDaysAgo(1, 9), note: 'Return request logged', updatedBy: 'Ananya Deshmukh' }]),
+  JSON.stringify([{ status: 'pending', timestamp: isoDaysAgo(1, 9), note: 'Return request logged', updatedBy: 'Ananya Deshmukh' }]),
   isoDaysAgo(1, 9),
   isoDaysAgo(1, 9)
 );
 
 db.prepare(`
-  INSERT OR IGNORE INTO return_items (
+  INSERT OR REPLACE INTO return_items (
     id, return_id, order_id, product_id, product_name, sku, unit_price,
     ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
     inspection_status
   ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
 `).run('RI-QA-02', 'RET-QA-2026-02', 'VY-2026-9001', p0.id, p0.name, p0.sku || '', ret2Amount);
 
-// QA Manual Refunds only (never inventing fake live Razorpay settlements)
+// QA Manual Refunds only (non-settled QA workflow records — never inventing fake completed Razorpay payments/refunds)
 db.prepare(`
-  INSERT OR IGNORE INTO refund_records (
+  INSERT OR REPLACE INTO refund_records (
     id, order_id, return_id, user_id, method, status, amount, currency,
     payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
     notes, processed_by, created_at, updated_at, completed_at
-  ) VALUES (?, ?, ?, ?, 'upi_manual', 'pending_manual', ?, 'INR', '', '', '', 'QA-MANUAL-REF-9002', ?, ?, ?, ?, ?, NULL)
+  ) VALUES (?, ?, ?, ?, 'manual_cod', 'pending', ?, 'INR', '', '', '', 'QA-MANUAL-REF-9002', ?, ?, ?, ?, ?, NULL)
 `).run(
   'REF-QA-01',
   'VY-2026-9002',
@@ -603,27 +614,26 @@ db.prepare(`
   'qa-cust-kavya',
   ret1Amount,
   'qa-seed-refund-01',
-  'COD return awaiting manual UPI NEFT settlement confirmation',
+  'QA COD return awaiting manual UPI/NEFT settlement confirmation',
   'Priya Sharma',
   isoDaysAgo(1, 17),
   isoDaysAgo(1, 17)
 );
 
 db.prepare(`
-  INSERT OR IGNORE INTO refund_records (
+  INSERT OR REPLACE INTO refund_records (
     id, order_id, return_id, user_id, method, status, amount, currency,
     payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
     notes, processed_by, created_at, updated_at, completed_at
-  ) VALUES (?, ?, NULL, ?, 'manual_bank_transfer', 'manually_completed', 1200, 'INR', '', '', '', 'QA-NEFT-SEED-9007', ?, ?, ?, ?, ?, ?)
+  ) VALUES (?, ?, NULL, ?, 'manual_bank', 'failed', 1200, 'INR', '', '', 'retry_required', 'QA-NEFT-SEED-9007', ?, ?, ?, ?, ?, NULL)
 `).run(
   'REF-QA-02',
   'VY-2026-9007',
   'qa-cust-vikram',
   'qa-seed-refund-02',
-  'Isolated QA manual adjustment test record (non-live)',
+  'QA manual NEFT retry test case (non-live, simulated beneficiary mismatch)',
   'Priya Sharma',
   isoDaysAgo(5, 14),
-  isoDaysAgo(4, 11),
   isoDaysAgo(4, 11)
 );
 
@@ -861,6 +871,327 @@ db.prepare(`
     id, event_key, event_type, entity_type, entity_id, order_id, return_id,
     recipient_user_id, audience, channel, status, attempt_count, last_error, created_at, updated_at
   ) VALUES (?, ?, 'return_requested', 'return', 'RET-QA-2026-02', 'VY-2026-9001', 'RET-QA-2026-02', ?, 'customer', 'email', 'delivered', 1, '', ?, ?)
-`).run(`deliv-qa-1`, `qa:RET-QA-2026-02`, 'qa-cust-ananya', isoDaysAgo(1), isoDaysAgo(1));
+`).run('deliv-qa-1', 'qa:RET-QA-2026-02', 'qa-cust-ananya', isoDaysAgo(1), isoDaysAgo(1));
+
+db.prepare(`
+  INSERT OR IGNORE INTO notification_deliveries (
+    id, event_key, event_type, entity_type, entity_id, order_id, return_id,
+    recipient_user_id, audience, channel, status, attempt_count, last_error, created_at, updated_at
+  ) VALUES (?, ?, 'refund_failed', 'refund', 'REF-QA-02', 'VY-2026-9007', '', ?, 'customer', 'whatsapp', 'failed', 2, 'QA test delivery failure — WhatsApp template retry demonstration', ?, ?)
+`).run('deliv-qa-2', 'qa:REF-QA-02:whatsapp', 'qa-cust-vikram', isoDaysAgo(4), isoDaysAgo(4));
+
+// Media Library Assets (real studio images copied into isolated media_assets)
+const jpegDimensions = (buf) => {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return { width: 1200, height: 800 };
+  let offset = 2;
+  while (offset + 4 < buf.length) {
+    if (buf[offset] !== 0xff) { offset += 1; continue; }
+    const marker = buf[offset + 1];
+    const length = buf.readUInt16BE(offset + 2);
+    if (length < 2 || offset + 2 + length > buf.length) break;
+    if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+      return { width: buf.readUInt16BE(offset + 7), height: buf.readUInt16BE(offset + 5) };
+    }
+    offset += 2 + length;
+  }
+  return { width: 1200, height: 800 };
+};
+
+const mediaSeedSpecs = [
+  {
+    id: 'qa-media-couture',
+    filename: 'qa-media-couture.jpg',
+    originalName: 'royal-couture-atelier.jpg',
+    filePath: resolve(projectRoot, 'src', 'assets', 'images', 'hero_royal_couture_1793694603599.jpg'),
+    altText: 'Crimson Banarasi Katan silk couture saree draped in a candlelit Indian palace salon'
+  },
+  {
+    id: 'qa-media-polki',
+    filename: 'qa-media-polki.jpg',
+    originalName: 'polki-emerald-jewels.jpg',
+    filePath: resolve(projectRoot, 'src', 'assets', 'images', 'hero_polki_jewels_1793694605573.jpg'),
+    altText: 'Uncut Polki diamond and emerald bridal choker with meenakari reverse detailing'
+  },
+  {
+    id: 'qa-media-loom',
+    filename: 'qa-media-loom.jpg',
+    originalName: 'heritage-silk-loom.jpg',
+    filePath: resolve(projectRoot, 'src', 'assets', 'images', 'editorial_silk_loom_1793694607835.jpg'),
+    altText: 'Master weaver working pure gold zari threads on a traditional Katan silk pit loom'
+  },
+  {
+    id: 'qa-media-brass',
+    filename: 'qa-media-brass.jpg',
+    originalName: 'moradabad-brass-living.jpg',
+    filePath: resolve(projectRoot, 'src', 'assets', 'images', 'hero_brass_living_1793694607275.jpg'),
+    altText: 'Hand-hammered Moradabad brass urli bowl and warm sanctuary home styling'
+  }
+];
+
+for (const asset of mediaSeedSpecs) {
+  try {
+    const buf = readFileSync(asset.filePath);
+    const dims = jpegDimensions(buf);
+    const bytes = new Uint8Array(new ArrayBuffer(buf.length));
+    bytes.set(buf);
+    db.prepare(`
+      INSERT OR IGNORE INTO media_assets (
+        id, filename, original_name, mime_type, size_bytes, width, height, alt_text, content, created_at, updated_at
+      ) VALUES (?, ?, ?, 'image/jpeg', ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      asset.id,
+      asset.filename,
+      asset.originalName,
+      buf.length,
+      dims.width,
+      dims.height,
+      asset.altText,
+      bytes,
+      isoDaysAgo(3),
+      isoDaysAgo(1)
+    );
+  } catch (err) {
+    console.warn(`Skipped media asset ${asset.id}:`, err.message);
+  }
+}
+
+// Homepage Banners across live, scheduled, and paused states
+const qaBanners = [
+  {
+    id: 'banner-qa-couture',
+    kicker: 'Couture & Handloom Pavilion',
+    edition: '2026 Grand Edit',
+    title: 'The Royal Opulence of Varanasi & Rajputana',
+    subtitle: 'Pure Katan silk Banarasi sarees, hand-embroidered raw silk sherwanis, and gossamer organza lehengas woven by generational master looms.',
+    image: '/api/media/qa-media-couture',
+    imageAlt: 'Royal Banarasi silk couture collection at VYORA Atelier',
+    category: 'fashion',
+    ctaText: 'Explore Couture & Sarees',
+    secondaryCta: 'Shop All 12 Departments',
+    secondaryCategory: 'all',
+    active: true,
+    startsAt: '',
+    endsAt: ''
+  },
+  {
+    id: 'banner-qa-polki',
+    kicker: 'Fine Jewellery & Bridal Vault',
+    edition: 'Johari Bazaar Atelier',
+    title: 'Uncut Polki, Emeralds & Temple Heirlooms',
+    subtitle: 'Hallmarked 925 sterling silver and 22K gold vermeil chokers, Navratna kadas, and baroque pearl jhumkas crafted with lifetime plating assurance.',
+    image: '/api/media/qa-media-polki',
+    imageAlt: 'Uncut Polki diamond and emerald necklace suite',
+    category: 'jewellery',
+    ctaText: 'Discover Fine Jewellery',
+    secondaryCta: 'Bridal Potlis & Footwear',
+    secondaryCategory: 'footwear',
+    active: true,
+    startsAt: '',
+    endsAt: ''
+  },
+  {
+    id: 'banner-qa-brass',
+    kicker: 'Sanctuary Home & Gifting',
+    edition: 'Artisanal Living',
+    title: 'Hand-Hammered Brass & Block-Printed Linens',
+    subtitle: 'Moradabad solid peetal urlis, Sanganer mulmul cotton dohars, carved Sheesham diffuser lamps, and bespoke festive gift trunks.',
+    image: '/api/media/qa-media-brass',
+    imageAlt: 'Hand-hammered Moradabad brass urli and carved decor',
+    category: 'home',
+    ctaText: 'Shop Home & Living',
+    secondaryCta: 'Explore Gifting Vault',
+    secondaryCategory: 'gifting',
+    active: true,
+    startsAt: '',
+    endsAt: ''
+  },
+  {
+    id: 'banner-qa-scheduled-diwali',
+    kicker: 'Upcoming Seasonal Showcase',
+    edition: 'Festive Preview',
+    title: 'Heirloom Trousseau & Temple Silk Edition',
+    subtitle: 'Scheduled festive showcase featuring limited-run Kanjivaram and Paithani weaves reserved for VIP early access.',
+    image: '/api/media/qa-media-loom',
+    imageAlt: 'Master silk weaver preparing gold zari threads',
+    category: 'fashion',
+    ctaText: 'Preview Festive Edit',
+    secondaryCta: 'Browse Fine Jewellery',
+    secondaryCategory: 'jewellery',
+    active: true,
+    startsAt: isoDaysAgo(-14),
+    endsAt: isoDaysAgo(-45)
+  },
+  {
+    id: 'banner-qa-paused-archive',
+    kicker: 'Atelier Archive Draft',
+    edition: 'Paused Campaign',
+    title: 'Monsoon Craft & Cane Studio Spotlight',
+    subtitle: 'Seasonal craft story held in paused archive between editions.',
+    image: '/api/media/qa-media-brass',
+    imageAlt: 'Craft archive spotlight',
+    category: 'home',
+    ctaText: 'View Craft',
+    secondaryCta: 'All Collections',
+    secondaryCategory: 'all',
+    active: false,
+    startsAt: '',
+    endsAt: ''
+  }
+];
+
+db.prepare('DELETE FROM home_banners').run();
+const insertBanner = db.prepare('INSERT INTO home_banners (id, position, data_json) VALUES (?, ?, ?)');
+qaBanners.forEach((banner, idx) => {
+  insertBanner.run(banner.id, idx, JSON.stringify(banner));
+});
+
+// CMS Store Content, Brand Story, and General Admin Settings
+const qaStoreContent = {
+  about: {
+    eyebrow: 'The Maison & The Mission',
+    title: 'Crafting Contemporary Indian Luxury from Ancient Loom Roots',
+    description: 'Headquartered in Pune, Maharashtra, India, VYORA unites generational master weavers, silversmiths, perfumers, and contemporary designers on a curated Indian marketplace.',
+    promiseTitle: 'Our Sacred Promise',
+    promiseDescription: 'Zero Imitations. 100% Certified Direct Artisan Hands.'
+  },
+  contact: {
+    eyebrow: 'Atelier Concierge',
+    title: 'We Are Here to Assist You',
+    description: 'From bespoke multi-category consultations to white-glove consignment dispatch updates from Pune, Maharashtra, India, our concierge team is at your service.',
+    email: 'concierge@vyora.in',
+    hours: 'Mon – Sat · 10:00 AM to 8:00 PM IST',
+    location: 'Pune, Maharashtra, India',
+    conciergeTitle: 'Private Styling & Trousseau Concierge',
+    conciergeDescription: 'Book an appointment with our textile archivists and bridal stylists for custom trousseau curation and corporate festive gifting.'
+  },
+  faq: {
+    eyebrow: 'Patron Assistance',
+    title: 'Frequently Asked Questions',
+    description: 'Guidance on Silk Mark certification, BIS hallmarking, domestic dispatch timelines, and 7-day return inspections.',
+    items: [
+      {
+        category: 'Authenticity & Craft',
+        question: 'Do VYORA handloom sarees and jewellery carry certification?',
+        answer: 'Yes. Every pure silk weave includes a Silk Mark India tag and artisan provenance card, while 925 sterling silver pieces carry BIS hallmark certification.'
+      },
+      {
+        category: 'Shipping & Returns',
+        question: 'How long does insured courier dispatch take from Pune?',
+        answer: 'Metro deliveries arrive in 2–4 business days with real-time tracking, and unworn orders are eligible for a 7-day reverse-pickup quality inspection.'
+      }
+    ]
+  },
+  policies: {
+    shipping: {
+      title: 'Insured Atelier Shipping Policy',
+      summary: 'Complimentary white-glove shipping on orders above ₹1,999 with hub-to-door tracking.',
+      body: 'Orders are dispatched from our Pune, Maharashtra fulfillment studio via BlueDart Express, Delhivery Couture, and DTDC Priority.\n\nExpress metro orders ship within 24 business hours with full transit insurance.'
+    },
+    returns: {
+      title: '7-Day Returns & Inspection Policy',
+      summary: 'Hassle-free 7-day reverse pickup with transparent atelier inspection updates.',
+      body: 'Items returned unworn with original tags, muslin wraps, and authenticity seals undergo same-day inspection at our Pune hub before refund settlement.'
+    },
+    privacy: {
+      title: 'Patron Privacy Charter',
+      summary: 'Strict encryption and zero third-party brokerage of patron contact or address records.',
+      body: 'VYORA collects only order fulfillment and concierge service records needed to deliver your purchases safely across India.'
+    },
+    terms: {
+      title: 'Terms of Patronage',
+      summary: 'Transparent pricing in INR (inclusive of applicable GST) and artisanal variance disclosures.',
+      body: 'Because genuine handloom weaves and hand-set polki creations are crafted by individual artisans, subtle variations celebrate authentic provenance.'
+    }
+  },
+  footer: {
+    description: 'Modern Indian luxury marketplace celebrating Katan silks, uncut Polki heirlooms, Ayurvedic botanicals, and artisanal brass living.',
+    email: 'concierge@vyora.in',
+    newsletterTitle: 'Join The VYORA Patron List',
+    newsletterDescription: 'Receive private previews of limited-loom drops, atelier notes, and seasonal curation releases.'
+  },
+  seo: {
+    title: 'VYORA — Modern Indian Luxury Marketplace',
+    description: 'Curated destination for Banarasi handlooms, hallmarked Polki jewellery, Ayurvedic beauty, acoustic tech, and artisanal brass living.',
+    keywords: 'VYORA, Indian luxury marketplace, Banarasi saree, Polki jewellery, Ayurvedic skincare, Moradabad brass',
+    ogTitle: 'VYORA — Modern Indian Luxury Marketplace',
+    ogDescription: 'Certified Indian couture, fine jewellery, botanical beauty, and heirloom craft delivered across India.'
+  },
+  storySections: [
+    {
+      id: 'story-qa-loom',
+      kind: 'editorial',
+      eyebrow: 'Heritage Loom Study',
+      heading: 'Katan Silk & Real Zari Weaving',
+      description: 'Each ceremonial weave spends four to six weeks on pit looms in Varanasi before finishing and inspection at our Pune studio.',
+      image: '/api/media/qa-media-loom',
+      imageAlt: 'Master handloom weaver working silk threads',
+      ctaLabel: 'Explore Couture Collection',
+      category: 'fashion',
+      active: true
+    },
+    {
+      id: 'story-qa-polki',
+      kind: 'featured-collections',
+      eyebrow: 'Johari Bazaar Capsule',
+      heading: 'Bridal Polki & Temple Silver',
+      description: 'Hand-set uncut stones framed in 22K gold vermeil over hallmarked 925 sterling silver with lifetime re-plating support.',
+      image: '/api/media/qa-media-polki',
+      imageAlt: 'Bridal uncut Polki emerald necklace',
+      ctaLabel: 'Browse Fine Jewellery',
+      category: 'jewellery',
+      active: true
+    }
+  ]
+};
+
+const qaBrandStory = {
+  title: 'From Generational Craft Guilds to Contemporary Homes',
+  introduction: 'VYORA partners directly with 140+ master weaver clusters, Jaipur meenakari workshops, and Moradabad metal studios—ensuring transparent provenance and heirloom permanence.',
+  mission: 'Elevate living Indian craft with certified materials, equitable maker compensation, and museum-grade archival packaging.',
+  vision: 'To become India’s most trusted house of contemporary craft across wardrobe, jewellery, apothecary, and sanctuary living.',
+  values: ['Silk Mark & BIS Hallmarked', 'Direct Artisan Guilds', 'Small-Batch Botanicals', 'White-Glove Fulfillment'],
+  milestones: [
+    {
+      id: 'mile-qa-2021',
+      year: '2021',
+      title: 'Pune Flagship Curation Studio Founded',
+      description: 'Established our quality & archival inspection atelier in Deccan Gymkhana, Pune with 18 master loom families.',
+      image: '/api/media/qa-media-loom',
+      imageAlt: 'Silk loom artisans collaborating with studio curators'
+    },
+    {
+      id: 'mile-qa-2024',
+      year: '2024',
+      title: 'Johari & Apothecary Pavilion Launch',
+      description: 'Expanded into hallmarked 925 Polki jewellery, Kannauj botanical perfumery, and acoustic walnut-and-brass tech.',
+      image: '/api/media/qa-media-polki',
+      imageAlt: 'Polki emerald heirloom jewellery suite'
+    }
+  ]
+};
+
+const cmsColumns = new Set(db.prepare('PRAGMA table_info(cms_settings)').all().map((c) => c.name));
+const writeCms = (key, payloadObj) => {
+  const raw = JSON.stringify(payloadObj);
+  if (cmsColumns.has('key') && cmsColumns.has('data_json') && !cmsColumns.has('id')) {
+    db.prepare('INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data_json = excluded.data_json').run(key, raw);
+  } else {
+    db.prepare('INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = CURRENT_TIMESTAMP').run(key, raw);
+  }
+};
+
+writeCms('store_content', { draft: qaStoreContent, published: qaStoreContent, updatedAt: isoDaysAgo(1) });
+writeCms('brand_story', { draft: qaBrandStory, published: qaBrandStory, updatedAt: isoDaysAgo(1) });
+writeCms('admin_settings', {
+  lowStockThreshold: 8,
+  storeName: 'VYORA Indian Luxury',
+  supportEmail: 'concierge@vyora.in',
+  supportPhone: '+91 20 2553 9100',
+  city: 'Pune',
+  state: 'Maharashtra',
+  timezone: 'Asia/Kolkata',
+  currency: 'INR',
+  updatedAt: isoDaysAgo(1)
+});
 
 console.log(`Seeded isolated QA database cleanly at ${resolvedDbPath}`);

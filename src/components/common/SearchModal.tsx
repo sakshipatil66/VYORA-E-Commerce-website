@@ -65,18 +65,18 @@ export const SearchModal: React.FC = () => {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-12 sm:pt-20 px-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-2xl border border-[#EBE4DD] overflow-hidden flex flex-col max-h-[85vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 px-3 sm:px-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-2xl border border-[#EBE4DD] overflow-hidden flex flex-col max-h-[85dvh]">
         {/* Search Input Bar */}
-        <form onSubmit={handleFormSubmit} className="p-4 bg-white border-b border-[#EBE4DD] flex items-center gap-3">
+        <form onSubmit={handleFormSubmit} className="p-3.5 sm:p-4 bg-white border-b border-[#EBE4DD] flex items-center gap-2 sm:gap-3">
           <Search className="w-5 h-5 text-[#7A1438] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            placeholder="Search products, categories, brands, keywords, or product ID..."
-            className="w-full bg-transparent text-sm sm:text-base text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
+            placeholder="Search products, categories, brands, or ID..."
+            className="typo-input w-full min-w-0 bg-transparent text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
           />
           {term && (
             <button
@@ -90,14 +90,14 @@ export const SearchModal: React.FC = () => {
           )}
           <button
             type="submit"
-            className="py-1.5 px-3.5 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            className="typo-btn py-1.5 px-3.5 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white transition-colors cursor-pointer shrink-0"
           >
             Search
           </button>
           <button
             type="button"
             onClick={() => setIsSearchModalOpen(false)}
-            className="text-xs font-semibold text-[#5B112B] hover:text-[#4A0E17] px-2 py-1 bg-[#F3ECE7] rounded cursor-pointer"
+            className="typo-btn-sm text-[#5B112B] hover:text-[#4A0E17] px-2 py-1 bg-[#F3ECE7] rounded cursor-pointer shrink-0"
           >
             ESC
           </button>
@@ -108,7 +108,7 @@ export const SearchModal: React.FC = () => {
           {!term.trim() ? (
             <div className="space-y-4">
               <div>
-                <p className="text-xs font-semibold text-[#8C7A70] uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <p className="typo-label text-[#8C7A70] mb-2 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                   Trending Searches ({products.length} Indexed Products)
                 </p>
@@ -118,7 +118,7 @@ export const SearchModal: React.FC = () => {
                       key={qs}
                       type="button"
                       onClick={() => submitSearch(qs)}
-                      className="px-3 py-1.5 text-xs font-medium bg-white hover:bg-[#F3ECE7] text-neutral-800 rounded-full border border-[#EBE4DD] transition-colors cursor-pointer"
+                      className="typo-btn-sm px-3 py-1.5 bg-white hover:bg-[#F3ECE7] text-neutral-800 rounded-full border border-[#EBE4DD] transition-colors cursor-pointer"
                     >
                       {qs}
                     </button>
@@ -127,10 +127,10 @@ export const SearchModal: React.FC = () => {
               </div>
 
               <div>
-                <p className="text-xs font-semibold text-[#8C7A70] uppercase tracking-wider mb-2">
+                <p className="typo-label text-[#8C7A70] mb-2">
                   Browse by Category
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {categories.map((cat) => (
                     <button
                       key={cat.id}
@@ -138,8 +138,8 @@ export const SearchModal: React.FC = () => {
                       onClick={() => handleCategorySearch(cat.id)}
                       className="p-2.5 text-left text-xs font-medium bg-white hover:bg-[#F3ECE7] rounded-lg border border-[#EBE4DD] flex items-center justify-between cursor-pointer"
                     >
-                      <span>{cat.label}</span>
-                      <ArrowRight className="w-3 h-3 text-[#7A1438]" />
+                      <span className="truncate">{cat.label}</span>
+                      <ArrowRight className="w-3 h-3 text-[#7A1438] shrink-0" />
                     </button>
                   ))}
                 </div>

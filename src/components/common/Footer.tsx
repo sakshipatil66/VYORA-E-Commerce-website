@@ -90,8 +90,8 @@ export const Footer: React.FC = () => {
               <Award className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">Certified Authenticity</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">Certified Authenticity</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 Silk Mark, BIS 925, Ayush GMP & warranty backed across 12 categories
               </p>
             </div>
@@ -102,8 +102,8 @@ export const Footer: React.FC = () => {
               <Truck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">Insured Express Dispatch</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">Insured Express Dispatch</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 Priority hub in Pune, Maharashtra, India · Free shipping above ₹999
               </p>
             </div>
@@ -114,8 +114,8 @@ export const Footer: React.FC = () => {
               <RotateCcw className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">7-Day Effortless Returns</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">7-Day Effortless Returns</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 Complimentary doorstep reverse pickup with swift source refund
               </p>
             </div>
@@ -126,8 +126,8 @@ export const Footer: React.FC = () => {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">256-Bit Encrypted Checkout</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">256-Bit Encrypted Checkout</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 UPI, cards, NetBanking, wallets & Cash on Delivery via payment partners
               </p>
             </div>
@@ -139,30 +139,30 @@ export const Footer: React.FC = () => {
       <div className="border-b border-[#4A0E17]/70 bg-gradient-to-r from-[#24050C] via-[#340914] to-[#24050C]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-xl">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+            <div className="typo-eyebrow flex items-center gap-1.5 text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5" />
               <span>VYORA Connoisseur Newsletter</span>
             </div>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-white">
+            <h3 className="typo-h2 text-white">
               {cmsContent?.footer.newsletterTitle || 'Join Our Private Dispatch & Unlock ₹500 Off (Code: FIRST500)'}
             </h3>
-            <p className="text-xs text-rose-100/75 leading-relaxed">
+            <p className="typo-body-sm text-rose-100/75">
               {cmsContent?.footer.newsletterDescription || 'Receive early invitations to seasonal Banarasi weaves, Polki jewellery drops, teak audio releases, and festive gifting privileges.'}
             </p>
           </div>
 
-          <form onSubmit={handleSubscribe} className="w-full lg:w-[440px] flex flex-col sm:flex-row gap-2.5">
+          <form onSubmit={handleSubscribe} className="w-full min-w-0 lg:w-[440px] flex flex-col sm:flex-row gap-2.5">
             <input
               type="email"
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               placeholder="Enter your email address"
               aria-label="Subscribe to VYORA newsletter"
-              className="flex-1 py-2.5 px-4 text-xs sm:text-sm bg-[#1A0308] border border-[#6E1733] rounded-full text-white placeholder:text-rose-200/45 focus:outline-none focus:border-[#D4AF37]"
+              className="typo-input flex-1 min-w-0 py-2.5 px-4 bg-[#1A0308] border border-[#6E1733] rounded-full text-white placeholder:text-rose-200/45 focus:outline-none focus:border-[#D4AF37]"
             />
             <button
               type="submit"
-              className="py-2.5 px-6 text-xs sm:text-sm font-semibold bg-[#D4AF37] hover:bg-[#C69F26] text-neutral-950 rounded-full transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+              className="typo-btn py-2.5 px-6 bg-[#D4AF37] hover:bg-[#C69F26] text-neutral-950 rounded-full transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
             >
               {subscribed ? <Check className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
               <span>{subscribed ? 'Subscribed' : 'Subscribe'}</span>
@@ -188,13 +188,13 @@ export const Footer: React.FC = () => {
                 <span className="font-serif text-2xl font-bold tracking-[0.06em] text-white block leading-none">
                   VYORA
                 </span>
-                <span className="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37] font-semibold mt-1 block">
+                <span className="typo-eyebrow text-[#D4AF37] mt-1 block">
                   Modern Indian Marketplace
                 </span>
               </div>
             </button>
 
-            <p className="text-xs text-rose-100/75 leading-relaxed max-w-sm">
+            <p className="typo-caption text-rose-100/75 leading-relaxed max-w-sm">
               {cmsContent?.footer.description || 'India’s luxury multi-category marketplace celebrating certified handloom fashion, fine jewellery, Ayurvedic beauty, acoustic electronics, handcrafted footwear, home décor, bags, and royal gifting.'}
             </p>
 
@@ -312,7 +312,7 @@ export const Footer: React.FC = () => {
 
           {/* Column 2: Shop by Category (3 Cols) */}
           <div className="lg:col-span-3 space-y-3">
-            <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <h5 className="typo-eyebrow text-[#D4AF37]">
               Shop by Category
             </h5>
             <ul className="space-y-2 text-xs text-rose-100/75">
@@ -381,7 +381,7 @@ export const Footer: React.FC = () => {
 
           {/* Column 3: Popular Products & Collections (3 Cols) */}
           <div className="lg:col-span-3 space-y-3">
-            <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <h5 className="typo-eyebrow text-[#D4AF37]">
               Popular & Collections
             </h5>
             <ul className="space-y-2 text-xs text-rose-100/75">
@@ -422,7 +422,7 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li className="pt-2 border-t border-[#4A0E17]/60">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-200/55 block mb-1.5">
+                <span className="typo-label text-rose-200/55 block mb-1.5">
                   Signature Creations
                 </span>
               </li>
@@ -442,7 +442,7 @@ export const Footer: React.FC = () => {
 
           {/* Column 4: Customer Support, Company & Legal Policies (2 Cols) */}
           <div className="lg:col-span-2 space-y-3">
-            <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <h5 className="typo-eyebrow text-[#D4AF37]">
               Support & Policies
             </h5>
             <ul className="space-y-2 text-xs text-rose-100/75">

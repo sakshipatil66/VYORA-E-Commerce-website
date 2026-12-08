@@ -143,7 +143,7 @@ const CategoryProductSlidesBlock: React.FC<{
         compactHeader
         stackedHeader
         headerRightExtra={
-          <div className="flex items-center gap-1 bg-[#EFE6DD] p-1 rounded-full">
+          <div className="flex flex-wrap items-center gap-1 bg-[#EFE6DD] p-1 rounded-full">
             {(
               [
                 { id: 'all', label: `All (${categoryItems.length})` },
@@ -155,7 +155,7 @@ const CategoryProductSlidesBlock: React.FC<{
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`py-1 px-2.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`typo-btn-sm py-1 px-2.5 rounded-full transition-colors cursor-pointer ${
                   subTab === t.id
                     ? 'bg-white text-[#4A0E17] shadow-2xs'
                     : 'text-[#5C493E] hover:text-[#2D0A11]'
@@ -262,8 +262,8 @@ const HomePageContent: React.FC = () => {
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600">
-                <span className="font-semibold uppercase tracking-wider text-[10px] text-[#7A1438]">
+              <div className="flex flex-wrap items-center gap-2 typo-caption text-neutral-600">
+                <span className="typo-label text-[#7A1438]">
                   Active Shopping & Delivery Location
                 </span>
                 <span aria-hidden="true">·</span>
@@ -272,7 +272,7 @@ const HomePageContent: React.FC = () => {
                   Priority Dispatch by {estDate}
                 </span>
               </div>
-              <p className="font-serif text-base sm:text-lg font-bold text-neutral-900 mt-0.5">
+              <p className="typo-h3 text-neutral-900 mt-0.5">
                 {locationLabel}
               </p>
             </div>
@@ -282,14 +282,14 @@ const HomePageContent: React.FC = () => {
             <button
               type="button"
               onClick={requestLocationPicker}
-              className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="typo-btn-sm py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white transition-colors cursor-pointer"
             >
               Change Location
             </button>
             <button
               type="button"
               onClick={() => navigateToCategory('all')}
-              className="inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+              className="typo-btn-sm inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] transition-colors cursor-pointer"
             >
               <span>Shop All {products.length} Creations</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#7A1438]" />
@@ -328,7 +328,7 @@ const HomePageContent: React.FC = () => {
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`py-1.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    className={`typo-btn-sm py-1.5 px-3 rounded-full whitespace-nowrap transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-[#4A0E17] text-[#FAF7F5] shadow-2xs'
                         : 'bg-[#F2EAE2] text-[#4A3E39] hover:bg-[#E7DBD0]'
@@ -385,21 +385,21 @@ const HomePageContent: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-8 border-t border-[#EAE0D6]">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+            <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>12 Curated Marketplace Pavilions · Multi-Slide Showcases</span>
             </div>
-            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900">
+            <h2 className="typo-h1 text-neutral-900">
               Explore Every Category Slide-by-Slide
             </h2>
-            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
+            <p className="typo-body-sm text-neutral-600 font-light">
               Every department below features multiple horizontal product slides strictly belonging to that category, complete with navigation arrows, pagination dots, and a direct View All page.
             </p>
           </div>
           <button
             type="button"
             onClick={() => navigateToCategory('all')}
-            className="inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors self-start md:self-auto cursor-pointer"
+            className="typo-btn-sm inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white transition-colors self-start md:self-auto cursor-pointer"
           >
             <span>Open Complete {products.length}-Item Catalog</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -427,17 +427,17 @@ const HomePageContent: React.FC = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#2D070F] via-[#5B112B] to-[#7A1438] text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8"
+          className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#2D070F] via-[#5B112B] to-[#7A1438] text-white p-6 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8"
         >
           <div className="space-y-3 text-center lg:text-left max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-[#D4AF37] font-semibold text-[11px] uppercase tracking-[0.22em]">
+            <div className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-2 text-[#D4AF37] typo-eyebrow">
               <Gift className="w-3.5 h-3.5" />
               <span>Grand Season Privilege · Dispatching from Pune, Maharashtra, India</span>
             </div>
-            <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight">
+            <h2 className="typo-h1 text-white">
               Flat ₹1,000 Off on Orders Above ₹7,500
             </h2>
-            <p className="text-xs sm:text-sm text-rose-100/85 font-light leading-relaxed">
+            <p className="typo-body-sm text-rose-100/85 font-light">
               Applicable across handloom sarees & sherwanis, Polki jewellery, teakwood Bluetooth speakers, leather travel bags, and brass decor — with insured delivery to {locationLabel}.
             </p>
           </div>
@@ -448,7 +448,7 @@ const HomePageContent: React.FC = () => {
                 applyCoupon('ROYAL1000');
                 navigateToCategory('all');
               }}
-              className="py-3.5 px-7 bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] font-semibold text-xs sm:text-sm rounded-full shadow-md flex items-center gap-2 transition-all duration-300 transform hover:-translate-y-0.5 cursor-pointer"
+              className="typo-btn py-3.5 px-7 bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] rounded-full shadow-md flex items-center gap-2 transition-all duration-300 transform hover:-translate-y-0.5 cursor-pointer"
             >
               <Tag className="w-4 h-4 text-[#7A1438]" />
               <span>Apply Code: ROYAL1000</span>
@@ -458,7 +458,7 @@ const HomePageContent: React.FC = () => {
                 setActivePage('offers');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="py-3.5 px-6 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-xs sm:text-sm rounded-full transition-colors cursor-pointer"
+              className="typo-btn py-3.5 px-6 bg-white/10 hover:bg-white/20 text-white border border-white/25 rounded-full transition-colors cursor-pointer"
             >
               All Privilege Codes
             </button>
@@ -588,12 +588,12 @@ const MainLayout: React.FC = () => {
       }
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
-          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Sign in to continue</h1>
-          <p className="mt-2 text-sm text-neutral-600">Your account is required to access this page.</p>
+          <h1 className="typo-h2 text-[#4A0E17]">Sign in to continue</h1>
+          <p className="typo-body-sm mt-2 text-neutral-600">Your account is required to access this page.</p>
           <button
             type="button"
             onClick={() => setIsAuthModalOpen(true)}
-            className="mt-6 rounded-full bg-[#5B112B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#430C1F]"
+            className="typo-btn mt-6 rounded-full bg-[#5B112B] px-6 py-3 text-white hover:bg-[#430C1F] cursor-pointer"
           >
             Sign in or create an account
           </button>
@@ -603,8 +603,8 @@ const MainLayout: React.FC = () => {
     if (activePage === 'admin' && currentUser?.role !== 'admin') {
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
-          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Administrator access required</h1>
-          <p className="mt-2 text-sm text-neutral-600">This account is not permitted to manage the store.</p>
+          <h1 className="typo-h2 text-[#4A0E17]">Administrator access required</h1>
+          <p className="typo-body-sm mt-2 text-neutral-600">This account is not permitted to manage the store.</p>
         </div>
       );
     }
@@ -614,12 +614,12 @@ const MainLayout: React.FC = () => {
       case 'login':
         return (
           <div className="mx-auto max-w-xl px-4 py-24 text-center">
-            <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Sign in to continue</h1>
-            <p className="mt-2 text-sm text-neutral-600">Your account is required to access this page.</p>
+            <h1 className="typo-h2 text-[#4A0E17]">Sign in to continue</h1>
+            <p className="typo-body-sm mt-2 text-neutral-600">Your account is required to access this page.</p>
             <button
               type="button"
               onClick={() => setIsAuthModalOpen(true)}
-              className="mt-6 rounded-full bg-[#5B112B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#430C1F]"
+              className="typo-btn mt-6 rounded-full bg-[#5B112B] px-6 py-3 text-white hover:bg-[#430C1F] cursor-pointer"
             >
               Sign in or create an account
             </button>
@@ -690,11 +690,11 @@ const MainLayout: React.FC = () => {
       )}
 
       {/* Toast Notification Stack */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+      <div className="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 bg-[#380811] text-white text-xs rounded-xl shadow-2xl border border-[#D4AF37]/40 animate-in slide-in-from-bottom duration-200"
+            className="typo-caption pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 bg-[#380811] text-white rounded-xl shadow-2xl border border-[#D4AF37]/40 animate-in slide-in-from-bottom duration-200"
           >
             <span>{t.message}</span>
             <button

@@ -445,7 +445,7 @@ const Modal: React.FC<{ children: React.ReactNode; onClose: () => void; wide?: b
   <div role="presentation" onMouseDown={(event) => {
     if (event.target === event.currentTarget) onClose();
   }} className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#1b0c0e]/55 p-3 backdrop-blur-sm sm:p-6">
-    <div role="dialog" aria-modal="true" className={`my-auto w-full ${wide ? 'max-w-3xl' : 'max-w-xl'} rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7`}>
+    <div role="dialog" aria-modal="true" className={`my-auto max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto ${wide ? 'max-w-3xl' : 'max-w-xl'} rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7`}>
       {children}
     </div>
   </div>
@@ -542,8 +542,87 @@ export const AdminDashboard: React.FC = () => {
       endDate?: string;
     }
   ) => {
-    if (!canAccess('view_reports')) { setIsLoading(false); return; }
     if (showLoading) setIsLoading(true);
+    if (!canAccess('view_reports')) {
+      if (!canAccess('view_overview')) {
+        setIsLoading(false);
+        return;
+      }
+      try {
+        const [summaryRes, overviewRes] = await Promise.all([api.adminSummary(), api.adminOverview()]);
+        const monthlySeries = overviewRes.monthlySales.map((m) => ({
+          key: m.month,
+          label: m.month,
+          revenue: m.revenue,
+          orderRevenue: m.revenue,
+          collectedRevenue: 0,
+          pendingPayments: m.revenue,
+          cancelledRevenue: 0,
+          orders: m.orders,
+          cancelled: 0
+        }));
+        const outOfStockCount = summaryRes.lowStock.filter((p) => p.stockQuantity === 0).length;
+        const lowOnlyCount = summaryRes.lowStock.filter((p) => p.stockQuantity > 0).length;
+        setAnalytics({
+          range: overrides?.range ?? analyticsRange,
+          granularity: overrides?.granularity ?? analyticsGranularity,
+          kpis: {
+            recordedRevenue: overviewRes.stats.revenue,
+            totalRevenue: overviewRes.stats.revenue,
+            orderRevenue: overviewRes.stats.revenue,
+            collectedRevenue: 0,
+            pendingPayments: overviewRes.stats.revenue,
+            completedRefunds: 0,
+            netCollectedRevenue: 0,
+            grossRevenue: overviewRes.stats.revenue,
+            cancelledRevenue: 0,
+            totalDiscounts: 0,
+            totalOrders: overviewRes.stats.orders,
+            totalCustomers: overviewRes.stats.customers,
+            totalProducts: overviewRes.stats.products,
+            pendingOrders: overviewRes.stats.pending,
+            processingOrders: 0,
+            shippedOrders: 0,
+            deliveredOrders: 0,
+            cancelledOrders: 0,
+            lowStockProducts: lowOnlyCount || overviewRes.stats.lowStock,
+            outOfStockProducts: outOfStockCount,
+            avgOrderValue: overviewRes.stats.orders ? Math.round(overviewRes.stats.revenue / overviewRes.stats.orders) : 0
+          },
+          comparison: {
+            revenueChangePercent: null,
+            recordedRevenueChangePercent: null,
+            ordersChangePercent: null,
+            customersChangePercent: null,
+            previousRevenue: 0,
+            previousOrders: 0,
+            previousCustomers: 0
+          },
+          revenueSeries: monthlySeries,
+          categorySales: [],
+          bestSellers: [],
+          recentOrders: summaryRes.recentOrders || [],
+          recentCustomers: canAccess('manage_customers')
+            ? overviewRes.customers.slice(0, 6).map((c) => ({
+                id: c.id,
+                name: c.name,
+                email: c.email,
+                phone: c.phone,
+                clubTier: c.tier,
+                createdAt: c.joined,
+                orderCount: c.orders,
+                totalSpent: c.spend
+              }))
+            : [],
+          lowStock: summaryRes.lowStock || []
+        });
+      } catch (error) {
+        addToast(`Could not load workspace overview: ${(error as Error).message}`, 'warning');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
     try {
       const data = await api.adminAnalytics({
         range: overrides?.range ?? analyticsRange,
@@ -655,6 +734,13 @@ export const AdminDashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!canAccessTab(tab)) {
+      const firstAllowed = visibleNavigationGroups[0]?.items[0]?.id;
+      if (firstAllowed) setTab(firstAllowed);
+    }
+  }, [currentUser?.staffRole, currentUser?.permissions]);
+
+  useEffect(() => {
     void loadAnalytics(true);
     void loadAdminCatalogAndInventory(true);
     void loadCustomersAndCoupons(true);
@@ -695,6 +781,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const chooseTab = (next: AdminTab) => {
+    if (!canAccessTab(next)) return;
     setTab(next);
     setMobileMenuOpen(false);
   };
@@ -1042,8 +1129,8 @@ export const AdminDashboard: React.FC = () => {
         <div className={`flex items-center gap-3 px-2 ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#5B112B] text-[#C5A46D]"><Flower2 className="h-5 w-5" /></div>
           <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
-            <p className="font-serif text-lg font-bold tracking-[.14em] text-[#32101E]">VYORA</p>
-            <p className="text-[10px] uppercase tracking-[.2em] text-[#9b8174]">Atelier · Admin</p>
+            <p className="typo-h4 font-serif tracking-[.14em] text-[#32101E]">VYORA</p>
+            <p className="typo-eyebrow text-[#9b8174]">Atelier · Admin</p>
           </div>
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className="ml-auto rounded-lg p-2 text-[#8e7c73] lg:hidden"><X className="h-4 w-4" /></button>
         </div>
@@ -1051,16 +1138,16 @@ export const AdminDashboard: React.FC = () => {
         <nav aria-label="Admin navigation" className="mt-7 flex-1 space-y-5 overflow-y-auto pr-1">
           {visibleNavigationGroups.map((group) => (
             <div key={group.label}>
-              <p className={`admin-nav-heading mb-2 px-3 text-[10px] font-bold uppercase tracking-[.19em] text-[#A18F84] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
+              <p className={`admin-nav-heading typo-eyebrow mb-2 px-3 text-[#A18F84] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
               <div className="space-y-1">
                 {group.items.map(({ id, label, icon: Icon }) => {
                   const badge = id === 'notifications' ? notificationUnreadCount : id === 'orders' ? orders.length : id === 'returns' ? pendingReturnsCount : id === 'reviews' ? pendingReviewsCount : id === 'inventory' ? inventoryAlertCount : 0;
                   const badgeLabel = id === 'notifications' ? `${badge} unread` : id === 'orders' ? `${badge} orders` : id === 'returns' ? `${badge} pending returns` : id === 'reviews' ? `${badge} pending reviews` : `${badge} inventory alerts`;
                   return <button type="button" key={id} title={sidebarCollapsed ? label : undefined} aria-label={`${label}${badge > 0 ? `, ${badgeLabel}` : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => chooseTab(id)}
-                    className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${tab === id ? 'bg-[#5B112B] text-white shadow-md shadow-[#5B112B]/15' : 'text-[#71615a] hover:bg-[#f7f0eb] hover:text-[#4c1b27]'}`}>
+                    className={`typo-btn-sm relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${tab === id ? 'bg-[#5B112B] text-white shadow-md shadow-[#5B112B]/15' : 'text-[#71615a] hover:bg-[#f7f0eb] hover:text-[#4c1b27]'}`}>
                     <Icon className="h-4 w-4 shrink-0" />
                     <span className={`min-w-0 flex-1 truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
-                    {badge > 0 && <span className={`${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 text-[10px] font-bold ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'inventory' || id === 'reviews' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
+                    {badge > 0 && <span className={`typo-badge ${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'inventory' || id === 'reviews' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
                   </button>;
                 })}
               </div>
@@ -1068,10 +1155,10 @@ export const AdminDashboard: React.FC = () => {
           ))}
         </nav>
         <div className={`admin-sidebar-note mt-auto rounded-2xl border border-[#E8DDD5] bg-[#fbf7f2] p-4 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-          <div className="flex items-center gap-2 text-[#8d6a35]"><ShieldCheck className="h-4 w-4" /><span className="text-[10px] font-bold uppercase tracking-[.1em]">Private workspace</span></div>
-          <p className="mt-2 text-[11px] leading-5 text-[#817269]">Catalog and order controls are available to verified store administrators only.</p>
+          <div className="flex items-center gap-2 text-[#8d6a35]"><ShieldCheck className="h-4 w-4" /><span className="typo-label">Private workspace</span></div>
+          <p className="typo-caption mt-2 text-[#817269]">Catalog and order controls are available to verified store administrators only.</p>
           <button type="button" onClick={() => { setActivePage('shop'); window.scrollTo({ top: 0 }); }}
-            className="mt-3 inline-flex items-center gap-2 text-[11px] font-semibold text-[#5B112B] hover:underline">
+            className="typo-btn-sm mt-3 inline-flex items-center gap-2 text-[#5B112B] hover:underline">
             View storefront <ExternalLink className="h-3 w-3" />
           </button>
         </div>
@@ -1085,8 +1172,8 @@ export const AdminDashboard: React.FC = () => {
               {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
             </button>
             <div className="min-w-0">
-              <p className="truncate text-[10px] font-bold uppercase tracking-[.19em] text-[#C5A46D]">{adminNavGroups.find((group) => group.tabs.includes(tab))?.label || 'Store workspace'} · VYORA</p>
-              <h1 className="truncate font-serif text-[17px] leading-tight text-[#32101E]">{tabItems.find((item) => item.id === tab)?.label}</h1>
+              <p className="typo-eyebrow truncate text-[#C5A46D]">{adminNavGroups.find((group) => group.tabs.includes(tab))?.label || 'Store workspace'} · VYORA</p>
+              <h1 className="typo-h3 truncate text-[#32101E]">{tabItems.find((item) => item.id === tab)?.label}</h1>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
@@ -1112,12 +1199,12 @@ export const AdminDashboard: React.FC = () => {
               <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             </button>
             <div className="hidden text-right sm:block">
-              <p className="text-xs font-semibold text-[#49312b]">{currentUser?.name || 'Store administrator'}</p>
-              <p className="mt-0.5 text-[10px] text-[#9a897f]">{currentUser?.email}</p>
-              {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">Demo / QA</span>}
+              <p className="typo-caption font-semibold text-[#49312b]">{currentUser?.name || 'Store administrator'}</p>
+              <p className="typo-caption mt-0.5 text-[#9a897f]">{currentUser?.email}</p>
+              {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="typo-badge mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Demo / QA</span>}
             </div>
             <button type="button" onClick={() => void logout()} title="Sign out" aria-label="Sign out"
-              className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] px-3 py-2 text-[11px] font-semibold text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
+              className="typo-btn-sm inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] px-3 py-2 text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
               <LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
@@ -1125,6 +1212,13 @@ export const AdminDashboard: React.FC = () => {
 
         <main className="mx-auto max-w-[1480px] space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
           <Suspense fallback={<div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center text-sm text-[#806f65]">Loading workspace module...</div>}>
+          {!canAccessTab(tab) ? (
+            <div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center space-y-2">
+              <p className="typo-h3 text-[#32101E]">Access restricted</p>
+              <p className="typo-body-sm text-[#7f6d65]">Your current administrator role does not include permission to view this workspace module.</p>
+            </div>
+          ) : (
+            <>
           {canAccess('manage_notifications') && <AdminNotifications
             mode={tab === 'notifications' ? 'full' : 'hidden'}
             onUnreadCountChange={setNotificationCount}
@@ -1287,8 +1381,8 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'categories' && (
             <section className={cardClass}>
               <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#32101E]">Curated categories</h2><p className="mt-1 text-xs text-[#8e7d74]">Category updates appear in storefront navigation and product filters.</p></div>
-                <button type="button" onClick={() => startCategory()} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#32101E]"><Plus className="h-3.5 w-3.5" />Add category</button>
+                <div><p className="typo-eyebrow text-[#96847a]">Store taxonomy</p><h2 className="typo-h2 mt-1 text-[#32101E]">Curated categories</h2><p className="typo-caption mt-1 text-[#8e7d74]">Category updates appear in storefront navigation and product filters.</p></div>
+                <button type="button" onClick={() => startCategory()} className="typo-btn-sm inline-flex items-center justify-center gap-2 rounded-full bg-[#5B112B] px-4 py-2.5 text-white hover:bg-[#32101E]"><Plus className="h-3.5 w-3.5" />Add category</button>
               </div>
               <div className="grid gap-4 border-t border-[#E8DDD5] bg-[#F6F1EC] p-4 sm:grid-cols-2 xl:grid-cols-3">
                 {categories.map((category) => {
@@ -1298,7 +1392,7 @@ export const AdminDashboard: React.FC = () => {
                   <article key={category.id} className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white">
                     {category.image ? <img src={category.image} alt="" className="h-32 w-full bg-[#f5efea] object-cover" /> : <div className="grid h-32 place-items-center bg-gradient-to-br from-[#f7eee6] to-[#ead9d0] text-[#9b7770]"><Tag className="h-7 w-7" /></div>}
                     <div className="p-4">
-                      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-serif text-lg text-[#45252a]">{category.label}</h3><p className="mt-1 text-[10px] text-[#a08d82]">/{category.id} · {productCount} products</p></div><div className="flex gap-1">
+                      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="typo-h3 truncate text-[#45252a]">{category.label}</h3><p className="typo-caption mt-1 text-[#a08d82]">/{category.id} · {productCount} products</p></div><div className="flex gap-1">
                         <button type="button" aria-label={`Edit ${category.label}`} onClick={() => startCategory(category)} className="rounded-lg p-2 text-[#836c62] hover:bg-[#f4ece6]"><Pencil className="h-3.5 w-3.5" /></button>
                         <button type="button" aria-label={`Delete ${category.label}`} onClick={() => {
                           if (productCount) {
@@ -1308,12 +1402,12 @@ export const AdminDashboard: React.FC = () => {
                           setDeleteTarget({ type: 'category', category });
                         }} className="rounded-lg p-2 text-[#a17777] hover:bg-rose-50 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div></div>
-                      <p className="mt-3 line-clamp-2 min-h-9 text-xs leading-5 text-[#78675f]">{category.description || 'Add a short collection description to introduce this department.'}</p>
+                      <p className="typo-caption mt-3 line-clamp-2 min-h-9 text-[#78675f]">{category.description || 'Add a short collection description to introduce this department.'}</p>
                     </div>
                   </article>
                   );
                 })}
-                {!categories.length && <p className="col-span-full py-12 text-center text-sm text-[#95847b]">No categories yet. Add one to start organizing the catalog.</p>}
+                {!categories.length && <p className="typo-body-sm col-span-full py-12 text-center text-[#95847b]">No categories yet. Add one to start organizing the catalog.</p>}
               </div>
             </section>
           )}
@@ -1348,6 +1442,8 @@ export const AdminDashboard: React.FC = () => {
               onToggleCouponStatus={handleToggleCouponStatus}
               onDeleteCoupon={handleDeleteCoupon}
             />
+          )}
+            </>
           )}
           </Suspense>
         </main>

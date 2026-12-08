@@ -96,10 +96,10 @@ export const MyOrdersPage: React.FC = () => {
       {/* Header */}
       <div className="mb-8 border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
+          <p className="typo-eyebrow text-[#7A1438]">
             Patron Records
           </p>
-          <h1 className="font-serif text-3xl font-bold text-neutral-900 mt-1">
+          <h1 className="typo-h1 text-neutral-900 mt-1">
             My Orders &amp; Consignments
           </h1>
         </div>
@@ -110,15 +110,15 @@ export const MyOrdersPage: React.FC = () => {
             type="button"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#EBE4DD] bg-white px-3 py-2 text-xs font-semibold text-[#5B112B] disabled:opacity-50"
+            className="typo-btn-sm inline-flex items-center gap-1.5 rounded-lg border border-[#EBE4DD] bg-white px-3 py-2 text-[#5B112B] disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <div className="flex items-center gap-1.5 bg-[#FAF7F5] p-1 rounded-lg border border-[#EBE4DD]">
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#FAF7F5] p-1 rounded-lg border border-[#EBE4DD]">
             <button
               onClick={() => setFilter('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              className={`typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
                 filter === 'all' ? 'bg-[#5B112B] text-white shadow-xs' : 'text-neutral-600 hover:text-black'
               }`}
             >
@@ -126,7 +126,7 @@ export const MyOrdersPage: React.FC = () => {
             </button>
             <button
               onClick={() => setFilter('active')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              className={`typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
                 filter === 'active' ? 'bg-[#5B112B] text-white shadow-xs' : 'text-neutral-600 hover:text-black'
               }`}
             >
@@ -134,7 +134,7 @@ export const MyOrdersPage: React.FC = () => {
             </button>
             <button
               onClick={() => setFilter('delivered')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              className={`typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
                 filter === 'delivered' ? 'bg-[#5B112B] text-white shadow-xs' : 'text-neutral-600 hover:text-black'
               }`}
             >
@@ -146,15 +146,15 @@ export const MyOrdersPage: React.FC = () => {
 
       {/* Orders List */}
       {filteredOrders.length === 0 ? (
-        <div className="bg-white p-12 rounded-xl border border-[#EBE4DD] text-center space-y-4">
+        <div className="bg-white p-10 sm:p-12 rounded-xl border border-[#EBE4DD] text-center space-y-4">
           <div className="w-14 h-14 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center mx-auto">
             <Package className="w-7 h-7" />
           </div>
-          <h2 className="font-serif text-lg font-bold text-neutral-900">No orders found</h2>
-          <p className="text-xs text-neutral-500">You haven&apos;t placed any orders in this category yet.</p>
+          <h2 className="typo-h3 text-neutral-900">No orders found</h2>
+          <p className="typo-caption text-neutral-500">You haven&apos;t placed any orders in this category yet.</p>
           <button
             onClick={() => setActivePage('shop')}
-            className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] rounded-md hover:bg-[#430C1F]"
+            className="typo-btn-sm py-2.5 px-6 text-white bg-[#5B112B] rounded-md hover:bg-[#430C1F] cursor-pointer"
           >
             Start Shopping
           </button>
@@ -176,25 +176,25 @@ export const MyOrdersPage: React.FC = () => {
                 className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs hover:shadow-xs transition-shadow"
               >
                 {/* Card Header Strip */}
-                <div className="bg-[#FAF7F5] px-5 py-3.5 border-b border-[#EBE4DD] flex flex-wrap items-center justify-between gap-3 text-xs font-mono tabular-nums">
+                <div className="bg-[#FAF7F5] px-4 sm:px-5 py-3.5 border-b border-[#EBE4DD] flex flex-wrap items-center justify-between gap-3 typo-caption font-mono typo-num">
                   <div className="flex flex-wrap items-center gap-4">
                     <div>
-                      <span className="text-[10px] text-neutral-400 font-sans uppercase tracking-wider block">Order ID</span>
+                      <span className="typo-label text-neutral-400 font-sans block">Order ID</span>
                       <span className="font-bold text-[#4A0E17]">{ord.id}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-neutral-400 font-sans uppercase tracking-wider block">Placed On</span>
+                      <span className="typo-label text-neutral-400 font-sans block">Placed On</span>
                       <span className="text-neutral-700">{ord.date}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-neutral-400 font-sans uppercase tracking-wider block">Total Amount</span>
+                      <span className="typo-label text-neutral-400 font-sans block">Total Amount</span>
                       <span className="font-bold text-neutral-900">₹{ord.total.toLocaleString('en-IN')}</span>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`text-xs uppercase font-bold px-2 py-0.5 rounded border ${
+                      className={`typo-badge px-2 py-0.5 rounded border ${
                         ord.status === 'cancelled'
                           ? 'text-rose-800 bg-rose-50 border-rose-200'
                           : 'text-emerald-800 bg-emerald-50 border-emerald-200'
@@ -206,20 +206,20 @@ export const MyOrdersPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setReturnTargetOrder(ord)}
-                        className="py-1 px-3 text-xs font-semibold text-[#7A1438] hover:text-white bg-white hover:bg-[#7A1438] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans"
+                        className="typo-btn-sm py-1 px-3 text-[#7A1438] hover:text-white bg-white hover:bg-[#7A1438] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Request Return</span>
                       </button>
                     )}
                     {canRequestCancellation && !cancelRequest && (
-                      <button type="button" onClick={() => setCancelTargetOrder(ord)} className="py-1 px-3 text-xs font-semibold text-[#742D49] hover:text-white bg-white hover:bg-[#742D49] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans">
+                      <button type="button" onClick={() => setCancelTargetOrder(ord)} className="typo-btn-sm py-1 px-3 text-[#742D49] hover:text-white bg-white hover:bg-[#742D49] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans cursor-pointer">
                         <Ban className="w-3.5 h-3.5" /><span>Request Cancellation</span>
                       </button>
                     )}
                     <button
                       onClick={() => { void trackOrder(ord.id); }}
-                      className="py-1 px-3 text-xs font-semibold text-[#5B112B] hover:text-white bg-white hover:bg-[#5B112B] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans"
+                      className="typo-btn-sm py-1 px-3 text-[#5B112B] hover:text-white bg-white hover:bg-[#5B112B] border border-[#EBE4DD] rounded-md transition-colors flex items-center gap-1.5 font-sans cursor-pointer"
                     >
                       <Truck className="w-3.5 h-3.5" />
                       <span>Details &amp; Track</span>
@@ -228,7 +228,7 @@ export const MyOrdersPage: React.FC = () => {
                 </div>
 
                 {/* Items List */}
-                <div className="p-5 divide-y divide-[#F3ECE7] space-y-4">
+                <div className="p-4 sm:p-5 divide-y divide-[#F3ECE7] space-y-4">
                   {ord.items.map((it, idx) => {
                     const matchedProd = products.find((p) => p.id === it.productId);
                     const imgSrc = matchedProd
@@ -245,9 +245,9 @@ export const MyOrdersPage: React.FC = () => {
                             className="w-16 h-20 object-cover rounded-md bg-[#FAF7F5] shrink-0"
                           />
                           <div>
-                            <h2 className="text-sm font-semibold text-neutral-900">{it.name}</h2>
+                            <h2 className="typo-h5 text-neutral-900">{it.name}</h2>
                             {/* Zero-Pill discipline: unboxed metadata */}
-                            <div className="flex items-center gap-2 text-xs text-neutral-500 mt-1">
+                            <div className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mt-1">
                               <span>Qty: {it.quantity}</span>
                               {it.size && (
                                 <>
@@ -305,19 +305,19 @@ export const MyOrdersPage: React.FC = () => {
                 )}
 
                 {/* Footer Strip */}
-                <div className="bg-[#FAF7F5]/50 px-5 py-3 border-t border-[#F3ECE7] flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
+                <div className="typo-caption bg-[#FAF7F5]/50 px-4 sm:px-5 py-3 border-t border-[#F3ECE7] flex flex-wrap items-center justify-between gap-2 text-neutral-500">
                   <span>
                     {ord.paymentMethod} · {ord.paymentStatus} · {ord.items.length} item{ord.items.length === 1 ? '' : 's'}
                     {courier ? ` · ${courier}` : ''}
                     {tracking ? ` (AWB: ${tracking})` : ''}
                   </span>
                   <div className="flex items-center gap-4">
-                    <button type="button" onClick={() => { downloadOrderReceipt(ord); addToast(`Receipt for order ${ord.id} downloaded.`); }} className="inline-flex items-center gap-1.5 font-semibold text-[#5B112B] hover:text-[#32101E]">
+                    <button type="button" onClick={() => { downloadOrderReceipt(ord); addToast(`Receipt for order ${ord.id} downloaded.`); }} className="typo-btn-sm inline-flex items-center gap-1.5 text-[#5B112B] hover:text-[#32101E] cursor-pointer">
                       <Download className="h-3.5 w-3.5" /> Receipt
                     </button>
                     <button
                       onClick={() => handleReorder(ord)}
-                      className="font-semibold text-[#7A1438] hover:text-[#5B112B] underline"
+                      className="typo-btn-sm text-[#7A1438] hover:text-[#5B112B] underline cursor-pointer"
                     >
                       Buy Again
                     </button>
@@ -340,21 +340,21 @@ export const MyOrdersPage: React.FC = () => {
 
       {cancelTargetOrder && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#24151a]/55 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCancelTargetOrder(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
-              <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#9A7555]">Order {cancelTargetOrder.id}</p><h2 id="cancel-order-title" className="mt-1 font-serif text-xl text-[#32101E]">Request cancellation</h2></div>
-              <button type="button" onClick={() => setCancelTargetOrder(null)} aria-label="Close" className="rounded-full p-2 text-neutral-500 hover:bg-[#F6F1EC]"><X className="h-4 w-4" /></button>
+              <div><p className="typo-eyebrow text-[#9A7555]">Order {cancelTargetOrder.id}</p><h2 id="cancel-order-title" className="typo-h3 mt-1 text-[#32101E]">Request cancellation</h2></div>
+              <button type="button" onClick={() => setCancelTargetOrder(null)} aria-label="Close" className="rounded-full p-2 text-neutral-500 hover:bg-[#F6F1EC] cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
-            <p className="mt-3 text-sm text-neutral-600">Your order stays active until the store reviews this request. Approved paid orders may require a separate refund.</p>
-            <label className="mt-5 block text-xs font-semibold text-[#4e3438]">Reason
-              <select value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[#e8ddd5] bg-white px-3 py-2.5 text-sm">
+            <p className="typo-body-sm mt-3 text-neutral-600">Your order stays active until the store reviews this request. Approved paid orders may require a separate refund.</p>
+            <label className="typo-caption mt-5 block font-semibold text-[#4e3438]">Reason
+              <select value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} className="typo-input mt-1.5 w-full rounded-xl border border-[#e8ddd5] bg-white px-3 py-2.5">
                 <option value="">Choose a reason</option><option>Ordered by mistake</option><option>Delivery is taking too long</option><option>Found another option</option><option>Need to change order details</option><option>Other</option>
               </select>
             </label>
-            <label className="mt-3 block text-xs font-semibold text-[#4e3438]">Additional details <span className="font-normal text-neutral-500">(optional)</span>
-              <textarea value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} maxLength={300} rows={3} className="mt-1.5 w-full resize-y rounded-xl border border-[#e8ddd5] px-3 py-2.5 text-sm" placeholder="Add context for our team" />
+            <label className="typo-caption mt-3 block font-semibold text-[#4e3438]">Additional details <span className="font-normal text-neutral-500">(optional)</span>
+              <textarea value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} maxLength={300} rows={3} className="typo-input mt-1.5 w-full resize-y rounded-xl border border-[#e8ddd5] px-3 py-2.5" placeholder="Add context for our team" />
             </label>
-            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setCancelTargetOrder(null)} className="rounded-full px-4 py-2 text-xs font-semibold text-neutral-600 hover:bg-[#F6F1EC]">Keep order</button><button type="button" onClick={() => void submitCancellationRequest()} disabled={savingCancellation || !cancelReason} className="rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{savingCancellation ? 'Submitting…' : 'Send request'}</button></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setCancelTargetOrder(null)} className="typo-btn-sm rounded-full px-4 py-2 text-neutral-600 hover:bg-[#F6F1EC] cursor-pointer">Keep order</button><button type="button" onClick={() => void submitCancellationRequest()} disabled={savingCancellation || !cancelReason} className="typo-btn-sm rounded-full bg-[#5B112B] px-4 py-2 text-white disabled:opacity-50 cursor-pointer">{savingCancellation ? 'Submitting…' : 'Send request'}</button></div>
           </section>
         </div>
       )}

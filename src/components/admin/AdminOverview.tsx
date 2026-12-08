@@ -109,7 +109,7 @@ const granularityOptions: { id: AnalyticsGranularity; label: string }[] = [
 const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
   if (value === null) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#f4eee8] px-2 py-0.5 text-[10px] font-medium text-[#8a7970]">
+      <span className="typo-caption inline-flex items-center gap-1 rounded-full bg-[#f4eee8] px-2.5 py-0.5 font-medium text-[#8a7970]">
         No prior baseline
       </span>
     );
@@ -117,7 +117,7 @@ const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
   const positive = value >= 0;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+      className={`typo-badge inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 ${
         positive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
       }`}
     >
@@ -292,12 +292,12 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   return (
     <div className="space-y-5">
       <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a88243]">Atelier · live operations</p><h2 className="mt-1 font-serif text-2xl text-[#32101E] sm:text-3xl">Store overview</h2><p className="mt-1 text-xs text-[#88786e]">Sales, customers and catalog health from your store records.</p></div>
+        <div><p className="typo-eyebrow text-[#a88243]">Atelier · live operations</p><h2 className="typo-h2 mt-1 text-[#32101E]">Store overview</h2><p className="typo-caption mt-1 text-[#88786e]">Sales, customers and catalog health from your store records.</p></div>
         <div className="flex flex-wrap gap-2">
             {canAddProduct && <button
               type="button"
               onClick={onStartNewProduct}
-              className="inline-flex items-center gap-2 rounded-full bg-[#d7bd7d] px-4 py-2.5 text-xs font-bold text-[#3b1119] hover:bg-[#e6d5aa]"
+              className="typo-btn-sm inline-flex items-center gap-2 rounded-full bg-[#d7bd7d] px-4 py-2.5 text-[#3b1119] hover:bg-[#e6d5aa]"
             >
               <Plus className="h-3.5 w-3.5" />
               Add product
@@ -305,13 +305,13 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             {canReviewOrders && <button
               type="button"
               onClick={() => onNavigateOrders('all')}
-              className="inline-flex items-center gap-2 rounded-full border border-[#eadfd5] px-4 py-2.5 text-xs font-semibold text-[#5b112b] hover:bg-[#f8f2ec]"
+              className="typo-btn-sm inline-flex items-center gap-2 rounded-full border border-[#eadfd5] px-4 py-2.5 text-[#5b112b] hover:bg-[#f8f2ec]"
             >
               Review orders
               <ArrowRight className="h-3.5 w-3.5" />
             </button>}
-            {canViewLowStock && <button type="button" onClick={() => onNavigateProducts('low')} className="rounded-full border border-[#eadfd5] px-3 py-2 text-[10px] font-semibold text-[#5b112b] hover:bg-[#f8f2ec]">Low stock</button>}
-            {allowedQuickTabs.map((target) => <button key={target} type="button" onClick={() => onOpenTab?.(target)} className="rounded-full border border-[#eadfd5] px-3 py-2 text-[10px] font-semibold text-[#5b112b] hover:bg-[#f8f2ec]">{{ reports:'Reports',content:'Story Builder',media:'Upload media',contact:'Contact inquiries' }[target]}</button>)}
+            {canViewLowStock && <button type="button" onClick={() => onNavigateProducts('low')} className="typo-btn-sm rounded-full border border-[#eadfd5] px-3.5 py-2 text-[#5b112b] hover:bg-[#f8f2ec]">Low stock</button>}
+            {allowedQuickTabs.map((target) => <button key={target} type="button" onClick={() => onOpenTab?.(target)} className="typo-btn-sm rounded-full border border-[#eadfd5] px-3.5 py-2 text-[#5b112b] hover:bg-[#f8f2ec]">{{ reports:'Reports',content:'Story Builder',media:'Upload media',contact:'Contact inquiries' }[target]}</button>)}
         </div>
       </section>
 
@@ -319,7 +319,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       <section className={`${cardClass} p-4 sm:px-5`}>
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#8b786e]">
+            <span className="typo-label mr-1 inline-flex items-center gap-1.5 text-[#8b786e]">
               <Calendar className="h-3.5 w-3.5 text-[#a88243]" />
               Date range
             </span>
@@ -328,7 +328,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 key={option.id}
                 type="button"
                 onClick={() => onRangeChange(option.id)}
-                className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                className={`typo-btn-sm rounded-full px-3 py-1.5 transition ${
                   range === option.id
                     ? 'bg-[#5b112b] text-white shadow-xs'
                     : 'bg-[#f8f3ee] text-[#6d5b53] hover:bg-[#efe6dd]'
@@ -347,15 +347,15 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   aria-label="Analytics start date"
                   value={startDate}
                   onChange={(event) => onStartDateChange(event.target.value)}
-                  className="rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 text-xs text-[#3d302b] outline-none focus:border-[#8c3448]"
+                  className="typo-input rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 text-[#3d302b] outline-none focus:border-[#8c3448]"
                 />
-                <span className="text-[11px] text-[#8d7c73]">to</span>
+                <span className="typo-caption text-[#8d7c73]">to</span>
                 <input
                   type="date"
                   aria-label="Analytics end date"
                   value={endDate}
                   onChange={(event) => onEndDateChange(event.target.value)}
-                  className="rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 text-xs text-[#3d302b] outline-none focus:border-[#8c3448]"
+                  className="typo-input rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 text-[#3d302b] outline-none focus:border-[#8c3448]"
                 />
               </div>
             )}
@@ -366,7 +366,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   key={option.id}
                   type="button"
                   onClick={() => onGranularityChange(option.id)}
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${
+                  className={`typo-btn-sm rounded-full px-2.5 py-1 transition ${
                     granularity === option.id
                       ? 'bg-[#3c111a] text-[#e7ce91]'
                       : 'text-[#74635b] hover:text-[#3c111a]'
@@ -380,7 +380,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               type="button"
               disabled={!analytics}
               onClick={exportReport}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#e8dcd1] bg-white px-3 py-2 text-[10px] font-semibold text-[#65443d] transition hover:bg-[#f8f2ec] disabled:cursor-not-allowed disabled:opacity-50"
+              className="typo-btn-sm inline-flex items-center gap-1.5 rounded-full border border-[#e8dcd1] bg-white px-3 py-2 text-[#65443d] transition hover:bg-[#f8f2ec] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" /> Export CSV
             </button>
@@ -394,14 +394,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           const content = <>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#897970]">{label}</p>
-                <p className="mt-2 font-serif text-2xl leading-none text-[#32101E] tabular-nums">{loading && !kpis ? '—' : value}</p>
+              <p className="typo-label text-[#897970]">{label}</p>
+                <p className="typo-kpi mt-2 text-[#32101E]">{loading && !kpis ? '—' : value}</p>
               </div>
               <span className={`admin-kpi-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="h-[18px] w-[18px]" /></span>
             </div>
             <div className="mt-2 flex min-h-5 flex-wrap items-center gap-2">
               {delta !== undefined && <DeltaBadge value={delta} />}
-              <span className="text-[10px] leading-4 text-[#897970]">{note}</span>
+              <span className="typo-caption text-[#897970]">{note}</span>
             </div>
           </>;
           return onClick
@@ -411,31 +411,31 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       </section>
 
       {/* Revenue, category mix and live activity */}
-      <section className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_.9fr_.95fr]">
+      <section className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_.95fr_.95fr]">
         <div className={`${cardClass} admin-chart-surface p-5 sm:p-6`}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Revenue & order trends
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">
+              <h3 className="typo-h3 mt-1 text-[#3b191e]">
                 {humanize(granularity)} performance
               </h3>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef4ec] px-2.5 py-1 text-[10px] font-semibold text-[#517553]">
+            <span className="typo-badge inline-flex items-center gap-1.5 rounded-full bg-[#eef4ec] px-2.5 py-1 text-[#517553]">
               <Activity className="h-3 w-3" /> Live database
             </span>
           </div>
 
           {series.length === 0 ? (
-            <div className="flex h-52 items-center justify-center text-xs text-[#928178]">
+            <div className="typo-caption flex h-52 items-center justify-center text-[#928178]">
               No orders recorded in this date window.
             </div>
           ) : (
             <div className="mt-5 min-w-0 pb-2">
               <div className="min-w-0">
-                <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] text-[#78665d]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]"/>Order revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]"/>Collected</span></div>
-                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && <div aria-live="polite" className="mb-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-[#3c111a] px-3 py-2 text-[10px] text-white"><span className="text-[#f2dfb4]">{chartPoints[activeRevenuePoint].label}</span><span className="font-semibold">{money(chartPoints[activeRevenuePoint].orderRevenue)} order revenue</span><span>{money(chartPoints[activeRevenuePoint].collectedRevenue)} collected</span><span>{money(chartPoints[activeRevenuePoint].pendingPayments)} pending</span><span>{money(chartPoints[activeRevenuePoint].cancelledRevenue)} cancelled</span><span>{chartPoints[activeRevenuePoint].orders} orders</span></div>}
+                <div className="typo-caption mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[#78665d]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]"/>Order revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]"/>Collected</span></div>
+                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && <div aria-live="polite" className="typo-caption mb-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-[#3c111a] px-3 py-2 text-white"><span className="text-[#f2dfb4]">{chartPoints[activeRevenuePoint].label}</span><span className="font-semibold">{money(chartPoints[activeRevenuePoint].orderRevenue)} order revenue</span><span>{money(chartPoints[activeRevenuePoint].collectedRevenue)} collected</span><span>{money(chartPoints[activeRevenuePoint].pendingPayments)} pending</span><span>{money(chartPoints[activeRevenuePoint].cancelledRevenue)} cancelled</span><span>{chartPoints[activeRevenuePoint].orders} orders</span></div>}
                 <svg viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label={`${humanize(granularity)} revenue trend; ${totalSeriesOrders} orders and ${money(totalSeriesRevenue)} recorded order value`} className="h-[170px] w-full overflow-visible sm:h-[230px]">
                   <defs><linearGradient id="overviewRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8D4054" stopOpacity=".5"/><stop offset="100%" stopColor="#C5A46D" stopOpacity=".16"/></linearGradient></defs>
                   {[0, 1, 2, 3, 4].map((step) => {
@@ -447,18 +447,18 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   {chartPoints.length > 1 && <path d={collectedLinePath} fill="none" stroke="#758C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>}
                   {chartPoints.map((point, index) => (point.orderRevenue > 0 || point.collectedRevenue > 0) && <circle key={point.key} cx={point.x} cy={point.y} r="4" fill="#C5A46D" stroke="#fff" strokeWidth="2" tabIndex={0} role="img" aria-label={`${point.label}: ${money(point.orderRevenue)} revenue`} onMouseEnter={() => setActiveRevenuePoint(index)} onMouseLeave={() => setActiveRevenuePoint((active) => active === index ? null : active)} onFocus={() => setActiveRevenuePoint(index)} onBlur={() => setActiveRevenuePoint((active) => active === index ? null : active)}><title>{`${point.label}: ${money(point.orderRevenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title></circle>)}
                 </svg>
-              <div className="-mt-1 flex justify-between gap-2 px-2 pt-2 text-[10px] text-[#897970]">
+              <div className="typo-caption -mt-1 flex justify-between gap-2 px-2 pt-2 text-[#897970]">
                   {chartPoints.filter((_, index) => index % revenueLabelInterval === 0 || index === chartPoints.length - 1).map((point) => <span key={point.key} className="truncate">{point.label}</span>)}
                 </div>
               </div>
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8c7b72]">
+          <div className="typo-caption mt-4 flex flex-wrap items-center justify-between gap-2 text-[#8c7b72]">
             <span>
               {totalSeriesOrders} total order{totalSeriesOrders === 1 ? '' : 's'} in selected view
             </span>
-            <span className="font-semibold text-[#6d343d]">
+            <span className="typo-num font-semibold text-[#6d343d]">
               {money(totalSeriesRevenue)} recorded order value
             </span>
           </div>
@@ -466,19 +466,19 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
 
         {/* Category-wise Sales */}
         <div className={`${cardClass} admin-chart-surface p-5 sm:p-6`}>
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Department breakdown
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Category-wise sales</h3>
+              <h3 className="typo-h3 mt-1 text-[#3b191e]">Category-wise sales</h3>
             </div>
-            <span className="text-[10px] font-semibold text-[#8b7a71]">{money(categoryTotal)} total</span>
+            <span className="typo-caption typo-num font-semibold text-[#8b7a71]">{money(categoryTotal)} total</span>
           </div>
 
-          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100" transform="rotate(-90 60 60)"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71]" fontSize={7.5}>CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] font-semibold" fontSize={10}>{money(categoryTotal)}</text></svg><div className="min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="hidden shrink-0 text-[#8b7a71] sm:inline">{money(item.revenue)}</span></div>)}</div></div>}
+          {categorySales.length === 0 ? <p className="typo-caption py-12 text-center text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row xl:flex-col 2xl:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100" transform="rotate(-90 60 60)"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71]" fontSize={7.5}>CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] font-semibold" fontSize={10}>{money(categoryTotal)}</text></svg><div className="w-full min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="typo-caption flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="typo-num shrink-0 font-semibold text-[#32101E]">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="typo-num shrink-0 text-[#8b7a71]">{money(item.revenue)}</span></div>)}</div></div>}
         </div>
-        {recentActivity || <div className={`${cardClass} p-5`}><h3 className="font-serif text-xl text-[#3b191e]">Recent activity</h3><p className="mt-3 text-xs text-[#928178]">Activity is not available for your current permissions.</p></div>}
+        {recentActivity || <div className={`${cardClass} p-5`}><h3 className="typo-h3 text-[#3b191e]">Recent activity</h3><p className="typo-caption mt-3 text-[#928178]">Activity is not available for your current permissions.</p></div>}
       </section>
 
       {/* Best-Selling Products + Low Stock Watch */}
@@ -486,33 +486,33 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         <div className={cardClass}>
           <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Catalog performance
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Best-selling products</h3>
+              <h3 className="typo-h3 mt-1 text-[#3b191e]">Best-selling products</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateProducts('all')}
-              className="text-[11px] font-semibold text-[#7d3b49] hover:underline"
+              className="typo-btn-sm text-[#7d3b49] hover:underline"
             >
               View catalog
             </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[540px] text-left">
-              <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
+              <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Product</th>
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-4 py-3 font-semibold text-right">Units Sold</th>
-                  <th className="px-4 py-3 font-semibold text-right">Revenue</th>
-                  <th className="px-5 py-3 font-semibold text-right">Stock</th>
+                  <th className="px-5 py-3">Product</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3 text-right">Units Sold</th>
+                  <th className="px-4 py-3 text-right">Revenue</th>
+                  <th className="px-5 py-3 text-right">Stock</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f1e9e2]">
                 {bestSellers.map((item) => (
-                  <tr key={item.productId} className="text-xs hover:bg-[#fdfaf7]">
+                  <tr key={item.productId} className="typo-body-sm hover:bg-[#fdfaf7]">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
                         {item.image ? (
@@ -532,16 +532,16 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                       </div>
                     </td>
                     <td className="px-4 py-3 text-[#7a685f]">{item.category}</td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#3d302b]">
+                    <td className="typo-num px-4 py-3 text-right font-semibold text-[#3d302b]">
                       {item.unitsSold}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#5b112b]">
+                    <td className="typo-num px-4 py-3 text-right font-semibold text-[#5b112b]">
                       <span title={`${item.name}: ${money(item.revenue)}`}>{money(item.revenue)}</span>
                       <div aria-label={`${Math.round(item.revenue / maxBestSellerRevenue * 100)}% of highest product revenue`} className="ml-auto mt-1.5 h-1 w-20 max-w-full overflow-hidden rounded-full bg-[#f1e8e2]"><div className="h-full rounded-full bg-gradient-to-r from-[#5b112b] to-[#a05a6b]" style={{ width: `${Math.max(2, item.revenue / maxBestSellerRevenue * 100)}%` }} /></div>
                     </td>
                     <td className="px-5 py-3 text-right">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`typo-badge inline-block rounded-full px-2.5 py-0.5 ${
                           item.currentStock === 0
                             ? 'bg-rose-50 text-rose-700'
                             : item.currentStock <= 10
@@ -556,7 +556,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 ))}
                 {!bestSellers.length && (
                   <tr>
-                    <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#93837a]">
+                    <td colSpan={5} className="typo-caption px-5 py-10 text-center text-[#93837a]">
                       No product sales recorded in this period yet.
                     </td>
                   </tr>
@@ -569,14 +569,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         <div className={`${cardClass} p-5 sm:p-6`}>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Inventory watch
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Low stock alerts</h3>
+              <h3 className="typo-h3 mt-1 text-[#3b191e]">Low stock alerts</h3>
             </div>
             <CircleAlert className="h-5 w-5 text-[#b17041]" />
           </div>
-          {kpis && kpis.totalProducts > 0 && <div className="mt-4 flex items-center gap-3 rounded-xl bg-[#fbf8f5] p-3"><div className="grid h-14 w-14 shrink-0 place-items-center rounded-full" style={{background: `conic-gradient(#758C78 ${Math.max(0, kpis.totalProducts - kpis.outOfStockProducts) / kpis.totalProducts * 100}%, #9B5D68 0)`}} role="img" aria-label={`${kpis.totalProducts - kpis.outOfStockProducts} products in stock, ${kpis.outOfStockProducts} out of stock`}><div className="grid h-9 w-9 place-items-center rounded-full bg-white font-serif text-sm text-[#32101E]">{kpis.totalProducts}</div></div><div className="min-w-0 text-[10px]"><p className="font-semibold text-[#49342e]">Inventory health</p><p className="mt-1 text-[#758C78]">{kpis.totalProducts - kpis.outOfStockProducts} in stock <span className="mx-1 text-[#c9b9ad]">·</span><span className="text-[#9B5D68]">{kpis.outOfStockProducts} out of stock</span></p><p className="mt-0.5 text-[#94847a]">Live product counts</p></div></div>}
+          {kpis && kpis.totalProducts > 0 && <div className="mt-4 flex items-center gap-3 rounded-xl bg-[#fbf8f5] p-3"><div className="grid h-14 w-14 shrink-0 place-items-center rounded-full" style={{background: `conic-gradient(#758C78 ${Math.max(0, kpis.totalProducts - kpis.outOfStockProducts) / kpis.totalProducts * 100}%, #9B5D68 0)`}} role="img" aria-label={`${kpis.totalProducts - kpis.outOfStockProducts} products in stock, ${kpis.outOfStockProducts} out of stock`}><div className="grid h-9 w-9 place-items-center rounded-full bg-white font-serif text-sm text-[#32101E]">{kpis.totalProducts}</div></div><div className="typo-caption min-w-0"><p className="font-semibold text-[#49342e]">Inventory health</p><p className="mt-1 text-[#758C78]">{kpis.totalProducts - kpis.outOfStockProducts} in stock <span className="mx-1 text-[#c9b9ad]">·</span><span className="text-[#9B5D68]">{kpis.outOfStockProducts} out of stock</span></p><p className="mt-0.5 text-[#94847a]">Live product counts</p></div></div>}
           <div className="mt-4 space-y-1">
             {lowStock.slice(0, 6).map((product) => (
               <div key={product.id} className="flex items-center gap-3 py-3">
@@ -586,11 +586,11 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   className="h-11 w-11 rounded-lg bg-[#f6f0eb] object-cover shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-[#49342e]">{product.name}</p>
-                  <p className="mt-0.5 text-[10px] text-[#94847a]">{product.category}</p>
+                  <p className="typo-body-sm truncate font-semibold text-[#49342e]">{product.name}</p>
+                  <p className="typo-caption mt-0.5 text-[#94847a]">{product.category}</p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ${
+                  className={`typo-badge shrink-0 rounded-full px-2.5 py-1 ${
                     product.stockQuantity === 0
                       ? 'bg-rose-50 text-rose-700'
                       : 'bg-amber-50 text-amber-800'
@@ -601,7 +601,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               </div>
             ))}
             {!lowStock.length && (
-              <p className="py-10 text-center text-xs text-[#918178]">
+              <p className="typo-caption py-10 text-center text-[#918178]">
                 All catalog items are sufficiently stocked.
               </p>
             )}
@@ -609,7 +609,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           <button
             type="button"
             onClick={() => onNavigateProducts('low')}
-            className="mt-3 inline-flex items-center gap-2 text-[11px] font-semibold text-[#6b2838] hover:underline"
+            className="typo-btn-sm mt-3 inline-flex items-center gap-2 text-[#6b2838] hover:underline"
           >
             Review inventory
             <ArrowRight className="h-3 w-3" />
@@ -622,36 +622,36 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         <div className={cardClass}>
           <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Latest transactions
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Recent orders</h3>
+              <h3 className="typo-h3 mt-1 text-[#3b191e]">Recent orders</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateOrders('all')}
-              className="text-[11px] font-semibold text-[#7d3b49] hover:underline"
+              className="typo-btn-sm text-[#7d3b49] hover:underline"
             >
               All orders
             </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[540px] text-left">
-              <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
+              <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Order</th>
-                  <th className="px-4 py-3 font-semibold">Customer</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold text-right">Total</th>
-                  <th className="px-4 py-3 text-right font-semibold">View</th>
+                  <th className="px-4 py-3">Order</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Total</th>
+                  <th className="px-4 py-3 text-right">View</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f1e9e2]">
                 {recentOrders.map((order) => (
-                  <tr key={order.id} className="text-xs hover:bg-[#fdfaf7]">
+                  <tr key={order.id} className="typo-body-sm hover:bg-[#fdfaf7]">
                     <td className="px-4 py-3">
                       <p className="font-mono font-semibold text-[#4c2226]">#{order.id}</p>
-                      <p className="mt-0.5 text-[10px] text-[#97867c]">
+                      <p className="typo-caption mt-0.5 text-[#97867c]">
                         {dateLabel(order.createdAt || order.date)}
                       </p>
                     </td>
@@ -659,13 +659,13 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                       <p className="font-semibold text-[#3d302b]">
                         {order.customerName || order.shippingAddress.fullName}
                       </p>
-                      <p className="mt-0.5 text-[10px] text-[#97867c]">
+                      <p className="typo-caption mt-0.5 text-[#97867c]">
                         {order.shippingAddress.city}
                       </p>
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                        className={`typo-badge inline-block rounded-full px-2.5 py-0.5 ${
                           order.status === 'cancelled'
                             ? 'bg-rose-50 text-rose-700'
                             : order.status === 'delivered'
@@ -676,7 +676,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                         {humanize(order.status)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#3d302b]">
+                    <td className="typo-num px-4 py-3 text-right font-semibold text-[#3d302b]">
                       {money(order.total)}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -693,7 +693,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 ))}
                 {!recentOrders.length && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-xs text-[#93837a]">
+                    <td colSpan={5} className="typo-caption px-4 py-10 text-center text-[#93837a]">
                       No orders have been placed yet.
                     </td>
                   </tr>
@@ -707,10 +707,10 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         <div className={`${cardClass} p-5 sm:p-6`}>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+              <p className="typo-eyebrow text-[#96847a]">
                 Patron growth
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Recent customers</h3>
+              <h3 className="typo-h3 mt-1 text-[#3b191e]">Recent customers</h3>
             </div>
             <UserPlus className="h-5 w-5 text-[#705a8d]" />
           </div>
@@ -719,28 +719,28 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               <div key={customer.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="truncate text-xs font-semibold text-[#3d302b]">{customer.name}</p>
-                    <span className="rounded-full bg-[#f5eee0] px-2 py-0.5 text-[9px] font-bold text-[#8d6a35]">
+                    <p className="typo-body-sm truncate font-semibold text-[#3d302b]">{customer.name}</p>
+                    <span className="typo-badge rounded-full bg-[#f5eee0] px-2 py-0.5 text-[#8d6a35]">
                       {customer.clubTier}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-[10px] text-[#928178]">
+                  <p className="typo-caption mt-0.5 truncate text-[#928178]">
                     {customer.email || customer.phone || 'Registered patron'} · Joined{' '}
                     {dateLabel(customer.createdAt)}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="font-mono text-xs font-semibold text-[#4c2226]">
+                  <p className="typo-num typo-body-sm font-semibold text-[#4c2226]">
                     {money(customer.totalSpent)}
                   </p>
-                  <p className="text-[10px] text-[#928178]">
+                  <p className="typo-caption text-[#928178]">
                     {customer.orderCount} order{customer.orderCount === 1 ? '' : 's'}
                   </p>
                 </div>
               </div>
             ))}
             {!recentCustomers.length && (
-              <p className="py-10 text-center text-xs text-[#918178]">
+              <p className="typo-caption py-10 text-center text-[#918178]">
                 No customer registrations yet.
               </p>
             )}

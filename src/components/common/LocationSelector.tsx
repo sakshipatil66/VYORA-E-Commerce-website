@@ -73,13 +73,13 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
           <MapPin className="w-3.5 h-3.5" />
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] text-[#8C6D58] leading-none font-medium flex items-center gap-1">
+          <p className="typo-caption text-[#8C6D58] leading-none font-medium flex items-center gap-1">
             <span>Location</span>
             <span className="text-emerald-700 font-semibold hidden sm:inline">
               · {selectedLocation.expressDays === 1 ? 'Est. Tomorrow' : `By ${estDate}`}
             </span>
           </p>
-          <p className="text-xs font-bold text-[#380811] leading-tight mt-0.5 flex items-center gap-1 truncate max-w-[175px] sm:max-w-[215px]">
+          <p className="text-xs font-bold text-[#380811] leading-tight mt-0.5 flex items-center gap-1 truncate max-w-[160px] sm:max-w-[215px]">
             <span className="truncate">{activeLabel}</span>
             <ChevronDown
               className={`w-3.5 h-3.5 text-[#7A1438] shrink-0 transition-transform duration-200 ${
@@ -96,13 +96,13 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
           {/* Popover Header */}
           <div className="bg-gradient-to-r from-[#380811] to-[#5B112B] text-white px-4 py-3.5 flex items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
+              <p className="typo-eyebrow text-[#D4AF37]">
                 Shopping & Delivery Location
               </p>
-              <h3 className="font-serif text-base font-bold text-white mt-0.5">
+              <h3 className="typo-h4 font-serif text-white mt-0.5">
                 Select Your Location
               </h3>
-              <p className="text-[11px] text-rose-100/85 mt-0.5">
+              <p className="typo-caption text-rose-100/85 mt-0.5">
                 Active: {activeLabel}
               </p>
             </div>
@@ -116,7 +116,7 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
             </button>
           </div>
 
-          <div className="p-4 space-y-3.5 max-h-[72vh] overflow-y-auto">
+          <div className="p-4 space-y-3.5 max-h-[72dvh] overflow-y-auto">
             {/* Search / Filter City */}
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#7A1438] absolute left-3 top-2.5 pointer-events-none" />
@@ -126,7 +126,7 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
                 onChange={(e) => setFilterQuery(e.target.value)}
                 placeholder="Filter city or state (e.g., Pune, Maharashtra)..."
                 aria-label="Filter delivery cities"
-                className="w-full py-2 pl-8 pr-8 text-xs bg-[#FAF7F5] border border-[#E5D9CE] rounded-lg focus:outline-none focus:border-[#7A1438]"
+                className="typo-input w-full py-2 pl-8 pr-8 bg-[#FAF7F5] border border-[#E5D9CE] rounded-lg focus:outline-none focus:border-[#7A1438]"
               />
               {filterQuery && (
                 <button

@@ -14,39 +14,40 @@ export const CompareDrawer: React.FC = () => {
   return (
     <>
       {/* Floating Bottom Pill Trigger */}
-      <div className="fixed bottom-6 left-6 z-40 animate-in slide-in-from-bottom duration-300">
+      <div className="fixed bottom-4 left-3 z-40 sm:bottom-6 sm:left-6 animate-in slide-in-from-bottom duration-300">
         <button
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2.5 py-2.5 px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105"
+          className="typo-btn flex items-center gap-2 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105"
         >
           <Scale className="w-4 h-4 text-[#D4AF37]" />
-          <span>Compare ({compareList.length} items)</span>
+          <span>Compare ({compareList.length})</span>
         </button>
       </div>
 
       {/* Comparison Modal Overlay */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-5xl bg-white rounded-2xl border border-[#EBE4DD] overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-5xl bg-white rounded-2xl border border-[#EBE4DD] overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]">
             
             {/* Header */}
-            <div className="p-5 bg-[#FAF7F5] border-b border-[#EBE4DD] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Scale className="w-5 h-5 text-[#7A1438]" />
-                <h3 className="font-serif text-lg font-bold text-[#4A0E17]">
+            <div className="p-4 sm:p-5 bg-[#FAF7F5] border-b border-[#EBE4DD] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Scale className="w-5 h-5 text-[#7A1438] shrink-0" />
+                <h3 className="typo-h3 text-[#4A0E17] truncate">
                   Side-by-Side Product Comparison
                 </h3>
-                <span className="text-xs text-neutral-500 font-mono">({comparedProducts.length} of max 4)</span>
+                <span className="typo-caption typo-num text-neutral-500 shrink-0">({comparedProducts.length} of max 4)</span>
               </div>
               <div className="flex items-center gap-3">
                 <button
                   onClick={clearCompare}
-                  className="text-xs font-semibold text-rose-700 hover:underline"
+                  className="typo-btn-sm text-rose-700 hover:underline"
                 >
                   Clear All
                 </button>
                 <button
                   onClick={() => setIsOpen(false)}
+                  aria-label="Close comparison"
                   className="p-1.5 text-neutral-400 hover:text-neutral-800 rounded-md"
                 >
                   <X className="w-5 h-5" />
@@ -55,11 +56,11 @@ export const CompareDrawer: React.FC = () => {
             </div>
 
             {/* Comparison Table */}
-            <div className="p-6 overflow-x-auto overflow-y-auto">
+            <div className="p-4 sm:p-6 overflow-x-auto overflow-y-auto">
               <div className="min-w-[650px] grid grid-cols-5 gap-4">
                 
                 {/* Feature Column Labels (Col 1) */}
-                <div className="space-y-6 pt-32 text-xs font-semibold text-neutral-500 uppercase tracking-wider">
+                <div className="typo-label space-y-6 pt-32 text-neutral-500">
                   <div className="h-10 flex items-center">Price (INR)</div>
                   <div className="h-8 flex items-center">Rating</div>
                   <div className="h-8 flex items-center">Department</div>

@@ -130,20 +130,20 @@ export const CategoryStrip: React.FC = () => {
         className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6"
       >
         <div>
-          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+          <p className="typo-eyebrow text-[#7A1438]">
             {categories.length} Curated Pavilions
           </p>
-          <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
+          <h2 className="typo-h1 text-neutral-900 mt-1.5">
             Explore by Category
           </h2>
-          <p className="text-xs sm:text-sm text-neutral-600 mt-1 max-w-xl">
+          <p className="typo-body-sm text-neutral-600 mt-1 max-w-xl">
             From women’s & men’s designer couture and fine jewellery to acoustic electronics, pure skincare, footwear, and home décor.
           </p>
         </div>
 
         <button
           onClick={() => handleSelect('all')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B112B] hover:text-[#380811] group cursor-pointer shrink-0"
+          className="typo-btn-sm inline-flex items-center gap-1.5 text-[#5B112B] hover:text-[#380811] group cursor-pointer shrink-0"
         >
           <span className="underline underline-offset-4">Browse Complete Catalog</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
@@ -165,7 +165,7 @@ export const CategoryStrip: React.FC = () => {
             key={btn.label}
             type="button"
             onClick={() => handleSelect(btn.cat, btn.sub)}
-            className="py-2 px-4 rounded-full bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white border border-[#DFD2C5] text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+            className="typo-btn-sm py-2 px-4 rounded-full bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white border border-[#DFD2C5] whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
           >
             {btn.label}
           </button>
@@ -201,16 +201,16 @@ export const CategoryStrip: React.FC = () => {
 
             {/* Category Title & Count */}
             <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 flex flex-col justify-end">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#D4AF37] tabular-nums">
+              <span className="typo-label font-mono text-[#D4AF37] typo-num">
                 {cat.count}
               </span>
-              <h3 className="font-serif text-sm sm:text-base font-bold text-white leading-snug mt-0.5">
+              <h3 className="font-serif text-base font-bold text-white leading-snug mt-0.5">
                 {cat.name}
               </h3>
-              <p className="text-[11px] text-rose-100/80 line-clamp-1 mt-0.5">
+              <p className="typo-caption text-rose-100/80 line-clamp-1 mt-0.5">
                 {cat.subtitle}
               </p>
-              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#D4AF37] opacity-85 group-hover:opacity-100 transition-all">
+              <div className="mt-2 inline-flex items-center gap-1 typo-btn-sm text-[#D4AF37] opacity-85 group-hover:opacity-100 transition-all">
                 <span>Explore</span>
                 <ArrowRight className="w-3 h-3 transition-transform duration-300 group-hover:translate-x-1" />
               </div>

@@ -231,6 +231,7 @@ export const api = {
   replaceMedia: (id: string, file: File, onProgress?: (progress: number) => void) => uploadMediaFile(`/api/admin/media/${encodeURIComponent(id)}/replace`, file, onProgress),
   updateMediaAlt: (id: string, altText: string) => request<{ asset: AdminMediaAsset }>(`/admin/media/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ altText }) }),
   deleteMedia: (id: string) => request<{ success: boolean }>(`/admin/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  publicHomeBanners: () => request<{ banners: HomeBanner[] }>('/content/home-banners'),
   homeBanners: () => request<{ banners: HomeBanner[] }>('/admin/content/home-banners'),
   saveHomeBanners: (banners: HomeBanner[]) => request<{ banners: HomeBanner[] }>('/admin/content/home-banners', {
     method: 'PUT', body: JSON.stringify({ banners })
@@ -457,6 +458,29 @@ export const api = {
     recentOrders: Order[];
     lowStock: Product[];
   }>('/admin/summary'),
+  adminOverview: () => request<{
+    stats: {
+      revenue: number;
+      orders: number;
+      customers: number;
+      products: number;
+      lowStock: number;
+      pending: number;
+    };
+    monthlySales: { month: string; orders: number; revenue: number }[];
+    categories: { id: string; label: string; products: number }[];
+    customers: {
+      id: string;
+      name: string;
+      email: string;
+      phone: string;
+      tier: 'Silver' | 'Gold' | 'Platinum';
+      joined: string;
+      orders: number;
+      spend: number;
+      lastOrder: string | null;
+    }[];
+  }>('/admin/overview'),
   adminAnalytics: (params: {
     range: AnalyticsRange;
     granularity: AnalyticsGranularity;

@@ -50,14 +50,14 @@ export const FAQPage: React.FC = () => {
       
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto mb-10">
-        <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
+        <div className="typo-eyebrow flex items-center justify-center gap-2 text-[#7A1438]">
           <HelpCircle className="w-4 h-4" />
           <span>{cmsContent?.faq.eyebrow || 'Knowledge Sanctuary'}</span>
         </div>
-        <h1 className="font-serif text-3xl font-bold text-neutral-900 mt-1">
+        <h1 className="typo-h1 text-neutral-900 mt-1.5">
           {cmsContent?.faq.title || 'Frequently Answered Questions'}
         </h1>
-        <p className="text-xs text-neutral-500 mt-2">
+        <p className="typo-body-sm text-neutral-500 mt-2">
           {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
         </p>
       </div>
@@ -72,24 +72,26 @@ export const FAQPage: React.FC = () => {
               className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs transition-all"
             >
               <button
+                type="button"
+                aria-expanded={isOpen}
                 onClick={() => toggle(idx)}
                 className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF7F5] transition-colors"
               >
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-[#7A1438] block mb-1">
+                <div className="min-w-0">
+                  <span className="typo-eyebrow text-[#7A1438] block mb-1">
                     {faq.category}
                   </span>
-                  <h2 className="font-serif text-sm sm:text-base font-bold text-neutral-900">
+                  <h2 className="typo-h4 text-neutral-900">
                     {faq.question}
                   </h2>
                 </div>
-                <div className="p-1 rounded-full bg-[#FAF7F5] text-neutral-500 shrink-0">
+                <div className="p-1.5 rounded-full bg-[#FAF7F5] text-neutral-500 shrink-0">
                   {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </div>
               </button>
 
               {isOpen && (
-                <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-neutral-600 leading-relaxed font-light border-t border-[#F3ECE7]">
+                <div className="typo-body-sm px-5 pb-5 pt-2 text-neutral-600 font-light border-t border-[#F3ECE7]">
                   {faq.answer}
                 </div>
               )}

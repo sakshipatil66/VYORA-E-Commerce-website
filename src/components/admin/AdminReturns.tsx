@@ -257,39 +257,39 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
           <span className="absolute inset-x-0 top-0 h-1 bg-[#C5A46D]" />
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Return Requests</p>
-          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-[#32101E]">
+          <p className="typo-label text-[#96847a]">Total Return Requests</p>
+          <p className="typo-kpi mt-3 text-[#32101E]">
             {loading && !stats ? '—' : stats?.totalReturns ?? returns.length}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">
+          <p className="typo-caption mt-1 text-[#8b7a71]">
             {stats?.rejectedReturns ?? 0} rejected · {stats?.refundedReturns ?? 0} refunded
           </p>
         </article>
         <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
           <span className="absolute inset-x-0 top-0 h-1 bg-amber-500" />
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending Review</p>
-          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-amber-700">
+          <p className="typo-label text-[#96847a]">Pending Review</p>
+          <p className="typo-kpi mt-3 text-amber-700">
             {loading && !stats ? '—' : stats?.pendingReturns ?? 0}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">Awaiting approval or rejection</p>
+          <p className="typo-caption mt-1 text-[#8b7a71]">Awaiting approval or rejection</p>
         </article>
         <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
           <span className="absolute inset-x-0 top-0 h-1 bg-[#5B112B]" />
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Awaiting Inspection</p>
-          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-[#5b112b]">
+          <p className="typo-label text-[#96847a]">Awaiting Inspection</p>
+          <p className="typo-kpi mt-3 text-[#5b112b]">
             {loading && !stats ? '—' : (stats?.approvedReturns ?? 0) + (stats?.receivedReturns ?? 0)}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">
+          <p className="typo-caption mt-1 text-[#8b7a71]">
             {stats?.pendingInspectionItems ?? 0} line items pending QC
           </p>
         </article>
         <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
           <span className="absolute inset-x-0 top-0 h-1 bg-violet-500" />
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Ready for Refund</p>
-          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-violet-700">
+          <p className="typo-label text-[#96847a]">Ready for Refund</p>
+          <p className="typo-kpi mt-3 text-violet-700">
             {loading && !stats ? '—' : stats?.inspectedReturns ?? 0}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">Inspected &amp; verified by warehouse</p>
+          <p className="typo-caption mt-1 text-[#8b7a71]">Inspected &amp; verified by warehouse</p>
         </article>
       </section>
 
@@ -301,12 +301,12 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+            <p className="typo-eyebrow text-[#96847a]">
               Reverse logistics &amp; quality control
             </p>
-            <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Customer returns &amp; inspection</h2>
+            <h2 className="typo-h2 mt-1 text-[#3b191e]">Customer returns &amp; inspection</h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(search || statusFilter !== 'all') && (
               <button
                 type="button"
@@ -314,13 +314,13 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                   setSearch('');
                   setStatusFilter('all');
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[11px] font-semibold text-[#6b5a52] hover:bg-[#faf4ef]"
+                className="typo-btn-sm inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[#6b5a52] hover:bg-[#faf4ef]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
               </button>
             )}
-            <span className="rounded-full bg-[#f7eee8] px-3 py-1.5 text-[11px] font-semibold text-[#805c50]">
+            <span className="typo-badge rounded-full bg-[#f7eee8] px-3 py-1.5 text-[#805c50]">
               {filtered.length} request{filtered.length === 1 ? '' : 's'}
             </span>
           </div>
@@ -328,13 +328,13 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
 
         {/* Filter Bar */}
         <div className="flex flex-col gap-3 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 lg:flex-row lg:items-center lg:justify-between">
-          <label className="relative flex-1 max-w-md">
+          <label className="relative min-w-0 flex-1 sm:max-w-md">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search return ID, order ID, customer or product…"
-              className="w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#9a5d69]"
+              className="typo-input w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 outline-none focus:border-[#9a5d69]"
             />
           </label>
           <div className="flex flex-wrap gap-1.5">
@@ -344,7 +344,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                  className={`typo-btn-sm rounded-full px-3 py-1.5 transition ${
                     statusFilter === st
                       ? 'bg-[#5b112b] text-white'
                       : 'border border-[#e9ded5] bg-white text-[#6a5850] hover:bg-[#faf4ef]'
@@ -360,7 +360,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] text-left">
-            <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
+            <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Return / Order</th>
                 <th className="px-4 py-3 font-semibold">Customer</th>
@@ -506,21 +506,21 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
             className="my-auto w-full max-w-3xl rounded-2xl border border-white/60 bg-[#fffdfa] p-4 shadow-2xl sm:p-7 space-y-5 max-h-[calc(100dvh-1.5rem)] overflow-y-auto sm:max-h-[calc(100dvh-3rem)]"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-bold uppercase tracking-[.14em] text-[#a88243]">
+                  <span className="typo-num text-xs font-bold uppercase tracking-[.14em] text-[#a88243]">
                     {selectedReturn.id}
                   </span>
                   <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge(selectedReturn.status)}`}
+                    className={`typo-badge rounded-full border px-2.5 py-0.5 ${statusBadge(selectedReturn.status)}`}
                   >
                     {humanize(selectedReturn.status)}
                   </span>
                 </div>
-                <h3 className="mt-1 font-serif text-2xl text-[#341016]">
+                <h3 className="typo-h3 mt-1 text-[#341016]">
                   Return for Order #{selectedReturn.orderId}
                 </h3>
-                <p className="mt-1 text-xs text-[#806f65]">
+                <p className="typo-caption mt-1 text-[#806f65]">
                   Customer: <strong>{selectedReturn.customerName}</strong>
                   {selectedReturn.customerEmail ? ` · ${selectedReturn.customerEmail}` : ''}
                   {selectedReturn.customerPhone ? ` · ${selectedReturn.customerPhone}` : ''}
@@ -539,41 +539,41 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
             {/* Metadata strip */}
             <div className="grid gap-3 rounded-xl border border-[#eee4dc] bg-[#fdfbf9] p-4 text-xs sm:grid-cols-3">
               <div>
-                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Reason &amp; Window</span>
+                <span className="typo-label text-[#96847a]">Reason &amp; Window</span>
                 <p className="mt-1 font-semibold text-[#3d302b]">{humanize(selectedReturn.reason)}</p>
-                <p className="text-[11px] text-[#837168]">
+                <p className="typo-caption text-[#837168]">
                   {selectedReturn.returnWindowDays}-day return window
                 </p>
               </div>
               <div>
-                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Payment Mode</span>
+                <span className="typo-label text-[#96847a]">Payment Mode</span>
                 <p className="mt-1 font-semibold text-[#3d302b]">
                   {selectedReturn.orderPaymentMethod || '—'} · {selectedReturn.orderPaymentStatus || '—'}
                 </p>
-                <p className="text-[11px] text-[#837168]">
-                  Order Total: <span className="font-mono">{money(selectedReturn.orderTotal || 0)}</span>
+                <p className="typo-caption text-[#837168]">
+                  Order Total: <span className="typo-num">{money(selectedReturn.orderTotal || 0)}</span>
                 </p>
               </div>
               <div>
-                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Estimated Prorated Refund</span>
-                <p className="mt-1 font-mono text-base font-bold text-[#5b112b]">
+                <span className="typo-label text-[#96847a]">Estimated Prorated Refund</span>
+                <p className="typo-num mt-1 text-base font-bold text-[#5b112b]">
                   {money(selectedReturn.estimatedRefundAmount)}
                 </p>
                 {verifiedRefundAmount(selectedReturn) !== null && (
-                  <p className="text-[11px] text-[#7c6a61]">
+                  <p className="typo-caption text-[#7c6a61]">
                     Verified: {money(verifiedRefundAmount(selectedReturn)!)} · Outstanding: {money(Math.max(0, verifiedRefundAmount(selectedReturn)! - selectedReturn.refundedAmount))}
                   </p>
                 )}
                 {selectedReturn.refundedAmount > 0 && (
-                  <p className="text-[11px] font-semibold text-emerald-700">
+                  <p className="typo-caption font-semibold text-emerald-700">
                     Refunded: {money(selectedReturn.refundedAmount)}
                   </p>
                 )}
               </div>
               {selectedReturn.description && (
                 <div className="sm:col-span-3 border-t border-[#eee4dc] pt-2.5">
-                  <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Customer Explanation</span>
-                  <p className="mt-1 text-xs text-[#4b3b35]">{selectedReturn.description}</p>
+                  <span className="typo-label text-[#96847a]">Customer Explanation</span>
+                  <p className="typo-body-sm mt-1 text-[#4b3b35]">{selectedReturn.description}</p>
                 </div>
               )}
             </div>
@@ -581,14 +581,14 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
             {/* Approval / Receipt Controls */}
             {(['pending', 'approved'] as ReturnStatus[]).includes(selectedReturn.status) && (
               <div className="rounded-xl border border-[#eee4dc] bg-white p-4 space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">
+                <p className="typo-label text-[#96847a]">
                   Return Workflow Decision
                 </p>
                 <input
                   value={adminNote}
                   onChange={(e) => setAdminNote(e.target.value)}
                   placeholder="Optional admin decision note (stored on timeline)…"
-                  className="w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                  className="typo-input w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448]"
                 />
                 <div className="flex flex-wrap gap-2">
                   {selectedReturn.status === 'pending' && (
@@ -632,11 +632,11 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
               className="rounded-xl border border-[#eee4dc] bg-[#fdfbf9] p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">
+                <p className="typo-label flex items-center gap-1.5 text-[#96847a]">
                   <ClipboardCheck className="h-3.5 w-3.5 text-[#7a1438]" />
                   Returned Items &amp; Stock Inspection
                 </p>
-                <span className="text-[11px] text-[#7c6a61]">
+                <span className="typo-caption text-[#7c6a61]">
                   Damaged units are held out of sellable stock
                 </span>
               </div>
@@ -657,12 +657,12 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <p className="font-semibold text-[#3d302b]">{item.productName}</p>
-                          <p className="mt-0.5 font-mono text-[10px] text-[#8d7c72]">
+                          <p className="typo-caption typo-num mt-0.5 text-[#8d7c72]">
                             SKU: {item.sku || '—'} · Unit: {money(item.unitPrice)} · Ordered: {item.orderedQuantity} · Requested: {item.requestedQuantity}
                           </p>
                         </div>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`typo-badge rounded-full px-2.5 py-0.5 ${
                             item.inspectionStatus === 'inspected'
                               ? 'bg-emerald-50 text-emerald-700'
                               : 'bg-amber-50 text-amber-800'
@@ -675,7 +675,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                        <label className="text-[10px] font-semibold uppercase tracking-[.08em] text-[#79675e]">
+                        <label className="typo-label text-[#79675e]">
                           Received Qty
                           <input
                             type="number"
@@ -694,10 +694,10 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                                 }
                               }));
                             }}
-                            className="mt-1 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 font-mono text-xs disabled:opacity-65"
+                            className="typo-input typo-num mt-1 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 disabled:opacity-65"
                           />
                         </label>
-                        <label className="text-[10px] font-semibold uppercase tracking-[.08em] text-emerald-800">
+                        <label className="typo-label text-emerald-800">
                           Restockable Qty
                           <input
                             type="number"
@@ -716,10 +716,10 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                                 }
                               }));
                             }}
-                            className="mt-1 w-full rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 font-mono text-xs disabled:opacity-65"
+                            className="typo-input typo-num mt-1 w-full rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 disabled:opacity-65"
                           />
                         </label>
-                        <label className="text-[10px] font-semibold uppercase tracking-[.08em] text-rose-800">
+                        <label className="typo-label text-rose-800">
                           Damaged / Hold
                           <input
                             type="number"
@@ -738,7 +738,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                                 }
                               }));
                             }}
-                            className="mt-1 w-full rounded-lg border border-rose-200 bg-rose-50/40 px-2.5 py-1.5 font-mono text-xs disabled:opacity-65"
+                            className="typo-input typo-num mt-1 w-full rounded-lg border border-rose-200 bg-rose-50/40 px-2.5 py-1.5 disabled:opacity-65"
                           />
                         </label>
                       </div>

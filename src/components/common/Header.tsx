@@ -127,7 +127,7 @@ export const Header: React.FC = () => {
   };
 
   const navLinkClass = (isActive: boolean) =>
-    `relative whitespace-nowrap shrink-0 py-2 text-[13px] tracking-wide transition-colors cursor-pointer after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:bg-[#7A1438] after:transition-all after:duration-300 ${
+    `relative whitespace-nowrap shrink-0 py-2 typo-btn tracking-wide transition-colors cursor-pointer after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:bg-[#7A1438] after:transition-all after:duration-300 ${
       isActive
         ? 'text-[#7A1438] font-bold after:w-full'
         : 'text-[#3F332E] font-medium hover:text-[#7A1438] after:w-0 hover:after:w-full'
@@ -295,7 +295,7 @@ export const Header: React.FC = () => {
               <span className="font-serif text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
                 VYORA
               </span>
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 hidden lg:block">
+              <span className="typo-eyebrow text-[#8C6D58] mt-1 hidden lg:block">
                 Indian Luxury Marketplace
               </span>
             </div>
@@ -327,7 +327,7 @@ export const Header: React.FC = () => {
                 setIsDropdownOpen(true);
               }}
               placeholder="Search products, categories, brands, keywords..."
-              className="w-full min-w-0 flex-1 py-2.5 text-xs sm:text-[13px] text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
+              className="typo-input w-full min-w-0 flex-1 py-2.5 text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
             />
             {inputVal && (
               <button
@@ -341,7 +341,7 @@ export const Header: React.FC = () => {
             )}
             <button
               type="submit"
-              className="py-2 px-4 mr-1 my-1 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+              className="typo-btn py-2 px-4 mr-1 my-1 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5] transition-colors shrink-0 cursor-pointer"
             >
               Search
             </button>
@@ -393,7 +393,7 @@ export const Header: React.FC = () => {
           ) : (
             <button
               onClick={() => setIsAuthModalOpen(true)}
-              className="py-2 px-3.5 text-xs font-semibold text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
+              className="typo-btn py-2 px-3.5 text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
             >
               Sign In
             </button>
@@ -402,7 +402,7 @@ export const Header: React.FC = () => {
           {currentUser?.role === 'admin' && (
             <button
               onClick={() => handleNavClick('admin')}
-              className="hidden sm:flex items-center gap-1 py-1 px-2.5 text-[11px] font-semibold text-[#854D0E] bg-[#FEF08A]/80 border border-[#FACC15] rounded-full hover:bg-[#FEF08A] transition-colors cursor-pointer"
+              className="typo-btn-sm hidden sm:flex items-center gap-1 py-1 px-2.5 text-[#854D0E] bg-[#FEF08A]/80 border border-[#FACC15] rounded-full hover:bg-[#FEF08A] transition-colors cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               Admin
@@ -426,7 +426,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => handleNavClick('offers')}
-            className="text-[11px] font-semibold text-[#9F1239] hover:underline shrink-0 cursor-pointer"
+            className="typo-btn-sm text-[#9F1239] hover:underline shrink-0 cursor-pointer"
           >
             Festive Offers →
           </button>
@@ -450,7 +450,7 @@ export const Header: React.FC = () => {
                 setIsDropdownOpen(true);
               }}
               placeholder="Search name, category, brand, or ID..."
-              className="w-full py-2 text-xs text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
+              className="typo-input w-full py-2 text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
             />
             {inputVal && (
               <button
@@ -464,7 +464,7 @@ export const Header: React.FC = () => {
             )}
             <button
               type="submit"
-              className="py-1.5 px-3.5 mr-1 my-1 rounded-full bg-[#4A0E17] text-white text-xs font-semibold shrink-0"
+              className="typo-btn py-1.5 px-3.5 mr-1 my-1 rounded-full bg-[#4A0E17] text-white shrink-0"
             >
               Go
             </button>
@@ -523,14 +523,14 @@ export const Header: React.FC = () => {
 
             {/* More Categories Mega Popover */}
             <div className="relative group">
-              <button className="flex items-center gap-1 whitespace-nowrap shrink-0 py-2 text-[13px] font-medium text-[#3F332E] hover:text-[#7A1438] transition-colors cursor-pointer">
+              <button className="typo-btn flex items-center gap-1 whitespace-nowrap shrink-0 py-2 font-medium text-[#3F332E] hover:text-[#7A1438] transition-colors cursor-pointer">
                 <span>More</span>
                 <span className="hidden xl:inline">Categories</span>
                 <ChevronDown className="w-3.5 h-3.5 text-neutral-400 transition-transform duration-200 group-hover:rotate-180" />
               </button>
 
-              <div className="absolute top-full left-0 pt-2 hidden group-hover:block z-50">
-                <div className="w-[440px] bg-white rounded-xl shadow-2xl border border-[#E6DBD1] p-4 grid grid-cols-2 gap-1.5">
+              <div className="absolute top-full right-0 xl:right-auto xl:left-0 pt-2 hidden group-hover:block z-50">
+                <div className="w-[min(440px,calc(100vw-2rem))] bg-white rounded-xl shadow-2xl border border-[#E6DBD1] p-4 grid grid-cols-2 gap-1.5">
                   {categories.filter((category) => !PRIMARY_CATEGORY_IDS.includes(category.id)).map((dept) => (
                     <button
                       key={dept.id}
@@ -541,7 +541,7 @@ export const Header: React.FC = () => {
                         <p className="text-xs font-semibold text-neutral-900 group-hover/item:text-[#7A1438] transition-colors">
                           {dept.label}
                         </p>
-                        <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                        <p className="typo-caption text-neutral-500 mt-0.5 line-clamp-1">
                           {dept.description || 'Explore the VYORA collection'}
                         </p>
                       </div>
@@ -551,13 +551,13 @@ export const Header: React.FC = () => {
                   <div className="col-span-2 mt-2 pt-2.5 border-t border-[#F1E8E0] flex items-center justify-between px-2">
                     <button
                       onClick={() => handleNavClick('about')}
-                      className="text-[11px] font-semibold text-[#5B112B] hover:underline cursor-pointer"
+                      className="typo-btn-sm text-[#5B112B] hover:underline cursor-pointer"
                     >
                       Our Artisan Provenance →
                     </button>
                     <button
                       onClick={() => handleNavClick('offers')}
-                      className="text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                      className="typo-btn-sm text-[#7A1438] hover:underline cursor-pointer"
                     >
                       Festive Privileges & Codes →
                     </button>
@@ -569,7 +569,7 @@ export const Header: React.FC = () => {
 
           <button
             onClick={() => handleNavClick('offers')}
-            className={`whitespace-nowrap shrink-0 py-1.5 text-[13px] tracking-wide font-semibold transition-colors cursor-pointer ${
+            className={`typo-btn whitespace-nowrap shrink-0 py-1.5 tracking-wide transition-colors cursor-pointer ${
               activePage === 'offers'
                 ? 'text-[#9F1239] underline underline-offset-8'
                 : 'text-[#9F1239] hover:text-[#4A0E17]'
@@ -582,8 +582,8 @@ export const Header: React.FC = () => {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78vh] overflow-y-auto shadow-xl">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8C6D58] px-2">
+        <div className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78dvh] overflow-y-auto shadow-xl">
+          <p className="typo-eyebrow text-[#8C6D58] px-2">
             Shop by Category
           </p>
           <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-[#EADFD7]">

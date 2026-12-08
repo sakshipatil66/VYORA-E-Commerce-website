@@ -116,7 +116,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         {/* Single Subtle Craft Tag (Top Left) */}
         {primaryTag && (
           <div className="absolute top-3 left-3 z-10">
-            <span className="inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] text-[10px] font-medium tracking-wider uppercase px-2.5 py-1 rounded-sm border border-[#D4AF37]/30">
+            <span className="typo-badge inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] px-2.5 py-1 rounded-sm border border-[#D4AF37]/30">
               {primaryTag}
             </span>
           </div>
@@ -161,7 +161,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         <div className="absolute inset-x-2.5 bottom-2.5 opacity-95 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 transition-all duration-300 ease-out z-10">
           <button
             onClick={handleQuickAdd}
-            className={`w-full py-2.5 px-3 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 shadow-lg transition-all cursor-pointer ${
+            className={`typo-btn-sm w-full py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 shadow-lg transition-all cursor-pointer ${
               isAddedAnim
                 ? 'bg-emerald-700 text-white'
                 : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs'
@@ -186,7 +186,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       <div className="p-4 flex flex-col flex-1 justify-between gap-2">
         <div>
           {/* Unboxed Brand · Subcategory */}
-          <div className="flex items-center gap-1.5 text-[11px] text-[#8C7567] uppercase tracking-wider font-medium truncate">
+          <div className="typo-label flex items-center gap-1.5 text-[#8C7567] truncate">
             <span className="truncate">{product.brand}</span>
             {product.subCategory && (
               <>
@@ -197,12 +197,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </div>
 
           {/* Product Name */}
-          <h3 className="text-[15px] font-semibold text-neutral-900 group-hover:text-[#7A1438] transition-colors line-clamp-1 mt-1">
+          <h3 className="typo-h5 text-neutral-900 group-hover:text-[#7A1438] transition-colors line-clamp-1 mt-1">
             {product.name}
           </h3>
 
           {/* Craft Tagline */}
-          <p className="text-xs text-neutral-500 line-clamp-1 mt-0.5">
+          <p className="typo-caption text-neutral-500 line-clamp-1 mt-0.5">
             {product.tagline}
           </p>
 
@@ -223,7 +223,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
                   style={{ backgroundColor: c.hex }}
                 />
               ))}
-              <span className="text-[10px] text-neutral-400 ml-1 truncate">
+              <span className="typo-caption text-neutral-400 ml-1 truncate">
                 {selectedColorName}
               </span>
             </div>
@@ -232,23 +232,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
         {/* Aligned Tabular Price & Rating Baseline */}
         <div className="pt-2.5 border-t border-[#F3ECE7] flex items-baseline justify-between gap-2 mt-auto">
-          <div className="flex items-baseline gap-1.5 tabular-nums">
+          <div className="typo-num flex items-baseline gap-1.5">
             <span className="text-[15px] sm:text-base font-bold text-[#4A0E17]">
               ₹{product.discountPrice.toLocaleString('en-IN')}
             </span>
             {product.originalPrice > product.discountPrice && (
               <>
-                <span className="text-xs text-neutral-400 line-through">
+                <span className="typo-caption text-neutral-400 line-through">
                   ₹{product.originalPrice.toLocaleString('en-IN')}
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-700">
+                <span className="typo-caption font-semibold text-emerald-700">
                   {product.discountPercent}% off
                 </span>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-1 text-[11px] text-neutral-700 font-medium tabular-nums shrink-0">
+          <div className="typo-num flex items-center gap-1 text-[11px] text-neutral-700 font-medium shrink-0">
             <Star className="w-3 h-3 fill-[#D4AF37] text-[#D4AF37]" />
             <span>{product.rating}</span>
             <span className="text-neutral-400">({product.reviewCount})</span>

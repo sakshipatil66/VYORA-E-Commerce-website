@@ -42,10 +42,10 @@ export const OrderTrackingPage: React.FC = () => {
   if (!order) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
-        <h2 className="font-serif text-2xl font-bold">No orders found</h2>
+        <h1 className="typo-h2 text-neutral-900">No orders found</h1>
         <button
           onClick={() => setActivePage('shop')}
-          className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] rounded-md"
+          className="typo-btn py-2.5 px-6 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors"
         >
           Explore Collections
         </button>
@@ -103,7 +103,7 @@ export const OrderTrackingPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Breadcrumb */}
-      <nav className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
+      <nav className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mb-6 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900">
           Home
         </button>
@@ -112,20 +112,20 @@ export const OrderTrackingPage: React.FC = () => {
           My Orders
         </button>
         <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-        <span className="text-neutral-900 font-semibold font-mono">Consignment #{order.id}</span>
+        <span className="text-neutral-900 font-semibold font-mono break-all">Consignment #{order.id}</span>
       </nav>
 
       {/* Main Tracking Card */}
-      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-6 sm:p-8 shadow-xs space-y-8">
+      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-8 shadow-xs space-y-8">
         {/* Header Strip */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="break-all font-serif text-xl font-bold text-neutral-900 sm:text-2xl">
+              <h1 className="typo-h2 break-all text-neutral-900">
                 Tracking Order #{order.id}
               </h1>
               <span
-                className={`text-xs uppercase font-bold px-2 py-0.5 rounded border ${
+                className={`typo-badge px-2 py-0.5 rounded border ${
                   isCancelled
                     ? 'text-rose-800 bg-rose-50 border-rose-200'
                     : 'text-emerald-800 bg-emerald-50 border-emerald-200'
@@ -137,14 +137,14 @@ export const OrderTrackingPage: React.FC = () => {
                 type="button"
                 onClick={handleRefresh}
                 disabled={isRefreshing}
-                className="inline-flex items-center gap-1 rounded-md border border-[#EBE4DD] px-2 py-1 text-[11px] font-semibold text-[#5B112B] disabled:opacity-50"
+                className="typo-btn-sm inline-flex items-center gap-1 rounded-md border border-[#EBE4DD] px-2.5 py-1 text-[#5B112B] disabled:opacity-50"
               >
                 <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
                 Refresh
               </button>
             </div>
-            <p className="text-xs text-neutral-500 mt-1">
-              Placed on {order.date} · Order ID: <strong className="font-mono">{order.id}</strong>
+            <p className="typo-caption text-neutral-500 mt-1">
+              Placed on {order.date} · Order ID: <strong className="font-mono break-all">{order.id}</strong>
             </p>
           </div>
 
@@ -152,7 +152,7 @@ export const OrderTrackingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setReturnModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#430C1F] shrink-0"
+              className="typo-btn-sm inline-flex items-center justify-center gap-1.5 rounded-md bg-[#5B112B] px-4 py-2 text-white hover:bg-[#430C1F] shrink-0 w-full sm:w-auto"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Request Return
@@ -204,10 +204,10 @@ export const OrderTrackingPage: React.FC = () => {
                     >
                       <Icon className="w-4 h-4" />
                     </div>
-                    <h2 className={`text-xs font-bold mt-2.5 ${isCompleted || isCurrent ? 'text-neutral-900' : 'text-neutral-400'}`}>
+                    <h2 className={`typo-h6 mt-2.5 ${isCompleted || isCurrent ? 'text-neutral-900' : 'text-neutral-400'}`}>
                       {step.label}
                     </h2>
-                    <p className="text-[10px] text-neutral-500 mt-0.5 leading-tight max-w-[120px]">
+                    <p className="typo-caption text-neutral-500 mt-0.5 leading-tight max-w-[130px]">
                       {step.desc}
                     </p>
                   </div>
@@ -241,7 +241,7 @@ export const OrderTrackingPage: React.FC = () => {
         {/* Courier Shipment History */}
         {shipmentHistory.length > 0 && (
           <div className="border-t border-[#EBE4DD] pt-5 space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#7A1438]">
+            <h2 className="typo-eyebrow text-[#7A1438]">
               Shipment Tracking History
             </h2>
             <div className="space-y-2 rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/60 p-4">
@@ -249,16 +249,16 @@ export const OrderTrackingPage: React.FC = () => {
                 .slice()
                 .reverse()
                 .map((ev) => (
-                  <div key={ev.id} className="flex flex-wrap items-start justify-between gap-2 text-xs">
-                    <div>
+                  <div key={ev.id} className="typo-caption flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <span className="font-semibold text-neutral-900">
                         {ev.shipmentStatus.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
                       </span>
                       {ev.courierName && <span className="text-neutral-600"> · {ev.courierName}</span>}
-                      {ev.trackingNumber && <span className="font-mono text-neutral-600"> ({ev.trackingNumber})</span>}
-                      {ev.notes && <p className="text-[11px] text-neutral-500 mt-0.5">{ev.notes}</p>}
+                      {ev.trackingNumber && <span className="font-mono text-neutral-600 break-all"> ({ev.trackingNumber})</span>}
+                      {ev.notes && <p className="typo-caption text-neutral-500 mt-0.5">{ev.notes}</p>}
                     </div>
-                    <span className="font-mono text-[10px] text-neutral-500 shrink-0">
+                    <span className="typo-caption typo-num font-mono text-neutral-500 shrink-0">
                       {new Date(ev.createdAt).toLocaleDateString('en-IN', {
                         day: '2-digit',
                         month: 'short',
@@ -276,16 +276,16 @@ export const OrderTrackingPage: React.FC = () => {
           <div className="border-t border-[#EBE4DD] pt-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[#7A1438]">
+                <h2 className="typo-eyebrow text-[#7A1438]">
                   Returns &amp; Refunds
                 </h2>
-                <p className="text-xs text-neutral-500 mt-0.5">{eligibility.reason}</p>
+                <p className="typo-caption text-neutral-500 mt-0.5">{eligibility.reason}</p>
               </div>
               {eligibility.eligible && (
                 <button
                   type="button"
                   onClick={() => setReturnModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#EBE4DD] bg-white px-3 py-1.5 text-xs font-semibold text-[#5B112B] hover:bg-[#FAF7F5]"
+                  className="typo-btn-sm inline-flex items-center gap-1.5 rounded-md border border-[#EBE4DD] bg-white px-3 py-1.5 text-[#5B112B] hover:bg-[#FAF7F5]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Initiate Return
@@ -299,26 +299,26 @@ export const OrderTrackingPage: React.FC = () => {
                 ))}
               </div>
             ) : (
-              <p className="rounded-lg border border-[#EBE4DD] bg-[#FAF7F5] px-4 py-3 text-xs text-neutral-600">
+              <p className="typo-caption rounded-lg border border-[#EBE4DD] bg-[#FAF7F5] px-4 py-3 text-neutral-600">
                 No return requests submitted for this order.
               </p>
             )}
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[#EBE4DD] pt-5 text-xs">
+        <div className="typo-body-sm grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[#EBE4DD] pt-5">
           <span className="text-neutral-500">Items subtotal</span>
-          <span className="text-right font-mono">₹{order.subtotal.toLocaleString('en-IN')}</span>
+          <span className="typo-num text-right font-mono">₹{order.subtotal.toLocaleString('en-IN')}</span>
           <span className="text-neutral-500">Discounts</span>
-          <span className="text-right font-mono text-emerald-700">−₹{(order.discount + order.couponDiscount).toLocaleString('en-IN')}</span>
+          <span className="typo-num text-right font-mono text-emerald-700">−₹{(order.discount + order.couponDiscount).toLocaleString('en-IN')}</span>
           {order.giftWrap && <>
             <span className="text-neutral-500">Gift wrap</span>
-            <span className="text-right font-mono">₹99</span>
+            <span className="typo-num text-right font-mono">₹99</span>
           </>}
           <span className="text-neutral-500">Delivery</span>
-          <span className="text-right font-mono">{order.deliveryFee ? `₹${order.deliveryFee.toLocaleString('en-IN')}` : 'Free'}</span>
+          <span className="typo-num text-right font-mono">{order.deliveryFee ? `₹${order.deliveryFee.toLocaleString('en-IN')}` : 'Free'}</span>
           <span className="font-bold text-neutral-900">Order total</span>
-          <span className="text-right font-mono font-bold text-[#4A0E17]">₹{order.total.toLocaleString('en-IN')}</span>
+          <span className="typo-num text-right font-mono font-bold text-[#4A0E17]">₹{order.total.toLocaleString('en-IN')}</span>
           <span className="text-neutral-500">Payment</span>
           <span className="text-right font-semibold">{order.paymentMethod} · {order.paymentStatus}</span>
         </div>
@@ -326,13 +326,13 @@ export const OrderTrackingPage: React.FC = () => {
         {/* Items & Shipping Address Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-[#EBE4DD]">
           {/* Destination */}
-          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-2 text-xs">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7A1438]">
+          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-2 typo-caption">
+            <div className="typo-eyebrow flex items-center gap-2 text-[#7A1438]">
               <MapPin className="w-4 h-4" />
               <span>Consignment Destination</span>
             </div>
-            <p className="font-bold text-neutral-900 text-sm">{order.shippingAddress.fullName}</p>
-            <p className="text-neutral-700 leading-relaxed">
+            <p className="typo-h5 text-neutral-900">{order.shippingAddress.fullName}</p>
+            <p className="typo-body-sm text-neutral-700">
               {order.shippingAddress.street &&
               order.shippingAddress.street !==
                 `${order.shippingAddress.city}, ${order.shippingAddress.state}, India`
@@ -342,34 +342,34 @@ export const OrderTrackingPage: React.FC = () => {
               {order.shippingAddress.pincode ? ` · ${order.shippingAddress.pincode}` : ''}
             </p>
             {order.shippingAddress.phone && (
-              <p className="text-neutral-500 font-mono">Contact: {order.shippingAddress.phone}</p>
+              <p className="typo-caption typo-num text-neutral-500 font-mono">Contact: {order.shippingAddress.phone}</p>
             )}
             {!isCancelled && (
               <div className="pt-2 text-emerald-800 font-medium">
                 {actualDeliveryDate ? (
-                  <>Delivered On: <strong>{actualDeliveryDate}</strong></>
+                  <>Delivered On: <strong className="typo-num">{actualDeliveryDate}</strong></>
                 ) : (
-                  <>Estimated Delivery: <strong>{order.estimatedDeliveryDate}</strong></>
+                  <>Estimated Delivery: <strong className="typo-num">{order.estimatedDeliveryDate}</strong></>
                 )}
               </div>
             )}
           </div>
 
           {/* Package items */}
-          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-3 text-xs">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7A1438]">
+          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-3 typo-caption">
+            <div className="typo-eyebrow flex items-center gap-2 text-[#7A1438]">
               <Package className="w-4 h-4" />
               <span>Package Summary ({order.items.length})</span>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {order.items.map((it, i) => {
                 const matchedProd = products.find((p) => p.id === it.productId);
                 const imgSrc = matchedProd
                   ? getVariantProductImage(matchedProd, it.color)
                   : it.image;
                 return (
-                  <div key={i} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                  <div key={i} className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <ProductImage
                         src={imgSrc}
                         alt={it.name}
@@ -377,16 +377,16 @@ export const OrderTrackingPage: React.FC = () => {
                         compact
                         className="w-10 h-10 object-cover rounded bg-white shrink-0"
                       />
-                      <div>
-                        <p className="font-semibold text-neutral-900 truncate max-w-[180px]">{it.name}</p>
-                        <p className="text-[11px] text-neutral-500">
+                      <div className="min-w-0">
+                        <p className="typo-body-sm font-semibold text-neutral-900 truncate">{it.name}</p>
+                        <p className="typo-caption text-neutral-500">
                           Qty: {it.quantity}
                           {it.size ? ` · Size: ${it.size}` : ''}
                           {it.color ? ` · ${it.color}` : ''}
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono tabular-nums font-bold text-[#4A0E17]">
+                    <span className="typo-num font-mono font-bold text-[#4A0E17] shrink-0">
                       ₹{(it.price * it.quantity).toLocaleString('en-IN')}
                     </span>
                   </div>
@@ -397,14 +397,14 @@ export const OrderTrackingPage: React.FC = () => {
         </div>
 
         {/* Concierge Support */}
-        <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-600">
+        <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 typo-body-sm text-neutral-600">
           <div className="flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-emerald-600" />
+            <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Need assistance with delivery reschedule or doorstep inspection?</span>
           </div>
           <button
             onClick={() => setActivePage('contact')}
-            className="py-2 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-md transition-colors"
+            className="typo-btn-sm w-full sm:w-auto py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors shrink-0"
           >
             Contact VYORA Support
           </button>

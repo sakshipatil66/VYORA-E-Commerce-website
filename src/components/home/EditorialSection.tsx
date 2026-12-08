@@ -70,40 +70,40 @@ export const EditorialSection: React.FC = () => {
           </div>
 
           {/* Right Brand Storytelling & Marketplace Milestones (7 Cols) */}
-          <div className="lg:col-span-7 p-8 sm:p-12 lg:p-14 flex flex-col justify-between gap-8">
+          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-14 flex flex-col justify-between gap-8">
             <div className="space-y-5">
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+              <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>The Maison Philosophy</span>
                 <span aria-hidden="true">·</span>
                 <span>Every Creation Tells A Story</span>
               </div>
 
-              <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-white leading-[1.12]">
+              <h2 className="typo-h1 text-white">
                 Crafted Across India, Curated For Modern Connoisseurs
               </h2>
 
               <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
 
-              <p className="text-sm sm:text-base text-rose-100/85 leading-relaxed font-light">
+              <p className="typo-body text-rose-100/85 font-light">
                 VYORA brings together India’s finest master guilds and contemporary design studios under one roof—spanning Silk Mark Banarasi couture, Johari Bazaar fine jewellery, Kottakkal Ayurvedic elixirs, teakwood acoustic engineering, Jodhpur leather footwear, and solid Moradabad brassware.
               </p>
 
-              <p className="text-xs sm:text-sm text-rose-200/75 leading-relaxed font-light">
+              <p className="typo-body-sm text-rose-200/75 font-light">
                 Every creation undergoes strict material verification and ships directly from certified ateliers in tamper-evident luxury packaging, ensuring fair maker remuneration without multi-tier distributor markups.
               </p>
 
               {/* 4 Quantitative Marketplace Counters */}
-              <div className="pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3.5 tabular-nums">
+              <div className="pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3.5 typo-num">
                 {MILESTONES.map((item) => (
                   <div
                     key={item.label}
                     className="p-3.5 bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25"
                   >
-                    <span className="block font-serif text-xl sm:text-2xl font-bold text-[#D4AF37]">
+                    <span className="block typo-kpi text-[#D4AF37]">
                       {item.value}
                     </span>
-                    <span className="block text-[11px] text-rose-100/80 mt-1 leading-snug">
+                    <span className="block typo-caption text-rose-100/80 mt-1">
                       {item.label}
                     </span>
                   </div>
@@ -111,10 +111,10 @@ export const EditorialSection: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-2 flex flex-wrap items-center gap-4">
+            <div className="pt-2 flex flex-wrap items-center gap-3.5">
               <button
                 onClick={handleReadStory}
-                className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full transition-colors flex items-center gap-2 shadow-md cursor-pointer"
+                className="typo-btn py-3.5 px-6 text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full transition-colors flex items-center gap-2 shadow-md cursor-pointer"
               >
                 <span>Read Our Marketplace Story</span>
                 <ArrowRight className="w-4 h-4" />
@@ -122,12 +122,12 @@ export const EditorialSection: React.FC = () => {
 
               <button
                 onClick={handleShopAll}
-                className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/25 rounded-full transition-colors cursor-pointer"
+                className="typo-btn py-3.5 px-6 text-white bg-white/10 hover:bg-white/20 border border-white/25 rounded-full transition-colors cursor-pointer"
               >
                 Explore All 12 Departments
               </button>
 
-              <div className="hidden xl:flex items-center gap-1.5 text-xs text-rose-200/80 ml-auto">
+              <div className="hidden xl:flex items-center gap-1.5 typo-caption text-rose-200/80 ml-auto">
                 <Award className="w-4 h-4 text-[#D4AF37]" />
                 <span>GI, Silk Mark & Hallmarked Certified</span>
               </div>

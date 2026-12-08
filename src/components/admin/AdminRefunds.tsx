@@ -351,36 +351,36 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       {/* KPI Cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <article className={`${cardClass} p-5`}>
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Refunded</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">
+          <p className="typo-label text-[#96847a]">Total Refunded</p>
+          <p className="typo-kpi mt-2 text-[#3b191e]">
             {loading && !stats ? '—' : money(stats?.totalRefundedAmount ?? 0)}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">
+          <p className="typo-caption mt-1 text-[#8b7a71]">
             {(stats?.successfulRefunds ?? 0) + (stats?.manualCompletedRefunds ?? 0)} settled payouts
           </p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending / Processing</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
+          <p className="typo-label text-[#96847a]">Pending / Processing</p>
+          <p className="typo-kpi mt-2 text-amber-700">
             {loading && !stats ? '—' : (stats?.pendingRefunds ?? 0) + (stats?.processingRefunds ?? 0)}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">
+          <p className="typo-caption mt-1 text-[#8b7a71]">
             {stats?.processingRefunds ?? 0} awaiting gateway · {stats?.pendingRefunds ?? 0} manual pending
           </p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Returns Ready for Refund</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#5b112b]">
+          <p className="typo-label text-[#96847a]">Returns Ready for Refund</p>
+          <p className="typo-kpi mt-2 text-[#5b112b]">
             {eligibleReturns.length}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">Inspected returns awaiting payout</p>
+          <p className="typo-caption mt-1 text-[#8b7a71]">Inspected returns awaiting payout</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Razorpay Refund API</p>
+          <p className="typo-label text-[#96847a]">Razorpay Refund API</p>
           <p className={`mt-2 text-base font-bold ${razorpayConfigured ? 'text-emerald-700' : 'text-amber-800'}`}>
             {razorpayConfigured ? 'Razorpay Test Mode Ready' : 'Manual Fallback Active'}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">
+          <p className="typo-caption mt-1 text-[#8b7a71]">
             {razorpayConfigured ? 'Direct gateway & manual COD tracking' : 'Configure .env keys for live Razorpay API'}
           </p>
         </article>
@@ -394,10 +394,10 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
+            <p className="typo-eyebrow text-[#96847a]">
               Verified payouts &amp; COD tracking
             </p>
-            <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Refund ledger &amp; processing</h2>
+            <h2 className="typo-h2 mt-1 text-[#3b191e]">Refund ledger &amp; processing</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(search || statusFilter !== 'all') && (
@@ -407,7 +407,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                   setSearch('');
                   setStatusFilter('all');
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[11px] font-semibold text-[#6b5a52] hover:bg-[#faf4ef]"
+                className="typo-btn-sm inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[#6b5a52] hover:bg-[#faf4ef]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
@@ -416,7 +416,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
             <button
               type="button"
               onClick={() => openModalForReturn(null)}
-              className="inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f]"
+              className="typo-btn inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-4 py-2 text-white hover:bg-[#42101f]"
             >
               <Plus className="h-3.5 w-3.5" />
               Issue refund
@@ -426,13 +426,13 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
         {/* Filter Bar */}
         <div className="flex flex-col gap-3 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 lg:flex-row lg:items-center lg:justify-between">
-          <label className="relative flex-1 max-w-md">
+          <label className="relative min-w-0 flex-1 sm:max-w-md">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search refund ID, order ID, return ID, customer or gateway ref…"
-              className="w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#9a5d69]"
+              className="typo-input w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 outline-none focus:border-[#9a5d69]"
             />
           </label>
           <div className="flex flex-wrap gap-1.5">
@@ -442,7 +442,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                  className={`typo-btn-sm rounded-full px-3 py-1.5 transition ${
                     statusFilter === st
                       ? 'bg-[#5b112b] text-white'
                       : 'border border-[#e9ded5] bg-white text-[#6a5850] hover:bg-[#faf4ef]'
@@ -458,7 +458,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         {/* Refund Ledger Table */}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left">
-            <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
+            <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Refund / Order</th>
                 <th className="px-4 py-3 font-semibold">Customer</th>
@@ -589,10 +589,10 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
             <form onSubmit={(e) => void handleSubmitRefund(e)} className="space-y-4">
               <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">
+                  <p className="typo-eyebrow text-[#a88243]">
                     Refund authorization
                   </p>
-                  <h3 className="mt-1 font-serif text-2xl text-[#341016]">Issue customer refund</h3>
+                  <h3 className="typo-h3 mt-1 text-[#341016]">Issue customer refund</h3>
                 </div>
                 <button
                   type="button"
@@ -604,13 +604,13 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                 </button>
               </div>
 
-              <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+              <label className="typo-label block text-[#79675e]">
                 Eligible Order *
                 <select
                   required
                   value={selectedOrderId}
                   onChange={(e) => handleOrderSelect(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                  className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
                 >
                   <option value="">Select a paid or delivered order…</option>
                   {refundableOrders
@@ -777,7 +777,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
               )}
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+                <label className="typo-label text-[#79675e]">
                   Refund Amount (₹) *
                   <input
                     type="number"
@@ -788,18 +788,18 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     aria-describedby="refund-amount-help"
-                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                    className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
                   />
-                  <span id="refund-amount-help" className="mt-1 block text-[10px] font-normal normal-case tracking-normal text-[#8d7c72]">Enter a partial or full amount up to {money(maxRefundAmount)}. Amounts above order or verified return balance are rejected.</span>
+                  <span id="refund-amount-help" className="typo-caption mt-1 block font-normal normal-case tracking-normal text-[#8d7c72]">Enter a partial or full amount up to {money(maxRefundAmount)}. Amounts above order or verified return balance are rejected.</span>
                 </label>
 
                 {mode === 'manual' && (
-                  <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+                  <label className="typo-label text-[#79675e]">
                     Payout Channel
                     <select
                       value={method}
                       onChange={(e) => setMethod(e.target.value as RefundMethod)}
-                      className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                      className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
                     >
                       <option value="manual_cod">COD Cash / Store Credit</option>
                       <option value="manual_bank">Manual Bank / UPI Transfer</option>
@@ -821,26 +821,26 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                   </label>
 
                   {markCompleted && (
-                    <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+                    <label className="typo-label block text-[#79675e]">
                       Bank / UPI / Payout Reference ID *
                       <input
                         value={referenceId}
                         onChange={(e) => setReferenceId(e.target.value)}
                         placeholder="e.g. UTR-41209841 or COD-CASH-009"
-                        className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                        className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
                       />
                     </label>
                   )}
                 </>
               )}
 
-              <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+              <label className="typo-label block text-[#79675e]">
                 Admin Refund Notes
                 <input
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Reason, partial deduction note, or finance audit remarks…"
-                  className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                  className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
                 />
               </label>
 
@@ -852,25 +852,25 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
               )}
 
               <div className="rounded-xl bg-[#f8f3ee] p-3 text-xs">
-                <div className="flex items-center justify-between gap-3"><span className="text-[#79675e]">Refund amount</span><strong className="font-mono text-[#32101E]">{Number.isFinite(amountValue) && amountValue > 0 ? money(amountValue) : '—'}</strong></div>
-                {selectedOrderSummary && <div className="mt-1 flex items-center justify-between gap-3"><span className="text-[#79675e]">Order balance after this refund</span><strong className="font-mono text-[#32101E]">{money(Math.max(0, selectedOrderSummary.remainingRefundable - (Number.isFinite(amountValue) && amountValue > 0 ? amountValue : 0)))}</strong></div>}
-                <p className="mt-2 text-[10px] text-[#8d7c72]">A unique request key prevents duplicate submissions. Keep the ledger reference for reconciliation.</p>
+                <div className="flex items-center justify-between gap-3"><span className="text-[#79675e]">Refund amount</span><strong className="typo-num text-[#32101E]">{Number.isFinite(amountValue) && amountValue > 0 ? money(amountValue) : '—'}</strong></div>
+                {selectedOrderSummary && <div className="mt-1 flex items-center justify-between gap-3"><span className="text-[#79675e]">Order balance after this refund</span><strong className="typo-num text-[#32101E]">{money(Math.max(0, selectedOrderSummary.remainingRefundable - (Number.isFinite(amountValue) && amountValue > 0 ? amountValue : 0)))}</strong></div>}
+                <p className="typo-caption mt-2 text-[#8d7c72]">A unique request key prevents duplicate submissions. Keep the ledger reference for reconciliation.</p>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => setModalOpen(false)}
-                    className="rounded-full px-4 py-2 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]"
+                    className="typo-btn rounded-full px-4 py-2 text-[#796b63] hover:bg-[#f7f1ec]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting || !selectedOrderSummary || !validRefundAmount}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-60"
+                    className="typo-btn inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-5 py-2 text-white hover:bg-[#42101f] disabled:opacity-60"
                   >
                     {submitting ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Wallet className="h-3.5 w-3.5" />}
                     {submitting ? 'Processing…' : mode === 'razorpay' ? 'Submit Razorpay Refund' : 'Save Refund'}

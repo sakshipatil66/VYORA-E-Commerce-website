@@ -95,13 +95,13 @@ export const CustomerReviews: React.FC = () => {
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         className="text-center max-w-2xl mx-auto mb-12"
       >
-        <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+        <p className="typo-eyebrow text-[#7A1438]">
           Patron Voices · 4.92 / 5.0 Average Rating
         </p>
-        <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
+        <h2 className="typo-h1 text-neutral-900 mt-1.5">
           Cherished Across All Twelve Pavilions
         </h2>
-        <p className="text-xs sm:text-sm text-neutral-600 mt-2">
+        <p className="typo-body-sm text-neutral-600 mt-2">
           Verified reflections from over 48,000 patrons across 180 Indian cities experiencing VYORA’s multi-category marketplace.
         </p>
       </motion.div>
@@ -126,19 +126,19 @@ export const CustomerReviews: React.FC = () => {
                     <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
                   ))}
                 </div>
-                <div className="flex items-center gap-1 text-[11px] text-emerald-800 font-medium">
+                <div className="flex items-center gap-1 typo-caption text-emerald-800 font-medium">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Verified Patron</span>
                 </div>
               </div>
 
               {/* Department Kicker */}
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8C6D58]">
+              <p className="typo-label text-[#8C6D58]">
                 {review.department}
               </p>
 
               {/* Testimonial Quote */}
-              <p className="text-xs sm:text-sm text-neutral-700 leading-relaxed">
+              <p className="typo-body-sm text-neutral-700">
                 “{review.quote}”
               </p>
             </div>
@@ -146,13 +146,13 @@ export const CustomerReviews: React.FC = () => {
             {/* Patron Attribution & Linked Product */}
             <div className="pt-4 mt-5 border-t border-[#F3ECE7] flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-neutral-900">
+                <p className="typo-caption font-semibold text-neutral-900">
                   {review.name}{' '}
                   <span className="font-normal text-neutral-500">· {review.city}</span>
                 </p>
                 <button
                   onClick={() => openProductDetail(review.productId)}
-                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#7A1438] hover:text-[#380811] transition-colors truncate max-w-full cursor-pointer"
+                  className="typo-btn-sm mt-1 inline-flex items-center gap-1 text-[#7A1438] hover:text-[#380811] transition-colors truncate max-w-full cursor-pointer"
                 >
                   <span className="truncate underline underline-offset-2">
                     {review.itemPurchased}
