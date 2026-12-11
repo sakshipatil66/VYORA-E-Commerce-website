@@ -189,16 +189,16 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <p className="typo-eyebrow text-[#96847a]">
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
               Catalog, SKUs & visibility
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-3">
-              <h2 className="typo-h2 text-[#3b191e]">Product collection</h2>
-              <span className="typo-badge rounded-full bg-[#eef4ec] px-2.5 py-0.5 text-emerald-800">
+              <h2 className="font-serif text-2xl text-[#3b191e]">Product collection</h2>
+              <span className="rounded-full bg-[#eef4ec] px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
                 {activeCount} active
               </span>
               {inactiveCount > 0 && (
-                <span className="typo-badge rounded-full bg-[#f4ece6] px-2.5 py-0.5 text-[#7c6158]">
+                <span className="rounded-full bg-[#f4ece6] px-2.5 py-0.5 text-[10px] font-bold text-[#7c6158]">
                   {inactiveCount} archived / hidden
                 </span>
               )}
@@ -210,7 +210,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               onClick={exportFilteredProducts}
               disabled={!filteredProducts.length}
               title="Export all products matching the current filters"
-              className="typo-btn-sm inline-flex items-center justify-center gap-2 rounded-full border border-[#e7dbd0] bg-white px-3.5 py-2.5 text-[#6b5a52] hover:bg-[#faf4ef] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e7dbd0] bg-white px-3 py-2.5 text-xs font-semibold text-[#6b5a52] hover:bg-[#faf4ef] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Download className="h-3.5 w-3.5" />
               Export {filteredProducts.length ? `(${filteredProducts.length})` : ''}
@@ -219,7 +219,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="typo-btn-sm inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-2 text-[#6b5a52] hover:bg-[#faf4ef]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-2 text-[11px] font-semibold text-[#6b5a52] hover:bg-[#faf4ef]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
@@ -228,7 +228,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
             <button
               type="button"
               onClick={onStartNew}
-              className="typo-btn-sm inline-flex items-center justify-center gap-2 rounded-full bg-[#5b112b] px-4 py-2.5 text-white hover:bg-[#42101f]"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#5b112b] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#42101f]"
             >
               <Plus className="h-3.5 w-3.5" />
               Add product
@@ -237,8 +237,8 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
         </div>
 
         {/* Multi-criteria Filter Toolbar */}
-        <div className="grid gap-2.5 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(180px,1.5fr)_repeat(5,minmax(110px,1fr))]">
-          <label className="relative min-w-0 sm:col-span-2 lg:col-span-1">
+        <div className="grid gap-2.5 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_1fr]">
+          <label className="relative sm:col-span-2 lg:col-span-1">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
               value={search}
@@ -247,7 +247,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                 setPage(1);
               }}
               placeholder="Search name, SKU, brand or category"
-              className="typo-input w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 outline-none focus:border-[#9a5d69]"
+              className="w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#9a5d69]"
             />
           </label>
 
@@ -258,7 +258,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               setCategoryFilter(event.target.value);
               setPage(1);
             }}
-            className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
           >
             <option value="all">All categories</option>
             {categories.map((category) => (
@@ -275,7 +275,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               setPriceFilter(event.target.value);
               setPage(1);
             }}
-            className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
           >
             <option value="all">All price ranges</option>
             <option value="under2k">Under ₹2,000</option>
@@ -291,7 +291,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               setStockFilter(event.target.value);
               setPage(1);
             }}
-            className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
           >
             <option value="all">All stock status</option>
             <option value="in">Healthy stock</option>
@@ -306,7 +306,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               setVisibilityFilter(event.target.value as 'all' | 'active' | 'inactive');
               setPage(1);
             }}
-            className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
           >
             <option value="all">All visibility</option>
             <option value="active">Active (Visible)</option>
@@ -317,7 +317,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
             aria-label="Sort products"
             value={sortBy}
             onChange={(event) => setSortBy(event.target.value as SortKey)}
-            className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
           >
             <option value="updated_desc">Recently updated</option>
             <option value="name">Name A–Z</option>
@@ -331,7 +331,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
         {/* Products Table */}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] text-left">
-            <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
+            <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>
                 <th className="px-5 py-3 font-semibold">Product</th>
                 <th className="px-4 py-3 font-semibold">SKU</th>
@@ -539,16 +539,16 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
+            className="my-auto w-full max-w-3xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="typo-badge rounded-md bg-[#faf6f2] border border-[#eadfd5] px-2 py-0.5 font-mono text-[#5b112b]">
+                  <span className="rounded-md bg-[#faf6f2] border border-[#eadfd5] px-2 py-0.5 font-mono text-[11px] font-bold text-[#5b112b]">
                     {liveViewProduct.sku || 'No SKU'}
                   </span>
                   <span
-                    className={`typo-badge rounded-full px-2.5 py-0.5 ${
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                       liveViewProduct.isActive !== false
                         ? 'bg-emerald-50 text-emerald-800'
                         : 'bg-[#f4ece6] text-[#755e55]'
@@ -557,8 +557,8 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                     {liveViewProduct.isActive !== false ? 'Active on Storefront' : 'Hidden / Archived'}
                   </span>
                 </div>
-                <h3 className="typo-h3 mt-2 text-[#341016]">{liveViewProduct.name}</h3>
-                <p className="typo-caption mt-0.5 text-[#897970]">
+                <h3 className="mt-2 font-serif text-2xl text-[#341016]">{liveViewProduct.name}</h3>
+                <p className="mt-0.5 text-xs text-[#897970]">
                   {liveViewProduct.brand} · {categoryMap.get(liveViewProduct.category) || liveViewProduct.category}
                   {liveViewProduct.subCategory ? ` / ${liveViewProduct.subCategory}` : ''}
                 </p>

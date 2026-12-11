@@ -19,14 +19,14 @@ export const OffersPage: React.FC = () => {
       
       {/* Header */}
       <div className="text-center max-w-2xl mx-auto mb-10">
-        <div className="typo-eyebrow flex items-center justify-center gap-2 text-[#7A1438]">
+        <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
           <Sparkles className="w-3.5 h-3.5" />
           <span>Curated Privileges</span>
         </div>
-        <h1 className="typo-h1 text-neutral-900 mt-1.5">
+        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-neutral-900 mt-1">
           Festive Privileges &amp; Promo Vouchers
         </h1>
-        <p className="typo-body-sm text-neutral-500 mt-2">
+        <p className="text-xs text-neutral-500 mt-2">
           Apply these curated codes at bag review or checkout for instant artisan credits.
         </p>
       </div>
@@ -34,10 +34,10 @@ export const OffersPage: React.FC = () => {
       {/* Coupons Grid */}
       {coupons.length === 0 ? (
         <div className="mb-12 rounded-2xl border border-dashed border-[#DFD2C6] bg-white p-10 text-center">
-          <p className="typo-h3 text-neutral-800">
+          <p className="font-serif text-lg font-semibold text-neutral-800">
             No active promotional codes right now
           </p>
-          <p className="typo-body-sm text-neutral-500 mt-1.5">
+          <p className="text-xs text-neutral-500 mt-1.5">
             Check back soon for new seasonal privileges and curated offers.
           </p>
         </div>
@@ -54,28 +54,28 @@ export const OffersPage: React.FC = () => {
             return (
               <div
                 key={coupon.code}
-                className="p-5 sm:p-6 bg-white rounded-2xl border-2 border-dashed border-[#BE185D]/30 relative flex flex-col justify-between hover:shadow-md transition-shadow group bg-linear-to-br from-white to-[#FAF2EB]/40"
+                className="p-6 bg-white rounded-2xl border-2 border-dashed border-[#BE185D]/30 relative flex flex-col justify-between hover:shadow-md transition-shadow group bg-linear-to-br from-white to-[#FAF2EB]/40"
               >
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="font-mono text-base font-bold text-[#7A1438] bg-rose-50 px-3 py-1 rounded-md border border-rose-200 break-all">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="font-mono text-base font-bold text-[#7A1438] bg-rose-50 px-3 py-1 rounded-md border border-rose-200">
                       {coupon.code}
                     </span>
-                    <span className="typo-badge typo-num text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded font-mono shrink-0">
+                    <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded font-mono tabular-nums">
                       {coupon.discountType === 'percentage'
                         ? `${coupon.discountValue ?? 0}% OFF`
                         : `₹${(coupon.discountValue ?? 0).toLocaleString('en-IN')} OFF`}
                     </span>
                   </div>
-                  <h2 className="typo-h3 text-neutral-900">
+                  <h3 className="font-serif text-base font-bold text-neutral-900">
                     {coupon.description}
-                  </h2>
-                  <p className="typo-caption typo-num text-neutral-500 mt-2 font-mono">
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-2 font-mono tabular-nums">
                     Valid on minimum order of ₹{(coupon.minOrderValue ?? 0).toLocaleString('en-IN')}
                     {coupon.maxDiscount ? ` · Max savings ₹${coupon.maxDiscount.toLocaleString('en-IN')}` : ''}
                   </p>
                   {(categoryNames.length > 0 || coupon.expiresAt || remainingUses !== null) && (
-                    <p className="typo-caption text-[#7A6A62] mt-1.5">
+                    <p className="text-[11px] text-[#7A6A62] mt-1.5">
                       {[
                         categoryNames.length > 0 ? `Applies to: ${categoryNames.join(', ')}` : '',
                         coupon.expiresAt
@@ -93,11 +93,11 @@ export const OffersPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="pt-5 mt-4 border-t border-[#F3ECE7] flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-6 mt-4 border-t border-[#F3ECE7] flex items-center justify-between">
                   <button
                     type="button"
                     onClick={() => void handleApplyAndCopy(coupon.code)}
-                    className="typo-btn-sm py-2 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                    className="py-2 px-4 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
                   >
                     <Tag className="w-3.5 h-3.5" />
                     <span>Apply to Bag</span>
@@ -110,7 +110,7 @@ export const OffersPage: React.FC = () => {
                       }
                       addToast(`Copied ${coupon.code} to clipboard!`);
                     }}
-                    className="typo-btn-sm text-neutral-600 hover:text-black flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-medium text-neutral-600 hover:text-black flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Copy Code</span>
@@ -124,21 +124,21 @@ export const OffersPage: React.FC = () => {
 
       {/* Banking & Partner Privileges */}
       <div className="bg-[#FAF7F5] p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-4">
-        <h2 className="typo-h3 text-neutral-900">
-          Bank &amp; Payment Privileges
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 typo-caption">
+        <h3 className="font-serif text-lg font-bold text-neutral-900">
+          Bank & Payment Privileges
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div className="p-4 bg-white rounded-xl border border-[#EBE4DD]">
-            <p className="typo-h5 text-neutral-900">HDFC Bank Credit Cards</p>
-            <p className="typo-body-sm text-neutral-600 mt-1">10% Instant Discount up to ₹1,500 on EMI transactions above ₹7,500.</p>
+            <p className="font-bold text-neutral-900">HDFC Bank Credit Cards</p>
+            <p className="text-neutral-600 mt-1">10% Instant Discount up to ₹1,500 on EMI transactions above ₹7,500.</p>
           </div>
           <div className="p-4 bg-white rounded-xl border border-[#EBE4DD]">
-            <p className="typo-h5 text-neutral-900">ICICI Bank RuPay Cards</p>
-            <p className="typo-body-sm text-neutral-600 mt-1">Flat ₹750 cashback on orders above ₹4,000 using UPI on RuPay credit.</p>
+            <p className="font-bold text-neutral-900">ICICI Bank RuPay Cards</p>
+            <p className="text-neutral-600 mt-1">Flat ₹750 cashback on orders above ₹4,000 using UPI on RuPay credit.</p>
           </div>
           <div className="p-4 bg-white rounded-xl border border-[#EBE4DD]">
-            <p className="typo-h5 text-neutral-900">Zero-Cost Doorstep COD</p>
-            <p className="typo-body-sm text-neutral-600 mt-1">Free Cash on Delivery on all orders above ₹999 with zero processing fee.</p>
+            <p className="font-bold text-neutral-900">Zero-Cost Doorstep COD</p>
+            <p className="text-neutral-600 mt-1">Free Cash on Delivery on all orders above ₹999 with zero processing fee.</p>
           </div>
         </div>
       </div>

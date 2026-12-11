@@ -17,6 +17,47 @@ const INITIAL_PRODUCT_MAP = new Map<string, Product>(
   INITIAL_PRODUCTS.map((p) => [p.id, p])
 );
 
+const LEGACY_SHARED_BANNER_URLS = new Set<string>(
+  ORDERED_CATEGORIES.map((category) => category.bannerImage)
+);
+
+function enrichProductImages(serverProduct: Product): Product {
+  const baseline = INITIAL_PRODUCT_MAP.get(serverProduct.id);
+  if (!baseline) return serverProduct;
+
+  const isLegacySingleBanner =
+    (!serverProduct.images || serverProduct.images.length <= 1) &&
+    !serverProduct.secondaryImage &&
+    LEGACY_SHARED_BANNER_URLS.has(serverProduct.primaryImage);
+
+  if (!isLegacySingleBanner) {
+    return serverProduct;
+  }
+
+  const enrichedColors = serverProduct.colors?.map((c) => {
+    const matched = baseline.colors?.find((bc) => bc.name === c.name);
+    return matched?.image && !c.image ? { ...c, image: matched.image } : c;
+  });
+
+  return {
+    ...serverProduct,
+    images: baseline.images,
+    primaryImage: baseline.primaryImage,
+    secondaryImage: baseline.secondaryImage,
+    colorImages: baseline.colorImages ?? serverProduct.colorImages,
+    colorHoverImages: baseline.colorHoverImages ?? serverProduct.colorHoverImages,
+    colorGalleries: baseline.colorGalleries ?? serverProduct.colorGalleries,
+    colors: enrichedColors ?? serverProduct.colors
+  };
+}
+
+function enrichCartItems(items: CartItem[]): CartItem[] {
+  return items.map((item) => ({
+    ...item,
+    product: enrichProductImages(item.product)
+  }));
+}
+
 const LOCATION_STORAGE_KEY = 'vyora_location_v2';
 
 interface Toast {
@@ -296,7 +337,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     let active = true;
     api.products().then((serverProducts) => {
-      if (active) setProducts(serverProducts);
+      if (active) setProducts(serverProducts.map(enrichProductImages));
     }).catch((error: Error) => {
       if (active) addToast(`Could not load the live catalog: ${error.message}`, 'warning');
     });
@@ -393,7 +434,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ])
       .then(([serverCart, serverWishlist, serverOrders, serverReturns]) => {
         if (!active) return;
-        setCart(serverCart.items);
+        setCart(enrichCartItems(serverCart.items));
         setWishlist(serverWishlist.productIds);
         setOrders(serverOrders.orders);
         setReturns(serverReturns.returns);
@@ -500,7 +541,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       api.addCartItem(product.id, quantity, selectedSize, selectedColor)
         .then(() => api.cart())
         .then(({ items }) => {
-          setCart(items);
+          setCart(enrichCartItems(items));
           addToast(`Added "${product.name.slice(0, 26)}..." to bag`);
         })
         .catch((error: Error) => addToast(`Could not add item to bag: ${error.message}`, 'warning'));
@@ -568,7 +609,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const move = () => {
       setSavedForLater((prev) => prev.filter((i) => i.id !== itemId));
       if (!currentUser) setCart((prev) => [...prev, item]);
-      else api.cart().then(({ items }) => setCart(items))
+      else api.cart().then(({ items }) => setCart(enrichCartItems(items)))
         .catch((error: Error) => addToast(`Could not refresh your bag: ${error.message}`, 'warning'));
       addToast('Moved back to shopping bag');
     };
@@ -726,7 +767,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCart([]);
     setAppliedCoupon(null);
     addToast(`Order ${order.id} has been placed.`);
-    api.products().then(setProducts)
+    api.products().then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
       .catch((error: Error) => addToast(`Order placed, but inventory refresh failed: ${error.message}`, 'warning'));
     api.me().then(({ user }) => setCurrentUser(user))
       .catch((error: Error) => addToast(`Order placed, but account refresh failed: ${error.message}`, 'warning'));
@@ -761,7 +802,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setOrders((prev) => prev.map((existing) => existing.id === orderId ? order : existing));
       setCurrentOrder((prev) => prev?.id === orderId ? order : prev);
       if (status === 'cancelled') {
-        api.products().then(setProducts).catch(() => { /* ignore background inventory refresh error */ });
+        api.products()
+          .then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
+          .catch(() => { /* ignore background inventory refresh error */ });
       }
       addToast(`Order #${orderId} marked as ${status.replace(/_/g, ' ').toUpperCase()}`);
       return true;
@@ -880,7 +923,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Admin Product CRUD & Storefront Sync
   const refreshProducts = async () => {
     const serverProducts = await api.products();
-    setProducts(serverProducts);
+    setProducts(serverProducts.map(enrichProductImages));
   };
 
   const addProduct = async (newProdData: Omit<Product, 'id'>) => {

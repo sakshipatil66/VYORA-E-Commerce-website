@@ -258,10 +258,10 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         <div className={`${cardClass} p-5`}>
           <div className="flex items-start justify-between">
             <div>
-              <p className="typo-label text-[#89786e]">
+              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
                 Total Stock Units
               </p>
-              <p className="typo-kpi mt-2.5 text-[#341016]">
+              <p className="mt-2.5 font-serif text-[28px] leading-none text-[#341016] tabular-nums">
                 {loading && !summary ? '—' : (summary?.totalUnits ?? 0).toLocaleString('en-IN')}
               </p>
             </div>
@@ -269,7 +269,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               <Boxes className="h-[18px] w-[18px]" />
             </span>
           </div>
-          <p className="typo-caption mt-3 text-[#8b7b72]">
+          <p className="mt-3 text-xs text-[#8b7b72]">
             Across {summary?.totalSkus ?? products.length} tracked SKUs ({summary?.activeSkus ?? 0}{' '}
             active)
           </p>
@@ -285,10 +285,10 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         >
           <div className="flex items-start justify-between">
             <div>
-              <p className="typo-label text-[#89786e]">
+              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
                 Healthy SKUs
               </p>
-              <p className="typo-kpi mt-2.5 text-emerald-800">
+              <p className="mt-2.5 font-serif text-[28px] leading-none text-emerald-800 tabular-nums">
                 {loading && !summary
                   ? '—'
                   : Math.max(
@@ -303,7 +303,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               <PackageCheck className="h-[18px] w-[18px]" />
             </span>
           </div>
-          <p className="typo-caption mt-3 text-[#8b7b72]">Above individual low-stock thresholds</p>
+          <p className="mt-3 text-xs text-[#8b7b72]">Above individual low-stock thresholds</p>
         </button>
 
         <button
@@ -316,10 +316,10 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         >
           <div className="flex items-start justify-between">
             <div>
-              <p className="typo-label text-[#89786e]">
+              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
                 Low-Stock Alerts
               </p>
-              <p className="typo-kpi mt-2.5 text-amber-800">
+              <p className="mt-2.5 font-serif text-[28px] leading-none text-amber-800 tabular-nums">
                 {loading && !summary ? '—' : summary?.lowStockCount ?? 0}
               </p>
             </div>
@@ -327,7 +327,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               <AlertTriangle className="h-[18px] w-[18px]" />
             </span>
           </div>
-          <p className="typo-caption mt-3 text-[#8b7b72]">At or below low-stock threshold</p>
+          <p className="mt-3 text-xs text-[#8b7b72]">At or below low-stock threshold</p>
         </button>
 
         <button
@@ -340,10 +340,10 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         >
           <div className="flex items-start justify-between">
             <div>
-              <p className="typo-label text-[#89786e]">
+              <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#89786e]">
                 Out of Stock
               </p>
-              <p className="typo-kpi mt-2.5 text-rose-700">
+              <p className="mt-2.5 font-serif text-[28px] leading-none text-rose-700 tabular-nums">
                 {loading && !summary ? '—' : summary?.outOfStockCount ?? 0}
               </p>
             </div>
@@ -351,11 +351,11 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               <PackageX className="h-[18px] w-[18px]" />
             </span>
           </div>
-          <p className="typo-caption mt-3 text-[#8b7b72]">SKUs requiring immediate restock</p>
+          <p className="mt-3 text-xs text-[#8b7b72]">SKUs requiring immediate restock</p>
         </button>
       </section>
 
-      {summary && <section className={cardClass + ' grid min-w-0 gap-5 p-5 md:grid-cols-[auto_1fr] md:items-center'}><div><p className="typo-eyebrow text-[#89786e]">Inventory health</p><h2 className="typo-h3 mt-1 text-[#3b191e]">Stock distribution</h2><p className="typo-caption mt-1 text-[#8b7b72]">SKUs grouped by each product’s low-stock threshold.</p></div>{(() => { const healthy=Math.max(0,summary.totalSkus-summary.lowStockCount-summary.outOfStockCount); const total=Math.max(1,summary.totalSkus); const lowStart=healthy/total*100; const outStart=(healthy+summary.lowStockCount)/total*100; return <div className="flex min-w-0 flex-wrap items-center gap-5"><div role="img" aria-label={'Stock health: '+healthy+' healthy, '+summary.lowStockCount+' low stock, '+summary.outOfStockCount+' out of stock'} className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{background:'conic-gradient(#527568 0% '+lowStart+'%, #C5A46D '+lowStart+'% '+outStart+'%, #A64552 '+outStart+'% 100%)'}}><div className="grid h-[68px] w-[68px] place-items-center rounded-full bg-white text-center"><b className="typo-h3 text-[#32101E]">{summary.totalSkus}</b><span className="typo-label text-[#88786e]">SKUs</span></div></div><div className="grid min-w-[180px] flex-1 gap-2 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">{[{label:'Healthy',count:healthy,color:'#527568'},{label:'Low stock',count:summary.lowStockCount,color:'#9B7541'},{label:'Out of stock',count:summary.outOfStockCount,color:'#A64552'}].map(row=><div key={row.label} className="typo-caption flex items-center justify-between gap-2 rounded-xl bg-[#FBF8F5] px-3 py-2"><span className="flex items-center gap-2 text-[#624e46]"><i className="h-2.5 w-2.5 rounded-sm" style={{background:row.color}}/>{row.label}</span><b className="typo-num text-[#32101E]">{row.count}</b></div>)}</div></div>; })()}</section>}
+      {summary && <section className={cardClass + ' grid min-w-0 gap-5 p-5 md:grid-cols-[auto_1fr] md:items-center'}><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#89786e]">Inventory health</p><h2 className="mt-1 font-serif text-xl text-[#3b191e]">Stock distribution</h2><p className="mt-1 text-xs text-[#8b7b72]">SKUs grouped by each product’s low-stock threshold.</p></div>{(() => { const healthy=Math.max(0,summary.totalSkus-summary.lowStockCount-summary.outOfStockCount); const total=Math.max(1,summary.totalSkus); const lowStart=healthy/total*100; const outStart=(healthy+summary.lowStockCount)/total*100; return <div className="flex min-w-0 flex-wrap items-center gap-5"><div role="img" aria-label={'Stock health: '+healthy+' healthy, '+summary.lowStockCount+' low stock, '+summary.outOfStockCount+' out of stock'} className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{background:'conic-gradient(#527568 0% '+lowStart+'%, #C5A46D '+lowStart+'% '+outStart+'%, #A64552 '+outStart+'% 100%)'}}><div className="grid h-[68px] w-[68px] place-items-center rounded-full bg-white text-center"><b className="font-serif text-xl text-[#32101E]">{summary.totalSkus}</b><span className="text-[9px] uppercase tracking-wide text-[#88786e]">SKUs</span></div></div><div className="grid min-w-[180px] flex-1 gap-2 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">{[{label:'Healthy',count:healthy,color:'#527568'},{label:'Low stock',count:summary.lowStockCount,color:'#9B7541'},{label:'Out of stock',count:summary.outOfStockCount,color:'#A64552'}].map(row=><div key={row.label} className="flex items-center justify-between gap-2 rounded-xl bg-[#FBF8F5] px-3 py-2 text-xs"><span className="flex items-center gap-2 text-[#624e46]"><i className="h-2.5 w-2.5 rounded-sm" style={{background:row.color}}/>{row.label}</span><b className="text-[#32101E]">{row.count}</b></div>)}</div></div>; })()}</section>}
 
       {/* Low-Stock & Out-of-Stock Quick Restock Strip */}
       {alertProducts.length > 0 && (
@@ -400,18 +400,18 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
       <section className={cardClass}>
         <div className="flex flex-col gap-4 border-b border-[#eee4dc] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <p className="typo-eyebrow text-[#96847a]">
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
               Warehouse & SKU ledger
             </p>
-            <h2 className="typo-h2 mt-1 text-[#3b191e]">
+            <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">
               {subView === 'stock' ? 'SKU-wise stock & thresholds' : 'Inventory movement history'}
             </h2>
           </div>
-          <div className="flex flex-wrap items-center gap-1 rounded-full border border-[#eadfd5] bg-[#fbf7f2] p-1">
+          <div className="flex items-center gap-1 rounded-full border border-[#eadfd5] bg-[#fbf7f2] p-1">
             <button
               type="button"
               onClick={() => setSubView('stock')}
-              className={`typo-btn-sm inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                 subView === 'stock'
                   ? 'bg-[#5b112b] text-white shadow-xs'
                   : 'text-[#6e5c54] hover:text-[#3c111a]'
@@ -426,7 +426,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 setSubView('history');
                 void loadMovementLogs(logReasonFilter, logSearch);
               }}
-              className={`typo-btn-sm inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                 subView === 'history'
                   ? 'bg-[#5b112b] text-white shadow-xs'
                   : 'text-[#6e5c54] hover:text-[#3c111a]'
@@ -441,14 +441,14 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         {subView === 'stock' ? (
           <>
             {/* Stock Filters */}
-            <div className="grid gap-2.5 border-b border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(180px,1.5fr)_repeat(4,minmax(115px,1fr))_auto]">
-              <label className="relative min-w-0 sm:col-span-2 lg:col-span-1">
+            <div className="grid gap-2.5 border-b border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_auto]">
+              <label className="relative">
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search SKU, product name or brand"
-                  className="typo-input w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 outline-none focus:border-[#9a5d69]"
+                  className="w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#9a5d69]"
                 />
               </label>
 
@@ -456,7 +456,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 aria-label="Filter inventory by category"
                 value={categoryFilter}
                 onChange={(event) => setCategoryFilter(event.target.value)}
-                className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+                className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
               >
                 <option value="all">All categories</option>
                 {categories.map((cat) => (
@@ -472,7 +472,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 onChange={(event) =>
                   setHealthFilter(event.target.value as 'all' | 'healthy' | 'low' | 'out')
                 }
-                className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+                className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
               >
                 <option value="all">All stock health</option>
                 <option value="healthy">Healthy</option>
@@ -486,7 +486,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 onChange={(event) =>
                   setVisibilityFilter(event.target.value as 'all' | 'active' | 'inactive')
                 }
-                className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+                className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
               >
                 <option value="all">All visibility</option>
                 <option value="active">Active SKUs</option>
@@ -501,7 +501,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                     event.target.value as 'stock_asc' | 'stock_desc' | 'name' | 'updated_desc'
                   )
                 }
-                className="typo-input min-w-0 rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-[#5b4b44] outline-none"
+                className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
               >
                 <option value="stock_asc">Stock: Low to High</option>
                 <option value="stock_desc">Stock: High to Low</option>
@@ -521,7 +521,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                     setHealthFilter('all');
                     setVisibilityFilter('all');
                   }}
-                  className="typo-btn-sm inline-flex items-center justify-center gap-1 rounded-full border border-[#e7dbd0] px-3 py-2 text-[#6b5a52] hover:bg-white"
+                  className="inline-flex items-center justify-center gap-1 rounded-full border border-[#e7dbd0] px-3 py-2 text-xs font-semibold text-[#6b5a52] hover:bg-white"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Reset
@@ -532,7 +532,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
             {/* SKU Inventory Table */}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[840px] text-left">
-                <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
+                <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
                   <tr>
                     <th className="px-5 py-3 font-semibold">SKU</th>
                     <th className="px-4 py-3 font-semibold">Product</th>
@@ -757,18 +757,18 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"
+            className="w-full max-w-lg rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-6 shadow-2xl"
           >
             <form onSubmit={(event) => void handleAdjustSubmit(event)} className="space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="typo-eyebrow text-[#a88243]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">
                     Stock adjustment
                   </p>
-                  <h3 className="typo-h3 mt-1 text-[#341016]">{adjustTarget.name}</h3>
-                  <p className="typo-caption mt-1 text-[#79675e]">
-                    SKU <strong className="typo-num text-[#5b112b]">{adjustTarget.sku}</strong> ·
-                    Current stock: <strong className="typo-num">{adjustTarget.stockQuantity}</strong>
+                  <h3 className="mt-1 font-serif text-2xl text-[#341016]">{adjustTarget.name}</h3>
+                  <p className="mt-1 text-xs text-[#79675e]">
+                    SKU <strong className="font-mono text-[#5b112b]">{adjustTarget.sku}</strong> ·
+                    Current stock: <strong className="tabular-nums">{adjustTarget.stockQuantity}</strong>
                   </p>
                 </div>
                 <button
@@ -816,7 +816,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Quantity *
                   <input
                     type="number"
@@ -829,11 +829,11 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                       setQuantityInput(Number(event.target.value));
                       setAdjustError('');
                     }}
-                    className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-sm text-[#30231f] outline-none focus:border-[#8c3448]"
                   />
                 </label>
 
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Adjustment Reason *
                   <select
                     value={reason}
@@ -846,7 +846,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                       const matched = REASON_OPTIONS.find((r) => r.id === next);
                       if (matched) setDirection(matched.defaultDirection);
                     }}
-                    className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
                   >
                     {REASON_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -857,14 +857,14 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 </label>
               </div>
 
-              <label className="typo-label block text-[#79675e]">
+              <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                 Audit Note (optional)
                 <input
                   maxLength={300}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   placeholder="Supplier batch, inspection reference, or reason details…"
-                  className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-[#30231f] outline-none focus:border-[#8c3448]"
+                  className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
                 />
               </label>
 
@@ -932,16 +932,16 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"
+            className="w-full max-w-sm rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-6 shadow-2xl"
           >
             <form onSubmit={(event) => void handleThresholdSubmit(event)} className="space-y-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="typo-eyebrow text-[#a88243]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">
                     Alert configuration
                   </p>
-                  <h3 className="typo-h3 mt-1 text-[#341016]">Low-stock threshold</h3>
-                  <p className="typo-caption mt-1 text-[#7a685f]">
+                  <h3 className="mt-1 font-serif text-xl text-[#341016]">Low-stock threshold</h3>
+                  <p className="mt-1 text-xs text-[#7a685f]">
                     {thresholdTarget.name} (<span className="font-mono">{thresholdTarget.sku}</span>)
                   </p>
                 </div>
@@ -955,7 +955,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 </button>
               </div>
 
-              <label className="typo-label block text-[#79675e]">
+              <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                 Trigger low-stock alert when quantity ≤
                 <input
                   type="number"
@@ -965,7 +965,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                   required
                   value={thresholdInput}
                   onChange={(event) => setThresholdInput(Number(event.target.value))}
-                  className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-[#30231f] outline-none focus:border-[#8c3448]"
+                  className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-sm text-[#30231f] outline-none focus:border-[#8c3448]"
                 />
               </label>
 

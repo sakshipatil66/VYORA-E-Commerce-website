@@ -607,7 +607,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-6"
+            className="my-auto w-full max-w-4xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-6"
           >
             {/* Header */}
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
@@ -1039,11 +1039,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
         >
           <div
             id="vyora-printable-invoice"
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-2xl sm:p-9 space-y-6"
+            className="my-auto w-full max-w-3xl rounded-2xl border border-[#eadfd5] bg-white p-6 shadow-2xl sm:p-9 space-y-6"
           >
             {/* Modal Toolbar (hidden during print) */}
-            <div className="vyora-no-print flex flex-wrap items-center justify-between gap-2 border-b border-[#eee4dc] pb-4">
-              <span className="typo-caption font-semibold text-[#79675e]">
+            <div className="vyora-no-print flex items-center justify-between border-b border-[#eee4dc] pb-4">
+              <span className="text-xs font-semibold text-[#79675e]">
                 Order Invoice Preview · #{invoiceOrder.id}
               </span>
               <div className="flex items-center gap-2">
@@ -1076,7 +1076,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                   <h2 className="font-serif text-2xl font-bold tracking-[.14em] text-[#3c111a]">
                     VYORA
                   </h2>
-                  <p className="typo-eyebrow text-[#8d7668]">
+                  <p className="text-[10px] uppercase tracking-[.2em] text-[#8d7668]">
                     Luxury Heritage Atelier · Tax &amp; Order Invoice
                   </p>
                 </div>
@@ -1098,7 +1098,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             {/* Bill To & Ship To */}
             <div className="grid gap-6 sm:grid-cols-2 text-xs">
               <div>
-                <p className="typo-label text-[#9a8579]">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
                   Billed To
                 </p>
                 {(() => {
@@ -1117,7 +1117,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                 })()}
               </div>
               <div>
-                <p className="typo-label text-[#9a8579]">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
                   Shipped To
                 </p>
                 <div className="mt-1.5 space-y-0.5 text-[#43332d]">
@@ -1141,9 +1141,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             </div>
 
             {/* Line Items Table */}
-            <div className="overflow-x-auto rounded-xl border border-[#eadfd5]">
-              <table className="w-full min-w-[520px] text-left text-xs">
-                <thead className="border-b border-[#eadfd5] bg-[#faf6f2] typo-table-th text-[#7c6a61]">
+            <div className="overflow-hidden rounded-xl border border-[#eadfd5]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#eadfd5] bg-[#faf6f2] text-[10px] uppercase tracking-[.12em] text-[#7c6a61]">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Item</th>
                     <th className="px-4 py-2.5 font-semibold">Variant</th>

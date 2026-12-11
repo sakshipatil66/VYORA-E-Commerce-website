@@ -141,35 +141,35 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
       {/* KPI Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Total Reviews</p>
-          <p className="typo-kpi mt-2 text-[#32101E]">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Reviews</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">
             {loading && !stats ? '—' : stats?.totalReviews ?? 0}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Across store catalog creations</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Across store catalog creations</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Pending Moderation</p>
-          <p className="typo-kpi mt-2 text-amber-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending Moderation</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
             {loading && !stats ? '—' : stats?.pendingReviews ?? 0}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Awaiting concierge approval</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Awaiting concierge approval</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Approved Live</p>
-          <p className="typo-kpi mt-2 text-emerald-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Approved Live</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
             {loading && !stats ? '—' : stats?.approvedReviews ?? 0}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Published on product pages</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Published on product pages</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Average Rating</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Average Rating</p>
           <div className="mt-2 flex items-center gap-2">
-            <p className="typo-kpi text-[#5B112B]">
+            <p className="font-mono text-2xl font-bold tabular-nums text-[#5b112b]">
               {loading && !stats ? '—' : (stats?.averageRating ?? 0).toFixed(1)}
             </p>
             <Star className="h-5 w-5 fill-[#C5A46D] text-[#C5A46D]" />
           </div>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Weighted patron sentiment</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Weighted patron sentiment</p>
         </article>
       </section>
 
@@ -183,8 +183,8 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
           />
         </div>
         <article className={`${cardClass} p-5 sm:p-6 lg:col-span-7`}>
-          <p className="typo-eyebrow text-[#C5A46D]">Top Reviewed Creations</p>
-          <h2 className="typo-h3 mt-1 text-[#32101E]">Catalog Rating Summary</h2>
+          <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C5A46D]">Top Reviewed Creations</p>
+          <h2 className="mt-1 font-serif text-xl text-[#32101E]">Catalog Rating Summary</h2>
           <div className="mt-4 space-y-2.5">
             {(data?.productSummaries || []).slice(0, 4).map((item) => (
               <div
@@ -193,11 +193,11 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[#32101E]">{item.productName}</p>
-                  <p className="typo-caption mt-0.5 text-[#837168]">
+                  <p className="mt-0.5 text-[11px] text-[#837168]">
                     {item.approvedCount} approved · {item.pendingCount} pending
                   </p>
                 </div>
-                <div className="typo-num flex items-center gap-1.5 text-xs font-bold text-[#5B112B]">
+                <div className="flex items-center gap-1.5 font-mono text-xs font-bold tabular-nums text-[#5B112B]">
                   <Star className="h-3.5 w-3.5 fill-[#C5A46D] text-[#C5A46D]" />
                   <span>{item.averageRating.toFixed(1)}</span>
                 </div>
@@ -216,8 +216,8 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
       <section className={cardClass}>
         <div className="flex flex-col gap-3 border-b border-[#E8DDD5] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <p className="typo-eyebrow text-[#96847a]">Patron Feedback</p>
-            <h2 className="typo-h2 mt-1 text-[#32101E]">Reviews &amp; Ratings Moderation</h2>
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">Patron Feedback</p>
+            <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Reviews &amp; Ratings Moderation</h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -229,7 +229,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search customer, creation, comment..."
                 aria-label="Search reviews"
-                className="typo-input w-full rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] py-2 pl-9 pr-3 text-[#32101E] outline-none focus:border-[#742D49]"
+                className="w-full rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] py-2 pl-9 pr-3 text-xs text-[#32101E] outline-none focus:border-[#742D49]"
               />
             </div>
 
@@ -237,7 +237,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
               aria-label="Filter by moderation status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | ReviewModerationStatus)}
-              className="typo-input rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2 font-medium text-[#32101E] outline-none focus:border-[#742D49]"
+              className="rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2 text-xs font-medium text-[#32101E] outline-none focus:border-[#742D49]"
             >
               <option value="all">All statuses</option>
               <option value="pending">Pending review</option>
@@ -250,7 +250,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
               aria-label="Filter by star rating"
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value as 'all' | '5' | '4' | '3' | 'low')}
-              className="typo-input rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2 font-medium text-[#32101E] outline-none focus:border-[#742D49]"
+              className="rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2 text-xs font-medium text-[#32101E] outline-none focus:border-[#742D49]"
             >
               <option value="all">All ratings</option>
               <option value="5">5 Stars</option>
@@ -334,7 +334,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[820px] border-collapse text-left">
             <thead>
-              <tr className="typo-table-th border-b border-[#EFE5DC] bg-[#FAF7F5] text-[#8d7c72]">
+              <tr className="border-b border-[#EFE5DC] bg-[#FAF7F5] text-[10px] font-semibold uppercase tracking-[.14em] text-[#8d7c72]">
                 <th className="px-5 py-3.5">Patron</th>
                 <th className="px-4 py-3.5">Creation</th>
                 <th className="px-4 py-3.5">Rating &amp; Feedback</th>
@@ -463,13 +463,13 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#E8DDD5] pb-4">
               <div className="min-w-0">
-                <p className="typo-eyebrow text-[#C5A46D]">
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C5A46D]">
                   Review moderation
                 </p>
-                <h2 className="typo-h3 mt-1 text-[#32101E]">
+                <h2 className="mt-1 font-serif text-xl text-[#32101E]">
                   {selectedReview.productName || selectedReview.productId}
                 </h2>
-                <p className="typo-caption mt-1 text-[#806f65]">
+                <p className="mt-1 text-xs text-[#806f65]">
                   By {selectedReview.userName} ({selectedReview.userCity}) ·{' '}
                   {dateLabel(selectedReview.createdAt || selectedReview.date)}
                 </p>
@@ -486,7 +486,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
 
             <div className="rounded-xl border border-[#E8DDD5] bg-[#FAF7F5] p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="typo-num inline-flex items-center gap-1 text-xs font-bold text-[#5B112B]">
+                <span className="inline-flex items-center gap-1 font-mono text-xs font-bold tabular-nums text-[#5B112B]">
                   {selectedReview.rating} / 5 <Star className="h-3.5 w-3.5 fill-[#C5A46D] text-[#C5A46D]" />
                 </span>
                 {selectedReview.verifiedPurchase && (
@@ -496,16 +496,16 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
                 )}
               </div>
               <p className="text-sm font-semibold text-[#32101E]">{selectedReview.title || 'Customer Review'}</p>
-              <p className="typo-body-sm text-[#5c4c45]">{selectedReview.comment}</p>
+              <p className="text-xs leading-relaxed text-[#5c4c45]">{selectedReview.comment}</p>
             </div>
 
             <form onSubmit={(e) => void handleModalSubmit(e)} className="space-y-4">
-              <label className="typo-label block text-[#79675e]">
+              <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                 Moderation Decision
                 <select
                   value={draftStatus}
                   onChange={(e) => setDraftStatus(e.target.value as ReviewModerationStatus)}
-                  className="typo-input mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2.5 text-[#32101E] outline-none focus:border-[#742D49]"
+                  className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2.5 text-xs text-[#32101E] outline-none focus:border-[#742D49]"
                 >
                   <option value="approved">Approved Live (Visible on product page)</option>
                   <option value="pending">Pending Moderation</option>
@@ -514,7 +514,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
                 </select>
               </label>
 
-              <label className="typo-label block text-[#79675e]">
+              <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                 <span className="inline-flex items-center gap-1.5">
                   <MessageSquare className="h-3.5 w-3.5 text-[#C5A46D]" /> Internal Moderator Note
                 </span>
@@ -524,7 +524,7 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
                   value={draftNote}
                   onChange={(e) => setDraftNote(e.target.value)}
                   placeholder="Optional internal audit note (reason for hiding/rejecting or verification context)..."
-                  className="typo-input mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2.5 text-[#32101E] outline-none focus:border-[#742D49]"
+                  className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#FAF7F5] px-3 py-2.5 text-xs text-[#32101E] outline-none focus:border-[#742D49]"
                 />
               </label>
 
@@ -533,14 +533,14 @@ export const AdminReviews: React.FC<AdminReviewsProps> = ({
                   type="button"
                   disabled={Boolean(savingId)}
                   onClick={() => setSelectedReview(null)}
-                  className="typo-btn rounded-full px-4 py-2.5 text-[#796b63] hover:bg-[#f7f1ec]"
+                  className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={Boolean(savingId)}
-                  className="typo-btn inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-5 py-2.5 text-white hover:bg-[#32101E] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#32101E] disabled:opacity-60"
                 >
                   {savingId ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                   {savingId ? 'Saving…' : 'Save Decision'}

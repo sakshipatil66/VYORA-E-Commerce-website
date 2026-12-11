@@ -224,53 +224,53 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
   return (
     <>
       {/* KPI Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Total Shipments</p>
-          <p className="typo-kpi mt-2 text-[#3b191e]">{loading && !stats ? '—' : shipmentCounts.total}</p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Linked to store orders</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Shipments</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">{loading && !stats ? '—' : shipmentCounts.total}</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Linked to store orders</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Pending Dispatch</p>
-          <p className="typo-kpi mt-2 text-amber-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending Dispatch</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
             {loading && !stats ? '—' : shipmentCounts.counts.pending + shipmentCounts.counts.packed}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Pending &amp; packed orders</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Pending &amp; packed orders</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Dispatched</p>
-          <p className="typo-kpi mt-2 text-sky-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Dispatched</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-700">
             {loading && !stats ? '—' : shipmentCounts.counts.dispatched + shipmentCounts.counts.shipped}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Handed to the courier</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Handed to the courier</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">In Transit</p>
-          <p className="typo-kpi mt-2 text-blue-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">In Transit</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-blue-700">
             {loading && !stats ? '—' : shipmentCounts.counts.in_transit}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Courier transit status</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Courier transit status</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Out For Delivery</p>
-          <p className="typo-kpi mt-2 text-indigo-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Out For Delivery</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-indigo-700">
             {loading && !stats ? '—' : shipmentCounts.counts.out_for_delivery}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Last-mile courier run</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Last-mile courier run</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Delivered</p>
-          <p className="typo-kpi mt-2 text-emerald-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Delivered</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
             {loading && !stats ? '—' : shipmentCounts.counts.delivered}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Confirmed deliveries</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Confirmed deliveries</p>
         </article>
         <article className={`${cardClass} p-5`}>
-          <p className="typo-label text-[#96847a]">Delayed Shipments</p>
-          <p className="typo-kpi mt-2 text-rose-700">
+          <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Delayed Shipments</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-rose-700">
             {loading && !stats ? '—' : delayedCount}
           </p>
-          <p className="typo-caption mt-1 text-[#8b7a71]">Past ETA and not delivered</p>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">Past ETA and not delivered</p>
         </article>
       </section>
 
@@ -288,10 +288,10 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <p className="typo-eyebrow text-[#96847a]">
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
               Courier dispatch &amp; tracking
             </p>
-            <h2 className="typo-h2 mt-1 text-[#3b191e]">Shipping &amp; consignments</h2>
+            <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Shipping &amp; consignments</h2>
           </div>
           <div className="flex items-center gap-2">
             {(search || statusFilter !== 'all') && (
@@ -301,13 +301,13 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                   setSearch('');
                   setStatusFilter('all');
                 }}
-                className="typo-btn-sm inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[#6b5a52] hover:bg-[#faf4ef]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[11px] font-semibold text-[#6b5a52] hover:bg-[#faf4ef]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
               </button>
             )}
-            <span className="typo-caption rounded-full bg-[#f7eee8] px-3 py-1.5 font-semibold text-[#805c50]">
+            <span className="rounded-full bg-[#f7eee8] px-3 py-1.5 text-[11px] font-semibold text-[#805c50]">
               {filtered.length} consignment{filtered.length === 1 ? '' : 's'}
             </span>
           </div>
@@ -315,20 +315,20 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
         {/* Filter Bar */}
         <div className="flex flex-col gap-3 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 lg:flex-row lg:items-center lg:justify-between">
-          <label className="relative min-w-0 flex-1 max-w-md">
+          <label className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search order ID, customer, city, courier or AWB tracking…"
-              className="typo-input w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 outline-none focus:border-[#9a5d69]"
+              className="w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#9a5d69]"
             />
           </label>
           <select
             aria-label="Filter shipments by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="typo-input rounded-full border border-[#e9ded5] bg-white px-4 py-2 text-[#5b4b44] outline-none"
+            className="rounded-full border border-[#e9ded5] bg-white px-4 py-2 text-xs text-[#5b4b44] outline-none"
           >
             <option value="all">All shipments</option>
             <option value="needs_dispatch">Requires dispatch (Pending / Packed)</option>
@@ -347,7 +347,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
         {/* Shipments Table */}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left">
-            <thead className="typo-table-th border-b border-[#eee4dc] bg-[#fcf9f6] text-[#897970]">
+            <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Order</th>
                 <th className="px-4 py-3 font-semibold">Destination</th>
@@ -445,15 +445,15 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
+            className="my-auto w-full max-w-2xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-5"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
               <div className="min-w-0">
-                <p className="typo-eyebrow text-[#a88243]">
+                <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">
                   Consignment management
                 </p>
-                <h2 className="typo-h3 mt-1 text-[#341016]">Order #{selectedOrder.id}</h2>
-                <p className="typo-caption mt-1 text-[#806f65]">
+                <h3 className="mt-1 font-serif text-2xl text-[#341016]">Order #{selectedOrder.id}</h3>
+                <p className="mt-1 text-xs text-[#806f65]">
                   {selectedOrder.shippingAddress.fullName} · {selectedOrder.shippingAddress.street},{' '}
                   {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state}{' '}
                   {selectedOrder.shippingAddress.pincode}
@@ -478,7 +478,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
             <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Courier Partner
                   <input
                     disabled={selectedOrder.status === 'cancelled'}
@@ -486,7 +486,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                     onChange={(e) => setDraft((prev) => ({ ...prev, courierName: e.target.value }))}
                     placeholder="BlueDart, Delhivery, DTDC…"
                     list="vyora-courier-presets"
-                    className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                   <datalist id="vyora-courier-presets">
                     {COURIER_PRESETS.map((c) => (
@@ -495,19 +495,19 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                   </datalist>
                 </label>
 
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Tracking / AWB Number
                   <input
                     disabled={selectedOrder.status === 'cancelled'}
                     value={draft.trackingNumber || ''}
                     onChange={(e) => setDraft((prev) => ({ ...prev, trackingNumber: e.target.value }))}
                     placeholder="e.g. BD-884120934IN"
-                    className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                 </label>
 
                 <div className="sm:col-span-2 rounded-xl border border-[#e7dbd0] bg-[#fdfbf9] p-3.5">
-                  <p className="typo-label mb-3 text-[#79675e]">Package Details</p>
+                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Package Details</p>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {([
                       ['packageWeightGrams', 'Packed Weight (grams)', '1'],
@@ -515,7 +515,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                       ['packageWidthCm', 'Width (cm)', '0.1'],
                       ['packageHeightCm', 'Height (cm)', '0.1']
                     ] as const).map(([key, label, step]) => (
-                      <label key={key} className="typo-label text-[#79675e]">
+                      <label key={key} className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                         {label}
                         <input
                           type="number"
@@ -528,15 +528,15 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                             [key]: e.target.value ? Number(e.target.value) : undefined
                           }))}
                           placeholder="Enter value"
-                          className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-white px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                          className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-white px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                         />
                       </label>
                     ))}
                   </div>
-                  <p className="typo-caption mt-2 text-[#8d7c72]">Enter final packed parcel measurements, not product dimensions.</p>
+                  <p className="mt-2 text-[10px] text-[#8d7c72]">Enter final packed parcel measurements, not product dimensions.</p>
                 </div>
 
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Shipment Status
                   <select
                     disabled={selectedOrder.status === 'cancelled'}
@@ -547,7 +547,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                         shipmentStatus: e.target.value as ShipmentStatus
                       }))
                     }
-                    className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   >
                     {selectableStatuses.map((st) => (
                       <option key={st} value={st}>
@@ -557,18 +557,18 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                   </select>
                 </label>
 
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Dispatch Date
                   <input
                     type="date"
                     disabled={selectedOrder.status === 'cancelled'}
                     value={draft.dispatchDate || ''}
                     onChange={(e) => setDraft((prev) => ({ ...prev, dispatchDate: e.target.value }))}
-                    className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                 </label>
 
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Estimated Delivery Date
                   <input
                     disabled={selectedOrder.status === 'cancelled'}
@@ -576,11 +576,11 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                     onChange={(e) =>
                       setDraft((prev) => ({ ...prev, estimatedDeliveryDate: e.target.value }))
                     }
-                    className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                 </label>
 
-                <label className="typo-label text-[#79675e]">
+                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Actual Delivery Date
                   <input
                     type="date"
@@ -589,18 +589,18 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                     onChange={(e) =>
                       setDraft((prev) => ({ ...prev, actualDeliveryDate: e.target.value }))
                     }
-                    className="typo-input typo-num mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                 </label>
 
-                <label className="typo-label sm:col-span-2 text-[#79675e]">
+                <label className="sm:col-span-2 text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
                   Carrier / Dispatch Notes
                   <input
                     disabled={selectedOrder.status === 'cancelled'}
                     value={draft.notes || ''}
                     onChange={(e) => setDraft((prev) => ({ ...prev, notes: e.target.value }))}
                     placeholder="Hub scan, doorstep delivery note, or failed attempt reason…"
-                    className="typo-input mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
+                    className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
                 </label>
               </div>
@@ -617,14 +617,14 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                     type="button"
                     disabled={saving}
                     onClick={() => setSelectedOrderId(null)}
-                    className="typo-btn rounded-full px-4 py-2 text-[#796b63] hover:bg-[#f7f1ec]"
+                    className="rounded-full px-4 py-2 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="typo-btn inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-5 py-2 text-white hover:bg-[#42101f] disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-60"
                   >
                     {saving ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     {saving ? 'Saving…' : 'Save Shipment Update'}
@@ -635,7 +635,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
             {/* Shipment History */}
             <div className="border-t border-[#eee4dc] pt-3">
-              <p className="typo-label mb-2.5 flex items-center gap-1.5 text-[#9a8579]">
+              <p className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
                 <Clock className="h-3.5 w-3.5 text-[#a88243]" /> Shipment History
               </p>
               {(selectedOrder.shipment?.shipmentHistory || []).length === 0 ? (

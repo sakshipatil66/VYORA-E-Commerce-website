@@ -26,12 +26,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     getVariantProductImage(product, defaultColor)
   );
   const [isAddedAnim, setIsAddedAnim] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [hoverImgFailed, setHoverImgFailed] = useState(false);
 
   useEffect(() => {
     const nextColor = product.colors && product.colors.length > 0 ? product.colors[0].name : '';
     setSelectedColorName(nextColor);
     setActiveImg(getVariantProductImage(product, nextColor));
-  }, [product.id, product.primaryImage]);
+  }, [product.id, product.primaryImage, product.secondaryImage]);
 
   const isWishlisted = isInWishlist(product.id);
   const isCompared = isInCompare(product.id);
@@ -67,11 +69,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   // Resolve primary studio angle and matching second angle of the EXACT SAME product & color
   const baseImage = activeImg || getVariantProductImage(product, selectedColorName);
-  const rawHoverImage =
+  const colorSpecificHover =
     (selectedColorName && product.colorHoverImages?.[selectedColorName]) ||
-    product.secondaryImage ||
-    (product.images && product.images.length > 1 ? product.images[1] : undefined);
+    (selectedColorName &&
+      product.colorGalleries?.[selectedColorName]?.find((img) => Boolean(img) && img !== baseImage)) ||
+    undefined;
+  const fallbackProductHover =
+    baseImage === product.primaryImage
+      ? product.secondaryImage ||
+        product.images?.find((img) => Boolean(img) && img !== baseImage)
+      : undefined;
+  const rawHoverImage = colorSpecificHover || fallbackProductHover;
   const hoverImage = rawHoverImage && rawHoverImage !== baseImage ? rawHoverImage : undefined;
+
+  useEffect(() => {
+    setHoverImgFailed(false);
+  }, [hoverImage]);
+
+  const canShowHoverSwap = Boolean(hoverImage && !hoverImgFailed);
+  const showHoverImage = isHovered && canShowHoverSwap;
 
   // Single disciplined badge tag (no badge spam)
   const primaryTag = product.badge || (product.isNewArrival ? 'New Season' : undefined);
@@ -79,6 +95,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   return (
     <article
       onClick={() => openProductDetail(product.id)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') {
+          setIsHovered(true);
+        }
+      }}
+      onPointerLeave={() => setIsHovered(false)}
+      onTouchStart={() => setIsHovered(false)}
       className="group relative flex flex-col bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/70 overflow-hidden cursor-pointer shadow-2xs hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
     >
       {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade */}
@@ -91,13 +114,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           label={product.brand}
           loading="lazy"
           className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
-            hoverImage ? 'group-hover:opacity-0 group-hover:scale-103' : 'group-hover:scale-105'
+            canShowHoverSwap
+              ? showHoverImage
+                ? 'opacity-0 scale-103'
+                : 'opacity-100 scale-100'
+              : 'group-hover:scale-105'
           }`}
         />
 
-        {/* Secondary Angle of the Exact Same Product (Revealed Smoothly on Hover) */}
-        {hoverImage && (
-          <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 ease-out pointer-events-none">
+        {/* Secondary Angle of the Exact Same Product (Revealed Smoothly on Desktop Hover) */}
+        {canShowHoverSwap && hoverImage && (
+          <div
+            className={`absolute inset-0 transition-opacity duration-500 ease-out pointer-events-none ${
+              showHoverImage ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
             <ProductImage
               src={hoverImage}
               alt={
@@ -108,7 +139,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               category={product.category}
               label={product.brand}
               loading="lazy"
-              className="w-full h-full object-cover object-top transition-transform duration-700 ease-out scale-100 group-hover:scale-105"
+              onError={() => setHoverImgFailed(true)}
+              className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out ${
+                showHoverImage ? 'scale-105' : 'scale-100'
+              }`}
             />
           </div>
         )}

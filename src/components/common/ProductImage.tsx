@@ -52,6 +52,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   label,
   compact = false,
   className = '',
+  onError,
   ...rest
 }) => {
   const [failed, setFailed] = useState(false);
@@ -98,7 +99,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={(e) => {
+        setFailed(true);
+        onError?.(e);
+      }}
       className={className}
       {...rest}
     />
