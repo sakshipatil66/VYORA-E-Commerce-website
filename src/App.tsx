@@ -534,6 +534,7 @@ const MainLayout: React.FC = () => {
     removeToast,
     currentUser,
     isAuthLoading,
+    authReturnPage,
     setAuthReturnPage,
     setActivePage,
     setIsAuthModalOpen,
@@ -542,6 +543,7 @@ const MainLayout: React.FC = () => {
   const protectedPages = ['checkout', 'order_confirmation', 'order_tracking', 'my_orders', 'wishlist', 'profile', 'admin'];
   const needsAuthentication = protectedPages.includes(activePage);
   const isAdminPage = activePage === 'admin';
+  const isPendingAdminLogin = activePage === 'login' && authReturnPage === 'admin';
   const routeInitialized = useRef(false);
 
   useEffect(() => {
@@ -557,13 +559,13 @@ const MainLayout: React.FC = () => {
         return () => window.removeEventListener('popstate', handlePopState);
       }
     }
-    if (isAdminPage && !isAdminPath) {
+    if ((isAdminPage || isPendingAdminLogin) && !isAdminPath) {
       window.history.pushState({}, '', '/admin');
-    } else if (!isAdminPage && isAdminPath) {
+    } else if (!isAdminPage && !isPendingAdminLogin && isAdminPath) {
       window.history.replaceState({}, '', '/');
     }
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isAdminPage, setActivePage]);
+  }, [isAdminPage, isPendingAdminLogin, setActivePage]);
 
   useEffect(() => {
     if (needsAuthentication && !currentUser && !isAuthLoading) {
@@ -572,7 +574,10 @@ const MainLayout: React.FC = () => {
       setIsAuthModalOpen(true);
     } else if (activePage === 'admin' && !isAuthLoading && currentUser?.role !== 'admin') {
       setActivePage('home');
-      addToast('Administrator access is required', 'warning');
+      addToast(
+        `Administrator access is required (signed in as ${currentUser?.email || 'customer'} — sign out from your profile to switch accounts).`,
+        'warning'
+      );
     }
   }, [activePage, currentUser, isAuthLoading, needsAuthentication, setAuthReturnPage, setActivePage, setIsAuthModalOpen, addToast]);
 
@@ -678,11 +683,11 @@ const MainLayout: React.FC = () => {
       {!isAdminPage && <Footer />}
 
       {/* Global Interactive Overlays */}
+      <AuthModal />
       {!isAdminPage && (
         <>
           <SearchModal />
           <CartDrawer />
-          <AuthModal />
           <QuickViewModal />
           <CompareDrawer />
           <ShoppingAssistant />

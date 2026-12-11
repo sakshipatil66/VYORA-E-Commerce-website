@@ -11,6 +11,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Truck,
   Wallet,
   X,
   XCircle
@@ -77,6 +78,8 @@ const statusBadge = (status: ReturnStatus) => {
       return 'bg-amber-50 text-amber-800 border-amber-200';
     case 'approved':
       return 'bg-sky-50 text-sky-800 border-sky-200';
+    case 'in_transit':
+      return 'bg-indigo-50 text-indigo-800 border-indigo-200';
     case 'received':
       return 'bg-[#f6ecee] text-[#742d49] border-[#e2c6cf]';
     case 'inspected':
@@ -297,7 +300,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
           <span className="absolute inset-x-0 top-0 h-1 bg-[#5B112B]" />
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Awaiting Inspection</p>
           <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-[#5b112b]">
-            {loading && !stats ? '—' : (stats?.approvedReturns ?? 0) + (stats?.receivedReturns ?? 0)}
+            {loading && !stats ? '—' : (stats?.approvedReturns ?? 0) + (stats?.inTransitReturns ?? 0) + (stats?.receivedReturns ?? 0)}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">
             {stats?.pendingInspectionItems ?? 0} line items pending QC
@@ -314,7 +317,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
       </section>
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-        <ModuleDistribution title="Return status distribution" items={(['pending', 'approved', 'received', 'inspected', 'refunded', 'rejected'] as const).map((status) => ({ label: humanize(status), value: returns.filter((item) => item.status === status).length }))} />
+        <ModuleDistribution title="Return status distribution" items={(['pending', 'approved', 'in_transit', 'received', 'inspected', 'refunded', 'rejected'] as const).map((status) => ({ label: humanize(status), value: returns.filter((item) => item.status === status).length }))} />
         <ModuleDistribution title="Return reasons" items={(['damaged', 'defective', 'wrong_item', 'missing_item', 'other'] as const).map((reason) => ({ label: humanize(reason), value: returns.filter((item) => item.reason === reason).length, color: reason === 'damaged' || reason === 'defective' ? 'bg-rose-600' : 'bg-[#C5A46D]' }))} />
       </div>
 
@@ -391,7 +394,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
             />
           </label>
           <div className="flex flex-wrap gap-1.5">
-            {(['all', 'pending', 'approved', 'received', 'inspected', 'refunded', 'rejected'] as const).map(
+            {(['all', 'pending', 'approved', 'in_transit', 'received', 'inspected', 'refunded', 'rejected'] as const).map(
               (st) => (
                 <button
                   key={st}
@@ -636,7 +639,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
             </div>
 
             {/* Approval / Receipt Controls */}
-            {(['pending', 'approved'] as ReturnStatus[]).includes(selectedReturn.status) && (
+            {(['pending', 'approved', 'in_transit'] as ReturnStatus[]).includes(selectedReturn.status) && (
               <div className="rounded-xl border border-[#eee4dc] bg-white p-4 space-y-3">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">
                   Return Workflow Decision
@@ -660,6 +663,17 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                     </button>
                   )}
                   {selectedReturn.status === 'approved' && (
+                    <button
+                      type="button"
+                      disabled={savingStatus}
+                      onClick={() => void handleTransition(selectedReturn, 'in_transit')}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-55"
+                    >
+                      {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
+                      Mark Return In Transit
+                    </button>
+                  )}
+                  {(selectedReturn.status === 'approved' || selectedReturn.status === 'in_transit') && (
                     <button
                       type="button"
                       disabled={savingStatus}
@@ -700,7 +714,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
 
               <div className="space-y-3">
                 {selectedReturn.items.map((item) => {
-                  const canInspect = ['approved', 'received', 'inspected'].includes(selectedReturn.status) && !item.restocked;
+                  const canInspect = ['approved', 'in_transit', 'received', 'inspected'].includes(selectedReturn.status) && !item.restocked;
                   const draft = inspectionDraft[item.productId] || {
                     received: item.receivedQuantity,
                     restockable: item.restockableQuantity,
@@ -804,7 +818,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                 })}
               </div>
 
-              {(['approved', 'received', 'inspected'].includes(selectedReturn.status) &&
+              {(['approved', 'in_transit', 'received', 'inspected'].includes(selectedReturn.status) &&
                 selectedReturn.items.some((it) => !it.restocked && it.inspectionStatus !== 'inspected')) && (
                 <>
                   <input

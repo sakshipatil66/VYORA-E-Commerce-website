@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Download, Package, RefreshCw, ShoppingBag, Users } from 'lucide-react';
+import { BarChart3, Download, Package, Printer, RefreshCw, ShoppingBag, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { AdminAnalyticsData, AdminCouponSummary, AdminInventorySummary, AdminRefundSummary, AdminReturnSummary, AnalyticsGranularity, AnalyticsRange, CmsPermission, Order, Product, StoreCategory } from '../../types';
 
@@ -316,17 +316,47 @@ export const AdminReports: React.FC<Props> = (props) => {
     } finally { setExporting(false); }
   };
 
+  const printReport = () => {
+    document.body.classList.add('vyora-printing-report');
+    const cleanup = () => document.body.classList.remove('vyora-printing-report');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+    window.setTimeout(cleanup, 1200);
+  };
+
+  const refundBreakdown = useMemo(() => {
+    let settled = 0;
+    let pending = 0;
+    let failed = 0;
+    for (const r of filteredRefunds) {
+      if (r.status === 'successful' || r.status === 'manually_completed') settled += Number(r.amount || 0);
+      else if (r.status === 'pending' || r.status === 'processing') pending += Number(r.amount || 0);
+      else if (r.status === 'failed') failed += Number(r.amount || 0);
+    }
+    return { settled, pending, failed };
+  }, [filteredRefunds]);
+
   const control = 'w-full min-w-0 rounded-xl border border-[#E8DDD5] bg-white px-3 py-2.5 text-xs text-[#49352f] outline-none transition focus:border-[#742D49] focus:ring-2 focus:ring-[#742D49]/10';
-  return <section className="space-y-6">
-    <header className="admin-hero relative overflow-hidden rounded-[24px] bg-[#32101E] px-6 py-7 text-white sm:px-9 sm:py-8">
+  return <section id="vyora-printable-report" className="space-y-6">
+    <div className="hidden border-b border-[#E8DDD5] pb-3 print:block">
+      <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#742D49]">VYORA · Commerce Intelligence Report</p>
+      <h2 className="mt-1 font-serif text-2xl text-[#32101E]">{kind} Report</h2>
+      <p className="mt-0.5 text-xs text-[#6b5a52]">
+        Range: {props.range} · Granularity: {props.granularity} · Generated {new Date().toLocaleString('en-IN')}
+      </p>
+    </div>
+    <header className="admin-hero vyora-no-print relative overflow-hidden rounded-[24px] bg-[#32101E] px-6 py-7 text-white sm:px-9 sm:py-8">
       <div className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full border border-[#C5A46D]/20" />
       <div className="pointer-events-none absolute -right-1 top-4 h-48 w-48 rounded-full border border-[#C5A46D]/15" />
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div><p className="text-[10px] font-semibold uppercase tracking-[.21em] text-[#C5A46D]">Commerce intelligence</p><h2 className="mt-2.5 font-serif text-3xl leading-tight sm:text-[36px]">Reports &amp; insights</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-[#F0DFDA]/75">Live calculations from VYORA orders and operational records. Cancelled orders are excluded from recognized revenue; all placed orders are counted in order totals.</p></div>
-        <button type="button" disabled={exporting || props.loading} onClick={() => void exportCsv()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#C5A46D] px-4 py-2.5 text-xs font-bold text-[#32101E] transition hover:bg-[#D8C08E] disabled:opacity-50">{exporting ? <RefreshCw className="h-4 w-4 animate-spin"/> : <Download className="h-4 w-4"/>}{exporting ? 'Preparing CSV…' : 'Export selected report'}</button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button type="button" disabled={props.loading} onClick={printReport} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20 disabled:opacity-50"><Printer className="h-4 w-4"/>Print report</button>
+          <button type="button" disabled={exporting || props.loading} onClick={() => void exportCsv()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#C5A46D] px-4 py-2.5 text-xs font-bold text-[#32101E] transition hover:bg-[#D8C08E] disabled:opacity-50">{exporting ? <RefreshCw className="h-4 w-4 animate-spin"/> : <Download className="h-4 w-4"/>}{exporting ? 'Preparing CSV…' : 'Export selected report'}</button>
+        </div>
       </div>
     </header>
-    <div className="grid gap-3 rounded-2xl border border-[#E8DDD5] bg-[#FFFEFB] p-4 shadow-[0_5px_22px_rgba(50,16,30,0.04)] sm:grid-cols-2 lg:grid-cols-5">
+    <div className="vyora-no-print grid gap-3 rounded-2xl border border-[#E8DDD5] bg-[#FFFEFB] p-4 shadow-[0_5px_22px_rgba(50,16,30,0.04)] sm:grid-cols-2 lg:grid-cols-5">
       <select className={control} value={props.range} onChange={(e) => props.onRangeChange(e.target.value as AnalyticsRange)}><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="thisMonth">This month</option><option value="previousMonth">Previous month</option><option value="thisYear">This year</option><option value="1y">Last year</option><option value="all">All time</option><option value="custom">Custom range</option></select>
       <select className={control} value={props.granularity} onChange={(e) => props.onGranularityChange(e.target.value as AnalyticsGranularity)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
       {props.range === 'custom' && <><input aria-label="Report start date" className={control} type="date" value={props.startDate} onChange={(e) => props.onStartDateChange(e.target.value)} /><input aria-label="Report end date" className={control} type="date" value={props.endDate} onChange={(e) => props.onEndDateChange(e.target.value)} /></>}
@@ -334,7 +364,7 @@ export const AdminReports: React.FC<Props> = (props) => {
       <select aria-label="Filter by product" className={control} value={productFilter} onChange={(e) => setProductFilter(e.target.value)}><option value="all">All products</option>{props.products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select>
       <select aria-label="Filter by order status" className={control} value={orderFilter} onChange={(e) => setOrderFilter(e.target.value)}><option value="all">All order statuses</option>{['placed','confirmed','processing','packed','shipped','out_for_delivery','delivered','cancelled'].map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select>
     </div>
-    <div className="flex gap-2 overflow-x-auto pb-1">{kinds.map((item) => <button key={item} type="button" onClick={() => setKind(item)} className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${kind === item ? 'bg-[#5b112b] text-white' : 'border border-[#e7dbd0] bg-white text-[#77675f] hover:border-[#b8995c]'}`}>{item}</button>)}</div>
+    <div className="vyora-no-print flex gap-2 overflow-x-auto pb-1">{kinds.map((item) => <button key={item} type="button" onClick={() => setKind(item)} className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${kind === item ? 'bg-[#5b112b] text-white' : 'border border-[#e7dbd0] bg-white text-[#77675f] hover:border-[#b8995c]'}`}>{item}</button>)}</div>
     {props.loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map((n) => <div key={n} className="h-28 animate-pulse rounded-2xl bg-[#eee5dc]" />)}</div> : !analytics ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">Reports could not load. Refresh the dashboard to retry.</div> : <>
       <div className="admin-kpi-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
         ['Order Revenue', money(filteredKpis?.orderRevenue ?? analytics.kpis.orderRevenue), 'Paid + pending non-cancelled orders'],
@@ -408,11 +438,27 @@ export const AdminReports: React.FC<Props> = (props) => {
               {(kind === 'Categories' ? categoryRows.length === 0 : allProductRows.length === 0) && <p className="p-6 text-sm text-[#88786e]">No matching performance records for this selection.</p>}
             </div>
           ) : kind === 'Inventory' ? (
-            <div className="max-h-96 space-y-1 overflow-y-auto">{lowStock.filter((p) => productFilter === 'all' || p.id === productFilter).slice(0,12).map((p) => <button key={p.id} onClick={() => props.onOpenProduct(p.id)} className="flex w-full justify-between px-5 py-3 text-left text-sm hover:bg-[#fcf8f4]"><span>{p.name}<small className="ml-2 text-amber-700">Low stock</small></span><b>{p.stockQuantity} left</b></button>)}{outOfStock.filter((p) => productFilter === 'all' || p.id === productFilter).slice(0,12).map((p) => <button key={p.id} onClick={() => props.onOpenProduct(p.id)} className="flex w-full justify-between px-5 py-3 text-left text-sm hover:bg-[#fcf8f4]"><span>{p.name}<small className="ml-2 text-rose-700">Out of stock</small></span><b>0 left</b></button>)}{!lowStock.length && !outOfStock.length && <p className="p-6 text-sm text-[#88786e]">No products currently need restocking.</p>}</div>
+            <div>
+              {inventory && (
+                <div className="grid grid-cols-3 gap-2 border-b border-[#eee5dd] bg-[#fcf9f6] px-5 py-3 text-xs">
+                  <div className="rounded-lg border border-[#eadfd5] bg-white px-2.5 py-2"><span className="text-[#88786e]">Total Units</span><p className="font-mono font-bold text-[#32101E]">{inventory.summary.totalUnits.toLocaleString('en-IN')}</p></div>
+                  <div className="rounded-lg border border-[#eadfd5] bg-white px-2.5 py-2"><span className="text-[#88786e]">Low Stock</span><p className="font-mono font-bold text-amber-700">{lowStock.length}</p></div>
+                  <div className="rounded-lg border border-[#eadfd5] bg-white px-2.5 py-2"><span className="text-[#88786e]">Out of Stock</span><p className="font-mono font-bold text-rose-700">{outOfStock.length}</p></div>
+                </div>
+              )}
+              <div className="max-h-96 space-y-1 overflow-y-auto">{lowStock.filter((p) => productFilter === 'all' || p.id === productFilter).slice(0,12).map((p) => <button key={p.id} onClick={() => props.onOpenProduct(p.id)} className="flex w-full justify-between px-5 py-3 text-left text-sm hover:bg-[#fcf8f4]"><span>{p.name}<small className="ml-2 text-amber-700">Low stock</small></span><b>{p.stockQuantity} left</b></button>)}{outOfStock.filter((p) => productFilter === 'all' || p.id === productFilter).slice(0,12).map((p) => <button key={p.id} onClick={() => props.onOpenProduct(p.id)} className="flex w-full justify-between px-5 py-3 text-left text-sm hover:bg-[#fcf8f4]"><span>{p.name}<small className="ml-2 text-rose-700">Out of stock</small></span><b>0 left</b></button>)}{!lowStock.length && !outOfStock.length && <p className="p-6 text-sm text-[#88786e]">No products currently need restocking.</p>}</div>
+            </div>
           ) : kind === 'Coupons' ? (
             <div className="max-h-96 space-y-1 overflow-y-auto">{filteredCouponUsages.slice(0,25).map((u) => <div key={u.id} className="flex justify-between px-5 py-3 text-sm"><span>{u.couponCode}<small className="ml-2 text-[#9b887c]">{u.orderId}</small></span><b>{money(u.discountAmount)}</b></div>)}{!filteredCouponUsages.length && <p className="p-6 text-sm text-[#88786e]">No coupon usage recorded in this period.</p>}</div>
           ) : kind === 'Returns & refunds' ? (
-            <div className="max-h-96 space-y-1 overflow-y-auto">{filteredRefunds.slice(0,15).map((r) => <div key={r.id} className="flex justify-between px-5 py-3 text-sm"><span>Refund · {r.orderId}<small className="ml-2 text-[#9b887c]">{r.status}</small></span><b>{money(r.amount)}</b></div>)}{filteredReturns.slice(0,15).map((r) => <div key={r.id} className="flex justify-between px-5 py-3 text-sm"><span>Return · {r.orderId}<small className="ml-2 text-[#9b887c]">{r.status}</small></span><b>{money(r.refundedAmount || r.estimatedRefundAmount)}</b></div>)}{!filteredRefunds.length && !filteredReturns.length && <p className="p-6 text-sm text-[#88786e]">No return or refund records in this period.</p>}</div>
+            <div>
+              <div className="grid grid-cols-3 gap-2 border-b border-[#eee5dd] bg-[#fcf9f6] px-5 py-3 text-xs">
+                <div className="rounded-lg border border-[#eadfd5] bg-white px-2.5 py-2"><span className="text-[#88786e]">Refunded</span><p className="font-mono font-bold text-emerald-700">{money(refundBreakdown.settled)}</p></div>
+                <div className="rounded-lg border border-[#eadfd5] bg-white px-2.5 py-2"><span className="text-[#88786e]">Pending / Queue</span><p className="font-mono font-bold text-amber-700">{money(refundBreakdown.pending)}</p></div>
+                <div className="rounded-lg border border-[#eadfd5] bg-white px-2.5 py-2"><span className="text-[#88786e]">Failed / Retry</span><p className="font-mono font-bold text-rose-700">{money(refundBreakdown.failed)}</p></div>
+              </div>
+              <div className="max-h-96 space-y-1 overflow-y-auto">{filteredRefunds.slice(0,15).map((r) => <div key={r.id} className="flex justify-between px-5 py-3 text-sm"><span>Refund · {r.orderId}<small className="ml-2 text-[#9b887c]">{r.status.replace(/_/g, ' ')}</small></span><b>{money(r.amount)}</b></div>)}{filteredReturns.slice(0,15).map((r) => <div key={r.id} className="flex justify-between px-5 py-3 text-sm"><span>Return · {r.orderId}<small className="ml-2 text-[#9b887c]">{r.status.replace(/_/g, ' ')}</small></span><b>{money(r.refundedAmount || r.estimatedRefundAmount)}</b></div>)}{!filteredRefunds.length && !filteredReturns.length && <p className="p-6 text-sm text-[#88786e]">No return or refund records in this period.</p>}</div>
+            </div>
           ) : kind === 'Customers' ? (
             <div className="max-h-96 space-y-1 overflow-y-auto">{customerReportRows.slice(0,25).map((customer) => <div key={customer.reference} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="min-w-0 truncate">{customer.displayName}<small className="ml-2 text-[#9b887c]">{customer.ordersCount} orders · AOV {money(customer.avgOrderValue)}</small></span><b>{money(customer.netSpend)}</b></div>)}{!customerReportRows.length && <p className="p-6 text-sm text-[#88786e]">No customer purchases recorded in this period.</p>}</div>
           ) : (

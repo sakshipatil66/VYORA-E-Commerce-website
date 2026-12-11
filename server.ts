@@ -105,6 +105,16 @@ console.info('[startup] API environment diagnostics', {
 const port = Number(process.env.PORT || process.env.API_PORT) || 3000;
 app.set('trust proxy', 1);
 const configuredProxySecret = environmentValue('VYORA_PROXY_SECRET');
+const configuredAppHost = (() => {
+  const rawAppUrl = environmentValue('APP_URL');
+  if (!rawAppUrl) return '';
+  try {
+    const parsed = new URL(rawAppUrl);
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.host.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+})();
 const rawAllowedOrigins = environmentValue('ALLOWED_ORIGINS');
 const allowedOrigins = new Set<string>();
 const allowedOriginHosts = new Set<string>();
@@ -710,12 +720,13 @@ for (const { category } of existingCategories) {
   insertCategory.run(category, '', '', '');
 }
 
-const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+const configuredAdminEmail = environmentValue('ADMIN_EMAIL').toLowerCase();
+const configuredAdminSetupToken = environmentValue('ADMIN_SETUP_TOKEN');
 if (configuredAdminEmail && testDatabaseMode) {
   database.prepare("UPDATE users SET role = 'admin' WHERE email = ? COLLATE NOCASE")
     .run(configuredAdminEmail);
 } else if (configuredAdminEmail) {
-  console.info('[startup] ADMIN_EMAIL is configured; automatic admin promotion for unverified accounts is disabled outside test mode. Use make-admin.mjs to promote a verified account.');
+  console.info('[startup] ADMIN_EMAIL is configured; automatic admin promotion for unverified accounts is disabled outside test mode. Use make-admin.mjs or first-run Super Admin setup to initialize a verified account.');
 }
 database.prepare("UPDATE users SET staff_role='super_admin' WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin') AND (staff_role IS NULL OR trim(staff_role) = '')").run();
 
@@ -934,7 +945,7 @@ app.use('/api', (req, res, next) => {
       ? req.get('x-forwarded-host')
       : undefined;
   const expectedHosts = new Set(
-    [trustedForwardedHost, req.get('host'), ...allowedOriginHosts]
+    [trustedForwardedHost, req.get('host'), configuredAppHost, ...allowedOriginHosts]
       .flatMap((value) => (value ? value.split(',').map((host) => host.trim().toLowerCase()) : []))
       .filter(Boolean)
   );
@@ -1439,9 +1450,16 @@ const getSessionUser = (req: Request) => {
   return publicUser(row);
 };
 
-const requireAuth = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   const user = getSessionUser(req);
-  if (!user) return next(Object.assign(new Error('Please sign in to continue'), { status: 401 }));
+  if (!user) {
+    const authHeader = req.get('authorization') || '';
+    const rawCookie = req.headers.cookie || '';
+    if (!/^Bearer\s+/i.test(authHeader) && rawCookie.split(';').some((part) => part.trim().startsWith(`${sessionCookie}=`))) {
+      clearSessionCookie(req, res);
+    }
+    return next(Object.assign(new Error('Please sign in to continue'), { status: 401 }));
+  }
   req.user = user;
   next();
 };
@@ -3067,7 +3085,23 @@ const syncProductReviewAggregates = (productId: string) => {
   const dbRows = database
     .prepare("SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'")
     .all(productId) as { id: string; rating: number }[];
-  if (dbRows.length === 0) return;
+  if (dbRows.length === 0) {
+    const initialProd = INITIAL_PRODUCTS.find((p) => p.id === productId);
+    if (initialProd) {
+      parsed.rating = initialProd.rating;
+      parsed.reviewCount = initialProd.reviewCount;
+    } else if (parsed.reviews?.length) {
+      parsed.rating = Number(
+        (parsed.reviews.reduce((sum, item) => sum + Number(item.rating || 5), 0) / parsed.reviews.length).toFixed(1)
+      );
+      parsed.reviewCount = parsed.reviews.length;
+    } else {
+      parsed.rating = 0;
+      parsed.reviewCount = 0;
+    }
+    database.prepare('UPDATE products SET data_json = ? WHERE id = ?').run(JSON.stringify(parsed), productId);
+    return;
+  }
   const dbIds = new Set(dbRows.map((item) => item.id));
   const seedRatings = (parsed.reviews || [])
     .filter((item) => !dbIds.has(item.id))
@@ -3336,7 +3370,7 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
   if (duplicate) fail(409, 'An account with that email or phone number already exists');
 
   const id = randomUUID();
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminEmail = environmentValue('ADMIN_EMAIL').toLowerCase();
   const role = testDatabaseMode && email && adminEmail && email === adminEmail ? 'admin' : 'customer';
   const hash = await passwordHash(password);
   database.prepare(
@@ -3344,6 +3378,139 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
   ).run(id, name, email || `${identity}@phone.vyora.invalid`, phone, hash, role, 'Silver', '[]');
   const sessionToken = issueSession(id, req, res);
   res.status(201).json({ user: publicUser(userById(id)!), sessionToken });
+}));
+
+const countConfiguredAdmins = () => {
+  const row = database
+    .prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate}`)
+    .get() as { count: number };
+  return Number(row?.count || 0);
+};
+
+app.get('/api/auth/admin-setup-status', (_req, res) => {
+  const adminCount = countConfiguredAdmins();
+  res.json({
+    setupRequired: adminCount === 0,
+    setupTokenRequired: Boolean(configuredAdminSetupToken),
+    restrictedToConfiguredEmail: Boolean(configuredAdminEmail)
+  });
+});
+
+app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => {
+  if (countConfiguredAdmins() > 0) {
+    fail(409, 'A store administrator account already exists. Please sign in instead.');
+  }
+
+  if (configuredAdminSetupToken) {
+    const providedToken = typeof req.body.setupToken === 'string' ? req.body.setupToken.trim() : '';
+    const expectedDigest = createHash('sha256').update(configuredAdminSetupToken).digest();
+    const providedDigest = createHash('sha256').update(providedToken).digest();
+    if (!providedToken || !timingSafeEqual(expectedDigest, providedDigest)) {
+      fail(403, 'A valid administrator setup token is required.');
+    }
+  }
+
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+  if (name.length < 2 || name.length > 100) fail(400, 'Enter your full name (2–100 characters).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) fail(400, 'Enter a valid administrator email address.');
+  if (phone && !/^\d{10,15}$/.test(phone)) fail(400, 'Enter a valid phone number.');
+  if (password.length < 12 || password.length > 1024) fail(400, 'Super Admin password must be between 12 and 1024 characters.');
+
+  if (configuredAdminEmail && email !== configuredAdminEmail) {
+    fail(403, 'Super Admin initialization is restricted to the configured ADMIN_EMAIL.');
+  }
+
+  const preExistingUser = database
+    .prepare('SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE')
+    .get(email) as { id: string; password_hash: string } | undefined;
+
+  if (preExistingUser) {
+    const matchesExistingPassword = await verifyPassword(password, String(preExistingUser.password_hash));
+    if (!matchesExistingPassword) {
+      fail(409, 'An account with that email already exists. Enter its current password to promote it, or use a different email.');
+    }
+  }
+
+  const newPasswordHash = preExistingUser ? '' : await passwordHash(password);
+  const nowIso = new Date().toISOString();
+  const permissionsJson = JSON.stringify(rolePermissionDefaults.super_admin);
+  let targetUserId = preExistingUser?.id || '';
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    if (countConfiguredAdmins() > 0) {
+      fail(409, 'A store administrator account already exists. Please sign in instead.');
+    }
+
+    const existingInsideTx = database
+      .prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE')
+      .get(email) as { id: string } | undefined;
+
+    if (preExistingUser) {
+      if (!existingInsideTx || existingInsideTx.id !== preExistingUser.id) {
+        fail(409, 'Account state changed during initialization. Please retry.');
+      }
+      if (phone) {
+        const phoneCollision = database
+          .prepare('SELECT id FROM users WHERE phone = ? AND id <> ?')
+          .get(phone, preExistingUser.id) as { id: string } | undefined;
+        if (phoneCollision) fail(409, 'Another account already uses that phone number.');
+      }
+      database.prepare(`
+        UPDATE users
+        SET role = 'admin',
+            staff_role = 'super_admin',
+            permissions_json = ?,
+            is_active = 1,
+            updated_at = ?,
+            last_login_at = ?
+        WHERE id = ?
+      `).run(permissionsJson, nowIso, nowIso, preExistingUser.id);
+      targetUserId = preExistingUser.id;
+    } else {
+      if (existingInsideTx) {
+        fail(409, 'An account with that email already exists. Please retry.');
+      }
+      if (phone) {
+        const phoneCollision = database
+          .prepare('SELECT id FROM users WHERE phone = ?')
+          .get(phone) as { id: string } | undefined;
+        if (phoneCollision) fail(409, 'An account with that phone number already exists.');
+      }
+      targetUserId = randomUUID();
+      database.prepare(`
+        INSERT INTO users (
+          id, name, email, phone, password_hash, role, staff_role, permissions_json,
+          club_tier, addresses_json, is_active, created_at, updated_at, last_login_at
+        ) VALUES (?, ?, ?, ?, ?, 'admin', 'super_admin', ?, 'Silver', '[]', 1, ?, ?, ?)
+      `).run(targetUserId, name, email, phone, newPasswordHash, permissionsJson, nowIso, nowIso, nowIso);
+    }
+
+    database.prepare(`
+      INSERT INTO audit_logs (
+        id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address
+      ) VALUES (?, ?, ?, 'super_admin', 'admin.initialized', 'admin_account', ?, ?, ?)
+    `).run(
+      randomUUID(),
+      targetUserId,
+      name,
+      targetUserId,
+      JSON.stringify({ promotedExisting: Boolean(preExistingUser) }),
+      resolveClientIp(req)
+    );
+
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  const sessionToken = issueSession(targetUserId, req, res);
+  res.status(201).json({ user: publicUser(userById(targetUserId)!), sessionToken });
 }));
 
 app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
@@ -4250,6 +4417,26 @@ app.patch('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
     'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?'
   ).get(reviewId) as ReviewDbRow;
   res.json({ review: hydrateReviewRow(updated) });
+}));
+
+app.delete('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_reviews');
+  const reviewId = String(req.params.reviewId || '').trim();
+  const existing = database
+    .prepare('SELECT id, product_id, user_name, rating, status FROM product_reviews WHERE id = ?')
+    .get(reviewId) as { id: string; product_id: string; user_name: string; rating: number; status: string } | undefined;
+  if (!existing) return fail(404, 'Review record not found.');
+
+  database.prepare('DELETE FROM product_reviews WHERE id = ?').run(reviewId);
+  syncProductReviewAggregates(existing.product_id);
+  recordAdminActivity(req, 'review.deleted', 'product_review', reviewId, {
+    productId: existing.product_id,
+    reviewer: existing.user_name,
+    previousStatus: existing.status,
+    rating: existing.rating
+  });
+
+  res.json({ success: true, reviewId });
 }));
 
 const humanizeOrderStatus = (status: string) =>
@@ -6105,10 +6292,11 @@ app.delete('/api/admin/coupons/:code', ...authenticate((req, res) => {
 
 const RETURN_WINDOW_DAYS = 7;
 const validReturnReasons: ReturnReason[] = ['damaged', 'defective', 'wrong_item', 'missing_item', 'other'];
-const validReturnStatuses: ReturnStatus[] = ['pending', 'approved', 'rejected', 'received', 'inspected', 'refunded'];
+const validReturnStatuses: ReturnStatus[] = ['pending', 'approved', 'in_transit', 'rejected', 'received', 'inspected', 'refunded'];
 const allowedReturnTransitions: Record<ReturnStatus, ReturnStatus[]> = {
   pending: ['approved', 'rejected'],
-  approved: ['received', 'rejected'],
+  approved: ['in_transit', 'received', 'rejected'],
+  in_transit: ['received', 'rejected'],
   received: ['inspected'],
   inspected: [],
   rejected: [],
@@ -6597,13 +6785,14 @@ app.get('/api/admin/returns', ...authenticate((req, res) => {
     totalReturns: returns.length,
     pendingReturns: returns.filter((r) => r.status === 'pending').length,
     approvedReturns: returns.filter((r) => r.status === 'approved').length,
+    inTransitReturns: returns.filter((r) => r.status === 'in_transit').length,
     receivedReturns: returns.filter((r) => r.status === 'received').length,
     inspectedReturns: returns.filter((r) => r.status === 'inspected').length,
     refundedReturns: returns.filter((r) => r.status === 'refunded').length,
     rejectedReturns: returns.filter((r) => r.status === 'rejected').length,
     pendingInspectionItems: returns.reduce(
       (sum, r) =>
-        ['approved', 'received'].includes(r.status)
+        ['approved', 'in_transit', 'received'].includes(r.status)
           ? sum + r.items.filter((it) => it.inspectionStatus !== 'inspected').length
           : sum,
       0
@@ -6717,7 +6906,7 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
       .get(req.params.returnId) as ReturnRequestDbRow | undefined;
     if (!rrRow) return fail(404, 'Return request not found');
 
-    if (!['approved', 'received', 'inspected'].includes(rrRow.status)) {
+    if (!['approved', 'in_transit', 'received', 'inspected'].includes(rrRow.status)) {
       fail(400, `Cannot inspect items while return request is in ${humanizeOrderStatus(rrRow.status)} state.`);
     }
 

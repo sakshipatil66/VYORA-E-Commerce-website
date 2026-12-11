@@ -242,4 +242,23 @@
   body.vyora-printing-invoice .vyora-no-print {
     display: none !important;
   }
+  body.vyora-printing-report * {
+    visibility: hidden !important;
+  }
+  body.vyora-printing-report #vyora-printable-report,
+  body.vyora-printing-report #vyora-printable-report * {
+    visibility: visible !important;
+  }
+  body.vyora-printing-report #vyora-printable-report {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    background: #ffffff !important;
+  }
+  body.vyora-printing-report .vyora-no-print {
+    display: none !important;
+  }
 }

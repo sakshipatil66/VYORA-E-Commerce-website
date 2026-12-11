@@ -1240,6 +1240,18 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleDeleteReview = async (reviewId: string): Promise<boolean> => {
+    try {
+      await api.deleteAdminReview(reviewId);
+      await Promise.all([loadReviews(false), refreshProducts()]);
+      addToast('Review permanently deleted.');
+      return true;
+    } catch (error) {
+      addToast(`Could not delete review: ${(error as Error).message}`, 'warning');
+      return false;
+    }
+  };
+
   const inventoryAlertCount =
     (inventoryData?.summary.lowStockCount ?? 0) + (inventoryData?.summary.outOfStockCount ?? 0);
   const pendingReturnsCount = returnSummary?.stats.pendingReturns ?? 0;
@@ -1638,6 +1650,7 @@ export const AdminDashboard: React.FC = () => {
               loading={loadingReviews}
               loadError={reviewsLoadError}
               onModerateReview={handleModerateReview}
+              onDeleteReview={handleDeleteReview}
             />
           )}
 

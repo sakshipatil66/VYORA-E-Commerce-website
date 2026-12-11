@@ -178,6 +178,12 @@ export interface AdminFulfillmentData {
   shipments: (Order & { shipment?: { shipmentStatus: string; courierName: string; trackingNumber: string; estimatedDeliveryDate: string; shipmentHistory: { shipmentStatus: string; createdAt: string; notes: string }[] } })[];
 }
 
+export interface AdminSetupStatus {
+  setupRequired: boolean;
+  setupTokenRequired: boolean;
+  restrictedToConfiguredEmail: boolean;
+}
+
 let memorySessionToken: string | null = null;
 
 const uploadMediaFile = (path: string, file: File, onProgress?: (progress: number) => void): Promise<{ asset: AdminMediaAsset }> => new Promise((resolve, reject) => {
@@ -261,6 +267,9 @@ export const api = {
       json({ code, items })
     ),
   me: () => request<{ user: User }>('/auth/me'),
+  adminSetupStatus: () => request<AdminSetupStatus>('/auth/admin-setup-status'),
+  adminSetup: (data: { name: string; email: string; phone?: string; password: string; setupToken?: string }) =>
+    request<{ user: User }>('/auth/admin-setup', json(data)),
   login: (identity: string, password: string) =>
     request<{ user: User }>('/auth/login', json({ identity, password })),
   signup: (name: string, email: string, phone: string, password: string) =>
@@ -588,5 +597,9 @@ export const api = {
     request<{ review: Review }>(`/admin/reviews/${encodeURIComponent(reviewId)}`, {
       method: 'PATCH',
       body: JSON.stringify(data)
+    }),
+  deleteAdminReview: (reviewId: string) =>
+    request<{ success: boolean; reviewId: string }>(`/admin/reviews/${encodeURIComponent(reviewId)}`, {
+      method: 'DELETE'
     })
 };

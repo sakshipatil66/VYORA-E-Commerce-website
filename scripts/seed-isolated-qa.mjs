@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID, scrypt as scryptCallback } from 'node:crypto';
+import { randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -54,7 +54,7 @@ const isoDaysAgo = (days, hourOffset = 10) => {
 };
 
 const products = db
-  .prepare('SELECT id, category, name, price, stock, sku, low_stock_threshold, data_json FROM products')
+  .prepare('SELECT id, category, name, price, stock, sku, low_stock_threshold, data_json FROM products ORDER BY rowid ASC')
   .all();
 
 assert(products.length > 0, 'Isolated DB has no products. Start server once with VYORA_TEST_MODE=1 first.');
@@ -68,7 +68,10 @@ const p1 = pickByCategory('jewellery', 1);
 const p2 = pickByCategory('home', 2);
 const p3 = pickByCategory('beauty', 3);
 const p4 = pickByCategory('electronics', 4);
-const usedHighlightIds = new Set([p0.id, p1.id, p2.id, p3.id, p4.id]);
+const p5 = pickByCategory('footwear', 5);
+const p6 = pickByCategory('gifting', 6);
+const p7 = pickByCategory('wellness', 7);
+const usedHighlightIds = new Set([p0.id, p1.id, p2.id, p3.id, p4.id, p5.id]);
 const pOut = products.find((row) => row.category === 'fitness' && !usedHighlightIds.has(row.id))
   || products.find((row) => !usedHighlightIds.has(row.id))
   || null;
@@ -85,15 +88,17 @@ const prodMeta = (row) => {
 const customerPassHash = await hashPassword('VyoraCust@2026');
 const staffPassHash = await hashPassword('VyoraStaff@2026');
 
+// 9 clearly identified DEMO Customers (mix of Platinum, Gold, Silver; 1 inactive account for filter QA)
 const customers = [
   {
     id: 'qa-cust-ananya',
-    name: 'Ananya Deshmukh',
+    name: 'Ananya Deshmukh (DEMO)',
     email: 'ananya.qa@vyora.invalid',
     phone: '9822011221',
     tier: 'Platinum',
     points: 1840,
-    createdAt: isoDaysAgo(26),
+    isActive: 1,
+    createdAt: isoDaysAgo(96),
     addresses: [
       {
         id: 'addr-ananya-1',
@@ -123,12 +128,13 @@ const customers = [
   },
   {
     id: 'qa-cust-kavya',
-    name: 'Kavya Iyer',
+    name: 'Kavya Iyer (DEMO)',
     email: 'kavya.qa@vyora.invalid',
     phone: '9840033441',
     tier: 'Platinum',
     points: 2450,
-    createdAt: isoDaysAgo(22),
+    isActive: 1,
+    createdAt: isoDaysAgo(82),
     addresses: [
       {
         id: 'addr-kavya-1',
@@ -146,12 +152,13 @@ const customers = [
   },
   {
     id: 'qa-cust-rohan',
-    name: 'Rohan Kulkarni',
+    name: 'Rohan Kulkarni (DEMO)',
     email: 'rohan.qa@vyora.invalid',
     phone: '9881055662',
     tier: 'Gold',
     points: 920,
-    createdAt: isoDaysAgo(18),
+    isActive: 1,
+    createdAt: isoDaysAgo(64),
     addresses: [
       {
         id: 'addr-rohan-1',
@@ -169,12 +176,13 @@ const customers = [
   },
   {
     id: 'qa-cust-meera',
-    name: 'Meera Nair',
+    name: 'Meera Nair (DEMO)',
     email: 'meera.qa@vyora.invalid',
     phone: '9845077883',
     tier: 'Gold',
     points: 640,
-    createdAt: isoDaysAgo(12),
+    isActive: 1,
+    createdAt: isoDaysAgo(48),
     addresses: [
       {
         id: 'addr-meera-1',
@@ -192,12 +200,13 @@ const customers = [
   },
   {
     id: 'qa-cust-vikram',
-    name: 'Vikramaditya Rao',
+    name: 'Vikramaditya Rao (DEMO)',
     email: 'vikram.qa@vyora.invalid',
     phone: '9811099004',
     tier: 'Silver',
     points: 290,
-    createdAt: isoDaysAgo(7),
+    isActive: 1,
+    createdAt: isoDaysAgo(27),
     addresses: [
       {
         id: 'addr-vikram-1',
@@ -215,12 +224,13 @@ const customers = [
   },
   {
     id: 'qa-cust-ishaan',
-    name: 'Ishaan Sen',
+    name: 'Ishaan Sen (DEMO)',
     email: 'ishaan.qa@vyora.invalid',
     phone: '9830011449',
     tier: 'Silver',
-    points: 180,
-    createdAt: isoDaysAgo(42),
+    points: 410,
+    isActive: 1,
+    createdAt: isoDaysAgo(105),
     addresses: [
       {
         id: 'addr-ishaan-1',
@@ -235,17 +245,90 @@ const customers = [
         isDefault: true
       }
     ]
+  },
+  {
+    id: 'qa-cust-tara',
+    name: 'Tara Singhania (DEMO)',
+    email: 'tara.qa@vyora.invalid',
+    phone: '9829022334',
+    tier: 'Platinum',
+    points: 1560,
+    isActive: 1,
+    createdAt: isoDaysAgo(52),
+    addresses: [
+      {
+        id: 'addr-tara-1',
+        fullName: 'Tara Singhania',
+        phone: '9829022334',
+        pincode: '302004',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        street: '7 Rambagh Palace Marg, Civil Lines',
+        landmark: 'Bais Godam',
+        type: 'Home',
+        isDefault: true
+      }
+    ]
+  },
+  {
+    id: 'qa-cust-siddharth',
+    name: 'Siddharth Malhotra (DEMO)',
+    email: 'siddharth.qa@vyora.invalid',
+    phone: '9820088112',
+    tier: 'Gold',
+    points: 780,
+    isActive: 1,
+    createdAt: isoDaysAgo(15),
+    addresses: [
+      {
+        id: 'addr-siddharth-1',
+        fullName: 'Siddharth Malhotra',
+        phone: '9820088112',
+        pincode: '400050',
+        city: 'Mumbai',
+        state: 'Maharashtra',
+        street: '301 Seaface Heritage, Pali Hill, Bandra West',
+        landmark: 'Near Carter Road Promenade',
+        type: 'Work',
+        isDefault: true
+      }
+    ]
+  },
+  {
+    id: 'qa-cust-nandini',
+    name: 'Nandini Chatterjee (DEMO)',
+    email: 'nandini.qa@vyora.invalid',
+    phone: '9849044556',
+    tier: 'Silver',
+    points: 120,
+    isActive: 0,
+    createdAt: isoDaysAgo(120),
+    addresses: [
+      {
+        id: 'addr-nandini-1',
+        fullName: 'Nandini Chatterjee',
+        phone: '9849044556',
+        pincode: '500034',
+        city: 'Hyderabad',
+        state: 'Telangana',
+        street: '88 Road No. 12, Banjara Hills',
+        landmark: 'Near KBR Park',
+        type: 'Home',
+        isDefault: true
+      }
+    ]
   }
 ];
 
 const upsertCustomer = db.prepare(`
   INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at, last_login_at)
-  VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, 1, ?, ?, ?)
+  VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET
     name = excluded.name,
     club_tier = excluded.club_tier,
     club_points = excluded.club_points,
     addresses_json = excluded.addresses_json,
+    is_active = excluded.is_active,
     updated_at = excluded.updated_at
 `);
 
@@ -259,12 +342,14 @@ for (const cust of customers) {
     cust.tier,
     cust.points,
     JSON.stringify(cust.addresses),
+    cust.isActive,
     cust.createdAt,
     isoDaysAgo(0),
     isoDaysAgo(1)
   );
 }
 
+// 6 non-super-admin staff profiles (preserving sole Super Admin account without duplicating it)
 const staffProfiles = [
   {
     id: 'qa-staff-priya',
@@ -288,7 +373,7 @@ const staffProfiles = [
     email: 'neha.support.qa@vyora.invalid',
     phone: '9920011003',
     staffRole: 'customer_support',
-    permissions: ['view_overview', 'manage_orders', 'manage_customers', 'manage_returns', 'manage_contact', 'manage_notifications']
+    permissions: ['view_overview', 'manage_orders', 'manage_customers', 'manage_returns', 'manage_contact', 'manage_reviews', 'manage_notifications']
   },
   {
     id: 'qa-staff-kabir',
@@ -341,88 +426,63 @@ for (const st of staffProfiles) {
     staffPassHash,
     st.staffRole,
     JSON.stringify(st.permissions),
-    isoDaysAgo(20),
+    isoDaysAgo(25),
     isoDaysAgo(0),
     isoDaysAgo(1)
   );
 }
 
-// Low-stock thresholds & controlled stock highlights (2 low stock + 1 optional out of stock)
-db.prepare('UPDATE products SET stock = 4, low_stock_threshold = 8, updated_at = ? WHERE id = ?').run(isoDaysAgo(1), p3.id);
-db.prepare('UPDATE products SET stock = 2, low_stock_threshold = 6, updated_at = ? WHERE id = ?').run(isoDaysAgo(1), p4.id);
+// Preserve all 35 products; set controlled stock/threshold highlights without duplicating SKUs or altering images
+const setProductStock = (row, nextStock, nextThreshold) => {
+  const parsed = parseProduct(row);
+  const nowIso = isoDaysAgo(1);
+  parsed.stockQuantity = nextStock;
+  parsed.inStock = nextStock > 0;
+  parsed.lowStockThreshold = nextThreshold;
+  parsed.updatedAt = nowIso;
+  db.prepare('UPDATE products SET stock = ?, low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?')
+    .run(nextStock, nextThreshold, nowIso, JSON.stringify(parsed), row.id);
+};
+
+setProductStock(p3, 4, 8);
+setProductStock(p4, 2, 6);
+setProductStock(p5, 5, 10);
 if (pOut) {
-  db.prepare('UPDATE products SET stock = 0, low_stock_threshold = 5, updated_at = ? WHERE id = ?').run(isoDaysAgo(1), pOut.id);
+  setProductStock(pOut, 0, 5);
 }
 
 // Abandoned carts & wishlists for Insights
 db.prepare("DELETE FROM cart_items WHERE user_id LIKE 'qa-cust-%'").run();
 db.prepare('INSERT OR REPLACE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-rohan', `${p1.id}-Free-Gold`, p1.id, 1);
 db.prepare('INSERT OR REPLACE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-meera', `${p2.id}-M-Wine`, p2.id, 2);
+db.prepare('INSERT OR REPLACE INTO cart_items (user_id, item_id, product_id, quantity) VALUES (?, ?, ?, ?)').run('qa-cust-tara', `${p0.id}-Free-Crimson`, p0.id, 1);
 db.prepare("DELETE FROM wishlists WHERE user_id LIKE 'qa-cust-%'").run();
 db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-ananya', p0.id);
 db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-ananya', p2.id);
 db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-kavya', p1.id);
 db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-rohan', p3.id);
+db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-tara', p5.id);
+db.prepare('INSERT OR REPLACE INTO wishlists (user_id, product_id) VALUES (?, ?)').run('qa-cust-siddharth', p6.id);
 
-// Seed coupons with exact redemption counts synchronized from coupon_usages
-const couponRows = [
-  {
-    code: 'VYORA15',
-    description: '15% Atelier Privilege on Orders ₹4,999+',
-    discountType: 'percentage',
-    discountValue: 15,
-    maxDiscount: 3500,
-    minOrderValue: 4999,
-    applicableCategories: [],
-    isActive: true,
-    usedCount: 2
-  },
-  {
-    code: 'ROYAL20',
-    description: '20% Heritage Couture Celebration',
-    discountType: 'percentage',
-    discountValue: 20,
-    maxDiscount: 5000,
-    minOrderValue: 7500,
-    applicableCategories: [],
-    isActive: true,
-    usedCount: 1
-  },
-  {
-    code: 'ATELIER1000',
-    description: '₹1,000 Boutique Credit on Fine Jewellery & Brasscraft',
-    discountType: 'fixed',
-    discountValue: 1000,
-    minOrderValue: 8000,
-    applicableCategories: ['jewellery', 'home'],
-    isActive: true,
-    usedCount: 0
-  }
-];
-for (const coupon of couponRows) {
-  const { usedCount, ...couponPayload } = coupon;
-  db.prepare(`
-    INSERT INTO coupons (code, data_json, is_active, usage_limit, per_user_limit, used_count, created_at, updated_at)
-    VALUES (?, ?, ?, 500, 5, ?, ?, ?)
-    ON CONFLICT(code) DO UPDATE SET
-      data_json = excluded.data_json,
-      used_count = excluded.used_count,
-      is_active = excluded.is_active,
-      updated_at = excluded.updated_at
-  `).run(coupon.code, JSON.stringify(couponPayload), coupon.isActive ? 1 : 0, usedCount, isoDaysAgo(30), isoDaysAgo(0));
-}
+// Remove legacy non-catalog test coupon codes if present from older QA seeds
+db.prepare("DELETE FROM coupon_usages WHERE coupon_code IN ('VYORA15', 'ROYAL20', 'ATELIER1000')").run();
+db.prepare("DELETE FROM coupons WHERE code IN ('VYORA15', 'ROYAL20', 'ATELIER1000')").run();
 
-// Seed orders across statuses
+// 14 DEMO Orders across all order statuses, payment methods, payment statuses & multi-product baskets
 const qaOrders = [
   {
     id: 'VY-2026-9001',
     user: customers[0],
     status: 'delivered',
     paymentMethod: 'UPI',
-    couponCode: 'VYORA15',
-    discountAmount: 1200,
+    paymentStatus: 'Paid',
+    couponCode: 'HERITAGE15',
+    discountAmount: 1800,
     daysAgo: 5,
-    items: [{ ...prodMeta(p0), quantity: 1, selectedSize: 'Free', selectedColor: 'Royal Maroon' }],
+    items: [
+      { ...prodMeta(p0), quantity: 1, selectedSize: 'Free Size (6.3m)', selectedColor: 'Crimson Sindoor' },
+      { ...prodMeta(p5), quantity: 1 }
+    ],
     courierName: 'BlueDart Express',
     trackingNumber: 'BD-884120934IN',
     shipmentStatus: 'delivered',
@@ -433,11 +493,12 @@ const qaOrders = [
     user: customers[1],
     status: 'delivered',
     paymentMethod: 'COD',
-    couponCode: 'ROYAL20',
-    discountAmount: 1800,
+    paymentStatus: 'Pending COD',
+    couponCode: 'FESTIVE20',
+    discountAmount: 2400,
     daysAgo: 8,
     items: [{ ...prodMeta(p1), quantity: 2 }],
-    courierName: 'Delhivery Couture',
+    courierName: 'Delhivery Air',
     trackingNumber: 'DL-492018312IN',
     shipmentStatus: 'delivered',
     deliveredDaysAgo: 3
@@ -447,33 +508,41 @@ const qaOrders = [
     user: customers[2],
     status: 'out_for_delivery',
     paymentMethod: 'Card',
+    paymentStatus: 'Paid',
     discountAmount: 0,
     daysAgo: 3,
-    items: [{ ...prodMeta(p2), quantity: 1 }],
+    items: [
+      { ...prodMeta(p2), quantity: 1 },
+      { ...prodMeta(p7), quantity: 1 }
+    ],
     courierName: 'BlueDart Express',
     trackingNumber: 'BD-902117400IN',
-    shipmentStatus: 'out_for_delivery'
+    shipmentStatus: 'out_for_delivery',
+    etaDaysAgo: 1 // Delayed past ETA example
   },
   {
     id: 'VY-2026-9004',
     user: customers[0],
     status: 'shipped',
     paymentMethod: 'Netbanking',
-    couponCode: 'VYORA15',
-    discountAmount: 900,
-    daysAgo: 2,
-    items: [{ ...prodMeta(p3), quantity: 1 }],
+    paymentStatus: 'Paid',
+    couponCode: 'VYORA10',
+    discountAmount: 650,
+    daysAgo: 4,
+    items: [{ ...prodMeta(p3), quantity: 2 }],
     courierName: 'DTDC Priority',
     trackingNumber: 'DT-771204881IN',
-    shipmentStatus: 'in_transit'
+    shipmentStatus: 'in_transit',
+    etaDaysAgo: 1 // Delayed in transit
   },
   {
     id: 'VY-2026-9005',
     user: customers[3],
     status: 'packed',
     paymentMethod: 'UPI',
+    paymentStatus: 'Paid',
     discountAmount: 0,
-    daysAgo: 1,
+    daysAgo: 3, // Packed > 48h ago -> overdue dispatch highlight
     items: [{ ...prodMeta(p4), quantity: 1 }],
     courierName: 'BlueDart Express',
     trackingNumber: 'BD-PENDING-9005',
@@ -484,6 +553,7 @@ const qaOrders = [
     user: customers[1],
     status: 'placed',
     paymentMethod: 'COD',
+    paymentStatus: 'Pending COD',
     discountAmount: 0,
     daysAgo: 0,
     items: [{ ...prodMeta(p0), quantity: 1 }],
@@ -493,17 +563,90 @@ const qaOrders = [
     id: 'VY-2026-9007',
     user: customers[4],
     status: 'cancelled',
-    paymentMethod: 'COD',
+    paymentMethod: 'Card',
+    paymentStatus: 'Paid',
     discountAmount: 0,
     daysAgo: 6,
     items: [{ ...prodMeta(p2), quantity: 1 }],
     shipmentStatus: 'cancelled'
   },
   {
+    id: 'VY-2026-9008',
+    user: customers[6],
+    status: 'delivered',
+    paymentMethod: 'Card',
+    paymentStatus: 'Paid',
+    couponCode: 'ROYAL1000',
+    discountAmount: 1000,
+    daysAgo: 14,
+    items: [
+      { ...prodMeta(p1), quantity: 1 },
+      { ...prodMeta(p6), quantity: 2 }
+    ],
+    courierName: 'BlueDart Express',
+    trackingNumber: 'BD-889100511IN',
+    shipmentStatus: 'delivered',
+    deliveredDaysAgo: 10
+  },
+  {
+    id: 'VY-2026-9009',
+    user: customers[7],
+    status: 'confirmed',
+    paymentMethod: 'Wallet',
+    paymentStatus: 'Paid',
+    couponCode: 'FIRST500',
+    discountAmount: 500,
+    daysAgo: 1,
+    items: [
+      { ...prodMeta(p5), quantity: 1 },
+      { ...prodMeta(p6), quantity: 1 }
+    ],
+    shipmentStatus: 'pending'
+  },
+  {
+    id: 'VY-2026-9010',
+    user: customers[6],
+    status: 'processing',
+    paymentMethod: 'UPI',
+    paymentStatus: 'Pending',
+    couponCode: 'SILK750',
+    discountAmount: 750,
+    daysAgo: 0,
+    items: [{ ...prodMeta(p0), quantity: 1 }],
+    shipmentStatus: 'pending'
+  },
+  {
+    id: 'VY-2026-9011',
+    user: customers[2],
+    status: 'shipped',
+    paymentMethod: 'Netbanking',
+    paymentStatus: 'Paid',
+    discountAmount: 0,
+    daysAgo: 1,
+    items: [{ ...prodMeta(p7), quantity: 2 }],
+    courierName: 'Ecom Express',
+    trackingNumber: 'EE-331940228IN',
+    shipmentStatus: 'dispatched'
+  },
+  {
+    id: 'VY-2026-9012',
+    user: customers[7],
+    status: 'shipped',
+    paymentMethod: 'COD',
+    paymentStatus: 'Pending COD',
+    discountAmount: 0,
+    daysAgo: 7,
+    items: [{ ...prodMeta(p2), quantity: 1 }],
+    courierName: 'India Post Speed',
+    trackingNumber: 'IP-554100892IN',
+    shipmentStatus: 'failed'
+  },
+  {
     id: 'VY-2026-8901',
     user: customers[5],
     status: 'delivered',
-    paymentMethod: 'COD',
+    paymentMethod: 'Card',
+    paymentStatus: 'Paid',
     discountAmount: 0,
     daysAgo: 41,
     items: [{ ...prodMeta(p2), quantity: 1 }],
@@ -516,22 +659,32 @@ const qaOrders = [
     id: 'VY-2026-8902',
     user: customers[0],
     status: 'delivered',
-    paymentMethod: 'COD',
-    discountAmount: 0,
-    daysAgo: 36,
-    items: [{ ...prodMeta(p3), quantity: 1 }],
-    courierName: 'Delhivery Couture',
+    paymentMethod: 'UPI',
+    paymentStatus: 'Paid',
+    couponCode: 'VYORA10',
+    discountAmount: 500,
+    daysAgo: 74,
+    items: [
+      { ...prodMeta(p3), quantity: 1 },
+      { ...prodMeta(p6), quantity: 1 }
+    ],
+    courierName: 'Delhivery Air',
     trackingNumber: 'DL-481029301IN',
     shipmentStatus: 'delivered',
-    deliveredDaysAgo: 33
+    deliveredDaysAgo: 70
   }
 ];
+
+// Clean prior QA coupon_usages for idempotency
+db.prepare("DELETE FROM coupon_usages WHERE order_id LIKE 'VY-2026-%'").run();
 
 const upsertOrder = db.prepare(`
   INSERT INTO orders (id, user_id, status, data_json, created_at)
   VALUES (?, ?, ?, ?, ?)
-  ON CONFLICT(id) DO UPDATE SET status = excluded.status, data_json = excluded.data_json
+  ON CONFLICT(id) DO UPDATE SET status = excluded.status, data_json = excluded.data_json, created_at = excluded.created_at
 `);
+
+const couponUsageTotals = new Map();
 
 for (const ord of qaOrders) {
   const createdAt = isoDaysAgo(ord.daysAgo, 11);
@@ -540,6 +693,10 @@ for (const ord of qaOrders) {
   const totalAmount = Math.max(499, subtotal - couponDiscount);
   const address = ord.user.addresses[0];
   const deliveredAt = ord.deliveredDaysAgo !== undefined ? isoDaysAgo(ord.deliveredDaysAgo, 15) : undefined;
+  const etaDate = ord.etaDaysAgo !== undefined
+    ? isoDaysAgo(ord.etaDaysAgo, 18).slice(0, 10)
+    : isoDaysAgo(Math.max(-3, ord.daysAgo - 3)).slice(0, 10);
+
   const orderObj = {
     id: ord.id,
     userId: ord.user.id,
@@ -562,20 +719,20 @@ for (const ord of qaOrders) {
     couponApplied: ord.couponCode || undefined,
     couponDiscount,
     deliveryFee: 0,
-    giftWrap: false,
+    giftWrap: ord.items.length > 1,
     status: ord.status,
     paymentMethod: ord.paymentMethod,
-    paymentStatus: ord.paymentMethod === 'COD' ? 'Pending COD' : 'Pending',
+    paymentStatus: ord.paymentStatus,
     shippingAddress: address,
     billingAddress: address,
     deliverySpeed: 'express',
     createdAt,
     deliveredAt,
-    estimatedDeliveryDate: isoDaysAgo(Math.max(0, ord.daysAgo - 3)).slice(0, 10),
+    estimatedDeliveryDate: etaDate,
     courierName: ord.courierName,
     trackingNumber: ord.trackingNumber,
     statusHistory: [
-      { status: 'placed', timestamp: createdAt, note: 'Order confirmed at VYORA Atelier', updatedBy: 'System' },
+      { status: 'placed', timestamp: createdAt, note: 'Order confirmed at VYORA Atelier (DEMO)', updatedBy: 'System' },
       ...(ord.status !== 'placed'
         ? [{ status: ord.status, timestamp: deliveredAt || isoDaysAgo(Math.max(0, ord.daysAgo - 1), 14), note: `Order status updated to ${ord.status}`, updatedBy: 'Priya Sharma' }]
         : [])
@@ -584,11 +741,13 @@ for (const ord of qaOrders) {
       courierName: ord.courierName || '',
       trackingNumber: ord.trackingNumber || '',
       shipmentStatus: ord.shipmentStatus,
-      dispatchDate: ord.daysAgo >= 2 && ord.status !== 'cancelled' ? isoDaysAgo(ord.daysAgo - 1).slice(0, 10) : '',
-      estimatedDeliveryDate: isoDaysAgo(Math.max(0, ord.daysAgo - 3)).slice(0, 10),
+      dispatchDate: ord.daysAgo >= 1 && !['placed', 'confirmed', 'packed', 'cancelled'].includes(ord.status) ? isoDaysAgo(Math.max(0, ord.daysAgo - 1)).slice(0, 10) : '',
+      estimatedDeliveryDate: etaDate,
       actualDeliveryDate: deliveredAt ? deliveredAt.slice(0, 10) : '',
       deliveredDate: deliveredAt ? deliveredAt.slice(0, 10) : '',
-      notes: 'Insured white-glove atelier courier dispatch'
+      notes: ord.shipmentStatus === 'failed'
+        ? 'Recipient unavailable on first attempt — concierge re-attempt scheduled'
+        : 'Insured white-glove atelier courier dispatch'
     }
   };
   upsertOrder.run(ord.id, ord.user.id, ord.status, JSON.stringify(orderObj), createdAt);
@@ -607,18 +766,138 @@ for (const ord of qaOrders) {
       orderObj.shipment.dispatchDate,
       orderObj.shipment.estimatedDeliveryDate,
       orderObj.shipment.actualDeliveryDate,
-      'Hub scan recorded cleanly in QA isolation environment',
+      orderObj.shipment.notes,
       'Priya Sharma',
       deliveredAt || createdAt
     );
   }
 
   if (ord.couponCode) {
+    couponUsageTotals.set(ord.couponCode, (couponUsageTotals.get(ord.couponCode) || 0) + 1);
     db.prepare(`
       INSERT OR REPLACE INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(`cu-${ord.id}`, ord.couponCode, ord.id, ord.user.id, ord.user.name, ord.user.email, couponDiscount, totalAmount, createdAt);
   }
+}
+
+// Preserve all 6 existing INITIAL_COUPONS and sync rules, limits, expiry dates & exact usage counts
+const couponSpecs = [
+  {
+    code: 'FIRST500',
+    description: 'Welcome Privilege — Flat ₹500 Off Your First Atelier Order',
+    discountType: 'fixed',
+    discountValue: 500,
+    minOrderValue: 2000,
+    maxDiscount: null,
+    applicableCategories: [],
+    isActive: true,
+    startsAt: isoDaysAgo(45),
+    expiresAt: isoDaysAgo(-60),
+    usageLimit: 250,
+    perUserLimit: 1
+  },
+  {
+    code: 'ROYAL1000',
+    description: 'Grand Season Privilege — Flat ₹1,000 Off Orders Above ₹7,500',
+    discountType: 'fixed',
+    discountValue: 1000,
+    minOrderValue: 7500,
+    maxDiscount: null,
+    applicableCategories: [],
+    isActive: true,
+    startsAt: isoDaysAgo(30),
+    expiresAt: isoDaysAgo(-90),
+    usageLimit: 150,
+    perUserLimit: 2
+  },
+  {
+    code: 'VYORA10',
+    description: 'Curated Marketplace Privilege — 10% Off Up to ₹1,500',
+    discountType: 'percentage',
+    discountValue: 10,
+    minOrderValue: 1999,
+    maxDiscount: 1500,
+    applicableCategories: [],
+    isActive: true,
+    startsAt: isoDaysAgo(90),
+    expiresAt: isoDaysAgo(-45),
+    usageLimit: 500,
+    perUserLimit: 3
+  },
+  {
+    code: 'HERITAGE15',
+    description: 'Artisan Heritage Edit — 15% Off Up to ₹2,500 on Orders Above ₹4,999',
+    discountType: 'percentage',
+    discountValue: 15,
+    minOrderValue: 4999,
+    maxDiscount: 2500,
+    applicableCategories: [],
+    isActive: true,
+    startsAt: isoDaysAgo(20),
+    expiresAt: isoDaysAgo(-2), // Expiring within 72h highlight
+    usageLimit: 100,
+    perUserLimit: 2
+  },
+  {
+    code: 'FESTIVE20',
+    description: 'Bridal & Festive Vault — 20% Off Up to ₹3,000 on Orders Above ₹9,999',
+    discountType: 'percentage',
+    discountValue: 20,
+    minOrderValue: 9999,
+    maxDiscount: 3000,
+    applicableCategories: ['fashion', 'jewellery'],
+    isActive: true,
+    startsAt: isoDaysAgo(15),
+    expiresAt: isoDaysAgo(-30),
+    usageLimit: 80,
+    perUserLimit: 1
+  },
+  {
+    code: 'SILK750',
+    description: 'Handloom & Jewellery Credit — Flat ₹750 Off Orders Above ₹3,999',
+    discountType: 'fixed',
+    discountValue: 750,
+    minOrderValue: 3999,
+    maxDiscount: null,
+    applicableCategories: ['fashion', 'jewellery', 'home'],
+    isActive: true,
+    startsAt: isoDaysAgo(10),
+    expiresAt: isoDaysAgo(-75),
+    usageLimit: 120,
+    perUserLimit: 2
+  }
+];
+
+for (const c of couponSpecs) {
+  const usedCount = couponUsageTotals.get(c.code) || 0;
+  const payload = {
+    code: c.code,
+    description: c.description,
+    discountType: c.discountType,
+    discountValue: c.discountValue,
+    minOrderValue: c.minOrderValue,
+    ...(c.maxDiscount ? { maxDiscount: c.maxDiscount } : {}),
+    applicableCategories: c.applicableCategories,
+    isActive: c.isActive,
+    startsAt: c.startsAt,
+    expiresAt: c.expiresAt,
+    usageLimit: c.usageLimit,
+    perUserLimit: c.perUserLimit
+  };
+  db.prepare(`
+    INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(code) DO UPDATE SET
+      data_json = excluded.data_json,
+      is_active = excluded.is_active,
+      starts_at = excluded.starts_at,
+      expires_at = excluded.expires_at,
+      usage_limit = excluded.usage_limit,
+      per_user_limit = excluded.per_user_limit,
+      used_count = excluded.used_count,
+      updated_at = excluded.updated_at
+  `).run(c.code, JSON.stringify(payload), c.isActive ? 1 : 0, c.startsAt, c.expiresAt, c.usageLimit, c.perUserLimit, usedCount, isoDaysAgo(60), isoDaysAgo(0));
 }
 
 // Cancellation Requests
@@ -632,10 +911,15 @@ db.prepare(`
   VALUES (?, ?, ?, ?, 'approved', 'Approved prior to atelier dispatch', ?, ?)
 `).run('cancel-qa-9007', 'VY-2026-9007', 'qa-cust-vikram', 'Requested alternative gift shade.', isoDaysAgo(6, 10), isoDaysAgo(6, 12));
 
-// Return Requests & Return Items
+// 6 Return Requests covering pending, approved, in_transit, received, inspected (refund pending), refunded, rejected
+// Clean prior QA returns for deterministic idempotent re-run
+db.prepare("DELETE FROM refund_records WHERE id LIKE 'REF-QA-%'").run();
+db.prepare("DELETE FROM return_items WHERE return_id LIKE 'RET-QA-%'").run();
+db.prepare("DELETE FROM return_requests WHERE id LIKE 'RET-QA-%'").run();
+
 const ret1Amount = prodMeta(p1).unitPrice;
 db.prepare(`
-  INSERT OR REPLACE INTO return_requests (
+  INSERT INTO return_requests (
     id, order_id, user_id, status, reason, description, admin_notes,
     return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
     timeline_json, created_at, updated_at, approved_at, received_at, inspected_at
@@ -644,14 +928,15 @@ db.prepare(`
   'RET-QA-2026-01',
   'VY-2026-9002',
   'qa-cust-kavya',
-  'Requesting exchange/refund as heirloom bangle size ran slightly snug.',
-  'Seal verified intact during QA inspection.',
+  'Requesting refund as heirloom bangle size ran slightly snug (DEMO).',
+  'Seal verified intact during QA inspection. Approved for refund payout.',
   isoDaysAgo(3),
   isoDaysAgo(-4),
   ret1Amount,
   JSON.stringify([
-    { status: 'pending', timestamp: isoDaysAgo(2, 10), note: 'Customer requested return', updatedBy: 'Kavya Iyer' },
-    { status: 'approved', timestamp: isoDaysAgo(2, 13), note: 'Pickup scheduled via Delhivery', updatedBy: 'Priya Sharma' },
+    { status: 'pending', timestamp: isoDaysAgo(2, 10), note: 'Customer requested return', updatedBy: 'Kavya Iyer (DEMO)' },
+    { status: 'approved', timestamp: isoDaysAgo(2, 13), note: 'Pickup scheduled via Delhivery Air', updatedBy: 'Priya Sharma' },
+    { status: 'in_transit', timestamp: isoDaysAgo(2, 17), note: 'Courier picked up reverse parcel', updatedBy: 'Priya Sharma' },
     { status: 'received', timestamp: isoDaysAgo(1, 12), note: 'Received at Pune inspection hub', updatedBy: 'Arjun Mehta' },
     { status: 'inspected', timestamp: isoDaysAgo(1, 16), note: 'Unworn & packaging intact — restockable', updatedBy: 'Arjun Mehta' }
   ]),
@@ -661,9 +946,8 @@ db.prepare(`
   isoDaysAgo(1, 12),
   isoDaysAgo(1, 16)
 );
-
 db.prepare(`
-  INSERT OR REPLACE INTO return_items (
+  INSERT INTO return_items (
     id, return_id, order_id, product_id, product_name, sku, unit_price,
     ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
     inspection_status, restocked, restocked_at, inspected_by
@@ -672,7 +956,7 @@ db.prepare(`
 
 const ret2Amount = prodMeta(p0).unitPrice;
 db.prepare(`
-  INSERT OR REPLACE INTO return_requests (
+  INSERT INTO return_requests (
     id, order_id, user_id, status, reason, description, admin_notes,
     return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
     timeline_json, created_at, updated_at
@@ -681,30 +965,200 @@ db.prepare(`
   'RET-QA-2026-02',
   'VY-2026-9001',
   'qa-cust-ananya',
-  'Outer velvet presentation clasp arrived with a minor transit dent; creation itself is lovely.',
+  'Outer velvet presentation clasp arrived with a minor transit dent (DEMO).',
   isoDaysAgo(2),
   isoDaysAgo(-5),
   ret2Amount,
-  JSON.stringify([{ status: 'pending', timestamp: isoDaysAgo(1, 9), note: 'Return request logged', updatedBy: 'Ananya Deshmukh' }]),
+  JSON.stringify([{ status: 'pending', timestamp: isoDaysAgo(1, 9), note: 'Return request logged by patron', updatedBy: 'Ananya Deshmukh (DEMO)' }]),
   isoDaysAgo(1, 9),
   isoDaysAgo(1, 9)
 );
-
 db.prepare(`
-  INSERT OR REPLACE INTO return_items (
+  INSERT INTO return_items (
     id, return_id, order_id, product_id, product_name, sku, unit_price,
     ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
     inspection_status
   ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
 `).run('RI-QA-02', 'RET-QA-2026-02', 'VY-2026-9001', p0.id, p0.name, p0.sku || '', ret2Amount);
 
-// QA Manual Refunds only (non-settled QA workflow records — never inventing fake completed Razorpay payments/refunds)
+const ret3Amount = prodMeta(p5).unitPrice;
 db.prepare(`
-  INSERT OR REPLACE INTO refund_records (
+  INSERT INTO return_requests (
+    id, order_id, user_id, status, reason, description, admin_notes,
+    return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
+    timeline_json, created_at, updated_at, approved_at
+  ) VALUES (?, ?, ?, 'approved', 'wrong_item', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
+`).run(
+  'RET-QA-2026-03',
+  'VY-2026-9001',
+  'qa-cust-ananya',
+  'Received UK 5 instead of UK 6 juttis (DEMO).',
+  'Reverse pickup scheduled for tomorrow morning slot.',
+  isoDaysAgo(2),
+  isoDaysAgo(-5),
+  ret3Amount,
+  JSON.stringify([
+    { status: 'pending', timestamp: isoDaysAgo(2, 11), note: 'Return requested for size exchange', updatedBy: 'Ananya Deshmukh (DEMO)' },
+    { status: 'approved', timestamp: isoDaysAgo(1, 15), note: 'Approved — BlueDart Reverse pickup assigned', updatedBy: 'Priya Sharma' }
+  ]),
+  isoDaysAgo(2, 11),
+  isoDaysAgo(1, 15),
+  isoDaysAgo(1, 15)
+);
+db.prepare(`
+  INSERT INTO return_items (
+    id, return_id, order_id, product_id, product_name, sku, unit_price,
+    ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
+    inspection_status
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+`).run('RI-QA-03', 'RET-QA-2026-03', 'VY-2026-9001', p5.id, p5.name, p5.sku || '', ret3Amount);
+
+const ret4Amount = prodMeta(p6).unitPrice;
+db.prepare(`
+  INSERT INTO return_requests (
+    id, order_id, user_id, status, reason, description, admin_notes,
+    return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
+    timeline_json, created_at, updated_at, approved_at
+  ) VALUES (?, ?, ?, 'in_transit', 'defective', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
+`).run(
+  'RET-QA-2026-04',
+  'VY-2026-9008',
+  'qa-cust-tara',
+  'One brass clasp latch on gift box feels loose (DEMO).',
+  'Picked up from Jaipur — in transit to Pune studio.',
+  isoDaysAgo(10),
+  isoDaysAgo(-2),
+  ret4Amount,
+  JSON.stringify([
+    { status: 'pending', timestamp: isoDaysAgo(4, 10), note: 'Return requested', updatedBy: 'Tara Singhania (DEMO)' },
+    { status: 'approved', timestamp: isoDaysAgo(3, 14), note: 'Pickup approved', updatedBy: 'Priya Sharma' },
+    { status: 'in_transit', timestamp: isoDaysAgo(1, 18), note: 'Reverse courier AWB RVP-992014IN in transit', updatedBy: 'Priya Sharma' }
+  ]),
+  isoDaysAgo(4, 10),
+  isoDaysAgo(1, 18),
+  isoDaysAgo(3, 14)
+);
+db.prepare(`
+  INSERT INTO return_items (
+    id, return_id, order_id, product_id, product_name, sku, unit_price,
+    ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
+    inspection_status
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 0, 0, 0, 'pending_inspection')
+`).run('RI-QA-04', 'RET-QA-2026-04', 'VY-2026-9008', p6.id, p6.name, p6.sku || '', ret4Amount);
+
+const ret5Amount = prodMeta(p1).unitPrice;
+db.prepare(`
+  INSERT INTO return_requests (
+    id, order_id, user_id, status, reason, description, admin_notes,
+    return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
+    timeline_json, created_at, updated_at, approved_at, received_at
+  ) VALUES (?, ?, ?, 'received', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+`).run(
+  'RET-QA-2026-05',
+  'VY-2026-9008',
+  'qa-cust-tara',
+  'Preferred emerald stone tint over ruby motif (DEMO).',
+  'Parcel reached Pune warehouse desk; queued for QC sign-off.',
+  isoDaysAgo(10),
+  isoDaysAgo(-2),
+  ret5Amount,
+  JSON.stringify([
+    { status: 'pending', timestamp: isoDaysAgo(5, 10), note: 'Return requested', updatedBy: 'Tara Singhania (DEMO)' },
+    { status: 'approved', timestamp: isoDaysAgo(4, 11), note: 'Approved for pickup', updatedBy: 'Neha Joshi' },
+    { status: 'in_transit', timestamp: isoDaysAgo(3, 15), note: 'Parcel picked up from Jaipur', updatedBy: 'Priya Sharma' },
+    { status: 'received', timestamp: isoDaysAgo(0, 11), note: 'Checked in at Pune warehouse receiving dock', updatedBy: 'Arjun Mehta' }
+  ]),
+  isoDaysAgo(5, 10),
+  isoDaysAgo(0, 11),
+  isoDaysAgo(4, 11),
+  isoDaysAgo(0, 11)
+);
+db.prepare(`
+  INSERT INTO return_items (
+    id, return_id, order_id, product_id, product_name, sku, unit_price,
+    ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
+    inspection_status
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+`).run('RI-QA-05', 'RET-QA-2026-05', 'VY-2026-9008', p1.id, p1.name, p1.sku || '', ret5Amount);
+
+const ret6Amount = prodMeta(p2).unitPrice;
+db.prepare(`
+  INSERT INTO return_requests (
+    id, order_id, user_id, status, reason, description, admin_notes,
+    return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
+    timeline_json, created_at, updated_at, approved_at, received_at, inspected_at, refunded_at
+  ) VALUES (?, ?, ?, 'refunded', 'damaged', ?, ?, 7, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`).run(
+  'RET-QA-2026-06',
+  'VY-2026-8901',
+  'qa-cust-ishaan',
+  'Inner brass rim showed transit dent on delivery (DEMO).',
+  'Damage confirmed during QC; held from sellable inventory and refunded via NEFT.',
+  isoDaysAgo(37),
+  isoDaysAgo(30),
+  ret6Amount,
+  ret6Amount,
+  JSON.stringify([
+    { status: 'pending', timestamp: isoDaysAgo(36, 10), note: 'Customer logged transit damage', updatedBy: 'Ishaan Sen (DEMO)' },
+    { status: 'approved', timestamp: isoDaysAgo(36, 12), note: 'Approved reverse logistics', updatedBy: 'Priya Sharma' },
+    { status: 'received', timestamp: isoDaysAgo(34, 14), note: 'Received at Pune inspection bay', updatedBy: 'Arjun Mehta' },
+    { status: 'inspected', timestamp: isoDaysAgo(34, 16), note: '1 unit damaged — held out of stock', updatedBy: 'Arjun Mehta' },
+    { status: 'refunded', timestamp: isoDaysAgo(33, 11), note: `Full refund completed · #REF-QA-03 (₹${ret6Amount.toLocaleString('en-IN')})`, updatedBy: 'Priya Sharma' }
+  ]),
+  isoDaysAgo(36, 10),
+  isoDaysAgo(33, 11),
+  isoDaysAgo(36, 12),
+  isoDaysAgo(34, 14),
+  isoDaysAgo(34, 16),
+  isoDaysAgo(33, 11)
+);
+db.prepare(`
+  INSERT INTO return_items (
+    id, return_id, order_id, product_id, product_name, sku, unit_price,
+    ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
+    inspection_status, restocked, inspected_by
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 0, 1, 'inspected', 0, 'Arjun Mehta')
+`).run('RI-QA-06', 'RET-QA-2026-06', 'VY-2026-8901', p2.id, p2.name, p2.sku || '', ret6Amount);
+
+const ret7Amount = prodMeta(p3).unitPrice;
+db.prepare(`
+  INSERT INTO return_requests (
+    id, order_id, user_id, status, reason, description, admin_notes,
+    return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
+    timeline_json, created_at, updated_at, rejected_at
+  ) VALUES (?, ?, ?, 'rejected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
+`).run(
+  'RET-QA-2026-07',
+  'VY-2026-8902',
+  'qa-cust-ananya',
+  'Opened serum seal after trying scent profile (DEMO).',
+  'Botanical apothecary seal broken; ineligible under hygiene policy.',
+  isoDaysAgo(70),
+  isoDaysAgo(63),
+  ret7Amount,
+  JSON.stringify([
+    { status: 'pending', timestamp: isoDaysAgo(68, 9), note: 'Return requested', updatedBy: 'Ananya Deshmukh (DEMO)' },
+    { status: 'rejected', timestamp: isoDaysAgo(67, 15), note: 'Rejected: botanical apothecary seal was broken after delivery.', updatedBy: 'Neha Joshi' }
+  ]),
+  isoDaysAgo(68, 9),
+  isoDaysAgo(67, 15),
+  isoDaysAgo(67, 15)
+);
+db.prepare(`
+  INSERT INTO return_items (
+    id, return_id, order_id, product_id, product_name, sku, unit_price,
+    ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
+    inspection_status
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+`).run('RI-QA-07', 'RET-QA-2026-07', 'VY-2026-8902', p3.id, p3.name, p3.sku || '', ret7Amount);
+
+// 4 DEMO Refund records (manual/synthetic DB records only — never calling live Razorpay)
+db.prepare(`
+  INSERT INTO refund_records (
     id, order_id, return_id, user_id, method, status, amount, currency,
     payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
     notes, processed_by, created_at, updated_at, completed_at
-  ) VALUES (?, ?, ?, ?, 'manual_cod', 'pending', ?, 'INR', '', '', '', 'QA-MANUAL-REF-9002', ?, ?, ?, ?, ?, NULL)
+  ) VALUES (?, ?, ?, ?, 'manual_cod', 'pending', ?, 'INR', '', '', '', 'DEMO-MANUAL-REF-9002', ?, ?, ?, ?, ?, NULL)
 `).run(
   'REF-QA-01',
   'VY-2026-9002',
@@ -712,41 +1166,88 @@ db.prepare(`
   'qa-cust-kavya',
   ret1Amount,
   'qa-seed-refund-01',
-  'QA COD return awaiting manual UPI/NEFT settlement confirmation',
+  'DEMO COD return awaiting manual UPI/NEFT settlement confirmation',
   'Priya Sharma',
   isoDaysAgo(1, 17),
   isoDaysAgo(1, 17)
 );
 
 db.prepare(`
-  INSERT OR REPLACE INTO refund_records (
+  INSERT INTO refund_records (
     id, order_id, return_id, user_id, method, status, amount, currency,
     payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
     notes, processed_by, created_at, updated_at, completed_at
-  ) VALUES (?, ?, NULL, ?, 'manual_bank', 'failed', 1200, 'INR', '', '', 'retry_required', 'QA-NEFT-SEED-9007', ?, ?, ?, ?, ?, NULL)
+  ) VALUES (?, ?, NULL, ?, 'manual_bank', 'failed', 1200, 'INR', '', '', 'retry_required', 'DEMO-NEFT-SEED-9007', ?, ?, ?, ?, ?, NULL)
 `).run(
   'REF-QA-02',
   'VY-2026-9007',
   'qa-cust-vikram',
   'qa-seed-refund-02',
-  'QA manual NEFT retry test case (non-live, simulated beneficiary mismatch)',
+  'DEMO manual NEFT retry test case (simulated IFSC mismatch)',
   'Priya Sharma',
   isoDaysAgo(5, 14),
   isoDaysAgo(4, 11)
 );
 
-// Product Reviews across all 4 moderation states
+db.prepare(`
+  INSERT INTO refund_records (
+    id, order_id, return_id, user_id, method, status, amount, currency,
+    payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
+    notes, processed_by, created_at, updated_at, completed_at
+  ) VALUES (?, ?, ?, ?, 'manual_bank', 'manually_completed', ?, 'INR', '', '', 'settled', 'DEMO-UTR-8901442', ?, ?, ?, ?, ?, ?)
+`).run(
+  'REF-QA-03',
+  'VY-2026-8901',
+  'RET-QA-2026-06',
+  'qa-cust-ishaan',
+  ret6Amount,
+  'qa-seed-refund-03',
+  'DEMO bank transfer settled cleanly after transit damage inspection',
+  'Priya Sharma',
+  isoDaysAgo(34, 17),
+  isoDaysAgo(33, 11),
+  isoDaysAgo(33, 11)
+);
+
+db.prepare(`
+  INSERT INTO refund_records (
+    id, order_id, return_id, user_id, method, status, amount, currency,
+    payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
+    notes, processed_by, created_at, updated_at, completed_at
+  ) VALUES (?, ?, NULL, ?, 'manual_bank', 'processing', ?, 'INR', '', '', 'queued', 'DEMO-COURTESY-8902', ?, ?, ?, ?, ?, NULL)
+`).run(
+  'REF-QA-04',
+  'VY-2026-8902',
+  'qa-cust-ananya',
+  Math.min(750, prodMeta(p6).unitPrice),
+  'qa-seed-refund-04',
+  'DEMO partial goodwill credit queued in banking batch',
+  'Priya Sharma',
+  isoDaysAgo(2, 16),
+  isoDaysAgo(1, 10)
+);
+
+// Track which (userId, productId) pairs are genuinely in DELIVERED orders for strict verified_purchase integrity
+const deliveredPairs = new Set();
+for (const ord of qaOrders) {
+  if (ord.status === 'delivered') {
+    for (const item of ord.items) {
+      deliveredPairs.add(`${ord.user.id}::${item.productId}`);
+    }
+  }
+}
+
+// 13 clearly identified DEMO Reviews across all 4 moderation states; verified ONLY when deliveredPairs matches
 const qaReviews = [
   {
     id: 'rev-qa-01',
     productId: p0.id,
     userId: 'qa-cust-ananya',
-    userName: 'Ananya Deshmukh',
+    userName: 'Ananya Deshmukh (DEMO)',
     userCity: 'Pune, Maharashtra',
     rating: 5,
     title: 'Heirloom silk sheen & museum-grade zari detailing',
     comment: 'Wore this to an evening sangeet in Pune and the drape looked extraordinary under warm chandelier light. Arrived in protective muslin with authenticity seal.',
-    verified: 1,
     helpful: 14,
     status: 'approved',
     note: 'Verified delivered order patron',
@@ -756,12 +1257,11 @@ const qaReviews = [
     id: 'rev-qa-02',
     productId: p1.id,
     userId: 'qa-cust-kavya',
-    userName: 'Kavya Iyer',
+    userName: 'Kavya Iyer (DEMO)',
     userCity: 'Chennai, Tamil Nadu',
     rating: 5,
     title: 'Exquisite craftsmanship, regal weight and clasp finish',
     comment: 'The meenakari reverse detailing and secure clasp make this feel truly artisanal. Packaging in Chennai arrived untouched.',
-    verified: 1,
     helpful: 9,
     status: 'approved',
     note: '',
@@ -770,69 +1270,168 @@ const qaReviews = [
   {
     id: 'rev-qa-03',
     productId: p2.id,
-    userId: 'qa-cust-rohan',
-    userName: 'Rohan Kulkarni',
-    userCity: 'Bengaluru, Karnataka',
-    rating: 4,
-    title: 'Rich tonal warmth and swift concierge updates',
-    comment: 'Gifted for an anniversary in Bengaluru. Finishing is refined and the gift wrap note card felt genuinely bespoke.',
-    verified: 0,
-    helpful: 3,
-    status: 'pending',
-    note: '',
-    daysAgo: 1
+    userId: 'qa-cust-ishaan',
+    userName: 'Ishaan Sen (DEMO)',
+    userCity: 'Kolkata, West Bengal',
+    rating: 5,
+    title: 'Warm hand-hammered brass tone for the foyer console',
+    comment: 'Substantial gauge metal and subtle antiqued sheen. Concierge team handled follow-up smoothly in Kolkata.',
+    helpful: 7,
+    status: 'approved',
+    note: 'Verified delivered patron review',
+    daysAgo: 12
   },
   {
     id: 'rev-qa-04',
     productId: p3.id,
-    userId: 'qa-cust-meera',
-    userName: 'Meera Nair',
-    userCity: 'Kochi, Kerala',
+    userId: 'qa-cust-ananya',
+    userName: 'Ananya Deshmukh (DEMO)',
+    userCity: 'Pune, Maharashtra',
     rating: 5,
-    title: 'Subtle aroma and luminous texture from day one',
-    comment: 'Gentle botanical formulation packaged cleanly in amber glass. Ideal for humid coastal weather in Kochi.',
-    verified: 0,
-    helpful: 5,
-    status: 'pending',
-    note: 'Awaiting concierge check',
-    daysAgo: 0
+    title: 'Luminous botanical texture with delicate saffron notes',
+    comment: 'Amber glass apothecary bottle keeps the elixir fresh and absorbs effortlessly without residue.',
+    helpful: 6,
+    status: 'approved',
+    note: 'Verified delivered order patron',
+    daysAgo: 19
   },
   {
     id: 'rev-qa-05',
+    productId: p5.id,
+    userId: 'qa-cust-ananya',
+    userName: 'Ananya Deshmukh (DEMO)',
+    userCity: 'Pune, Maharashtra',
+    rating: 4,
+    title: 'Supple cushioning and refined zardozi motif',
+    comment: 'Comfortable for hours of wedding festivities right out of the silk dust bag.',
+    helpful: 5,
+    status: 'approved',
+    note: '',
+    daysAgo: 1
+  },
+  {
+    id: 'rev-qa-06',
+    productId: p6.id,
+    userId: 'qa-cust-tara',
+    userName: 'Tara Singhania (DEMO)',
+    userCity: 'Jaipur, Rajasthan',
+    rating: 5,
+    title: 'Trousseau gifting presentation felt genuinely ceremonial',
+    comment: 'Ordered two hampers for family celebrations in Jaipur; ribboning and calligraphy cards elevated every piece.',
+    helpful: 11,
+    status: 'approved',
+    note: 'Verified delivered order patron',
+    daysAgo: 7
+  },
+  {
+    id: 'rev-qa-07',
+    productId: p2.id,
+    userId: 'qa-cust-rohan',
+    userName: 'Rohan Kulkarni (DEMO)',
+    userCity: 'Bengaluru, Karnataka',
+    rating: 4,
+    title: 'Rich tonal warmth while awaiting delivery',
+    comment: 'Tracking shows out for delivery today in Bengaluru — excited to style it for the evening reception.',
+    helpful: 3,
+    status: 'pending',
+    note: 'Awaiting moderation check',
+    daysAgo: 1
+  },
+  {
+    id: 'rev-qa-08',
+    productId: p3.id,
+    userId: 'qa-cust-meera',
+    userName: 'Meera Nair (DEMO)',
+    userCity: 'Kochi, Kerala',
+    rating: 5,
+    title: 'Subtle aroma and pure ingredient sourcing',
+    comment: 'Tested a sample vial in Kochi humidity and immediately ordered the full atelier presentation.',
+    helpful: 4,
+    status: 'pending',
+    note: 'Awaiting concierge approval',
+    daysAgo: 0
+  },
+  {
+    id: 'rev-qa-09',
+    productId: p7.id,
+    userId: 'qa-cust-siddharth',
+    userName: 'Siddharth Malhotra (DEMO)',
+    userCity: 'Mumbai, Maharashtra',
+    rating: 4,
+    title: 'Calm evening ritual blend for travel recovery',
+    comment: 'Sampled this at the Mumbai trunk show and appreciated the clean herbal finish.',
+    helpful: 2,
+    status: 'pending',
+    note: '',
+    daysAgo: 2
+  },
+  {
+    id: 'rev-qa-10',
     productId: p4.id,
     userId: 'qa-cust-vikram',
-    userName: 'Vikramaditya Rao',
+    userName: 'Vikramaditya Rao (DEMO)',
     userCity: 'New Delhi, Delhi',
     rating: 2,
-    title: 'Box scuffed in transit before gifting',
-    comment: 'Creation inside was fine but outer courier box arrived scuffed, so paused before deciding.',
-    verified: 0,
+    title: 'Outer courier sleeve scuffed before gifting',
+    comment: 'Acoustic unit sounded rich when demoed, though an outer gift sleeve arrived creased.',
     helpful: 0,
     status: 'hidden',
     note: 'Hidden while customer support replaces presentation sleeve',
     daysAgo: 4
   },
   {
-    id: 'rev-qa-06',
-    productId: p0.id,
-    userId: null,
-    userName: 'Guest Collector',
+    id: 'rev-qa-11',
+    productId: p1.id,
+    userId: 'qa-cust-tara',
+    userName: 'Tara Singhania (DEMO)',
     userCity: 'Jaipur, Rajasthan',
     rating: 3,
-    title: 'Promotional link test entry',
-    comment: 'Review withheld automatically because promotional spam URLs are disallowed.',
-    verified: 0,
+    title: 'Awaiting shade exchange confirmation',
+    comment: 'Holding public review while atelier inspects emerald vs ruby motif return.',
+    helpful: 1,
+    status: 'hidden',
+    note: 'Hidden temporarily during active return inspection',
+    daysAgo: 2
+  },
+  {
+    id: 'rev-qa-12',
+    productId: p0.id,
+    userId: null,
+    userName: 'Guest Collector (DEMO)',
+    userCity: 'Jaipur, Rajasthan',
+    rating: 1,
+    title: 'External coupon spam link test entry',
+    comment: 'Rejected automatically because external promotional links are prohibited.',
     helpful: 0,
     status: 'rejected',
     note: 'Rejected during editorial guideline screen',
     daysAgo: 5
+  },
+  {
+    id: 'rev-qa-13',
+    productId: p6.id,
+    userId: null,
+    userName: 'Unverified Visitor (DEMO)',
+    userCity: 'Surat, Gujarat',
+    rating: 2,
+    title: 'Off-topic advertisement submission',
+    comment: 'Removed from storefront visibility for violating community guidelines.',
+    helpful: 0,
+    status: 'rejected',
+    note: 'Rejected: promotional content',
+    daysAgo: 9
   }
 ];
 
+db.prepare("DELETE FROM product_reviews WHERE id LIKE 'rev-qa-%'").run();
+const reviewedProductIds = new Set();
+
 for (const rev of qaReviews) {
   const ts = isoDaysAgo(rev.daysAgo, 14);
+  const isVerified = rev.userId && deliveredPairs.has(`${rev.userId}::${rev.productId}`) ? 1 : 0;
+  reviewedProductIds.add(rev.productId);
   db.prepare(`
-    INSERT OR REPLACE INTO product_reviews (
+    INSERT INTO product_reviews (
       id, product_id, user_id, user_name, user_city, rating, title, comment,
       verified_purchase, helpful_count, status, admin_note, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -845,7 +1444,7 @@ for (const rev of qaReviews) {
     rev.rating,
     rev.title,
     rev.comment,
-    rev.verified,
+    isVerified,
     rev.helpful,
     rev.status,
     rev.note,
@@ -854,13 +1453,34 @@ for (const rev of qaReviews) {
   );
 }
 
-// Inventory Logs
+// Re-sync rating/reviewCount on reviewed products from approved DB reviews + existing seed reviews
+for (const productId of reviewedProductIds) {
+  const row = db.prepare('SELECT data_json FROM products WHERE id = ?').get(productId);
+  if (!row) continue;
+  const parsed = JSON.parse(row.data_json);
+  const approvedDb = db.prepare("SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'").all(productId);
+  if (approvedDb.length > 0) {
+    const dbIds = new Set(approvedDb.map((r) => r.id));
+    const seedRatings = (parsed.reviews || []).filter((r) => !dbIds.has(r.id)).map((r) => Number(r.rating || 5));
+    const combined = [...seedRatings, ...approvedDb.map((r) => Number(r.rating))];
+    parsed.rating = Number((combined.reduce((s, v) => s + v, 0) / combined.length).toFixed(1));
+    parsed.reviewCount = combined.length;
+    db.prepare('UPDATE products SET data_json = ? WHERE id = ?').run(JSON.stringify(parsed), productId);
+  }
+}
+
+// Inventory Logs (10 records across reasons)
 const invEntries = [
   { id: 'inv-qa-1', prod: p0, prev: 24, adj: -1, next: 23, reason: 'order_sale', note: 'Order #VY-2026-9001', days: 5 },
   { id: 'inv-qa-2', prod: p3, prev: 12, adj: -8, next: 4, reason: 'correction', note: 'Atelier boutique display allocation', days: 2 },
   { id: 'inv-qa-3', prod: p4, prev: 10, adj: -8, next: 2, reason: 'damaged', note: 'Quality control reserve adjustment', days: 1 },
   { id: 'inv-qa-4', prod: p1, prev: 19, adj: 1, next: 20, reason: 'return_restock', note: 'Return RET-QA-2026-01 passed inspection', days: 1 },
-  ...(pOut ? [{ id: 'inv-qa-5', prod: pOut, prev: 5, adj: -5, next: 0, reason: 'order_sale', note: 'Seasonal showcase sell-out', days: 3 }] : [])
+  { id: 'inv-qa-5', prod: p5, prev: 9, adj: -4, next: 5, reason: 'order_sale', note: 'Wedding showcase pre-allocation', days: 3 },
+  { id: 'inv-qa-6', prod: p2, prev: 14, adj: 4, next: 18, reason: 'restock', note: 'Moradabad brass atelier batch replenishment', days: 6 },
+  { id: 'inv-qa-7', prod: p6, prev: 20, adj: -2, next: 18, reason: 'order_sale', note: 'Order #VY-2026-9008 hamper dispatch', days: 14 },
+  { id: 'inv-qa-8', prod: p7, prev: 15, adj: -1, next: 14, reason: 'order_sale', note: 'Order #VY-2026-9003 dispatch', days: 3 },
+  { id: 'inv-qa-9', prod: p2, prev: 18, adj: -1, next: 17, reason: 'damaged', note: 'Return RET-QA-2026-06 damaged brass rim quarantine', days: 34 },
+  ...(pOut ? [{ id: 'inv-qa-10', prod: pOut, prev: 5, adj: -5, next: 0, reason: 'order_sale', note: 'Seasonal showcase sell-out', days: 3 }] : [])
 ];
 for (const entry of invEntries) {
   db.prepare(`
@@ -870,12 +1490,13 @@ for (const entry of invEntries) {
   `).run(entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, isoDaysAgo(entry.days));
 }
 
-// Loyalty Ledger (includes issued points + one QA redemption so Points Redeemed is populated)
+// Loyalty Ledger
 const loyaltyEntries = [
   { id: 'loy-qa-1', userId: 'qa-cust-ananya', delta: 450, balance: 1840, reason: 'order_reward', note: 'VY-2026-9001 couture bonus points', days: 5 },
   { id: 'loy-qa-2', userId: 'qa-cust-kavya', delta: 600, balance: 2450, reason: 'tier_upgrade', note: 'Platinum Inner Circle welcome privilege', days: 7 },
   { id: 'loy-qa-3', userId: 'qa-cust-rohan', delta: 220, balance: 920, reason: 'concierge_bonus', note: 'Bengaluru Diwali showcase bonus', days: 3 },
-  { id: 'loy-qa-4', userId: 'qa-cust-meera', delta: -250, balance: 640, reason: 'reward_redemption', note: 'Complimentary silk monogram gift sleeve privilege', days: 2 }
+  { id: 'loy-qa-4', userId: 'qa-cust-meera', delta: -250, balance: 640, reason: 'reward_redemption', note: 'Complimentary silk monogram gift sleeve privilege', days: 2 },
+  { id: 'loy-qa-5', userId: 'qa-cust-tara', delta: 520, balance: 1560, reason: 'order_reward', note: 'VY-2026-9008 bridal jewellery milestone', days: 10 }
 ];
 for (const loy of loyaltyEntries) {
   db.prepare(`
@@ -888,7 +1509,7 @@ for (const loy of loyaltyEntries) {
 const inquiries = [
   {
     id: 'inq-qa-1',
-    name: 'Ananya Deshmukh',
+    name: 'Ananya Deshmukh (DEMO)',
     email: 'ananya.qa@vyora.invalid',
     subject: 'Custom blouse tailoring consultation for wedding trousseau',
     message: 'Would like guidance on matching brocade drape measurements for order VY-2026-9001.',
@@ -897,7 +1518,7 @@ const inquiries = [
   },
   {
     id: 'inq-qa-2',
-    name: 'Rohan Kulkarni',
+    name: 'Rohan Kulkarni (DEMO)',
     email: 'rohan.qa@vyora.invalid',
     subject: 'Bespoke corporate Diwali brass hampers (25 units)',
     message: 'Checking lead time and monogramming options for Bengaluru leadership gifts.',
@@ -906,7 +1527,7 @@ const inquiries = [
   },
   {
     id: 'inq-qa-3',
-    name: 'Kavya Iyer',
+    name: 'Kavya Iyer (DEMO)',
     email: 'kavya.qa@vyora.invalid',
     subject: 'Authenticity certificate copy request',
     message: 'Kindly confirm certificate number for Chennai delivery.',
@@ -928,7 +1549,7 @@ const currentSnapshotGmv = qaOrders
     const subtotal = ord.items.reduce((s, item) => s + item.unitPrice * item.quantity, 0);
     return sum + Math.max(499, subtotal - (ord.discountAmount || 0));
   }, 0);
-const abandonedCartTotal = prodMeta(p1).unitPrice + prodMeta(p2).unitPrice * 2;
+const abandonedCartTotal = prodMeta(p1).unitPrice + prodMeta(p2).unitPrice * 2 + prodMeta(p0).unitPrice;
 db.prepare(`
   INSERT OR REPLACE INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
   VALUES (?, 'weekly', ?, 'devika.analyst.qa@vyora.invalid', ?)
@@ -936,7 +1557,7 @@ db.prepare(`
   'snap-qa-weekly-1',
   JSON.stringify({
     grossMerchandiseValue: currentSnapshotGmv,
-    repeatCustomerRate: 40,
+    repeatCustomerRate: 56,
     abandonedCartValue: abandonedCartTotal,
     topCategory: p1.category || 'jewellery'
   }),
@@ -947,16 +1568,32 @@ db.prepare(`
 const auditSeed = [
   { id: 'aud-qa-1', actorId: 'qa-staff-priya', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'shipment.updated', entity: 'order', targetId: 'VY-2026-9001', days: 2 },
   { id: 'aud-qa-2', actorId: 'qa-staff-arjun', actorName: 'Arjun Mehta', actorRole: 'inventory_manager', action: 'inventory.adjusted', entity: 'product', targetId: p3.id, days: 2 },
-  { id: 'aud-qa-3', actorId: 'qa-staff-neha', actorName: 'Neha Joshi', actorRole: 'customer_support', action: 'review.moderated', entity: 'product_review', targetId: 'rev-qa-05', days: 1 },
+  { id: 'aud-qa-3', actorId: 'qa-staff-neha', actorName: 'Neha Joshi', actorRole: 'customer_support', action: 'review.moderated', entity: 'product_review', targetId: 'rev-qa-10', days: 1 },
   { id: 'aud-qa-4', actorId: 'qa-staff-kabir', actorName: 'Kabir Verma', actorRole: 'content_manager', action: 'publish', entity: 'store_content', targetId: 'store_content', days: 1 },
   { id: 'aud-qa-5', actorId: 'qa-staff-devika', actorName: 'Devika Menon', actorRole: 'analyst', action: 'insights.snapshot_saved', entity: 'insight_snapshot', targetId: 'snap-qa-weekly-1', days: 1 },
-  { id: 'aud-qa-6', actorId: 'qa-staff-rahul', actorName: 'Rahul Verma', actorRole: 'admin', action: 'coupon.updated', entity: 'coupon', targetId: 'ATELIER1000', days: 1 }
+  { id: 'aud-qa-6', actorId: 'qa-staff-rahul', actorName: 'Rahul Verma', actorRole: 'admin', action: 'coupon.updated', entity: 'coupon', targetId: 'HERITAGE15', days: 1 },
+  { id: 'aud-qa-7', actorId: 'qa-staff-priya', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'return.status_updated', entity: 'return_request', targetId: 'RET-QA-2026-04', days: 1 },
+  { id: 'aud-qa-8', actorId: 'qa-staff-priya', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'refund.updated', entity: 'refund_record', targetId: 'REF-QA-03', days: 33 }
 ];
 for (const log of auditSeed) {
   db.prepare(`
     INSERT OR REPLACE INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
   `).run(log.id, log.actorId, log.actorName, log.actorRole, log.action, log.entity, log.targetId, JSON.stringify({ qaSeeded: true }), isoDaysAgo(log.days));
+}
+
+// Admin Notifications
+const notificationSeeds = [
+  { id: 'notif-qa-1', eventKey: 'qa:order:9006', type: 'new_order', severity: 'info', title: 'New Order #VY-2026-9006', message: 'Kavya Iyer (DEMO) placed a COD order.', targetTab: 'orders', entityId: 'VY-2026-9006', days: 0 },
+  { id: 'notif-qa-2', eventKey: 'qa:return:02', type: 'return_requested', severity: 'warning', title: 'Return Request RET-QA-2026-02', message: 'Ananya Deshmukh (DEMO) logged a return request for VY-2026-9001.', targetTab: 'returns', entityId: 'RET-QA-2026-02', days: 1 },
+  { id: 'notif-qa-3', eventKey: 'qa:refund:02', type: 'refund_status', severity: 'critical', title: 'Manual Refund Retry Required', message: 'REF-QA-02 for VY-2026-9007 failed simulated IFSC check.', targetTab: 'refunds', entityId: 'REF-QA-02', days: 4 },
+  { id: 'notif-qa-4', eventKey: 'qa:stock:low', type: 'low_stock', severity: 'warning', title: `Low Stock Alert: ${p4.name}`, message: 'Only 2 units remain below threshold (6).', targetTab: 'inventory', entityId: p4.id, days: 1 }
+];
+for (const n of notificationSeeds) {
+  db.prepare(`
+    INSERT OR IGNORE INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(n.id, n.eventKey, n.type, n.severity, n.title, n.message, n.targetTab, n.entityId, isoDaysAgo(n.days));
 }
 
 db.prepare(`
@@ -1001,7 +1638,7 @@ db.prepare(`
   ) VALUES (?, ?, 'refund_failed', 'refund', 'REF-QA-02', 'VY-2026-9007', '', ?, 'customer', 'whatsapp', 'failed', 2, 'QA test delivery failure — WhatsApp template retry demonstration', ?, ?)
 `).run('deliv-qa-2', 'qa:REF-QA-02:whatsapp', 'qa-cust-vikram', isoDaysAgo(4), isoDaysAgo(4));
 
-// Media Library Assets (real studio images copied into isolated media_assets)
+// Media Library Assets
 const jpegDimensions = (buf) => {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return { width: 1200, height: 800 };
   let offset = 2;
@@ -1166,7 +1803,6 @@ qaBanners.forEach((banner, idx) => {
   insertBanner.run(banner.id, idx, JSON.stringify(banner));
 });
 
-// CMS Store Content, Brand Story, and General Admin Settings
 const qaStoreContent = {
   about: {
     eyebrow: 'The Maison & The Mission',
@@ -1206,7 +1842,7 @@ const qaStoreContent = {
     shipping: {
       title: 'Insured Atelier Shipping Policy',
       summary: 'Complimentary white-glove shipping on orders above ₹1,999 with hub-to-door tracking.',
-      body: 'Orders are dispatched from our Pune, Maharashtra fulfillment studio via BlueDart Express, Delhivery Couture, and DTDC Priority.\n\nExpress metro orders ship within 24 business hours with full transit insurance.'
+      body: 'Orders are dispatched from our Pune, Maharashtra fulfillment studio via BlueDart Express, Delhivery Air, and DTDC Priority.\n\nExpress metro orders ship within 24 business hours with full transit insurance.'
     },
     returns: {
       title: '7-Day Returns & Inspection Policy',

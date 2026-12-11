@@ -471,6 +471,7 @@ export type ReturnReason =
 export type ReturnStatus =
   | 'pending'
   | 'approved'
+  | 'in_transit'
   | 'rejected'
   | 'received'
   | 'inspected'
@@ -551,6 +552,7 @@ export interface AdminReturnSummary {
     totalReturns: number;
     pendingReturns: number;
     approvedReturns: number;
+    inTransitReturns?: number;
     receivedReturns: number;
     inspectedReturns: number;
     refundedReturns: number;

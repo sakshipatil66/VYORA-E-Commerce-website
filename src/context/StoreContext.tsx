@@ -168,8 +168,8 @@ interface StoreContextType {
   setCurrentUser: (user: User | null) => void;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
-  authenticateUser: (mode: 'signin' | 'signup', values: {
-    name?: string; identity: string; email?: string; phone?: string; password: string;
+  authenticateUser: (mode: 'signin' | 'signup' | 'admin_setup', values: {
+    name?: string; identity: string; email?: string; phone?: string; password: string; setupToken?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
   updateUserAddresses: (addresses: Address[]) => Promise<boolean>;
@@ -850,13 +850,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const authenticateUser = async (
-    mode: 'signin' | 'signup',
-    values: { name?: string; identity: string; email?: string; phone?: string; password: string }
+    mode: 'signin' | 'signup' | 'admin_setup',
+    values: { name?: string; identity: string; email?: string; phone?: string; password: string; setupToken?: string }
   ) => {
     const guestCart = currentUser ? [] : cart;
-    const result = mode === 'signup'
-      ? await api.signup(values.name || '', values.email || '', values.phone || '', values.password)
-      : await api.login(values.identity, values.password);
+    const result = mode === 'admin_setup'
+      ? await api.adminSetup({
+          name: values.name || '',
+          email: values.email || values.identity,
+          phone: values.phone || '',
+          password: values.password,
+          ...(values.setupToken ? { setupToken: values.setupToken } : {})
+        })
+      : mode === 'signup'
+        ? await api.signup(values.name || '', values.email || '', values.phone || '', values.password)
+        : await api.login(values.identity, values.password);
     for (const item of guestCart) {
       try {
         await api.addCartItem(item.productId, item.quantity, item.selectedSize, item.selectedColor);
@@ -868,9 +876,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsAuthModalOpen(false);
     const nextPage =
       result.user.role === 'admin'
-        ? authReturnPage === 'checkout'
-          ? 'checkout'
-          : 'admin'
+        ? mode === 'admin_setup'
+          ? 'admin'
+          : authReturnPage === 'checkout'
+            ? 'checkout'
+            : 'admin'
         : authReturnPage || 'home';
     setActivePage(nextPage);
     setAuthReturnPage(null);
