@@ -17,15 +17,52 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 312,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree18.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree20.jpg?width=1200'
     ],
     primaryImage:
       'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree18.jpg?width=1200',
+    colorImages: {
+      'Crimson Sindoor':
+        'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'Royal Emerald':
+        'https://cdn.shopify.com/s/files/1/1224/2138/files/17DarkGreenPKSRoopaSonaGoldZariEmbossWeaveJaalSareeTILFI2279.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Crimson Sindoor':
+        'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree18.jpg?width=1200',
+      'Royal Emerald':
+        'https://cdn.shopify.com/s/files/1/1224/2138/files/17DarkGreenPKSRoopaSonaGoldZariEmbossWeaveJaalSareeTILFI2257.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Crimson Sindoor': [
+        'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree18.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree20.jpg?width=1200'
+      ],
+      'Royal Emerald': [
+        'https://cdn.shopify.com/s/files/1/1224/2138/files/17DarkGreenPKSRoopaSonaGoldZariEmbossWeaveJaalSareeTILFI2279.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/1224/2138/files/17DarkGreenPKSRoopaSonaGoldZariEmbossWeaveJaalSareeTILFI2257.jpg?width=1200'
+      ]
+    },
     badge: 'Silk Mark',
     sizes: ['Free Size (6.3m)'],
     colors: [
-      { name: 'Crimson Sindoor', hex: '#7A1438' },
-      { name: 'Royal Emerald', hex: '#115E59' }
+      {
+        name: 'Crimson Sindoor',
+        hex: '#7A1438',
+        image:
+          'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      },
+      {
+        name: 'Royal Emerald',
+        hex: '#115E59',
+        image:
+          'https://cdn.shopify.com/s/files/1/1224/2138/files/17DarkGreenPKSRoopaSonaGoldZariEmbossWeaveJaalSareeTILFI2279.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 18,
@@ -59,10 +96,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 248,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/SKAKJRD10056Red_Hera_PureKatanSilkKadwaGoldRoseBootaJanglaSaree15.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/SKAKJRD10056Red_Hera_PureKatanSilkKadwaGoldRoseBootaJanglaSaree70.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/SKAKJRD10056Red_Hera_PureKatanSilkKadwaGoldRoseBootaJanglaSaree69.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/SKAKJRD10056Red_Hera_PureKatanSilkKadwaGoldRoseBootaJanglaSaree16.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/SKAKJRD10056Red_Hera_PureKatanSilkKadwaGoldRoseBootaJanglaSaree15.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/1224/2138/products/SKAKJRD10056Red_Hera_PureKatanSilkKadwaGoldRoseBootaJanglaSaree70.jpg?width=1200',
     badge: 'Bestseller',
     sizes: ['Free Size (6.2m)'],
     colors: [{ name: 'Burgundy Wine', hex: '#5B112B' }],
@@ -96,15 +138,52 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 164,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/4_1880ab87-bb0f-47ee-9011-062c2f52c1e6.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/6_3f666fe8-73ef-46e6-85b5-f9dde91e292d.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/1_de75a08f-c5c2-4dfe-b0fa-8b4283cc3383.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/2_afcc4950-f108-4963-9e20-31a21795a85e.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/4_1880ab87-bb0f-47ee-9011-062c2f52c1e6.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/6_3f666fe8-73ef-46e6-85b5-f9dde91e292d.jpg?width=1200',
+    colorImages: {
+      'Ivory Champagne':
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/4_1880ab87-bb0f-47ee-9011-062c2f52c1e6.jpg?width=1200',
+      Rosewood:
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/1_de75a08f-c5c2-4dfe-b0fa-8b4283cc3383.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Ivory Champagne':
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/6_3f666fe8-73ef-46e6-85b5-f9dde91e292d.jpg?width=1200',
+      Rosewood:
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/2_afcc4950-f108-4963-9e20-31a21795a85e.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Ivory Champagne': [
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/4_1880ab87-bb0f-47ee-9011-062c2f52c1e6.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/6_3f666fe8-73ef-46e6-85b5-f9dde91e292d.jpg?width=1200'
+      ],
+      Rosewood: [
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/1_de75a08f-c5c2-4dfe-b0fa-8b4283cc3383.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/2542/7564/files/2_afcc4950-f108-4963-9e20-31a21795a85e.jpg?width=1200'
+      ]
+    },
     badge: 'Flash Vault',
     sizes: ['XS', 'S', 'M', 'L', 'XL'],
     colors: [
-      { name: 'Ivory Champagne', hex: '#E8DCC8' },
-      { name: 'Rosewood', hex: '#7A1438' }
+      {
+        name: 'Ivory Champagne',
+        hex: '#E8DCC8',
+        image:
+          'https://cdn.shopify.com/s/files/1/2542/7564/files/4_1880ab87-bb0f-47ee-9011-062c2f52c1e6.jpg?width=1200'
+      },
+      {
+        name: 'Rosewood',
+        hex: '#7A1438',
+        image:
+          'https://cdn.shopify.com/s/files/1/2542/7564/files/1_de75a08f-c5c2-4dfe-b0fa-8b4283cc3383.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 26,
@@ -135,10 +214,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 92,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/3_efd2de2d-6d00-4028-ada4-76c4aec272af.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/2_a972645b-7053-4a43-a8ec-08d1e9061e09.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/1_9b5cd805-7417-4f6d-9115-15a2b7c520fb.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/4_7858e465-e095-4859-a374-f521b65bee59.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/3_efd2de2d-6d00-4028-ada4-76c4aec272af.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/2542/7564/files/2_a972645b-7053-4a43-a8ec-08d1e9061e09.jpg?width=1200',
     badge: 'Couture',
     sizes: ['S', 'M', 'L', 'Custom Fit'],
     colors: [{ name: 'Garnet Red', hex: '#7F1D1D' }],
@@ -170,15 +254,52 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 118,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_3.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_2.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_4.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_3.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_2.jpg?width=1200',
+    colorImages: {
+      'Royal Ivory':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_3.jpg?width=1200',
+      'Midnight Wine':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_b392cb31-0b3a-4403-8f72-43706e3ea228.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Royal Ivory':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_2.jpg?width=1200',
+      'Midnight Wine':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_66a392b9-3af3-4fa3-b253-5c4b26de665a.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Royal Ivory': [
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_3.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_2.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_4.jpg?width=1200'
+      ],
+      'Midnight Wine': [
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_b392cb31-0b3a-4403-8f72-43706e3ea228.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_66a392b9-3af3-4fa3-b253-5c4b26de665a.jpg?width=1200'
+      ]
+    },
     badge: 'Mens Couture',
     sizes: ['38 (S)', '40 (M)', '42 (L)', '44 (XL)'],
     colors: [
-      { name: 'Royal Ivory', hex: '#F3ECE1' },
-      { name: 'Midnight Wine', hex: '#380811' }
+      {
+        name: 'Royal Ivory',
+        hex: '#F3ECE1',
+        image:
+          'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_3.jpg?width=1200'
+      },
+      {
+        name: 'Midnight Wine',
+        hex: '#380811',
+        image:
+          'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_b392cb31-0b3a-4403-8f72-43706e3ea228.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 15,
@@ -209,15 +330,51 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 141,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_ea7c258e-e022-407b-8419-eb8028412033.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_197a19fb-a13f-4286-95c8-af754368c7b3.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_ea7c258e-e022-407b-8419-eb8028412033.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_197a19fb-a13f-4286-95c8-af754368c7b3.jpg?width=1200',
+    colorImages: {
+      'Deep Maroon':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_ea7c258e-e022-407b-8419-eb8028412033.jpg?width=1200',
+      'Obsidian Black':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-5599-7237-T306-01.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Deep Maroon':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_197a19fb-a13f-4286-95c8-af754368c7b3.jpg?width=1200',
+      'Obsidian Black':
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-5599-7237-T306-02.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Deep Maroon': [
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_ea7c258e-e022-407b-8419-eb8028412033.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_197a19fb-a13f-4286-95c8-af754368c7b3.jpg?width=1200'
+      ],
+      'Obsidian Black': [
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-5599-7237-T306-01.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-5599-7237-T306-02.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-5599-7237-T306-03.jpg?width=1200'
+      ]
+    },
     badge: 'Tailored',
     sizes: ['38 (S)', '40 (M)', '42 (L)', '44 (XL)'],
     colors: [
-      { name: 'Deep Maroon', hex: '#4A0E17' },
-      { name: 'Obsidian Black', hex: '#1C1917' }
+      {
+        name: 'Deep Maroon',
+        hex: '#4A0E17',
+        image:
+          'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/file_ea7c258e-e022-407b-8419-eb8028412033.jpg?width=1200'
+      },
+      {
+        name: 'Obsidian Black',
+        hex: '#1C1917',
+        image:
+          'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-5599-7237-T306-01.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 22,
@@ -247,10 +404,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.7,
     reviewCount: 89,
     images: [
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-1012-E101-07.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-1012-E101-01.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-1012-E101-02.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-1012-E101-03.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-1012-E101-07.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-1012-E101-01.jpg?width=1200',
     badge: 'Handloom',
     sizes: ['S', 'M', 'L', 'XL'],
     colors: [{ name: 'Pearl Sand', hex: '#EAE0D0' }],
@@ -283,15 +445,54 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 287,
     images: [
-      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+      'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_a7e6a730-462b-479e-930d-2bf06e779c3d.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_7e37f66c-057b-456e-ac9a-b5d0011e3db8.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_df354b1d-b2cb-439b-b61e-c8b02ff29457.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_2.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_a7e6a730-462b-479e-930d-2bf06e779c3d.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_7e37f66c-057b-456e-ac9a-b5d0011e3db8.jpg?width=1200',
+    colorImages: {
+      'Emerald & Gold':
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_a7e6a730-462b-479e-930d-2bf06e779c3d.jpg?width=1200',
+      'Ruby & Pearl':
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/PRZ3694XC6_0bd94e79-a3a3-4a1d-86b9-fab62434417a.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Emerald & Gold':
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_7e37f66c-057b-456e-ac9a-b5d0011e3db8.jpg?width=1200',
+      'Ruby & Pearl':
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/PRZ3694XC.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Emerald & Gold': [
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_a7e6a730-462b-479e-930d-2bf06e779c3d.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_7e37f66c-057b-456e-ac9a-b5d0011e3db8.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_df354b1d-b2cb-439b-b61e-c8b02ff29457.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_2.jpg?width=1200'
+      ],
+      'Ruby & Pearl': [
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/PRZ3694XC6_0bd94e79-a3a3-4a1d-86b9-fab62434417a.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0232/5737/files/PRZ3694XC.jpg?width=1200'
+      ]
+    },
     badge: 'BIS 925',
     sizes: ['Adjustable Silk Dori'],
     colors: [
-      { name: 'Emerald & Gold', hex: '#065F46' },
-      { name: 'Ruby & Pearl', hex: '#9F1239' }
+      {
+        name: 'Emerald & Gold',
+        hex: '#065F46',
+        image:
+          'https://cdn.shopify.com/s/files/1/0232/5737/files/FNX3613X_a7e6a730-462b-479e-930d-2bf06e779c3d.jpg?width=1200'
+      },
+      {
+        name: 'Ruby & Pearl',
+        hex: '#9F1239',
+        image:
+          'https://cdn.shopify.com/s/files/1/0232/5737/files/PRZ3694XC6_0bd94e79-a3a3-4a1d-86b9-fab62434417a.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 16,
@@ -323,10 +524,14 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 194,
     images: [
-      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+      'https://cdn.shopify.com/s/files/1/0232/5737/products/IMGL9678copycopy.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/products/IMGL0467.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/products/IMGL9679copycopy.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0232/5737/products/IMGL9678copycopy.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0232/5737/products/IMGL0467.jpg?width=1200',
     badge: 'Flash Vault',
     sizes: ['Standard (14g pair)'],
     colors: [{ name: 'Antique Gold', hex: '#C59B27' }],
@@ -357,10 +562,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 132,
     images: [
-      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+      'https://cdn.shopify.com/s/files/1/0796/1959/files/temple-kada-silver-temple-kada-148601-1128066119.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0796/1959/files/temple-kada-silver-temple-kada-148601-1128066120.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0796/1959/files/temple-kada-silver-temple-kada-148601-1128066121.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0796/1959/files/temple-kada-silver-temple-kada-148601-1128066122.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0796/1959/files/temple-kada-silver-temple-kada-148601-1128066119.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0796/1959/files/temple-kada-silver-temple-kada-148601-1128066120.jpg?width=1200',
     badge: 'Meenakari',
     sizes: ['2.4', '2.6', '2.8'],
     colors: [{ name: 'Navratna Gold', hex: '#D4AF37' }],
@@ -392,10 +602,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 418,
     images: [
-      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1_KumKumadi_Tailam_Oil_1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/2_KumKumadi_Tailam_Oil_2.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/3_KumKumadi_Tailam_Oil_3.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/4_KumKumadi_Tailam_Oil_4.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1_KumKumadi_Tailam_Oil_1.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/2_KumKumadi_Tailam_Oil_2.jpg?width=1200',
     badge: 'Ayush GMP',
     sizes: ['30ml Dropper', '50ml Atelier Reserve'],
     inStock: true,
@@ -425,10 +640,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 176,
     images: [
-      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/1036/0119/files/crimson-01_1.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/1036/0119/files/crimson-04.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/1036/0119/files/crimson-02.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/1036/0119/files/crimson-03.webp?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1036/0119/files/crimson-01_1.webp?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/1036/0119/files/crimson-04.webp?width=1200',
     badge: 'Deg-Bhapka',
     sizes: ['15ml Attar', '50ml EDP'],
     inStock: true,
@@ -457,10 +677,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 229,
     images: [
-      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1Rosewater1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/2_Rosewater_listing_image.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/3_Rosewater_listing_image.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/4_Rosewater_listing_image.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1Rosewater1.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/2_Rosewater_listing_image.jpg?width=1200',
     badge: 'Budget Buy',
     sizes: ['100ml Mist', '200ml Mist'],
     inStock: true,
@@ -491,15 +716,54 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 263,
     images: [
-      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL-Thumbnail__23088__37138__36508.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/side__67159__35146__22586.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/top__23930__60873__11486.png?width=1200'
     ],
     primaryImage:
       'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL-Thumbnail__23088__37138__36508.png?width=1200',
+    colorImages: {
+      'Warm Teak & Brass':
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+      'Ebony Walnut':
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JA023-SB_HR_Product_01.png?width=1200'
+    },
+    colorHoverImages: {
+      'Warm Teak & Brass':
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL-Thumbnail__23088__37138__36508.png?width=1200',
+      'Ebony Walnut':
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JA023-CE_HR_Product_01.png?width=1200'
+    },
+    colorGalleries: {
+      'Warm Teak & Brass': [
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL-Thumbnail__23088__37138__36508.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/side__67159__35146__22586.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/top__23930__60873__11486.png?width=1200'
+      ],
+      'Ebony Walnut': [
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JA023-SB_HR_Product_01.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JA023-CE_HR_Product_01.png?width=1200'
+      ]
+    },
     badge: 'Flagship Audio',
     sizes: ['Studio 60W'],
     colors: [
-      { name: 'Warm Teak & Brass', hex: '#8B5A2B' },
-      { name: 'Ebony Walnut', hex: '#292524' }
+      {
+        name: 'Warm Teak & Brass',
+        hex: '#8B5A2B',
+        image:
+          'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+      },
+      {
+        name: 'Ebony Walnut',
+        hex: '#292524',
+        image:
+          'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JA023-SB_HR_Product_01.png?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 21,
@@ -531,15 +795,54 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 185,
     images: [
-      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0997/6284/files/71hGJD4KyOL._SX679_-removebg-preview_600cd737-9021-4043-b1a2-e3050c399407.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0997/6284/files/3_12d73e7b-034c-4a42-aabf-78a86cd45e0e.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0997/6284/files/9_02f3fd44-6a5e-4246-bbf1-791cb50fd528.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0997/6284/files/5_161dacbc-44af-468f-b38b-1881199d7ec2.png?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0997/6284/files/71hGJD4KyOL._SX679_-removebg-preview_600cd737-9021-4043-b1a2-e3050c399407.png?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0997/6284/files/3_12d73e7b-034c-4a42-aabf-78a86cd45e0e.png?width=1200',
+    colorImages: {
+      'Cognac & Gold':
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/71hGJD4KyOL._SX679_-removebg-preview_600cd737-9021-4043-b1a2-e3050c399407.png?width=1200',
+      'Graphite Steel':
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/1_1_a1b0bc98-c2a4-4055-8b4c-e3b7d4914de2.png?width=1200'
+    },
+    colorHoverImages: {
+      'Cognac & Gold':
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/3_12d73e7b-034c-4a42-aabf-78a86cd45e0e.png?width=1200',
+      'Graphite Steel':
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/5_3264364b-72e3-48f2-b8b0-1b110c38c646.png?width=1200'
+    },
+    colorGalleries: {
+      'Cognac & Gold': [
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/71hGJD4KyOL._SX679_-removebg-preview_600cd737-9021-4043-b1a2-e3050c399407.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/3_12d73e7b-034c-4a42-aabf-78a86cd45e0e.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/9_02f3fd44-6a5e-4246-bbf1-791cb50fd528.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/5_161dacbc-44af-468f-b38b-1881199d7ec2.png?width=1200'
+      ],
+      'Graphite Steel': [
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/1_1_a1b0bc98-c2a4-4055-8b4c-e3b7d4914de2.png?width=1200',
+        'https://cdn.shopify.com/s/files/1/0997/6284/files/5_3264364b-72e3-48f2-b8b0-1b110c38c646.png?width=1200'
+      ]
+    },
     badge: 'Flash Vault',
     sizes: ['44mm Dial'],
     colors: [
-      { name: 'Cognac & Gold', hex: '#92400E' },
-      { name: 'Graphite Steel', hex: '#374151' }
+      {
+        name: 'Cognac & Gold',
+        hex: '#92400E',
+        image:
+          'https://cdn.shopify.com/s/files/1/0997/6284/files/71hGJD4KyOL._SX679_-removebg-preview_600cd737-9021-4043-b1a2-e3050c399407.png?width=1200'
+      },
+      {
+        name: 'Graphite Steel',
+        hex: '#374151',
+        image:
+          'https://cdn.shopify.com/s/files/1/0997/6284/files/1_1_a1b0bc98-c2a4-4055-8b4c-e3b7d4914de2.png?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 29,
@@ -568,10 +871,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.7,
     reviewCount: 142,
     images: [
-      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JH152-CE_WEB_Features_01_f3c225e4-d072-4454-bb7f-0faa3b3723a5.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JH152-CE_WEB_Features_02_29e9f65b-6f52-489b-a092-c682216c429e.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JH152-CE_WEB_Features_01_f3c225e4-d072-4454-bb7f-0faa3b3723a5.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/EM-JH152-CE_WEB_Features_02_29e9f65b-6f52-489b-a092-c682216c429e.jpg?width=1200',
     sizes: ['One Size'],
     colors: [{ name: 'Burgundy & Brushed Brass', hex: '#5B112B' }],
     inStock: true,
@@ -600,10 +906,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 274,
     images: [
-      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_A_result.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_B_result.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_C_result.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_D_result.webp?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_A_result.webp?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_B_result.webp?width=1200',
     badge: 'Solid Peetal',
     sizes: ['12-Inch Diameter', '16-Inch Grand'],
     colors: [{ name: 'Antique Brass', hex: '#B8860B' }],
@@ -637,15 +948,54 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 203,
     images: [
-      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_5ef1dd8c-6b7b-4605-bfba-d9e8952bc33a.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_1_aabe2665-943f-4996-b227-6ea8e1a77f7f.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_2_8abefed8-7b59-460c-ba1c-ffdb023884f9.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_3_b62336a6-20bf-40a9-8440-dbe7dcaad1ac.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_5ef1dd8c-6b7b-4605-bfba-d9e8952bc33a.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_1_aabe2665-943f-4996-b227-6ea8e1a77f7f.jpg?width=1200',
+    colorImages: {
+      'Madder Rose & Ivory':
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_5ef1dd8c-6b7b-4605-bfba-d9e8952bc33a.jpg?width=1200',
+      'Indigo Botanical':
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/ddh2531-614205_l.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Madder Rose & Ivory':
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_1_aabe2665-943f-4996-b227-6ea8e1a77f7f.jpg?width=1200',
+      'Indigo Botanical':
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/ddh2533-771617_l.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Madder Rose & Ivory': [
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_5ef1dd8c-6b7b-4605-bfba-d9e8952bc33a.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_1_aabe2665-943f-4996-b227-6ea8e1a77f7f.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_2_8abefed8-7b59-460c-ba1c-ffdb023884f9.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_3_b62336a6-20bf-40a9-8440-dbe7dcaad1ac.jpg?width=1200'
+      ],
+      'Indigo Botanical': [
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/ddh2531-614205_l.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/ddh2533-771617_l.jpg?width=1200'
+      ]
+    },
     badge: 'Flash Vault',
     sizes: ['Single (150×225cm)', 'King (230×250cm)'],
     colors: [
-      { name: 'Madder Rose & Ivory', hex: '#9F1239' },
-      { name: 'Indigo Botanical', hex: '#1E3A8A' }
+      {
+        name: 'Madder Rose & Ivory',
+        hex: '#9F1239',
+        image:
+          'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/DH308_5ef1dd8c-6b7b-4605-bfba-d9e8952bc33a.jpg?width=1200'
+      },
+      {
+        name: 'Indigo Botanical',
+        hex: '#1E3A8A',
+        image:
+          'https://cdn.shopify.com/s/files/1/0700/2986/9296/files/ddh2531-614205_l.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 35,
@@ -673,10 +1023,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 117,
     images: [
-      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/el-003-061-_a.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-061_B.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/el-003-061-_a.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-061_B.jpg?width=1200',
     sizes: ['38 cm Height'],
     colors: [{ name: 'Natural Rosewood', hex: '#5C3A21' }],
     inStock: true,
@@ -706,15 +1059,54 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 342,
     images: [
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/4_1f9e45ff-4e51-4945-ab6e-b22abdea1d4c.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/5_f445e32d-fad4-460b-a411-4f07f38e6f77.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/1_a7c8429b-9e8b-48e4-b40e-d0f0b7a955e3.jpg?width=1200'
     ],
     primaryImage:
       'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/4_1f9e45ff-4e51-4945-ab6e-b22abdea1d4c.jpg?width=1200',
+    colorImages: {
+      'Crimson Velvet':
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+      'Antique Gold':
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/1_f53c286f-aed5-419c-a942-c6f1bf71a3f6.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Crimson Velvet':
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/4_1f9e45ff-4e51-4945-ab6e-b22abdea1d4c.jpg?width=1200',
+      'Antique Gold':
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/4_1bcb27ea-ea2e-4917-8388-39b6a979cc5d.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Crimson Velvet': [
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/4_1f9e45ff-4e51-4945-ab6e-b22abdea1d4c.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/5_f445e32d-fad4-460b-a411-4f07f38e6f77.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/1_a7c8429b-9e8b-48e4-b40e-d0f0b7a955e3.jpg?width=1200'
+      ],
+      'Antique Gold': [
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/1_f53c286f-aed5-419c-a942-c6f1bf71a3f6.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/4_1bcb27ea-ea2e-4917-8388-39b6a979cc5d.jpg?width=1200'
+      ]
+    },
     badge: 'Bestseller',
     sizes: ['EU 36 / UK 3', 'EU 37 / UK 4', 'EU 38 / UK 5', 'EU 39 / UK 6', 'EU 40 / UK 7'],
     colors: [
-      { name: 'Crimson Velvet', hex: '#7A1438' },
-      { name: 'Antique Gold', hex: '#C59B27' }
+      {
+        name: 'Crimson Velvet',
+        hex: '#7A1438',
+        image:
+          'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+      },
+      {
+        name: 'Antique Gold',
+        hex: '#C59B27',
+        image:
+          'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/1_f53c286f-aed5-419c-a942-c6f1bf71a3f6.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 40,
@@ -743,10 +1135,15 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 158,
     images: [
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC_9710.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC_9713.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC_9705.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/IMG6886-a-a.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC_9710.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC_9713.jpg?width=1200',
     sizes: ['UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'],
     colors: [{ name: 'Burnished Chestnut', hex: '#78350F' }],
     inStock: true,
@@ -774,10 +1171,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.7,
     reviewCount: 121,
     images: [
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0215/3436/files/Athenatowerheelsdomesticcover_11zon.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0215/3436/files/Athenatowerheelsdomestic-1_11zon.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0215/3436/files/Athenatowerheelsdomesticcover_11zon.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0215/3436/files/Athenatowerheelsdomestic-1_11zon.jpg?width=1200',
     sizes: ['EU 36', 'EU 37', 'EU 38', 'EU 39', 'EU 40'],
     colors: [{ name: 'Champagne Gold', hex: '#D4AF37' }],
     inStock: true,
@@ -806,15 +1206,54 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 211,
     images: [
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/Gemini_Generated_Image_27dbwy27dbwy27db_2_copy.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5012.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5014.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5015.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/Gemini_Generated_Image_27dbwy27dbwy27db_2_copy.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5012.jpg?width=1200',
+    colorImages: {
+      'Heritage Cognac':
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/Gemini_Generated_Image_27dbwy27dbwy27db_2_copy.jpg?width=1200',
+      'Espresso Brown':
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3916.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Heritage Cognac':
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5012.jpg?width=1200',
+      'Espresso Brown':
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3918.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Heritage Cognac': [
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/Gemini_Generated_Image_27dbwy27dbwy27db_2_copy.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5012.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5014.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A5015.jpg?width=1200'
+      ],
+      'Espresso Brown': [
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3916.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3918.jpg?width=1200'
+      ]
+    },
     badge: 'Full-Grain',
     sizes: ['45L Cabin Weekender'],
     colors: [
-      { name: 'Heritage Cognac', hex: '#7C2D12' },
-      { name: 'Espresso Brown', hex: '#3F271E' }
+      {
+        name: 'Heritage Cognac',
+        hex: '#7C2D12',
+        image:
+          'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/Gemini_Generated_Image_27dbwy27dbwy27db_2_copy.jpg?width=1200'
+      },
+      {
+        name: 'Espresso Brown',
+        hex: '#3F271E',
+        image:
+          'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3916.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 18,
@@ -844,14 +1283,53 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 184,
     images: [
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE2.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE3.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE4.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE1.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE2.jpg?width=1200',
+    colorImages: {
+      'Wine Maroon':
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE1.jpg?width=1200',
+      'Champagne Ivory':
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-GOLD-WITH-HANDLE1-1.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Wine Maroon':
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE2.jpg?width=1200',
+      'Champagne Ivory':
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-GOLD-WITH-HANDLE2-1.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Wine Maroon': [
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE1.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE2.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE3.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE4.jpg?width=1200'
+      ],
+      'Champagne Ivory': [
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-GOLD-WITH-HANDLE1-1.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-GOLD-WITH-HANDLE2-1.jpg?width=1200'
+      ]
+    },
     sizes: ['Fits 6.7" Phone + Essentials'],
     colors: [
-      { name: 'Wine Maroon', hex: '#5B112B' },
-      { name: 'Champagne Ivory', hex: '#E6D7C3' }
+      {
+        name: 'Wine Maroon',
+        hex: '#5B112B',
+        image:
+          'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-BLUSH-WITH-HANDLE1.jpg?width=1200'
+      },
+      {
+        name: 'Champagne Ivory',
+        hex: '#E6D7C3',
+        image:
+          'https://cdn.shopify.com/s/files/1/0687/7193/8531/files/OPAL-POTLI-GOLD-WITH-HANDLE1-1.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 36,
@@ -877,10 +1355,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 97,
     images: [
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/16_fd913f53-c576-4f46-8d4f-0eeb4baea643.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A1902.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/16_fd913f53-c576-4f46-8d4f-0eeb4baea643.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A1902.jpg?width=1200',
     sizes: ['15-Inch Laptop'],
     colors: [{ name: 'Sand & Tan', hex: '#A8896C' }],
     inStock: true,
@@ -909,10 +1390,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 154,
     images: [
-      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200'
+      'https://cdn.shopify.com/s/files/1/0696/9637/files/frogstacker-13.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0696/9637/files/wooden-frog-rainbow-stacker-toy-for-girls-and-boys-active-play-gifting-for-ages-1-2-3-4.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0696/9637/files/frogstacker-13.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0696/9637/files/wooden-frog-rainbow-stacker-toy-for-girls-and-boys-active-play-gifting-for-ages-1-2-3-4.jpg?width=1200',
     badge: 'GI Tagged',
     sizes: ['9-Piece Set'],
     inStock: true,
@@ -941,10 +1425,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 109,
     images: [
-      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200'
+      'https://cdn.shopify.com/s/files/1/0871/7503/7205/files/dsc7092.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0871/7503/7205/files/magneticchesssetwooden_d5a60283-480d-465c-8604-5bc6d87d3edf.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200',
+      'https://cdn.shopify.com/s/files/1/0871/7503/7205/files/dsc7092.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0871/7503/7205/files/magneticchesssetwooden_d5a60283-480d-465c-8604-5bc6d87d3edf.jpg?width=1200',
     badge: 'Heirloom',
     sizes: ['17-Inch Board (3.75" King)'],
     inStock: true,
@@ -975,15 +1462,50 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 205,
     images: [
-      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-2.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-1.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-2.jpg?width=1200',
+    colorImages: {
+      'Royal Indigo':
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-1.jpg?width=1200',
+      'Burgundy Wine':
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/products/journal-multifunction-bonded-maroon4_1_2.jpg?width=1200'
+    },
+    colorHoverImages: {
+      'Royal Indigo':
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-2.jpg?width=1200',
+      'Burgundy Wine':
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/products/journal-multifunction-bonded-maroon3_1_2.jpg?width=1200'
+    },
+    colorGalleries: {
+      'Royal Indigo': [
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-1.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-2.jpg?width=1200'
+      ],
+      'Burgundy Wine': [
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/products/journal-multifunction-bonded-maroon4_1_2.jpg?width=1200',
+        'https://cdn.shopify.com/s/files/1/0593/5706/9369/products/journal-multifunction-bonded-maroon3_1_2.jpg?width=1200'
+      ]
+    },
     badge: 'Cotton Rag',
     sizes: ['A5 (160 Pages)'],
     colors: [
-      { name: 'Royal Indigo', hex: '#1E3A8A' },
-      { name: 'Burgundy Wine', hex: '#5B112B' }
+      {
+        name: 'Royal Indigo',
+        hex: '#1E3A8A',
+        image:
+          'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/journal-multi-2-1-nappa-dori-1.jpg?width=1200'
+      },
+      {
+        name: 'Burgundy Wine',
+        hex: '#5B112B',
+        image:
+          'https://cdn.shopify.com/s/files/1/0593/5706/9369/products/journal-multifunction-bonded-maroon4_1_2.jpg?width=1200'
+      }
     ],
     inStock: true,
     stockQuantity: 55,
@@ -1011,10 +1533,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 88,
     images: [
-      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/monkey-mischiefs-hand-painted-pen-stand-in-metal-9-inch_1.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-007-095_B.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/monkey-mischiefs-hand-painted-pen-stand-in-metal-9-inch_1.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-007-095_B.jpg?width=1200',
     sizes: ['Fine Nib (0.5mm)'],
     inStock: true,
     stockQuantity: 30,
@@ -1043,10 +1568,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 173,
     images: [
-      'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/1371/3197/products/CHAKRAS-CORK-YOGA-MAT-SCORIA-BEST-NON-TOXIC-2-updatedALIGNMENT-CORK-NATURAL-YOGA-MAT-SUSTAINABLE-NON-TOXIC-TORONTO-CANADA-YOGA-EXERCISE-SUSTAINABLE_8a6181f0-cdee-4d52-818a-099cdc69f245.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1371/3197/products/chakras-updated-2-new-scoria-cork-yoga-mat-colourful-color-cork-natural-non-toxic-canada-toronto-usa.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/1371/3197/products/CHAKRAS-CORK-YOGA-MAT-SCORIA-BEST-NON-TOXIC-2-updatedALIGNMENT-CORK-NATURAL-YOGA-MAT-SUSTAINABLE-NON-TOXIC-TORONTO-CANADA-YOGA-EXERCISE-SUSTAINABLE_8a6181f0-cdee-4d52-818a-099cdc69f245.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/1371/3197/products/chakras-updated-2-new-scoria-cork-yoga-mat-colourful-color-cork-natural-non-toxic-canada-toronto-usa.jpg?width=1200',
     badge: 'PVC Free',
     sizes: ['183cm × 66cm (5mm)'],
     inStock: true,
@@ -1109,10 +1637,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 319,
     images: [
-      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeListing-01.jpg?width=1200'
     ],
     primaryImage:
       'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeListing-01.jpg?width=1200',
     badge: 'Bilona Method',
     sizes: ['500ml Glass Jar'],
     inStock: true,
@@ -1141,10 +1672,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 254,
     images: [
-      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200'
+      'https://cdn.shopify.com/s/files/1/0067/4978/2119/files/PDP_PAGE___website_33_2681abb3-1263-4ba3-b344-482546f12a4f.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0067/4978/2119/files/PDP_PAGE___website_21_87557e28-8942-4635-976c-f5bf55626b00.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0067/4978/2119/files/PDP_PAGE___website_33_2681abb3-1263-4ba3-b344-482546f12a4f.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0067/4978/2119/files/PDP_PAGE___website_21_87557e28-8942-4635-976c-f5bf55626b00.jpg?width=1200',
     badge: 'GI Certified',
     sizes: ['2g Keepsake Tin', '5g Reserve Tin'],
     inStock: true,
@@ -1175,10 +1709,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.9,
     reviewCount: 198,
     images: [
-      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200'
+      'https://cdn.shopify.com/s/files/1/0474/5809/1161/files/S_P_7578.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0474/5809/1161/files/Graphics6.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0474/5809/1161/files/S_P_7578.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0474/5809/1161/files/Graphics6.jpg?width=1200',
     badge: 'Luxury Trunk',
     sizes: ['4-Piece Curated Trunk'],
     inStock: true,
@@ -1208,10 +1745,13 @@ export const INITIAL_PRODUCTS: Product[] = [
     rating: 4.8,
     reviewCount: 136,
     images: [
-      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200'
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/Arva-Maya-The-Magical-Gift-Box.3-scaled.jpg?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/Arva-Maya-The-Magical-Gift-Box.1-scaled.jpg?width=1200'
     ],
     primaryImage:
-      'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200',
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/Arva-Maya-The-Magical-Gift-Box.3-scaled.jpg?width=1200',
+    secondaryImage:
+      'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/Arva-Maya-The-Magical-Gift-Box.1-scaled.jpg?width=1200',
     sizes: ['3-Piece Wellness Box'],
     inStock: true,
     stockQuantity: 31,

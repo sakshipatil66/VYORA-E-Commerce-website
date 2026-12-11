@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Heart, ShoppingBag, Star, Check, Eye, Scale } from 'lucide-react';
 import { Product } from '../../types';
 import { useStore } from '../../context/StoreContext';
@@ -28,12 +28,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const [isAddedAnim, setIsAddedAnim] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [hoverImgFailed, setHoverImgFailed] = useState(false);
+  const lastTouchTimeRef = useRef(0);
 
   useEffect(() => {
     const nextColor = product.colors && product.colors.length > 0 ? product.colors[0].name : '';
     setSelectedColorName(nextColor);
     setActiveImg(getVariantProductImage(product, nextColor));
-  }, [product.id, product.primaryImage, product.secondaryImage]);
+    setIsHovered(false);
+  }, [product.id, product.primaryImage, product.secondaryImage, product.colorImages]);
 
   const isWishlisted = isInWishlist(product.id);
   const isCompared = isInCompare(product.id);
@@ -96,12 +98,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     <article
       onClick={() => openProductDetail(product.id)}
       onPointerEnter={(e) => {
-        if (e.pointerType !== 'touch') {
+        if (e.pointerType !== 'touch' && Date.now() - lastTouchTimeRef.current > 600) {
           setIsHovered(true);
         }
       }}
       onPointerLeave={() => setIsHovered(false)}
-      onTouchStart={() => setIsHovered(false)}
+      onMouseEnter={() => {
+        if (Date.now() - lastTouchTimeRef.current > 600) {
+          setIsHovered(true);
+        }
+      }}
+      onMouseLeave={() => setIsHovered(false)}
+      onTouchStart={() => {
+        lastTouchTimeRef.current = Date.now();
+        setIsHovered(false);
+      }}
       className="group relative flex flex-col bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/70 overflow-hidden cursor-pointer shadow-2xs hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
     >
       {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade */}
@@ -138,7 +149,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               }
               category={product.category}
               label={product.brand}
-              loading="lazy"
+              loading={isHovered ? 'eager' : 'lazy'}
               onError={() => setHoverImgFailed(true)}
               className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out ${
                 showHoverImage ? 'scale-105' : 'scale-100'
