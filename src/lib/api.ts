@@ -543,7 +543,22 @@ export const api = {
   adminNotifications: () => request<AdminNotificationSummary>('/admin/notifications'),
   markAdminNotificationRead: (id: string) => request<{ success: boolean }>(`/admin/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH', body: JSON.stringify({}) }),
   markAllAdminNotificationsRead: () => request<{ success: boolean }>('/admin/notifications/read-all', json({})),
-  adminAuditLogs: (page = 1, pageSize = 30) => request<AdminAuditLogResponse>(`/admin/audit-logs?page=${page}&pageSize=${pageSize}`),
+  adminAuditLogs: (
+    pageOrParams: number | { page?: number; pageSize?: number; action?: string; entity?: string; actorId?: string } = 1,
+    pageSizeArg = 30
+  ) => {
+    const opts = typeof pageOrParams === 'number'
+      ? { page: pageOrParams, pageSize: pageSizeArg }
+      : pageOrParams;
+    const query = new URLSearchParams({
+      page: String(opts.page ?? 1),
+      pageSize: String(opts.pageSize ?? 30),
+      ...(opts.action ? { action: opts.action } : {}),
+      ...(opts.entity ? { entity: opts.entity } : {}),
+      ...(opts.actorId ? { actorId: opts.actorId } : {})
+    });
+    return request<AdminAuditLogResponse>(`/admin/audit-logs?${query.toString()}`);
+  },
   adminSearch: (query: string) => request<{ results: { type: string; id: string; label: string; detail?: string; targetTab: string }[] }>(`/admin/search?q=${encodeURIComponent(query)}`),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ success: boolean }>('/auth/password', json({ currentPassword, newPassword })),

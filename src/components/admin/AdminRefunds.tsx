@@ -3,13 +3,16 @@ import {
   AlertTriangle,
   CheckCircle2,
   CreditCard,
+  Download,
+  Eye,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
   Wallet,
-  X
+  X,
+  XCircle
 } from 'lucide-react';
 import {
   AdminRefundSummary,
@@ -117,12 +120,23 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const [completeTarget, setCompleteTarget] = useState<RefundRecord | null>(null);
+  const [failTarget, setFailTarget] = useState<RefundRecord | null>(null);
+  const [inspectRefundId, setInspectRefundId] = useState<string | null>(null);
+  const [outcomeBanner, setOutcomeBanner] = useState<{
+    tone: 'success' | 'warning' | 'error';
+    title: string;
+    detail: string;
+  } | null>(null);
   const [updatingRefundId, setUpdatingRefundId] = useState('');
 
   const refunds = data?.refunds || [];
   const refundableOrders = data?.refundableOrders || [];
   const stats = data?.stats;
   const razorpayConfigured = Boolean(data?.razorpayConfigured);
+  const inspectedRefund = useMemo(
+    () => refunds.find((item) => item.id === inspectRefundId) || null,
+    [refunds, inspectRefundId]
+  );
 
   const eligibleReturns = useMemo(
     () => returns.filter((ret) => {
@@ -195,6 +209,9 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         ? Math.min(verifiedOutstanding, ord.remainingRefundable)
         : verifiedOutstanding;
       setAmountInput(String(capped));
+      if (capped <= 0) {
+        setFormError('This return already has pending, processing, or completed refunds covering its full verified balance.');
+      }
       setNotes(`Refund for return ${ret.id} (${humanize(ret.reason)})`);
       setMarkCompleted(true);
     } else {
@@ -232,6 +249,8 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
   const handleOrderSelect = (orderId: string) => {
     setSelectedOrderId(orderId);
+    setFormError('');
+    setIdempotencyKey(createIdempotencyKey());
     const matchedReturn = eligibleReturns.find((r) => r.orderId === orderId);
     setSelectedReturnId(matchedReturn?.id || '');
     const ord = refundableOrders.find((o) => o.orderId === orderId);
@@ -241,9 +260,18 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       );
       setMode(canRazorpay ? 'razorpay' : 'manual');
       setMethod(canRazorpay ? 'razorpay' : ord.paymentMethod === 'COD' ? 'manual_cod' : 'manual_bank');
-      const suggested = matchedReturn
-        ? Math.min(matchedReturn.estimatedRefundAmount, ord.remainingRefundable)
-        : ord.remainingRefundable;
+      let suggested = ord.remainingRefundable;
+      if (matchedReturn) {
+        const quantityField = matchedReturn.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+        const verifiedCap = Math.min(
+          matchedReturn.estimatedRefundAmount,
+          matchedReturn.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0)
+        );
+        const committed = refunds
+          .filter((rf) => rf.returnId === matchedReturn.id && rf.status !== 'failed')
+          .reduce((sum, rf) => sum + rf.amount, 0);
+        suggested = Math.min(Math.max(0, Math.round((verifiedCap - committed) * 100) / 100), ord.remainingRefundable);
+      }
       setAmountInput(String(suggested));
     }
   };
@@ -289,7 +317,27 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
     });
     setSubmitting(false);
     if (ok) {
+      setOutcomeBanner({
+        tone: mode === 'razorpay' ? 'warning' : markCompleted ? 'success' : 'warning',
+        title:
+          mode === 'razorpay'
+            ? `Razorpay refund submitted for Order #${selectedOrderSummary.orderId}`
+            : markCompleted
+              ? `Manual refund of ${money(amt)} completed`
+              : `Manual refund of ${money(amt)} queued as Pending`,
+        detail:
+          mode === 'razorpay'
+            ? 'Use Reconcile Status in the ledger below if gateway confirmation remains processing.'
+            : `Order #${selectedOrderSummary.orderId} · Key ${idempotencyKey}`
+      });
       setModalOpen(false);
+    } else {
+      setFormError('Refund submission was rejected or remains unconfirmed. Check the refund ledger before retrying.');
+      setOutcomeBanner({
+        tone: 'error',
+        title: `Refund request for Order #${selectedOrderSummary.orderId} could not be confirmed`,
+        detail: 'Inspect existing ledger rows (including Processing / Unconfirmed entries) before issuing a new request.'
+      });
     }
   };
 
@@ -302,7 +350,32 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       notes: refAndNote.trim()
     });
     setUpdatingRefundId('');
-    if (ok) setCompleteTarget(null);
+    if (ok) {
+      setOutcomeBanner({
+        tone: 'success',
+        title: `Refund ${completeTarget.id} marked manually completed`,
+        detail: `Payout of ${money(completeTarget.amount)} recorded for Order #${completeTarget.orderId}.`
+      });
+      setCompleteTarget(null);
+    }
+  };
+
+  const handleFailManual = async (reason: string) => {
+    if (!failTarget) return;
+    setUpdatingRefundId(failTarget.id);
+    const ok = await onUpdateRefund(failTarget.id, {
+      status: 'failed',
+      notes: reason.trim()
+    });
+    setUpdatingRefundId('');
+    if (ok) {
+      setOutcomeBanner({
+        tone: 'warning',
+        title: `Refund ${failTarget.id} marked failed`,
+        detail: `Eligible balance for Order #${failTarget.orderId} has been released for retry.`
+      });
+      setFailTarget(null);
+    }
   };
 
   const filtered = useMemo(() => {
@@ -404,6 +477,32 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         />
       </div>
 
+      {outcomeBanner && (
+        <div
+          role="status"
+          className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+            outcomeBanner.tone === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : outcomeBanner.tone === 'error'
+                ? 'border-rose-200 bg-rose-50 text-rose-900'
+                : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <div>
+            <p className="font-semibold">{outcomeBanner.title}</p>
+            <p className="mt-0.5 text-[11px] opacity-85">{outcomeBanner.detail}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss refund notice"
+            onClick={() => setOutcomeBanner(null)}
+            className="rounded-full p-1 hover:bg-black/5"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       <section className={cardClass}>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
@@ -426,6 +525,44 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                 Reset
               </button>
             )}
+            <button
+              type="button"
+              disabled={filtered.length === 0}
+              onClick={() => {
+                const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                const rows = [
+                  ['Refund ID', 'Order ID', 'Return ID', 'Customer', 'Method', 'Amount', 'Status', 'Payment ID', 'Gateway Refund ID', 'Gateway Status', 'Reference ID', 'Idempotency Key', 'Processed By', 'Created At', 'Completed At'],
+                  ...filtered.map((r) => [
+                    r.id,
+                    r.orderId,
+                    r.returnId || '',
+                    r.customerName,
+                    humanize(r.method),
+                    r.amount,
+                    humanize(r.status),
+                    r.paymentId || '',
+                    r.gatewayRefundId || '',
+                    r.gatewayStatus || '',
+                    r.referenceId || '',
+                    r.idempotencyKey,
+                    r.processedBy || '',
+                    r.createdAt,
+                    r.completedAt || ''
+                  ])
+                ];
+                const blob = new Blob([`\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = `vyora-refunds-${new Date().toISOString().slice(0, 10)}.csv`;
+                anchor.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#faf4ef] disabled:opacity-45"
+            >
+              <Download className="h-3 w-3" />
+              Export CSV
+            </button>
             <button
               type="button"
               onClick={() => openModalForReturn(null)}
@@ -546,7 +683,15 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setInspectRefundId(r.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#faf4ef]"
+                        >
+                          <Eye className="h-3 w-3" />
+                          Details
+                        </button>
                         {r.method === 'razorpay' &&
                           (r.status === 'processing' || r.status === 'failed') &&
                           (r.gatewayRefundId || r.gatewayStatus === 'unconfirmed') && (
@@ -555,8 +700,21 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                             disabled={updatingRefundId === r.id}
                             onClick={async () => {
                               setUpdatingRefundId(r.id);
-                              await onSyncRazorpayRefund(r.id);
+                              const ok = await onSyncRazorpayRefund(r.id);
                               setUpdatingRefundId('');
+                              setOutcomeBanner(
+                                ok
+                                  ? {
+                                      tone: 'success',
+                                      title: `Reconciled gateway status for ${r.id}`,
+                                      detail: 'Latest Razorpay refund status has been synced with the ledger.'
+                                    }
+                                  : {
+                                      tone: 'error',
+                                      title: `Could not sync ${r.id} with Razorpay`,
+                                      detail: 'The refund remains safely locked until Razorpay confirms status.'
+                                    }
+                              );
                             }}
                             className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-55"
                           >
@@ -573,6 +731,17 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                           >
                             <CheckCircle2 className="h-3 w-3" />
                             Complete Payout
+                          </button>
+                        )}
+                        {r.method !== 'razorpay' && r.status === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={updatingRefundId === r.id}
+                            onClick={() => setFailTarget(r)}
+                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-55"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            Mark Failed
                           </button>
                         )}
                       </div>
@@ -895,6 +1064,132 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         </div>
       )}
 
+      {/* Refund Detail & Audit Modal */}
+      {inspectedRefund && (
+        <div
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setInspectRefundId(null);
+          }}
+          className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#1b0c0e]/55 p-3 backdrop-blur-sm sm:p-6"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="my-auto w-full max-w-xl rounded-2xl border border-white/60 bg-[#fffdfa] p-5 shadow-2xl sm:p-7 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#eee4dc] pb-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-bold uppercase tracking-[.14em] text-[#a88243]">
+                    {inspectedRefund.id}
+                  </span>
+                  <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge(inspectedRefund.status)}`}>
+                    {humanize(inspectedRefund.status)}
+                  </span>
+                </div>
+                <h3 className="mt-1 font-serif text-2xl text-[#341016]">
+                  {money(inspectedRefund.amount)} · Order #{inspectedRefund.orderId}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#806f65]">
+                  {inspectedRefund.customerName}
+                  {inspectedRefund.customerEmail ? ` · ${inspectedRefund.customerEmail}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close refund details"
+                onClick={() => setInspectRefundId(null)}
+                className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid gap-3 rounded-xl border border-[#eee4dc] bg-[#fdfbf9] p-4 text-xs sm:grid-cols-2">
+              <div>
+                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Channel &amp; Return</span>
+                <p className="mt-1 font-semibold text-[#3d302b]">{humanize(inspectedRefund.method)}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-[#7c6a61]">
+                  {inspectedRefund.returnId ? `Return: ${inspectedRefund.returnId}` : 'Standalone order refund'}
+                </p>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Payment Reference</span>
+                <p className="mt-1 break-all font-mono text-[11px] font-semibold text-[#3d302b]">
+                  {inspectedRefund.paymentId || 'No online payment ID'}
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#837168]">
+                  Gateway status: {inspectedRefund.gatewayStatus || '—'}
+                </p>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Gateway Refund / Payout Ref</span>
+                <p className="mt-1 break-all font-mono text-[11px] font-semibold text-[#3d302b]">
+                  {inspectedRefund.gatewayRefundId || inspectedRefund.referenceId || 'Pending reference'}
+                </p>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Idempotency Key</span>
+                <p className="mt-1 break-all font-mono text-[11px] text-[#594842]">{inspectedRefund.idempotencyKey}</p>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Timestamps</span>
+                <p className="mt-1 text-[11px] text-[#594842]">Created: {dateTimeLabel(inspectedRefund.createdAt)}</p>
+                <p className="text-[11px] text-[#594842]">
+                  {inspectedRefund.completedAt
+                    ? `Completed: ${dateTimeLabel(inspectedRefund.completedAt)}`
+                    : `Updated: ${dateTimeLabel(inspectedRefund.updatedAt)}`}
+                </p>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Processed By</span>
+                <p className="mt-1 text-[11px] font-medium text-[#3d302b]">{inspectedRefund.processedBy || 'System'}</p>
+              </div>
+              {inspectedRefund.notes && (
+                <div className="sm:col-span-2 border-t border-[#eee4dc] pt-2.5">
+                  <span className="text-[10px] uppercase tracking-[.1em] text-[#96847a]">Audit Notes</span>
+                  <p className="mt-1 text-xs text-[#4b3b35]">{inspectedRefund.notes}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {inspectedRefund.status === 'failed' && (() => {
+                const ord = refundableOrders.find((o) => o.orderId === inspectedRefund.orderId);
+                if (!ord || ord.remainingRefundable <= 0) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matchedRet = returns.find((item) => item.id === inspectedRefund.returnId) || null;
+                      setInspectRefundId(null);
+                      if (matchedRet) {
+                        openModalForReturn(matchedRet);
+                      } else {
+                        openModalForReturn(null);
+                        handleOrderSelect(inspectedRefund.orderId);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Retry with New Key
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                onClick={() => setInspectRefundId(null)}
+                className="rounded-full border border-[#e7dbd0] px-4 py-2 text-xs font-semibold text-[#5b4b44] hover:bg-[#faf4ef]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {completeTarget && (
         <AdminConfirmModal
           open={Boolean(completeTarget)}
@@ -909,6 +1204,24 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
           onConfirm={handleCompleteManual}
           onCancel={() => {
             if (!updatingRefundId) setCompleteTarget(null);
+          }}
+        />
+      )}
+
+      {failTarget && (
+        <AdminConfirmModal
+          open={Boolean(failTarget)}
+          title={`Mark Refund ${failTarget.id} Failed?`}
+          description={`Recording failure releases the reserved ₹${failTarget.amount.toLocaleString('en-IN')} balance on Order #${failTarget.orderId} so a retry can be issued.`}
+          confirmLabel="Mark Failed"
+          tone="danger"
+          busy={updatingRefundId === failTarget.id}
+          inputLabel="Failure Reason *"
+          inputPlaceholder="e.g. Invalid beneficiary UPI / bank rejection"
+          inputRequired
+          onConfirm={handleFailManual}
+          onCancel={() => {
+            if (!updatingRefundId) setFailTarget(null);
           }}
         />
       )}

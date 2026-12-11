@@ -1,8 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BadgePercent,
+  Calculator,
   Calendar,
   Check,
+  Clock,
+  Download,
   History,
   Layers,
   Pencil,
@@ -81,6 +85,25 @@ const getCouponStatus = (coupon: Coupon): CouponStatusBadge => {
   return 'active';
 };
 
+const isExpiringSoon = (coupon: Coupon): boolean => {
+  if (getCouponStatus(coupon) !== 'active' || !coupon.expiresAt) return false;
+  const diff = Date.parse(coupon.expiresAt) - Date.now();
+  return Number.isFinite(diff) && diff > 0 && diff <= 72 * 60 * 60 * 1000;
+};
+
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+const downloadCsv = (filename: string, rows: unknown[][]) => {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 const statusBadgeMeta: Record<CouponStatusBadge, { label: string; cls: string }> = {
   active: { label: 'Active', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
   scheduled: { label: 'Scheduled', cls: 'border-sky-200 bg-sky-50 text-sky-800' },
@@ -145,13 +168,14 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
 }) => {
   const [subView, setSubView] = useState<'coupons' | 'history'>('coupons');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | CouponStatusBadge>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'expiring_soon' | CouponStatusBadge>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'percentage' | 'fixed'>('all');
 
   const [historySearch, setHistorySearch] = useState('');
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [draft, setDraft] = useState<CouponDraft>(createEmptyDraft);
+  const [simCartTotal, setSimCartTotal] = useState<number>(3500);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -168,6 +192,11 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
     [categories]
   );
 
+  const expiringSoonCoupons = useMemo(
+    () => coupons.filter((c) => isExpiringSoon(c)),
+    [coupons]
+  );
+
   const filteredCoupons = useMemo(() => {
     const q = search.trim().toLowerCase();
     return coupons.filter((coupon) => {
@@ -176,7 +205,9 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
         coupon.code.toLowerCase().includes(q) ||
         coupon.description.toLowerCase().includes(q);
       const status = getCouponStatus(coupon);
-      const matchesStatus = statusFilter === 'all' || status === statusFilter;
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'expiring_soon' ? isExpiringSoon(coupon) : status === statusFilter);
       const matchesType = typeFilter === 'all' || coupon.discountType === typeFilter;
       return matchesQuery && matchesStatus && matchesType;
     });
@@ -192,13 +223,17 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
   }, [usages, historySearch]);
 
   const openCreateModal = () => {
-    setDraft(createEmptyDraft());
+    const next = createEmptyDraft();
+    setDraft(next);
+    setSimCartTotal(Math.max(3500, next.minOrderValue || 0));
     setFormError('');
     setEditorMode('create');
   };
 
   const openEditModal = (coupon: Coupon) => {
-    setDraft(draftFromCoupon(coupon));
+    const next = draftFromCoupon(coupon);
+    setDraft(next);
+    setSimCartTotal(Math.max(3500, next.minOrderValue || 0));
     setFormError('');
     setEditorMode('edit');
   };
@@ -305,6 +340,51 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
     if (ok) setDeleteTarget(null);
   };
 
+  const handleExportCsv = () => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    if (subView === 'coupons') {
+      const rows = [
+        ['Code', 'Description', 'Type', 'Value', 'Min Order', 'Max Discount Cap', 'Categories', 'Used', 'Usage Limit', 'Remaining', 'Per-User Limit', 'Starts At', 'Expires At', 'Status'],
+        ...filteredCoupons.map((c) => {
+          const used = c.usedCount ?? 0;
+          const remaining = c.usageLimit !== null && c.usageLimit !== undefined ? Math.max(0, c.usageLimit - used) : 'Unlimited';
+          const status = statusBadgeMeta[getCouponStatus(c)].label;
+          return [
+            c.code,
+            c.description,
+            c.discountType,
+            c.discountValue,
+            c.minOrderValue,
+            c.maxDiscount ?? '',
+            (c.applicableCategories || []).map((id) => categoryLabelMap.get(id) || id).join(' | ') || 'All categories',
+            used,
+            c.usageLimit ?? 'Unlimited',
+            remaining,
+            c.perUserLimit ?? 'Unlimited',
+            c.startsAt || '',
+            c.expiresAt || '',
+            isExpiringSoon(c) ? `${status} (Expiring soon)` : status
+          ];
+        })
+      ];
+      downloadCsv(`vyora-coupons-${dateStamp}.csv`, rows);
+    } else {
+      const rows = [
+        ['Used At', 'Coupon Code', 'Order ID', 'Customer Name', 'Customer Email', 'Discount Given', 'Order Total'],
+        ...filteredUsages.map((u) => [
+          u.usedAt,
+          u.couponCode,
+          u.orderId,
+          u.customerName,
+          u.customerEmail || '',
+          u.discountAmount,
+          u.orderTotal
+        ])
+      ];
+      downloadCsv(`vyora-coupon-redemptions-${dateStamp}.csv`, rows);
+    }
+  };
+
   const hasCouponFilters = Boolean(search) || statusFilter !== 'all' || typeFilter !== 'all';
   const fieldClass =
     'mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none transition focus:border-[#8c3448]';
@@ -365,6 +445,28 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
         color: 'bg-[#C5A46D]'
       }))} />
 
+      {expiringSoonCoupons.length > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-[#fff9f0] px-4 py-3 text-xs text-amber-900">
+          <div className="flex items-center gap-2 font-semibold">
+            <Clock className="h-4 w-4 text-amber-700" />
+            <span>
+              {expiringSoonCoupons.length} active coupon{expiringSoonCoupons.length === 1 ? '' : 's'} expiring within 72 hours:{' '}
+              <span className="font-mono">{expiringSoonCoupons.map((c) => c.code).join(', ')}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSubView('coupons');
+              setStatusFilter('expiring_soon');
+            }}
+            className="rounded-full border border-amber-300 bg-white px-3 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-50 cursor-pointer"
+          >
+            View expiring
+          </button>
+        </section>
+      )}
+
       {/* Main Coupon Workspace Card */}
       <section className="overflow-hidden rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]">
         <div className="border-b border-[#efe6de] p-5 sm:px-6">
@@ -410,6 +512,15 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
 
               <button
                 type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b112b] hover:border-[#C5A46D] hover:bg-[#faf5ef] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+
+              <button
+                type="button"
                 onClick={openCreateModal}
                 className="inline-flex items-center gap-2 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f] cursor-pointer"
               >
@@ -433,12 +544,13 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
 
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | CouponStatusBadge)}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'expiring_soon' | CouponStatusBadge)}
                 aria-label="Filter by coupon status"
                 className="rounded-xl border border-[#eadfd5] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
               >
                 <option value="all">All statuses</option>
                 <option value="active">Active</option>
+                <option value="expiring_soon">Expiring within 72h</option>
                 <option value="scheduled">Scheduled</option>
                 <option value="expired">Expired</option>
                 <option value="exhausted">Limit Reached</option>
@@ -567,7 +679,23 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
                             {coupon.usageLimit ? ` / ${coupon.usageLimit}` : ''}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-[10px] font-sans text-[#8d7b72]">
+                        {coupon.usageLimit ? (
+                          <div className="mt-1.5 w-28">
+                            <div className="h-1.5 overflow-hidden rounded-full bg-[#efe7e0]">
+                              <div
+                                className={`h-full rounded-full ${
+                                  remaining === 0
+                                    ? 'bg-rose-600'
+                                    : used / coupon.usageLimit >= 0.8
+                                      ? 'bg-amber-600'
+                                      : 'bg-emerald-600'
+                                }`}
+                                style={{ width: `${Math.min(100, Math.round((used / coupon.usageLimit) * 100))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : null}
+                        <div className="mt-1 text-[10px] font-sans text-[#8d7b72]">
                           {[
                             remaining !== null ? `${remaining} left` : 'Unlimited total',
                             coupon.perUserLimit ? `${coupon.perUserLimit}/customer` : ''
@@ -578,11 +706,18 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
                       </td>
 
                       <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${meta.cls}`}
-                        >
-                          {meta.label}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${meta.cls}`}
+                          >
+                            {meta.label}
+                          </span>
+                          {isExpiringSoon(coupon) && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-800">
+                              <Clock className="h-2.5 w-2.5" /> Expiring soon
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-3.5 text-right">
@@ -869,7 +1004,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
                 <div className="sm:col-span-2">
                   <div className="flex items-center justify-between">
                     <span className={labelClass}>
-                      Applicable categories (leave empty for all departments)
+                      Applicable categories (applies to products in checked categories, or all storewide)
                     </span>
                     {draft.applicableCategories.length > 0 && (
                       <button
@@ -907,6 +1042,75 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
                     })}
                   </div>
                 </div>
+
+                {draft.discountType === 'fixed' &&
+                  draft.minOrderValue > 0 &&
+                  draft.discountValue > draft.minOrderValue && (
+                    <div className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] text-amber-900">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+                      <span>
+                        Fixed discount ({money(draft.discountValue)}) exceeds minimum order threshold (
+                        {money(draft.minOrderValue)}). Checkout caps the rebate at the eligible cart total.
+                      </span>
+                    </div>
+                  )}
+
+                {/* Checkout Validation & Discount Simulator */}
+                {(() => {
+                  const safeSubtotal = Number.isFinite(simCartTotal) && simCartTotal > 0 ? simCartTotal : 0;
+                  const meetsMin = safeSubtotal >= (draft.minOrderValue || 0);
+                  const maxCap = draft.maxDiscount.trim() ? Number(draft.maxDiscount.trim()) : Infinity;
+                  let rawDiscount = 0;
+                  if (meetsMin && draft.discountValue > 0) {
+                    rawDiscount =
+                      draft.discountType === 'percentage'
+                        ? Math.round((safeSubtotal * Math.min(100, draft.discountValue)) / 100)
+                        : Math.round(draft.discountValue);
+                    if (draft.discountType === 'percentage' && Number.isFinite(maxCap) && maxCap > 0) {
+                      rawDiscount = Math.min(rawDiscount, maxCap);
+                    }
+                    rawDiscount = Math.min(rawDiscount, safeSubtotal);
+                  }
+                  const finalTotal = Math.max(0, safeSubtotal - rawDiscount);
+                  return (
+                    <div className="sm:col-span-2 rounded-xl border border-[#eadfd5] bg-[#faf6f2] p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#79675e]">
+                          <Calculator className="h-3.5 w-3.5 text-[#a88243]" /> Live discount simulator
+                        </span>
+                        <label className="inline-flex items-center gap-2 text-[11px] text-[#5b4b44]">
+                          Eligible cart (₹):
+                          <input
+                            type="number"
+                            min={0}
+                            step={100}
+                            value={simCartTotal}
+                            onChange={(e) => setSimCartTotal(Number(e.target.value))}
+                            className="w-24 rounded-lg border border-[#e7dbd0] bg-white px-2.5 py-1 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                          />
+                        </label>
+                      </div>
+                      <div className="mt-2.5 grid gap-2 text-xs sm:grid-cols-3">
+                        <div className="rounded-lg border border-[#eee4dc] bg-white px-3 py-2">
+                          <span className="text-[10px] text-[#8d7b72]">Eligibility</span>
+                          <p className={`font-semibold ${meetsMin ? 'text-emerald-800' : 'text-amber-800'}`}>
+                            {meetsMin
+                              ? 'Qualified'
+                              : `Add ${money((draft.minOrderValue || 0) - safeSubtotal)} more`}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#eee4dc] bg-white px-3 py-2">
+                          <span className="text-[10px] text-[#8d7b72]">Discount applied</span>
+                          <p className="font-mono font-bold text-[#5b112b]">-{money(rawDiscount)}</p>
+                        </div>
+                        <div className="rounded-lg border border-[#eee4dc] bg-white px-3 py-2">
+                          <span className="text-[10px] text-[#8d7b72]">Net payable</span>
+                          <p className="font-mono font-bold text-[#341016]">{money(finalTotal)}</p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs font-medium text-[#3b191e] cursor-pointer">
                   <input

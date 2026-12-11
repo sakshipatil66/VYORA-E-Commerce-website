@@ -8,6 +8,7 @@ import {
   BookOpen,
   Boxes,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -48,6 +49,7 @@ import {
   AdminShipmentSummary,
   AnalyticsGranularity,
   AnalyticsRange,
+  AuditLogEntry,
   Coupon,
   CmsPermission,
   InventoryAdjustmentReason,
@@ -288,6 +290,18 @@ const ProductEditor: React.FC<{
     await onSave(product);
   };
 
+  const calculatedDiscount =
+    draft.originalPrice > 0 && draft.discountPrice >= 0 && draft.discountPrice <= draft.originalPrice
+      ? Math.max(0, Math.round((1 - draft.discountPrice / draft.originalPrice) * 100))
+      : 0;
+  const threshold = draft.lowStockThreshold ?? 10;
+  const stockBadge =
+    draft.stockQuantity === 0
+      ? { label: 'Out of stock', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+      : draft.stockQuantity <= threshold
+        ? { label: 'Low stock alert', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+        : { label: 'Healthy stock', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+
   const fieldClass = 'mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm text-[#30231f] outline-none transition focus:border-[#742D49] focus:ring-2 focus:ring-[#742D49]/10';
   const labelClass = 'text-[11px] font-semibold uppercase tracking-[.11em] text-[#79675e]';
 
@@ -347,22 +361,47 @@ const ProductEditor: React.FC<{
           <label className={labelClass}>Sizes or volume options
             <input className={fieldClass} value={(draft.sizes || []).join(', ')} onChange={(event) => change('sizes', event.target.value.split(',').map((item) => item.trim()).filter(Boolean))} placeholder="30 ml, 50 ml, 100 ml" />
           </label>
-          <label className={labelClass}>Colors (one name | hex per line)
+          <div className={labelClass}>
+            <span>Colors (one name | hex per line)</span>
             <textarea rows={2} className={fieldClass} value={(draft.colors || []).map((color) => `${color.name} | ${color.hex}`).join('\n')}
               onChange={(event) => change('colors', event.target.value.split('\n').map((line) => {
                 const [name, hex] = line.split('|');
                 return { name: name.trim(), hex: hex?.trim() || '#5B112B' };
               }).filter((color) => color.name))} placeholder={'Amber | #A46B3A\nRose | #A44D62'} />
-          </label>
+            {(draft.colors || []).length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5 normal-case tracking-normal">
+                {(draft.colors || []).map((color, idx) => (
+                  <span key={`${color.name}-${idx}`} className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DDD5] bg-white px-2 py-0.5 text-[10px] font-medium text-[#4a3630]">
+                    <span className="h-2.5 w-2.5 rounded-full border border-black/15" style={{ backgroundColor: color.hex }} />
+                    {color.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
           <label className={labelClass}>MRP (₹) *
             <input type="number" min="0" step="1" required className={fieldClass} value={draft.originalPrice} onChange={(event) => change('originalPrice', Number(event.target.value))} />
           </label>
-          <label className={labelClass}>Selling price (₹) *
+          <div className={labelClass}>
+            <div className="flex items-center justify-between">
+              <span>Selling price (₹) *</span>
+              {calculatedDiscount > 0 && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-emerald-800">
+                  {calculatedDiscount}% off MRP
+                </span>
+              )}
+            </div>
             <input type="number" min="0" step="1" required className={fieldClass} value={draft.discountPrice} onChange={(event) => change('discountPrice', Number(event.target.value))} />
-          </label>
-          <label className={labelClass}>Available stock *
+          </div>
+          <div className={labelClass}>
+            <div className="flex items-center justify-between">
+              <span>Available stock *</span>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal ${stockBadge.cls}`}>
+                {stockBadge.label}
+              </span>
+            </div>
             <input type="number" min="0" step="1" required className={fieldClass} value={draft.stockQuantity} onChange={(event) => change('stockQuantity', Number(event.target.value))} />
-          </label>
+          </div>
           <label className={labelClass}>Low-stock alert threshold
             <input type="number" min="0" max="10000" step="1" className={fieldClass} value={draft.lowStockThreshold ?? 10} onChange={(event) => change('lowStockThreshold', Number(event.target.value))} />
           </label>
@@ -384,21 +423,74 @@ const ProductEditor: React.FC<{
           <div className="sm:col-span-2 rounded-xl border border-dashed border-[#d6c6b8] bg-[#F6F1EC] p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-semibold text-[#45312c]">Upload a product image</p>
-                <p className="mt-1 text-xs text-[#887970]">JPG, PNG, WebP or GIF · 350 KB max</p>
+                <p className="text-sm font-semibold text-[#45312c]">Product gallery &amp; image uploads</p>
+                <p className="mt-1 text-xs text-[#887970]">Choose primary &amp; hover swap image, or upload JPG, PNG, WebP, or GIF (350 KB max)</p>
               </div>
               <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[#d8c6b8] px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-white">
                 Choose image
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleUpload} />
               </label>
             </div>
-            {draft.primaryImage && (
-              <div className="mt-3 flex items-center gap-3">
-                <img src={draft.primaryImage} alt="Product preview" className="h-16 w-16 rounded-lg bg-white object-cover" />
-                <button type="button" onClick={() => setDraft((current) => {
-                  const images = current.images.filter((image) => image !== current.primaryImage);
-                  return { ...current, images, primaryImage: images[0] || '' };
-                })} className="text-xs font-medium text-[#742D49] hover:text-[#5B112B]">Remove image</button>
+            {draft.images.length > 0 && (
+              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {draft.images.map((img, idx) => {
+                  const isPrimary = (draft.primaryImage || draft.images[0]) === img;
+                  const isHover = (draft.secondaryImage || draft.images[1]) === img && !isPrimary;
+                  return (
+                    <div key={`${img.slice(0, 32)}-${idx}`} className={`rounded-xl border bg-white p-2 ${isPrimary ? 'border-[#5B112B] ring-1 ring-[#5B112B]/20' : 'border-[#E8DDD5]'}`}>
+                      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-[#f5efea]">
+                        <img src={img} alt={`Product media ${idx + 1}`} className="h-full w-full object-cover" />
+                        {isPrimary && (
+                          <span className="absolute left-1.5 top-1.5 rounded-full bg-[#5B112B] px-2 py-0.5 text-[9px] font-bold text-white">
+                            Primary
+                          </span>
+                        )}
+                        {isHover && (
+                          <span className="absolute left-1.5 top-1.5 rounded-full bg-[#C5A46D] px-2 py-0.5 text-[9px] font-bold text-[#32101E]">
+                            Hover
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                        {!isPrimary && (
+                          <button
+                            type="button"
+                            onClick={() => change('primaryImage', img)}
+                            className="font-semibold text-[#5B112B] hover:underline"
+                          >
+                            Set primary
+                          </button>
+                        )}
+                        {!isPrimary && !isHover && draft.images.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => change('secondaryImage', img)}
+                            className="font-semibold text-[#8d6a35] hover:underline"
+                          >
+                            Set hover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((current) => {
+                              const nextImages = current.images.filter((image) => image !== img);
+                              return {
+                                ...current,
+                                images: nextImages,
+                                primaryImage: current.primaryImage === img ? nextImages[0] || '' : current.primaryImage,
+                                secondaryImage: current.secondaryImage === img ? undefined : current.secondaryImage
+                              };
+                            })
+                          }
+                          className="ml-auto font-medium text-rose-700 hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
             {imageError && <p className="mt-2 text-xs text-rose-700">{imageError}</p>}
@@ -506,6 +598,8 @@ export const AdminDashboard: React.FC = () => {
   const [reviewSummary, setReviewSummary] = useState<AdminReviewSummary | null>(null);
   const [reviewsLoadError, setReviewsLoadError] = useState<string | null>(null);
   const [loadingReviews, setLoadingReviews] = useState(true);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [loadingAuditLogs, setLoadingAuditLogs] = useState(true);
   const [preselectedReturnForRefund, setPreselectedReturnForRefund] = useState<ReturnRequest | null>(null);
   const [inventoryFocusProductId, setInventoryFocusProductId] = useState<string | null>(null);
   const [productStockFilterPreset, setProductStockFilterPreset] = useState<string>('all');
@@ -518,6 +612,9 @@ export const AdminDashboard: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(adminNavGroups.map((group) => [group.label, true]))
+  );
   const [productModal, setProductModal] = useState<ProductDraft | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [savingProduct, setSavingProduct] = useState(false);
@@ -733,6 +830,19 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const loadAuditLogs = async (showLoading = false) => {
+    if (!canAccess('view_audit_logs')) { setLoadingAuditLogs(false); return; }
+    if (showLoading) setLoadingAuditLogs(true);
+    try {
+      const res = await api.adminAuditLogs(1, 6);
+      setAuditLogs(res.logs || []);
+    } catch {
+      // Keep previous logs if transient error occurs
+    } finally {
+      setLoadingAuditLogs(false);
+    }
+  };
+
   useEffect(() => {
     if (!canAccessTab(tab)) {
       const firstAllowed = visibleNavigationGroups[0]?.items[0]?.id;
@@ -746,8 +856,18 @@ export const AdminDashboard: React.FC = () => {
     void loadCustomersAndCoupons(true);
     void loadReturnsRefundsAndShipping(true);
     void loadReviews(true);
+    void loadAuditLogs(true);
     if (canAccess('manage_orders')) refreshOrders().catch((error: Error) => addToast(`Could not load orders: ${error.message}`, 'warning'));
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (analyticsRange === 'custom' && !analyticsStartDate) return;
@@ -767,6 +887,7 @@ export const AdminDashboard: React.FC = () => {
       loadCustomersAndCoupons(false),
       loadReturnsRefundsAndShipping(false),
       loadReviews(false),
+      loadAuditLogs(false),
       canAccess('manage_products') ? refreshProducts().catch((error: Error) => {
         addToast(`Could not refresh storefront products: ${error.message}`, 'warning');
       }) : Promise.resolve(),
@@ -783,6 +904,10 @@ export const AdminDashboard: React.FC = () => {
   const chooseTab = (next: AdminTab) => {
     if (!canAccessTab(next)) return;
     setTab(next);
+    const parentGroup = adminNavGroups.find((group) => group.tabs.includes(next));
+    if (parentGroup) {
+      setExpandedGroups((prev) => ({ ...prev, [parentGroup.label]: true }));
+    }
     setMobileMenuOpen(false);
   };
 
@@ -1118,7 +1243,11 @@ export const AdminDashboard: React.FC = () => {
   const inventoryAlertCount =
     (inventoryData?.summary.lowStockCount ?? 0) + (inventoryData?.summary.outOfStockCount ?? 0);
   const pendingReturnsCount = returnSummary?.stats.pendingReturns ?? 0;
+  const pendingRefundsCount = refundSummary?.stats.pendingRefunds ?? 0;
   const pendingReviewsCount = reviewSummary?.stats.pendingReviews ?? 0;
+  const roleDisplayLabel = (currentUser?.staffRole || 'super_admin')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   const cardClass = 'min-w-0 rounded-2xl border border-[#E8DDD5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
 
@@ -1135,24 +1264,68 @@ export const AdminDashboard: React.FC = () => {
           <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className="ml-auto rounded-lg p-2 text-[#8e7c73] lg:hidden"><X className="h-4 w-4" /></button>
         </div>
 
-        <nav aria-label="Admin navigation" className="mt-7 flex-1 space-y-5 overflow-y-auto pr-1">
-          {visibleNavigationGroups.map((group) => (
+        <nav aria-label="Admin navigation" className="mt-7 flex-1 space-y-4 overflow-y-auto pr-1">
+          {visibleNavigationGroups.map((group) => {
+            const isExpanded = sidebarCollapsed || expandedGroups[group.label] !== false;
+            return (
             <div key={group.label}>
-              <p className={`admin-nav-heading mb-2 px-3 text-[9px] font-bold uppercase tracking-[.19em] text-[#A18F84] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{group.label}</p>
+              {!sidebarCollapsed && (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
+                  onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.label]: !isExpanded }))}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setExpandedGroups((prev) => ({ ...prev, [group.label]: !isExpanded }));
+                    }
+                  }}
+                  className="admin-nav-group-toggle mb-1.5 flex w-full cursor-pointer select-none items-center justify-between rounded-lg px-3 py-1 text-[9px] font-bold uppercase tracking-[.19em]"
+                >
+                  <span>{group.label}</span>
+                  {isExpanded ? <ChevronDown className="h-3 w-3 opacity-80" /> : <ChevronRight className="h-3 w-3 opacity-80" />}
+                </div>
+              )}
+              {isExpanded && (
               <div className="space-y-1">
                 {group.items.map(({ id, label, icon: Icon }) => {
-                  const badge = id === 'notifications' ? notificationUnreadCount : id === 'orders' ? orders.length : id === 'returns' ? pendingReturnsCount : id === 'reviews' ? pendingReviewsCount : id === 'inventory' ? inventoryAlertCount : 0;
-                  const badgeLabel = id === 'notifications' ? `${badge} unread` : id === 'orders' ? `${badge} orders` : id === 'returns' ? `${badge} pending returns` : id === 'reviews' ? `${badge} pending reviews` : `${badge} inventory alerts`;
+                  const badge = id === 'notifications'
+                    ? notificationUnreadCount
+                    : id === 'orders'
+                      ? orders.length
+                      : id === 'returns'
+                        ? pendingReturnsCount
+                        : id === 'refunds'
+                          ? pendingRefundsCount
+                          : id === 'reviews'
+                            ? pendingReviewsCount
+                            : id === 'inventory'
+                              ? inventoryAlertCount
+                              : 0;
+                  const badgeLabel = id === 'notifications'
+                    ? `${badge} unread`
+                    : id === 'orders'
+                      ? `${badge} orders`
+                      : id === 'returns'
+                        ? `${badge} pending returns`
+                        : id === 'refunds'
+                          ? `${badge} pending refunds`
+                          : id === 'reviews'
+                            ? `${badge} pending reviews`
+                            : `${badge} inventory alerts`;
                   return <button type="button" key={id} title={sidebarCollapsed ? label : undefined} aria-label={`${label}${badge > 0 ? `, ${badgeLabel}` : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => chooseTab(id)}
                     className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${tab === id ? 'bg-[#5B112B] text-white shadow-md shadow-[#5B112B]/15' : 'text-[#71615a] hover:bg-[#f7f0eb] hover:text-[#4c1b27]'}`}>
                     <Icon className="h-4 w-4 shrink-0" />
                     <span className={`min-w-0 flex-1 truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{label}</span>
-                    {badge > 0 && <span className={`${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 text-[9px] font-bold ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'inventory' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
+                    {badge > 0 && <span className={`${sidebarCollapsed ? 'ml-auto px-2 lg:absolute lg:-right-1 lg:-top-1 lg:ml-0 lg:min-w-4 lg:px-1' : 'ml-auto px-2'} rounded-full py-0.5 text-[9px] font-bold ${tab === id ? 'bg-white/20 text-white' : id === 'notifications' ? 'bg-[#E8DDD5] text-[#742D49]' : id === 'returns' || id === 'refunds' || id === 'inventory' ? 'bg-amber-100 text-amber-800' : 'bg-[#F6F1EC] text-[#742D49]'}`}>{badge > 99 ? '99+' : badge}</span>}
                   </button>;
                 })}
               </div>
+              )}
             </div>
-          ))}
+            );
+          })}
         </nav>
         <div className={`admin-sidebar-note mt-auto rounded-2xl border border-[#E8DDD5] bg-[#fbf7f2] p-4 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
           <div className="flex items-center gap-2 text-[#8d6a35]"><ShieldCheck className="h-4 w-4" /><span className="text-[10px] font-bold uppercase tracking-[.1em]">Private workspace</span></div>
@@ -1199,7 +1372,12 @@ export const AdminDashboard: React.FC = () => {
               <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             </button>
             <div className="hidden text-right sm:block">
-              <p className="text-xs font-semibold text-[#49312b]">{currentUser?.name || 'Store administrator'}</p>
+              <div className="flex items-center justify-end gap-1.5">
+                <p className="text-xs font-semibold text-[#49312b]">{currentUser?.name || 'Store administrator'}</p>
+                <span className="rounded-full border border-[#dfc8a2] bg-[#f5eee0] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#5B112B]">
+                  {roleDisplayLabel}
+                </span>
+              </div>
               <p className="mt-0.5 text-[10px] text-[#9a897f]">{currentUser?.email}</p>
               {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-900">Demo / QA</span>}
             </div>
@@ -1230,7 +1408,7 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'siteContent' && <AdminCmsContent />}
           {tab === 'operations' && <AdminOperations key={tab} currentUser={currentUser} initialView="staff" />}
           {tab === 'activity' && <AdminOperations key={tab} currentUser={currentUser} initialView="activity" />}
-          {tab === 'settings' && <div className="space-y-5"><AdminGeneralSettingsPanel /><AdminNotificationPreferences /><AdminSecuritySettings /></div>}
+          {tab === 'settings' && <div className="space-y-5"><AdminGeneralSettingsPanel /><AdminNotificationPreferences /><AdminSecuritySettings currentUser={currentUser} /></div>}
 
           {tab === 'loyalty' && <AdminLoyalty />}
           {tab === 'insights' && <AdminInsights analytics={analytics} />}
@@ -1261,7 +1439,15 @@ export const AdminDashboard: React.FC = () => {
               onGranularityChange={setAnalyticsGranularity}
               onStartDateChange={setAnalyticsStartDate}
               onEndDateChange={setAnalyticsEndDate}
-              onOpenProduct={(id) => { setProductStockFilterPreset('all'); setEditingProductId(id); chooseTab('products'); }}
+              onOpenProduct={(id) => {
+                setProductStockFilterPreset('all');
+                const found = adminProducts.find((item) => item.id === id);
+                if (found) {
+                  setEditingProductId(found.id);
+                  setProductModal({ ...found });
+                }
+                chooseTab('products');
+              }}
               onOpenCategory={() => chooseTab('categories')}
               canAccess={canAccess}
             />
@@ -1296,6 +1482,16 @@ export const AdminDashboard: React.FC = () => {
               canAddProduct={canAccess('manage_products')}
               canReviewOrders={canAccess('manage_orders')}
               canViewLowStock={canAccess('manage_products') || canAccess('manage_inventory')}
+              returnStats={returnSummary?.stats}
+              refundStats={refundSummary?.stats}
+              canViewReturns={canAccess('manage_returns')}
+              canViewRefunds={canAccess('manage_refunds')}
+              onNavigateReturns={() => chooseTab('returns')}
+              onNavigateRefunds={() => chooseTab('refunds')}
+              auditLogs={auditLogs}
+              auditLogsLoading={loadingAuditLogs}
+              canViewAuditLogs={canAccess('view_audit_logs')}
+              onNavigateActivity={() => chooseTab('activity')}
               recentActivity={canAccess('manage_notifications') ? <AdminNotifications
                 mode="preview"
                 onUnreadCountChange={setNotificationCount}
@@ -1361,6 +1557,7 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'returns' && (
             <AdminReturns
               data={returnSummary}
+              refunds={refundSummary?.refunds || []}
               loadError={returnsLoadError}
               loading={loadingReturns}
               onUpdateStatus={handleUpdateReturnStatus}
@@ -1428,6 +1625,10 @@ export const AdminDashboard: React.FC = () => {
               currentUserId={currentUser?.id}
               onInspectCustomer={handleInspectCustomer}
               onToggleCustomerStatus={handleToggleCustomerStatus}
+              onInspectOrder={canAccess('manage_orders') ? (order) => {
+                setOrderDetails(order);
+                chooseTab('orders');
+              } : undefined}
             />
           )}
 

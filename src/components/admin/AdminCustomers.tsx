@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Download,
   Eye,
   Mail,
   MapPin,
@@ -21,7 +23,7 @@ import {
   Wallet,
   X
 } from 'lucide-react';
-import { AdminCustomer, AdminCustomerDetail, OrderStatus } from '../../types';
+import { AdminCustomer, AdminCustomerDetail, Order, OrderStatus } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution } from './AdminModuleCharts';
 
@@ -37,6 +39,7 @@ interface AdminCustomersProps {
   currentUserId?: string;
   onInspectCustomer: (customerId: string) => Promise<AdminCustomerDetail | null>;
   onToggleCustomerStatus: (customer: AdminCustomer, nextActive: boolean) => Promise<boolean>;
+  onInspectOrder?: (order: Order) => void;
 }
 
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -72,13 +75,28 @@ const orderStatusTone = (status: OrderStatus) => {
   }
 };
 
+const initials = (name: string) =>
+  (name || 'V')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'V';
+
+const tierBadgeClass = (tier: string) => {
+  if (tier === 'Platinum') return 'bg-[#32101E] text-[#C5A46D] border-[#5B112B]';
+  if (tier === 'Gold') return 'bg-[#f5eee0] text-[#7b5723] border-[#dfc8a2]';
+  return 'bg-[#F6F1EC] text-[#6d5c54] border-[#E8DDD5]';
+};
+
 export const AdminCustomers: React.FC<AdminCustomersProps> = ({
   customers,
   stats,
   loading,
   currentUserId,
   onInspectCustomer,
-  onToggleCustomerStatus
+  onToggleCustomerStatus,
+  onInspectOrder
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -91,6 +109,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
 
   const [detailLoadingId, setDetailLoadingId] = useState('');
   const [selectedDetail, setSelectedDetail] = useState<AdminCustomerDetail | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [confirmToggleTarget, setConfirmToggleTarget] = useState<{
     customer: AdminCustomer;
     nextActive: boolean;
@@ -171,11 +190,39 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
 
   const handleOpenDetail = async (customerId: string) => {
     setDetailLoadingId(customerId);
+    setExpandedOrderId(null);
     const detail = await onInspectCustomer(customerId);
     setDetailLoadingId('');
     if (detail) {
       setSelectedDetail(detail);
     }
+  };
+
+  const exportFilteredCustomers = () => {
+    const headers = ['Customer ID', 'Name', 'Email', 'Phone', 'Tier', 'Club Points', 'Orders', 'Lifetime Spend', 'Status', 'Joined', 'Last Order'];
+    const escapeCsv = (value: string | number | boolean | undefined) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredCustomers.map((c) => [
+      c.id,
+      c.name,
+      c.email,
+      c.phone,
+      c.clubTier,
+      c.clubPoints,
+      c.totalOrders,
+      c.lifetimeSpent,
+      c.isActive ? 'Active' : 'Deactivated',
+      dateLabel(c.createdAt),
+      dateLabel(c.lastOrderDate)
+    ].map(escapeCsv).join(','));
+    const csv = `\uFEFF${[headers.map(escapeCsv).join(','), ...rows].join('\r\n')}`;
+    const blobUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `vyora-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(blobUrl);
   };
 
   const handleConfirmToggle = async () => {
@@ -275,8 +322,19 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                 Review purchase insights, order history, and account access controls.
               </p>
             </div>
-            <div className="text-xs font-medium text-[#7e6d64] font-mono tabular-nums">
-              {filteredCustomers.length} {filteredCustomers.length === 1 ? 'customer' : 'customers'}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={exportFilteredCustomers}
+                disabled={!filteredCustomers.length}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5B112B] hover:bg-[#faf4ef] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Download className="h-3 w-3" />
+                Export CSV
+              </button>
+              <span className="rounded-full bg-[#f7eee8] px-3 py-1.5 text-xs font-medium text-[#7e6d64] font-mono tabular-nums">
+                {filteredCustomers.length} {filteredCustomers.length === 1 ? 'customer' : 'customers'}
+              </span>
             </div>
           </div>
 
@@ -418,14 +476,29 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                 {visibleCustomers.map((customer) => {
                   const isSelf = Boolean(currentUserId && customer.id === currentUserId);
                   return (
-                    <tr key={customer.id} className="transition hover:bg-[#fcfaf8]">
+                    <tr
+                      key={customer.id}
+                      onClick={() => void handleOpenDetail(customer.id)}
+                      className="cursor-pointer transition hover:bg-[#fcfaf8]"
+                    >
                       <td className="px-5 py-3.5">
-                        <div className="font-semibold text-[#301e1c]">{customer.name}</div>
-                        <div className="mt-0.5 text-[10px] text-[#8d7b72]">
-                          {customer.clubTier} Tier ·{' '}
-                          <span className="font-mono tabular-nums">
-                            {customer.clubPoints.toLocaleString('en-IN')} pts
+                        <div className="flex items-center gap-3">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#5B112B] font-serif text-xs font-semibold text-[#C5A46D]">
+                            {initials(customer.name)}
                           </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate font-semibold text-[#301e1c]">{customer.name}</span>
+                              <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${tierBadgeClass(customer.clubTier)}`}>
+                                {customer.clubTier}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-[#8d7b72]">
+                              <span className="font-mono tabular-nums">
+                                {customer.clubPoints.toLocaleString('en-IN')} pts
+                              </span>
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-[#5b4b44]">
@@ -475,7 +548,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                           )}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
@@ -566,31 +639,38 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
           >
             {/* Modal Header */}
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#efe6de] pb-4">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a88243]">
-                  Customer Profile &amp; Insights
-                </p>
-                <div className="mt-1 flex flex-wrap items-center gap-2.5">
-                  <h2 className="font-serif text-2xl font-semibold text-[#341016]">
-                    {selectedDetail.customer.name}
-                  </h2>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
-                      selectedDetail.customer.isActive
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                        : 'border-rose-200 bg-rose-50 text-rose-800'
-                    }`}
-                  >
-                    {selectedDetail.customer.isActive ? 'Active Account' : 'Deactivated'}
-                  </span>
+              <div className="flex items-start gap-3.5">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#32101E] font-serif text-base font-semibold text-[#C5A46D]">
+                  {initials(selectedDetail.customer.name)}
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a88243]">
+                    Customer Profile &amp; Insights
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2.5">
+                    <h2 className="font-serif text-2xl font-semibold text-[#341016]">
+                      {selectedDetail.customer.name}
+                    </h2>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${tierBadgeClass(selectedDetail.customer.clubTier)}`}>
+                      {selectedDetail.customer.clubTier}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                        selectedDetail.customer.isActive
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-rose-200 bg-rose-50 text-rose-800'
+                      }`}
+                    >
+                      {selectedDetail.customer.isActive ? 'Active Account' : 'Deactivated'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-[#79675e]">
+                    <span className="font-mono tabular-nums">
+                      {selectedDetail.customer.clubPoints.toLocaleString('en-IN')} Club Points
+                    </span>{' '}
+                    · Joined {dateLabel(selectedDetail.customer.createdAt)}
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-[#79675e]">
-                  {selectedDetail.customer.clubTier} Member ·{' '}
-                  <span className="font-mono tabular-nums">
-                    {selectedDetail.customer.clubPoints.toLocaleString('en-IN')} Club Points
-                  </span>{' '}
-                  · Joined {dateLabel(selectedDetail.customer.createdAt)}
-                </p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -765,7 +845,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-xs">
+                  <table className="w-full min-w-[660px] text-left text-xs">
                     <thead className="bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
                       <tr>
                         <th className="px-4 py-2.5">Order ID</th>
@@ -778,35 +858,85 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#f2ebe4]">
-                      {selectedDetail.orders.map((order) => (
-                        <tr key={order.id} className="hover:bg-[#fcfaf8]">
-                          <td className="px-4 py-2.5 font-mono font-semibold text-[#5b112b]">
-                            {order.id}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px] text-[#6d5c54]">
-                            {dateLabel(order.createdAt || order.date)}
-                          </td>
-                          <td className="px-4 py-2.5 text-[#49342e]">
-                            {order.items.reduce((sum, item) => sum + item.quantity, 0)} items
-                          </td>
-                          <td className="px-4 py-2.5 text-[#5b4b44]">
-                            {order.paymentMethod} · {order.paymentStatus}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px] text-[#7a1438]">
-                            {order.couponApplied ? `${order.couponApplied} (-${money(order.couponDiscount)})` : '—'}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <span
-                              className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${orderStatusTone(order.status)}`}
+                      {selectedDetail.orders.map((order) => {
+                        const isExpanded = expandedOrderId === order.id;
+                        return (
+                          <React.Fragment key={order.id}>
+                            <tr
+                              onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                              className="cursor-pointer hover:bg-[#fcfaf8]"
                             >
-                              {orderStatusLabel(order.status)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-[#341016]">
-                            {money(order.total)}
-                          </td>
-                        </tr>
-                      ))}
+                              <td className="px-4 py-2.5 font-mono font-semibold text-[#5b112b]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                                  #{order.id}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5 font-mono text-[11px] text-[#6d5c54]">
+                                {dateLabel(order.createdAt || order.date)}
+                              </td>
+                              <td className="px-4 py-2.5 text-[#49342e]">
+                                {order.items.reduce((sum, item) => sum + item.quantity, 0)} items
+                              </td>
+                              <td className="px-4 py-2.5 text-[#5b4b44]">
+                                {order.paymentMethod} · {order.paymentStatus}
+                              </td>
+                              <td className="px-4 py-2.5 font-mono text-[11px] text-[#7a1438]">
+                                {order.couponApplied ? `${order.couponApplied} (-${money(order.couponDiscount)})` : '—'}
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span
+                                  className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${orderStatusTone(order.status)}`}
+                                >
+                                  {orderStatusLabel(order.status)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-[#341016]">
+                                {money(order.total)}
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr className="bg-[#faf6f2]">
+                                <td colSpan={7} className="px-5 py-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
+                                      Purchased items ({order.items.length})
+                                    </p>
+                                    {onInspectOrder && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setSelectedDetail(null);
+                                          onInspectOrder(order);
+                                        }}
+                                        className="rounded-full border border-[#E8DDD5] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#5B112B] hover:border-[#C5A46D]"
+                                      >
+                                        Open in Orders
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="grid gap-1.5 sm:grid-cols-2">
+                                    {order.items.map((item, idx) => (
+                                      <div key={`${item.productId}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg border border-[#eadfd5] bg-white px-3 py-2 text-[11px]">
+                                        <div className="min-w-0">
+                                          <p className="truncate font-semibold text-[#32101E]">{item.name}</p>
+                                          <p className="text-[10px] text-[#8d7b72]">
+                                            {[item.size, item.color].filter(Boolean).join(' · ') || 'Standard'} · Qty {item.quantity} × {money(item.price)}
+                                          </p>
+                                        </div>
+                                        <span className="shrink-0 font-mono font-semibold text-[#5B112B] tabular-nums">
+                                          {money(item.price * item.quantity)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

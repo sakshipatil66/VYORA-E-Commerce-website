@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   Eye,
   FileText,
   Flower2,
@@ -115,7 +116,7 @@ const statusBadgeClass = (status: OrderStatus) => {
   if (status === 'cancelled') return 'bg-rose-50 text-rose-700 border-rose-200';
   if (status === 'delivered') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   if (status === 'shipped' || status === 'out_for_delivery')
-    return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    return 'bg-[#f5eee0] text-[#5B112B] border-[#d9c193]';
   if (status === 'processing' || status === 'packed')
     return 'bg-sky-50 text-sky-800 border-sky-200';
   return 'bg-amber-50 text-amber-800 border-amber-200';
@@ -134,6 +135,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [paymentFilter, setPaymentFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'total_desc' | 'total_asc'>('newest');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
@@ -216,29 +218,37 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
     const fromMs = dateFrom ? Date.parse(`${dateFrom}T00:00:00.000Z`) : null;
     const toMs = dateTo ? Date.parse(`${dateTo}T23:59:59.999Z`) : null;
 
-    return orders.filter((order) => {
-      const matchesQuery =
-        !q ||
-        [
-          order.id,
-          order.customerName || '',
-          order.customerEmail || '',
-          order.customerPhone || '',
-          order.shippingAddress.fullName,
-          order.shippingAddress.phone,
-          order.shippingAddress.city
-        ].some((val) => val.toLowerCase().includes(q));
+    return orders
+      .filter((order) => {
+        const matchesQuery =
+          !q ||
+          [
+            order.id,
+            order.customerName || '',
+            order.customerEmail || '',
+            order.customerPhone || '',
+            order.shippingAddress.fullName,
+            order.shippingAddress.phone,
+            order.shippingAddress.city,
+            ...order.items.map((item) => item.name)
+          ].some((val) => val.toLowerCase().includes(q));
 
-      const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
-      const matchesPayment = paymentFilter === 'all' || order.paymentStatus === paymentFilter;
+        const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
+        const matchesPayment = paymentFilter === 'all' || order.paymentStatus === paymentFilter;
 
-      const ms = parseOrderTimeMs(order);
-      const matchesFrom = fromMs === null || Number.isNaN(fromMs) || (ms > 0 && ms >= fromMs);
-      const matchesTo = toMs === null || Number.isNaN(toMs) || (ms > 0 && ms <= toMs);
+        const ms = parseOrderTimeMs(order);
+        const matchesFrom = fromMs === null || Number.isNaN(fromMs) || (ms > 0 && ms >= fromMs);
+        const matchesTo = toMs === null || Number.isNaN(toMs) || (ms > 0 && ms <= toMs);
 
-      return matchesQuery && matchesStatus && matchesPayment && matchesFrom && matchesTo;
-    });
-  }, [orders, search, statusFilter, paymentFilter, dateFrom, dateTo]);
+        return matchesQuery && matchesStatus && matchesPayment && matchesFrom && matchesTo;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'oldest') return parseOrderTimeMs(a) - parseOrderTimeMs(b);
+        if (sortBy === 'total_desc') return b.total - a.total;
+        if (sortBy === 'total_asc') return a.total - b.total;
+        return parseOrderTimeMs(b) - parseOrderTimeMs(a);
+      });
+  }, [orders, search, statusFilter, paymentFilter, dateFrom, dateTo, sortBy]);
 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
@@ -247,14 +257,49 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const orderStatuses: OrderStatus[] = ['placed', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'];
   const statusCounts = orderStatuses.map((status) => ({ label: humanize(status), value: orders.filter((order) => order.status === status).length }));
   const activeOrders = orders.filter((order) => order.status !== 'cancelled');
+  const quickStatusTabs: { id: string; label: string; count: number }[] = [
+    { id: 'all', label: 'All orders', count: orders.length },
+    { id: 'placed', label: 'Placed', count: orders.filter((o) => o.status === 'placed').length },
+    { id: 'processing', label: 'Processing', count: orders.filter((o) => o.status === 'processing').length },
+    { id: 'shipped', label: 'Shipped', count: orders.filter((o) => o.status === 'shipped').length },
+    { id: 'delivered', label: 'Delivered', count: orders.filter((o) => o.status === 'delivered').length },
+    { id: 'cancelled', label: 'Cancelled', count: orders.filter((o) => o.status === 'cancelled').length }
+  ];
 
   const resetFilters = () => {
     setSearch('');
     setStatusFilter('all');
     setPaymentFilter('all');
+    setSortBy('newest');
     setDateFrom('');
     setDateTo('');
     setPage(1);
+  };
+
+  const exportFilteredOrders = () => {
+    const headers = ['Order ID', 'Date', 'Customer', 'Phone', 'City', 'Items', 'Payment Method', 'Payment Status', 'Fulfillment Status', 'Total'];
+    const escapeCsv = (value: string | number | undefined) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredOrders.map((order) => [
+      order.id,
+      dateLabel(order.createdAt || order.date),
+      order.customerName || order.shippingAddress.fullName,
+      order.customerPhone || order.shippingAddress.phone,
+      order.shippingAddress.city,
+      order.items.map((i) => `${i.name} x${i.quantity}`).join('; '),
+      order.paymentMethod,
+      order.paymentStatus,
+      humanize(order.status),
+      order.total
+    ].map(escapeCsv).join(','));
+    const csv = `\uFEFF${[headers.map(escapeCsv).join(','), ...rows].join('\r\n')}`;
+    const blobUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `vyora-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(blobUrl);
   };
 
   const handleStatusUpdate = async (order: Order, nextStatus: OrderStatus, note?: string) => {
@@ -307,8 +352,17 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             </p>
             <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Orders & invoices</h2>
           </div>
-          <div className="flex items-center gap-2">
-            {(search || statusFilter !== 'all' || paymentFilter !== 'all' || dateFrom || dateTo) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={exportFilteredOrders}
+              disabled={!filteredOrders.length}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5B112B] hover:bg-[#faf4ef] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Download className="h-3 w-3" />
+              Export CSV
+            </button>
+            {(search || statusFilter !== 'all' || paymentFilter !== 'all' || dateFrom || dateTo || sortBy !== 'newest') && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -354,8 +408,35 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
           <ModuleDistribution title="Order status distribution" items={statusCounts} />
         </div>
 
+        {/* Quick Fulfillment Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#eee4dc] bg-[#faf7f4] px-4 py-3 sm:px-6">
+          {quickStatusTabs.map((item) => {
+            const active = statusFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(item.id);
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                  active
+                    ? 'border-[#5B112B] bg-[#5B112B] text-white'
+                    : 'border-[#E8DDD5] bg-white text-[#624e46] hover:border-[#C5A46D] hover:text-[#32101E]'
+                }`}
+              >
+                <span>{item.label}</span>
+                <span className={`rounded-full px-1.5 py-0.2 text-[9px] tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-[#F6F1EC] text-[#742D49]'}`}>
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Multi-criteria Filter Bar */}
-        <div className="grid gap-2.5 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_auto_auto]">
+        <div className="grid gap-2.5 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto_auto]">
           <label className="relative">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
@@ -364,7 +445,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                 setSearch(event.target.value);
                 setPage(1);
               }}
-              placeholder="Search order ID, customer, email, phone or city"
+              placeholder="Search order ID, customer, product, phone or city"
               className="w-full rounded-full border border-[#e9ded5] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#9a5d69]"
             />
           </label>
@@ -401,6 +482,21 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             <option value="Pending">Pending</option>
           </select>
 
+          <select
+            aria-label="Sort orders"
+            value={sortBy}
+            onChange={(event) => {
+              setSortBy(event.target.value as 'newest' | 'oldest' | 'total_desc' | 'total_asc');
+              setPage(1);
+            }}
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="total_desc">Highest order total</option>
+            <option value="total_asc">Lowest order total</option>
+          </select>
+
           <input
             type="date"
             aria-label="Filter orders from date"
@@ -426,11 +522,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
 
         {/* Orders Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left">
+          <table className="w-full min-w-[920px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Order</th>
-                <th className="px-4 py-3 font-semibold">Customer</th>
+                <th className="px-4 py-3 font-semibold">Customer &amp; Items</th>
                 <th className="px-4 py-3 font-semibold">Total</th>
                 <th className="px-4 py-3 font-semibold">Payment</th>
                 <th className="px-4 py-3 font-semibold">Fulfillment</th>
@@ -443,6 +539,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                 const allowedNext = ALLOWED_TRANSITIONS[order.status] || [];
                 const canCancel = allowedNext.includes('cancelled');
                 const tracking = order.shipment?.trackingNumber || order.trackingNumber;
+                const leadItem = order.items[0];
+                const leadCatalog = leadItem ? products.find((p) => p.id === leadItem.productId) : undefined;
+                const leadImg = leadItem?.image || leadCatalog?.primaryImage;
                 return (
                   <tr key={order.id} className="text-xs transition hover:bg-[#fdfaf7]">
                     <td className="px-4 py-3.5">
@@ -455,17 +554,34 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                       )}
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="font-semibold text-[#3d302b]">
-                        {order.customerName || order.shippingAddress.fullName}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#97867c]">
-                        {order.shippingAddress.city} · {order.shippingAddress.phone}
-                      </p>
+                      <div className="flex items-center gap-2.5">
+                        {leadImg ? (
+                          <img src={leadImg} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-[#eee4dc] bg-[#f5efea] object-cover" />
+                        ) : (
+                          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#eee4dc] bg-[#f5efea] text-[#9c8980]">
+                            <Package className="h-3.5 w-3.5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#3d302b]">
+                            {order.customerName || order.shippingAddress.fullName}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-[#97867c]">
+                            {order.shippingAddress.city} · {order.shippingAddress.phone}
+                          </p>
+                          {leadItem && (
+                            <p className="mt-0.5 max-w-[230px] truncate text-[10px] font-medium text-[#742D49]">
+                              {leadItem.name}
+                              {order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="font-mono font-semibold text-[#3d302b]">{money(order.total)}</p>
+                      <p className="font-mono font-semibold text-[#3d302b] tabular-nums">{money(order.total)}</p>
                       <p className="mt-0.5 text-[10px] text-[#97867c]">
-                        {order.items.length} item{order.items.length === 1 ? '' : 's'}
+                        {order.items.reduce((sum, item) => sum + item.quantity, 0)} unit{order.items.reduce((sum, item) => sum + item.quantity, 0) === 1 ? '' : 's'}
                         {order.couponApplied ? ` · ${order.couponApplied}` : ''}
                       </p>
                     </td>

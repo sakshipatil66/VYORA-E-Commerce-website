@@ -5,8 +5,10 @@ import {
   ArrowUpCircle,
   Boxes,
   Check,
+  Download,
   History,
   Layers,
+  Package,
   PackageCheck,
   PackageX,
   RefreshCw,
@@ -83,6 +85,19 @@ const dateTimeLabel = (value?: string) => {
       });
 };
 
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+const downloadCsv = (filename: string, rows: unknown[][]) => {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 export const AdminInventory: React.FC<AdminInventoryProps> = ({
   inventory,
   categories,
@@ -115,11 +130,22 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
 
   const [logReasonFilter, setLogReasonFilter] = useState('all');
   const [logSearch, setLogSearch] = useState('');
+  const [logFromDate, setLogFromDate] = useState('');
+  const [logToDate, setLogToDate] = useState('');
   const [filteredLogs, setFilteredLogs] = useState<InventoryLog[] | null>(null);
   const [loadingLogs, setLoadingLogs] = useState(false);
 
   const products = inventory?.products || [];
-  const logs = filteredLogs ?? inventory?.logs ?? [];
+  const rawLogs = filteredLogs ?? inventory?.logs ?? [];
+  const logs = useMemo(() => {
+    const fromMs = logFromDate ? Date.parse(`${logFromDate}T00:00:00.000Z`) : Number.NEGATIVE_INFINITY;
+    const toMs = logToDate ? Date.parse(`${logToDate}T23:59:59.999Z`) : Number.POSITIVE_INFINITY;
+    return rawLogs.filter((entry) => {
+      if (!logFromDate && !logToDate) return true;
+      const ms = Date.parse(entry.createdAt);
+      return Number.isFinite(ms) && ms >= fromMs && ms <= toMs;
+    });
+  }, [rawLogs, logFromDate, logToDate]);
   const summary = inventory?.summary;
 
   const categoryMap = useMemo(
@@ -246,6 +272,48 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
     });
     setFilteredLogs(next);
     setLoadingLogs(false);
+  };
+
+  const handleExportCsv = () => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    if (subView === 'stock') {
+      const rows = [
+        ['SKU', 'Product', 'Brand', 'Category', 'Sizes', 'Colors', 'Available Qty', 'Low Threshold', 'Health', 'Storefront Status'],
+        ...filteredProducts.map((p) => {
+          const threshold = p.lowStockThreshold ?? 10;
+          const health = p.stockQuantity === 0 ? 'Out of stock' : p.stockQuantity <= threshold ? 'Low stock' : 'Healthy';
+          return [
+            p.sku || '',
+            p.name,
+            p.brand,
+            categoryMap.get(p.category) || p.category,
+            (p.sizes || []).join(' | '),
+            (p.colors || []).map((c) => c.name).join(' | '),
+            p.stockQuantity,
+            threshold,
+            health,
+            p.isActive === false ? 'Hidden' : 'Active'
+          ];
+        })
+      ];
+      downloadCsv(`vyora-inventory-stock-${dateStamp}.csv`, rows);
+    } else {
+      const rows = [
+        ['Date & Time', 'Product', 'SKU', 'Previous Qty', 'Adjustment', 'New Qty', 'Reason', 'Note', 'Updated By'],
+        ...logs.map((entry) => [
+          entry.createdAt,
+          entry.productName,
+          entry.sku || entry.productId,
+          entry.previousQuantity,
+          entry.adjustedQuantity,
+          entry.newQuantity,
+          reasonLabel(entry.reason),
+          entry.note || '',
+          entry.adminName || 'System'
+        ])
+      ];
+      downloadCsv(`vyora-inventory-movements-${dateStamp}.csv`, rows);
+    }
   };
 
   const cardClass =
@@ -407,33 +475,44 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               {subView === 'stock' ? 'SKU-wise stock & thresholds' : 'Inventory movement history'}
             </h2>
           </div>
-          <div className="flex items-center gap-1 rounded-full border border-[#eadfd5] bg-[#fbf7f2] p-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-full border border-[#eadfd5] bg-[#fbf7f2] p-1">
+              <button
+                type="button"
+                onClick={() => setSubView('stock')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  subView === 'stock'
+                    ? 'bg-[#5b112b] text-white shadow-xs'
+                    : 'text-[#6e5c54] hover:text-[#3c111a]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Stock Levels ({products.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubView('history');
+                  void loadMovementLogs(logReasonFilter, logSearch);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  subView === 'history'
+                    ? 'bg-[#5b112b] text-white shadow-xs'
+                    : 'text-[#6e5c54] hover:text-[#3c111a]'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                Movement History ({logs.length})
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setSubView('stock')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                subView === 'stock'
-                  ? 'bg-[#5b112b] text-white shadow-xs'
-                  : 'text-[#6e5c54] hover:text-[#3c111a]'
-              }`}
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b112b] transition hover:border-[#C5A46D] hover:bg-[#faf5ef]"
             >
-              <Layers className="h-3.5 w-3.5" />
-              Stock Levels ({products.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('history');
-                void loadMovementLogs(logReasonFilter, logSearch);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                subView === 'history'
-                  ? 'bg-[#5b112b] text-white shadow-xs'
-                  : 'text-[#6e5c54] hover:text-[#3c111a]'
-              }`}
-            >
-              <History className="h-3.5 w-3.5" />
-              Movement History ({logs.length})
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
             </button>
           </div>
         </div>
@@ -531,11 +610,12 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
 
             {/* SKU Inventory Table */}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[840px] text-left">
+              <table className="w-full min-w-[960px] text-left">
                 <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
                   <tr>
                     <th className="px-5 py-3 font-semibold">SKU</th>
                     <th className="px-4 py-3 font-semibold">Product</th>
+                    <th className="px-4 py-3 font-semibold">Variants (Sizes / Colors)</th>
                     <th className="px-4 py-3 font-semibold">Department</th>
                     <th className="px-4 py-3 font-semibold text-right">Available Qty</th>
                     <th className="px-4 py-3 font-semibold text-right">Low Threshold</th>
@@ -548,6 +628,8 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                     const threshold = product.lowStockThreshold ?? 10;
                     const isOut = product.stockQuantity === 0;
                     const isLow = !isOut && product.stockQuantity <= threshold;
+                    const sizes = product.sizes || [];
+                    const colors = product.colors || [];
                     return (
                       <tr key={product.id} className="text-xs hover:bg-[#fdfaf7]">
                         <td className="px-5 py-3">
@@ -557,13 +639,19 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
-                            <img
-                              src={product.primaryImage || undefined}
-                              alt=""
-                              className="h-10 w-10 rounded-lg bg-[#f5efea] object-cover shrink-0"
-                            />
+                            {product.primaryImage ? (
+                              <img
+                                src={product.primaryImage}
+                                alt=""
+                                className="h-10 w-10 rounded-lg bg-[#f5efea] object-cover shrink-0"
+                              />
+                            ) : (
+                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#f5efea] text-[#9b7770]">
+                                <Package className="h-4 w-4" />
+                              </span>
+                            )}
                             <div className="min-w-0">
-                              <p className="max-w-[240px] truncate font-semibold text-[#40312c]">
+                              <p className="max-w-[230px] truncate font-semibold text-[#40312c]">
                                 {product.name}
                               </p>
                               <p className="mt-0.5 text-[10px] text-[#95847b]">
@@ -572,6 +660,49 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                               </p>
                             </div>
                           </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {sizes.length === 0 && colors.length === 0 ? (
+                            <span className="text-[11px] text-[#9c8980]">Single SKU pool</span>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {sizes.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {sizes.slice(0, 5).map((sz) => (
+                                    <span
+                                      key={sz}
+                                      className="rounded border border-[#eadfd5] bg-[#fcf9f6] px-1.5 py-0.5 font-mono text-[10px] text-[#5b4b44]"
+                                    >
+                                      {sz}
+                                    </span>
+                                  ))}
+                                  {sizes.length > 5 && (
+                                    <span className="text-[10px] text-[#8d7b72]">+{sizes.length - 5}</span>
+                                  )}
+                                </div>
+                              )}
+                              {colors.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {colors.slice(0, 4).map((col) => (
+                                    <span
+                                      key={col.name}
+                                      className="inline-flex items-center gap-1 text-[10px] text-[#6d5c54]"
+                                      title={col.name}
+                                    >
+                                      <i
+                                        className="h-2.5 w-2.5 rounded-full border border-[#d6c8bc]"
+                                        style={{ backgroundColor: col.hex }}
+                                      />
+                                      <span className="max-w-[70px] truncate">{col.name}</span>
+                                    </span>
+                                  ))}
+                                  {colors.length > 4 && (
+                                    <span className="text-[10px] text-[#8d7b72]">+{colors.length - 4}</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-[#725f56]">
                           {categoryMap.get(product.category) || product.category}
@@ -617,7 +748,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                   })}
                   {!filteredProducts.length && (
                     <tr>
-                      <td colSpan={7} className="px-5 py-12 text-center text-sm text-[#95847b]">
+                      <td colSpan={8} className="px-5 py-12 text-center text-sm text-[#95847b]">
                         No inventory SKUs match your filters.
                       </td>
                     </tr>
@@ -629,8 +760,8 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
         ) : (
           <>
             {/* Movement History Filters */}
-            <div className="flex flex-col gap-2.5 border-b border-[#eee4dc] bg-[#fdfbf9] p-4 sm:flex-row">
-              <label className="relative flex-1">
+            <div className="grid gap-2.5 border-b border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_auto_auto_auto]">
+              <label className="relative">
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
                 <input
                   value={logSearch}
@@ -664,6 +795,38 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 <option value="order_sale">Order Placed</option>
                 <option value="order_cancel_restock">Order Cancelled Restock</option>
               </select>
+
+              <input
+                type="date"
+                aria-label="Movement history from date"
+                value={logFromDate}
+                onChange={(event) => setLogFromDate(event.target.value)}
+                className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
+              />
+              <input
+                type="date"
+                aria-label="Movement history to date"
+                value={logToDate}
+                onChange={(event) => setLogToDate(event.target.value)}
+                className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
+              />
+
+              {(logSearch || logReasonFilter !== 'all' || logFromDate || logToDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogSearch('');
+                    setLogReasonFilter('all');
+                    setLogFromDate('');
+                    setLogToDate('');
+                    void loadMovementLogs('all', '');
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-full border border-[#e7dbd0] px-3 py-2 text-xs font-semibold text-[#6b5a52] hover:bg-white"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              )}
             </div>
 
             {/* Inventory Movement History Table */}
@@ -781,6 +944,38 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                   <X className="h-4 w-4" />
                 </button>
               </div>
+
+              {((adjustTarget.sizes?.length ?? 0) > 0 || (adjustTarget.colors?.length ?? 0) > 0) && (
+                <div className="rounded-xl border border-[#eee4dc] bg-[#faf6f2] px-3.5 py-2.5 text-[11px] text-[#5b4b44] space-y-1.5">
+                  <p className="font-semibold text-[#341016]">Configured SKU Variants (Shared Pool)</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(adjustTarget.sizes || []).length > 0 && (
+                      <span className="inline-flex flex-wrap items-center gap-1">
+                        Sizes:
+                        {(adjustTarget.sizes || []).map((sz) => (
+                          <span key={sz} className="rounded border border-[#e5d9ce] bg-white px-1.5 py-0.5 font-mono text-[10px]">
+                            {sz}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                    {(adjustTarget.colors || []).length > 0 && (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        Colors:
+                        {(adjustTarget.colors || []).map((col) => (
+                          <span key={col.name} className="inline-flex items-center gap-1">
+                            <i className="h-2.5 w-2.5 rounded-full border border-[#d6c8bc]" style={{ backgroundColor: col.hex }} />
+                            {col.name}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-[#8d7b72]">
+                    Adjustments update this SKU’s shared stock level and sync immediately across storefront listings.
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2.5">
                 <button

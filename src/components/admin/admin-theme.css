@@ -41,19 +41,43 @@
   color: #fffaf7 !important;
 }
 
+.vyora-admin-shell .admin-sidebar nav::-webkit-scrollbar {
+  width: 4px;
+}
+
+.vyora-admin-shell .admin-sidebar nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vyora-admin-shell .admin-sidebar nav::-webkit-scrollbar-thumb {
+  background: rgb(197 164 109 / 28%);
+  border-radius: 9999px;
+}
+
 .vyora-admin-shell .admin-sidebar .admin-nav-heading {
   color: var(--admin-gold) !important;
+}
+
+.vyora-admin-shell .admin-sidebar .admin-nav-group-toggle,
+.vyora-admin-shell .admin-sidebar .admin-nav-group-toggle.text-\[9px\] {
+  color: var(--admin-gold) !important;
+  cursor: pointer;
+}
+
+.vyora-admin-shell .admin-sidebar .admin-nav-group-toggle:hover {
+  background-color: rgb(197 164 109 / 12%) !important;
+  color: #f3dfb8 !important;
 }
 
 .vyora-admin-shell .admin-sidebar > div:first-child p {
   color: #fffaf7 !important;
 }
 
-.vyora-admin-shell .admin-sidebar button {
+.vyora-admin-shell .admin-sidebar button:not(.admin-nav-group-toggle) {
   color: #fffaf7 !important;
 }
 
-.vyora-admin-shell .admin-sidebar button:hover {
+.vyora-admin-shell .admin-sidebar button:not(.admin-nav-group-toggle):hover {
   background-color: rgb(116 45 73 / 38%) !important;
   color: #ffffff !important;
 }
@@ -61,7 +85,7 @@
 .vyora-admin-shell .admin-sidebar button[aria-current="page"] {
   background-color: var(--admin-wine) !important;
   color: var(--admin-gold) !important;
-  box-shadow: inset 3px 0 0 var(--admin-gold), 0 8px 18px rgb(0 0 0 / 12%);
+  box-shadow: inset 3px 0 0 var(--admin-gold), 0 8px 18px rgb(0 0 0 / 16%);
 }
 
 .vyora-admin-shell .admin-sidebar .admin-sidebar-note {

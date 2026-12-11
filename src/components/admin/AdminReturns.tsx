@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Eye,
   PackageCheck,
   RefreshCw,
@@ -14,12 +15,13 @@ import {
   X,
   XCircle
 } from 'lucide-react';
-import { AdminReturnSummary, ReturnRequest, ReturnStatus } from '../../types';
+import { AdminReturnSummary, RefundRecord, ReturnRequest, ReturnStatus } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution } from './AdminModuleCharts';
 
 interface AdminReturnsProps {
   data: AdminReturnSummary | null;
+  refunds?: RefundRecord[];
   loadError?: string | null;
   loading: boolean;
   onUpdateStatus: (returnId: string, status: ReturnStatus, adminNotes?: string) => Promise<boolean>;
@@ -76,9 +78,9 @@ const statusBadge = (status: ReturnStatus) => {
     case 'approved':
       return 'bg-sky-50 text-sky-800 border-sky-200';
     case 'received':
-      return 'bg-indigo-50 text-indigo-800 border-indigo-200';
+      return 'bg-[#f6ecee] text-[#742d49] border-[#e2c6cf]';
     case 'inspected':
-      return 'bg-violet-50 text-violet-800 border-violet-200';
+      return 'bg-[#f5eee0] text-[#5b112b] border-[#dfc8a2]';
     case 'refunded':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'rejected':
@@ -88,6 +90,7 @@ const statusBadge = (status: ReturnStatus) => {
 
 export const AdminReturns: React.FC<AdminReturnsProps> = ({
   data,
+  refunds = [],
   loadError,
   loading,
   onUpdateStatus,
@@ -112,6 +115,23 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
 
   const returns = data?.returns || [];
   const stats = data?.stats;
+
+  const getReturnRefundSummary = (ret: ReturnRequest) => {
+    const linked = refunds.filter((rf) => rf.returnId === ret.id);
+    const orderLinked = linked.length
+      ? linked
+      : refunds.filter((rf) => rf.orderId === ret.orderId && !rf.returnId);
+    const committedAmount = linked
+      .filter((rf) => rf.status !== 'failed')
+      .reduce((sum, rf) => sum + Number(rf.amount || 0), 0);
+    const hasInFlight = linked.some((rf) => rf.status === 'pending' || rf.status === 'processing');
+    const verified = verifiedRefundAmount(ret);
+    const settledOrCommitted = Math.max(Number(ret.refundedAmount || 0), committedAmount);
+    const remainingBalance =
+      verified === null ? null : Math.max(0, Math.round((verified - settledOrCommitted) * 100) / 100);
+    const paymentRef = linked.find((rf) => rf.paymentId)?.paymentId || orderLinked.find((rf) => rf.paymentId)?.paymentId;
+    return { linked, orderLinked, committedAmount, hasInFlight, verified, remainingBalance, paymentRef };
+  };
 
   const selectedReturn = useMemo(
     () => returns.find((r) => r.id === selectedReturnId) || null,
@@ -284,9 +304,9 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
           </p>
         </article>
         <article className={`${cardClass} relative overflow-hidden p-5 sm:p-6`}>
-          <span className="absolute inset-x-0 top-0 h-1 bg-violet-500" />
+          <span className="absolute inset-x-0 top-0 h-1 bg-[#742D49]" />
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Ready for Refund</p>
-          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-violet-700">
+          <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-[#742D49]">
             {loading && !stats ? '—' : stats?.inspectedReturns ?? 0}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Inspected &amp; verified by warehouse</p>
@@ -306,7 +326,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
             </p>
             <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Customer returns &amp; inspection</h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(search || statusFilter !== 'all') && (
               <button
                 type="button"
@@ -320,6 +340,39 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                 Reset
               </button>
             )}
+            <button
+              type="button"
+              disabled={filtered.length === 0}
+              onClick={() => {
+                const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                const rows = [
+                  ['Return ID', 'Order ID', 'Customer', 'Reason', 'Status', 'Payment Mode', 'Estimated Refund', 'Verified Refund', 'Refunded Amount', 'Created At'],
+                  ...filtered.map((ret) => [
+                    ret.id,
+                    ret.orderId,
+                    ret.customerName,
+                    humanize(ret.reason),
+                    humanize(ret.status),
+                    `${ret.orderPaymentMethod || '—'} (${ret.orderPaymentStatus || '—'})`,
+                    ret.estimatedRefundAmount,
+                    verifiedRefundAmount(ret) ?? '',
+                    ret.refundedAmount,
+                    ret.createdAt
+                  ])
+                ];
+                const blob = new Blob([`\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = `vyora-returns-${new Date().toISOString().slice(0, 10)}.csv`;
+                anchor.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#faf4ef] disabled:opacity-45"
+            >
+              <Download className="h-3 w-3" />
+              Export CSV
+            </button>
             <span className="rounded-full bg-[#f7eee8] px-3 py-1.5 text-[11px] font-semibold text-[#805c50]">
               {filtered.length} request{filtered.length === 1 ? '' : 's'}
             </span>
@@ -401,9 +454,11 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                   const totalDamagedUnits = ret.items.reduce((s, it) => s + it.damagedQuantity, 0);
                   const allInspected = ret.items.every((it) => it.inspectionStatus === 'inspected');
                   const verifiedAmount = verifiedRefundAmount(ret);
-                  const refundBalance = verifiedAmount === null
-                    ? null
-                    : Math.max(0, verifiedAmount - ret.refundedAmount);
+                  const refundInfo = getReturnRefundSummary(ret);
+                  const refundBalance = refundInfo.remainingBalance;
+                  const canTriggerRefund =
+                    (ret.status === 'inspected' || (ret.status === 'approved' && ret.reason === 'missing_item')) &&
+                    (refundBalance === null || refundBalance > 0);
                   return (
                     <tr key={ret.id} className="text-xs transition hover:bg-[#fdfaf7]">
                       <td className="px-4 py-3.5">
@@ -449,7 +504,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                         )}
                         {refundBalance !== null && (
                           <p className={`mt-0.5 text-[10px] font-semibold ${refundBalance > 0 ? 'text-[#8b5e20]' : 'text-emerald-700'}`}>
-                            {refundBalance > 0 ? `Due: ${money(refundBalance)}` : 'Balance: ₹0'}
+                            {refundBalance > 0 ? `Due: ${money(refundBalance)}` : refundInfo.hasInFlight ? 'Refund Queued' : 'Balance: ₹0'}
                           </p>
                         )}
                       </td>
@@ -473,11 +528,13 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                           {(ret.status === 'inspected' || (ret.status === 'approved' && ret.reason === 'missing_item')) && (
                             <button
                               type="button"
-                              onClick={() => onOpenRefundForReturn(ret)}
-                              className="inline-flex items-center gap-1 rounded-full bg-[#5b112b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f]"
+                              disabled={!canTriggerRefund}
+                              title={!canTriggerRefund ? 'Full eligible refund is already queued or completed for this return.' : 'Process refund'}
+                              onClick={() => canTriggerRefund && onOpenRefundForReturn(ret)}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#5b112b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
                             >
                               <Wallet className="h-3 w-3" />
-                              Refund
+                              {canTriggerRefund ? 'Refund' : refundInfo.hasInFlight ? 'Queued' : 'Settled'}
                             </button>
                           )}
                         </div>
@@ -779,28 +836,86 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                 </>
               )}
 
-              {selectedReturn.status === 'inspected' && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/60 px-3.5 py-2.5 text-xs">
-                  <span className="font-medium text-violet-900">
-                    Inspection completed. Verified refundable amount: {money(verifiedRefundAmount(selectedReturn) || 0)}.
-                  </span>
-                  {(verifiedRefundAmount(selectedReturn) || 0) > selectedReturn.refundedAmount && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedReturn;
-                        setSelectedReturnId(null);
-                        onOpenRefundForReturn(target);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#42101f]"
-                    >
-                      <Wallet className="h-3.5 w-3.5" />
-                      Proceed to Refund
-                    </button>
+              {(selectedReturn.status === 'inspected' || (selectedReturn.status === 'approved' && selectedReturn.reason === 'missing_item')) && (() => {
+                const modalRefund = getReturnRefundSummary(selectedReturn);
+                const remaining = modalRefund.remainingBalance ?? 0;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e2c6cf] bg-[#f8eff2] px-3.5 py-2.5 text-xs">
+                    <div>
+                      <span className="font-medium text-[#5B112B]">
+                        Verified refundable: {money(modalRefund.verified || 0)} · Outstanding: {money(remaining)}
+                      </span>
+                      {remaining <= 0 && (
+                        <p className="mt-0.5 text-[11px] text-emerald-800">
+                          {modalRefund.hasInFlight
+                            ? 'A refund covering this verified balance is currently queued or processing. Duplicate payouts are blocked.'
+                            : 'Full verified refund has already been settled for this return.'}
+                        </p>
+                      )}
+                    </div>
+                    {remaining > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = selectedReturn;
+                          setSelectedReturnId(null);
+                          onOpenRefundForReturn(target);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#42101f]"
+                      >
+                        <Wallet className="h-3.5 w-3.5" />
+                        Proceed to Refund
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+            </form>
+
+            {/* Linked Refund Transactions */}
+            {(() => {
+              const modalRefund = getReturnRefundSummary(selectedReturn);
+              const txs = modalRefund.linked;
+              return (
+                <div className="rounded-xl border border-[#eee4dc] bg-white p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">
+                      <Wallet className="h-3.5 w-3.5 text-[#a88243]" /> Linked Refund History
+                    </p>
+                    {modalRefund.paymentRef && (
+                      <span className="font-mono text-[10px] text-[#7c6a61]">Payment Ref: {modalRefund.paymentRef}</span>
+                    )}
+                  </div>
+                  {txs.length === 0 ? (
+                    <p className="text-xs text-[#8d7c72]">No refund transactions have been recorded for this return yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {txs.map((rf) => (
+                        <div key={rf.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#f1e9e2] bg-[#fdfbf9] px-3 py-2 text-xs">
+                          <div>
+                            <p className="font-mono font-semibold text-[#4c2226]">
+                              {rf.id} · {humanize(rf.method)}
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-[#837168]">
+                              {rf.gatewayRefundId ? `Gateway: ${rf.gatewayRefundId}` : rf.referenceId ? `Ref: ${rf.referenceId}` : 'Awaiting reference'}
+                              {rf.gatewayStatus ? ` · GW ${rf.gatewayStatus}` : ''}
+                              {' · '}
+                              {dateTimeLabel(rf.completedAt || rf.createdAt)}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-mono font-bold text-[#32101E]">{money(rf.amount)}</p>
+                            <span className={`mt-0.5 inline-block rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${rf.status === 'failed' ? 'border-rose-200 bg-rose-50 text-rose-700' : rf.status === 'processing' || rf.status === 'pending' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                              {humanize(rf.status)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-              )}
-            </form>
+              );
+            })()}
 
             {/* Return Status Timeline */}
             <div className="border-t border-[#eee4dc] pt-3">

@@ -389,7 +389,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
       removeToast(id);
-    }, 3500);
+    }, type === 'warning' ? 5500 : 3500);
   };
 
   const removeToast = (id: string) => {

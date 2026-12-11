@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   Clock,
+  Download,
   MapPin,
   Package,
   RefreshCw,
@@ -64,16 +65,55 @@ const statusBadge = (status: ShipmentStatus) => {
     case 'cancelled':
       return 'bg-rose-50 text-rose-700 border-rose-200';
     case 'out_for_delivery':
-      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      return 'bg-[#f5eee0] text-[#5B112B] border-[#dfc8a2]';
     case 'dispatched':
     case 'shipped':
     case 'in_transit':
       return 'bg-sky-50 text-sky-800 border-sky-200';
     case 'packed':
-      return 'bg-violet-50 text-violet-800 border-violet-200';
+      return 'bg-[#f6ecee] text-[#742D49] border-[#e2c6cf]';
     default:
       return 'bg-amber-50 text-amber-800 border-amber-200';
   }
+};
+
+const getEffectiveShipmentStatus = (order: Order): ShipmentStatus => {
+  if (order.status === 'cancelled') return 'cancelled';
+  if (order.status === 'delivered') return 'delivered';
+  return order.shipment?.shipmentStatus || 'pending';
+};
+
+const isOrderPastEta = (order: Order, now = Date.now()): boolean => {
+  const status = getEffectiveShipmentStatus(order);
+  const eta = order.shipment?.estimatedDeliveryDate || order.estimatedDeliveryDate || '';
+  const parsedEta = Date.parse(eta);
+  const etaDeadline = /^\d{4}-\d{2}-\d{2}$/.test(eta) ? parsedEta + 86400000 - 1 : parsedEta;
+  const activeInTransit =
+    status === 'dispatched' ||
+    status === 'shipped' ||
+    status === 'in_transit' ||
+    status === 'out_for_delivery';
+  return activeInTransit && Number.isFinite(etaDeadline) && etaDeadline < now;
+};
+
+const isDispatchOverdue = (order: Order, now = Date.now()): boolean => {
+  const status = getEffectiveShipmentStatus(order);
+  if (order.status === 'cancelled' || (status !== 'pending' && status !== 'packed')) return false;
+  const createdMs = Date.parse(order.createdAt || order.date || '');
+  return Number.isFinite(createdMs) && now - createdMs > 48 * 60 * 60 * 1000;
+};
+
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+const downloadCsv = (filename: string, rows: unknown[][]) => {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 export const AdminShipping: React.FC<AdminShippingProps> = ({
@@ -82,7 +122,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
   onUpdateShipment
 }) => {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'needs_dispatch' | ShipmentStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'needs_dispatch' | 'delayed' | ShipmentStatus>('all');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<OrderShipmentInfo>({});
@@ -95,20 +135,15 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
     const counts: Record<string, number> = { pending: 0, packed: 0, dispatched: 0, shipped: 0, in_transit: 0, out_for_delivery: 0, delivered: 0, failed: 0, cancelled: 0 };
     const now = Date.now();
     let delayed = 0;
+    let overdueDispatch = 0;
     for (const order of orders) {
-      const rawStatus = order.status === 'cancelled' || order.status === 'delivered'
-        ? order.status
-        : order.shipment?.shipmentStatus || 'pending';
-      const status: ShipmentStatus = rawStatus in counts ? rawStatus as ShipmentStatus : 'pending';
+      const rawStatus = getEffectiveShipmentStatus(order);
+      const status: ShipmentStatus = rawStatus in counts ? rawStatus : 'pending';
       counts[status] += 1;
-      const eta = order.shipment?.estimatedDeliveryDate || order.estimatedDeliveryDate || '';
-      const parsedEta = Date.parse(eta);
-      // A date-only ETA is due through the end of that calendar day. Only dispatched shipments can be late.
-      const etaDeadline = /^\d{4}-\d{2}-\d{2}$/.test(eta) ? parsedEta + 86400000 - 1 : parsedEta;
-      const activeInTransit = status === 'dispatched' || status === 'shipped' || status === 'in_transit' || status === 'out_for_delivery';
-      if (activeInTransit && Number.isFinite(etaDeadline) && etaDeadline < now) delayed += 1;
+      if (isOrderPastEta(order, now)) delayed += 1;
+      if (isDispatchOverdue(order, now)) overdueDispatch += 1;
     }
-    return { counts, delayed, total: orders.length };
+    return { counts, delayed, overdueDispatch, total: orders.length };
   }, [orders]);
   const delayedCount = shipmentCounts.delayed;
 
@@ -137,13 +172,15 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const now = Date.now();
     return orders.filter((ord) => {
-      const shipStatus: ShipmentStatus =
-        ord.status === 'cancelled' || ord.status === 'delivered'
-          ? ord.status
-          : ord.shipment?.shipmentStatus || 'pending';
+      const shipStatus = getEffectiveShipmentStatus(ord);
       if (statusFilter === 'needs_dispatch') {
         if (ord.status === 'cancelled' || (shipStatus !== 'pending' && shipStatus !== 'packed')) {
+          return false;
+        }
+      } else if (statusFilter === 'delayed') {
+        if (!isOrderPastEta(ord, now) && !isDispatchOverdue(ord, now)) {
           return false;
         }
       } else if (statusFilter !== 'all' && shipStatus !== statusFilter) {
@@ -160,6 +197,34 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
       ].some((v) => v.toLowerCase().includes(q));
     });
   }, [orders, search, statusFilter]);
+
+  const handleExportCsv = () => {
+    const rows = [
+      ['Order ID', 'Order Status', 'Shipment Status', 'Customer', 'City', 'State', 'Pincode', 'Courier', 'Tracking / AWB', 'Dispatch Date', 'Estimated Delivery', 'Actual Delivery', 'Attention'],
+      ...filtered.map((ord) => {
+        const shipStatus = getEffectiveShipmentStatus(ord);
+        const pastEta = isOrderPastEta(ord);
+        const overdue = isDispatchOverdue(ord);
+        const attention = pastEta ? 'Past ETA (Delayed)' : overdue ? 'Pending Dispatch >48h' : 'On Schedule';
+        return [
+          ord.id,
+          ord.status,
+          shipStatus,
+          ord.customerName || ord.shippingAddress.fullName,
+          ord.shippingAddress.city,
+          ord.shippingAddress.state,
+          ord.shippingAddress.pincode,
+          ord.shipment?.courierName || ord.courierName || '',
+          ord.shipment?.trackingNumber || ord.trackingNumber || '',
+          ord.shipment?.dispatchDate || '',
+          ord.shipment?.estimatedDeliveryDate || ord.estimatedDeliveryDate || '',
+          ord.shipment?.actualDeliveryDate || ord.shipment?.deliveredDate || '',
+          attention
+        ];
+      })
+    ];
+    downloadCsv(`vyora-shipments-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -225,61 +290,65 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
     <>
       {/* KPI Cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
-        <article className={`${cardClass} p-5`}>
+        <button type="button" onClick={() => setStatusFilter('all')} className={`${cardClass} p-5 text-left transition hover:border-[#cfb8a7] cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Total Shipments</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#3b191e]">{loading && !stats ? '—' : shipmentCounts.total}</p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Linked to store orders</p>
-        </article>
-        <article className={`${cardClass} p-5`}>
+        </button>
+        <button type="button" onClick={() => setStatusFilter('needs_dispatch')} className={`${cardClass} p-5 text-left transition hover:border-amber-300 cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Pending Dispatch</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
             {loading && !stats ? '—' : shipmentCounts.counts.pending + shipmentCounts.counts.packed}
           </p>
-          <p className="mt-1 text-[11px] text-[#8b7a71]">Pending &amp; packed orders</p>
-        </article>
-        <article className={`${cardClass} p-5`}>
+          <p className="mt-1 text-[11px] text-[#8b7a71]">
+            {shipmentCounts.overdueDispatch > 0
+              ? `${shipmentCounts.overdueDispatch} awaiting >48h`
+              : 'Pending & packed orders'}
+          </p>
+        </button>
+        <button type="button" onClick={() => setStatusFilter('dispatched')} className={`${cardClass} p-5 text-left transition hover:border-sky-300 cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Dispatched</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-700">
             {loading && !stats ? '—' : shipmentCounts.counts.dispatched + shipmentCounts.counts.shipped}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Handed to the courier</p>
-        </article>
-        <article className={`${cardClass} p-5`}>
+        </button>
+        <button type="button" onClick={() => setStatusFilter('in_transit')} className={`${cardClass} p-5 text-left transition hover:border-blue-300 cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">In Transit</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-blue-700">
             {loading && !stats ? '—' : shipmentCounts.counts.in_transit}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Courier transit status</p>
-        </article>
-        <article className={`${cardClass} p-5`}>
+        </button>
+        <button type="button" onClick={() => setStatusFilter('out_for_delivery')} className={`${cardClass} p-5 text-left transition hover:border-[#C5A46D] cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Out For Delivery</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-indigo-700">
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#742D49]">
             {loading && !stats ? '—' : shipmentCounts.counts.out_for_delivery}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Last-mile courier run</p>
-        </article>
-        <article className={`${cardClass} p-5`}>
+        </button>
+        <button type="button" onClick={() => setStatusFilter('delivered')} className={`${cardClass} p-5 text-left transition hover:border-emerald-300 cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Delivered</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
             {loading && !stats ? '—' : shipmentCounts.counts.delivered}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Confirmed deliveries</p>
-        </article>
-        <article className={`${cardClass} p-5`}>
+        </button>
+        <button type="button" onClick={() => setStatusFilter('delayed')} className={`${cardClass} p-5 text-left transition hover:border-rose-300 cursor-pointer`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Delayed Shipments</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-rose-700">
             {loading && !stats ? '—' : delayedCount}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">Past ETA and not delivered</p>
-        </article>
+        </button>
       </section>
 
       <ModuleDistribution title={`Shipment status distribution · ${shipmentCounts.total} total (delayed overlaps active statuses)`} items={[
         { label: 'Pending', value: shipmentCounts.counts.pending, color: 'bg-amber-500' },
-        { label: 'Packed', value: shipmentCounts.counts.packed, color: 'bg-violet-600' },
+        { label: 'Packed', value: shipmentCounts.counts.packed, color: 'bg-[#742D49]' },
         { label: 'Dispatched', value: shipmentCounts.counts.dispatched + shipmentCounts.counts.shipped, color: 'bg-sky-600' },
         { label: 'In transit', value: shipmentCounts.counts.in_transit, color: 'bg-blue-700' },
-        { label: 'Out for delivery', value: shipmentCounts.counts.out_for_delivery, color: 'bg-indigo-600' },
+        { label: 'Out for delivery', value: shipmentCounts.counts.out_for_delivery, color: 'bg-[#C5A46D]' },
         { label: 'Delivered', value: shipmentCounts.counts.delivered, color: 'bg-emerald-600' },
         { label: 'Failed', value: shipmentCounts.counts.failed, color: 'bg-orange-600' },
         { label: 'Cancelled', value: shipmentCounts.counts.cancelled, color: 'bg-neutral-500' }
@@ -293,7 +362,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
             </p>
             <h2 className="mt-1 font-serif text-2xl text-[#3b191e]">Shipping &amp; consignments</h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(search || statusFilter !== 'all') && (
               <button
                 type="button"
@@ -307,6 +376,14 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                 Reset
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:border-[#C5A46D] hover:bg-[#faf5ef]"
+            >
+              <Download className="h-3 w-3" />
+              Export CSV
+            </button>
             <span className="rounded-full bg-[#f7eee8] px-3 py-1.5 text-[11px] font-semibold text-[#805c50]">
               {filtered.length} consignment{filtered.length === 1 ? '' : 's'}
             </span>
@@ -332,6 +409,7 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
           >
             <option value="all">All shipments</option>
             <option value="needs_dispatch">Requires dispatch (Pending / Packed)</option>
+            <option value="delayed">Delayed or overdue dispatch</option>
             <option value="pending">Pending</option>
             <option value="packed">Packed</option>
             <option value="dispatched">Dispatched</option>
@@ -372,7 +450,9 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                 </tr>
               ) : (
                 filtered.map((ord) => {
-                  const shipStatus: ShipmentStatus = ord.shipment?.shipmentStatus || 'pending';
+                  const shipStatus = getEffectiveShipmentStatus(ord);
+                  const pastEta = isOrderPastEta(ord);
+                  const overdue = isDispatchOverdue(ord);
                   const courier = ord.shipment?.courierName || ord.courierName;
                   const awb = ord.shipment?.trackingNumber || ord.trackingNumber;
                   const actualDel = ord.shipment?.actualDeliveryDate || ord.shipment?.deliveredDate;
@@ -408,11 +488,23 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                         </p>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusBadge(shipStatus)}`}
-                        >
-                          {humanize(shipStatus)}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusBadge(shipStatus)}`}
+                          >
+                            {humanize(shipStatus)}
+                          </span>
+                          {pastEta && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9px] font-bold text-rose-700">
+                              <AlertTriangle className="h-2.5 w-2.5" /> Past ETA
+                            </span>
+                          )}
+                          {!pastEta && overdue && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-800">
+                              <Clock className="h-2.5 w-2.5" /> Dispatch &gt;48h
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <button
@@ -633,40 +725,73 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
               )}
             </form>
 
-            {/* Shipment History */}
-            <div className="border-t border-[#eee4dc] pt-3">
-              <p className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
-                <Clock className="h-3.5 w-3.5 text-[#a88243]" /> Shipment History
-              </p>
-              {(selectedOrder.shipment?.shipmentHistory || []).length === 0 ? (
-                <div className="flex items-center gap-2 rounded-xl border border-[#eee4dc] bg-[#fdfbf9] px-3.5 py-3 text-xs text-[#8d7c72]">
-                  <Package className="h-4 w-4 text-[#a88243]" />
-                  No courier dispatch events recorded yet.
-                </div>
-              ) : (
-                <div className="max-h-44 space-y-2.5 overflow-y-auto pr-1">
-                  {(selectedOrder.shipment?.shipmentHistory || [])
-                    .slice()
-                    .reverse()
-                    .map((ev) => (
-                      <div key={ev.id} className="flex gap-2.5 text-xs">
-                        <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#7a1438]" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-[#3d302b]">
-                              {humanize(ev.shipmentStatus)}
-                              {ev.courierName ? ` · ${ev.courierName}` : ''}
-                              {ev.trackingNumber ? ` (${ev.trackingNumber})` : ''}
-                            </span>
-                            <span className="text-[10px] text-[#928178]">{dateTimeLabel(ev.createdAt)}</span>
+            {/* Combined Courier & Order Delivery History */}
+            <div className="grid gap-4 border-t border-[#eee4dc] pt-4 sm:grid-cols-2">
+              <div>
+                <p className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
+                  <Truck className="h-3.5 w-3.5 text-[#a88243]" /> Courier Dispatch History
+                </p>
+                {(selectedOrder.shipment?.shipmentHistory || []).length === 0 ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-[#eee4dc] bg-[#fdfbf9] px-3.5 py-3 text-xs text-[#8d7c72]">
+                    <Package className="h-4 w-4 text-[#a88243]" />
+                    No courier dispatch events recorded yet.
+                  </div>
+                ) : (
+                  <div className="max-h-44 space-y-2.5 overflow-y-auto pr-1">
+                    {(selectedOrder.shipment?.shipmentHistory || [])
+                      .slice()
+                      .reverse()
+                      .map((ev) => (
+                        <div key={ev.id} className="flex gap-2.5 text-xs">
+                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#7a1438]" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#3d302b]">
+                                {humanize(ev.shipmentStatus)}
+                                {ev.courierName ? ` · ${ev.courierName}` : ''}
+                                {ev.trackingNumber ? ` (${ev.trackingNumber})` : ''}
+                              </span>
+                              <span className="text-[10px] text-[#928178]">{dateTimeLabel(ev.createdAt)}</span>
+                            </div>
+                            {ev.notes && <p className="mt-0.5 text-[11px] text-[#726159]">{ev.notes}</p>}
+                            {ev.updatedBy && <p className="text-[10px] text-[#9a877d]">By {ev.updatedBy}</p>}
                           </div>
-                          {ev.notes && <p className="mt-0.5 text-[11px] text-[#726159]">{ev.notes}</p>}
-                          {ev.updatedBy && <p className="text-[10px] text-[#9a877d]">By {ev.updatedBy}</p>}
                         </div>
-                      </div>
-                    ))}
-                </div>
-              )}
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <p className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#9a8579]">
+                  <Clock className="h-3.5 w-3.5 text-[#a88243]" /> Order Lifecycle Timeline
+                </p>
+                {(selectedOrder.statusHistory || []).length === 0 ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-[#eee4dc] bg-[#fdfbf9] px-3.5 py-3 text-xs text-[#8d7c72]">
+                    <Package className="h-4 w-4 text-[#a88243]" />
+                    Placed on {dateTimeLabel(selectedOrder.createdAt || selectedOrder.date)}.
+                  </div>
+                ) : (
+                  <div className="max-h-44 space-y-2.5 overflow-y-auto pr-1">
+                    {(selectedOrder.statusHistory || [])
+                      .slice()
+                      .reverse()
+                      .map((ev, idx) => (
+                        <div key={`${ev.status}-${ev.timestamp}-${idx}`} className="flex gap-2.5 text-xs">
+                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#C5A46D]" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#3d302b]">{humanize(ev.status)}</span>
+                              <span className="text-[10px] text-[#928178]">{dateTimeLabel(ev.timestamp)}</span>
+                            </div>
+                            {ev.note && <p className="mt-0.5 text-[11px] text-[#726159]">{ev.note}</p>}
+                            {ev.updatedBy && <p className="text-[10px] text-[#9a877d]">By {ev.updatedBy}</p>}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

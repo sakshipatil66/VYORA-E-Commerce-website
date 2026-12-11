@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, ShieldCheck, Users, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Plus, RotateCcw, Search, ShieldCheck, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { AdminAuditLogResponse, CmsPermission, StaffMember, StaffRole, User } from '../../types';
 import { ModuleDistribution, ModuleMetrics } from './AdminModuleCharts';
@@ -33,7 +33,7 @@ const roleColors: Record<StaffRole, string> = {
   content_manager: '#C5A46D',
   order_manager: '#9B5D68',
   inventory_manager: '#758C78',
-  customer_support: '#8B79A5',
+  customer_support: '#9E7B56',
   analyst: '#C47D42'
 };
 
@@ -94,6 +94,17 @@ const StaffRoleDistribution: React.FC<{ staff: StaffMember[] }> = ({ staff }) =>
 
 const dateTime = (date: string) => { const value = new Date(date); return Number.isNaN(value.getTime()) ? date : value.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }); };
 const human = (text: string) => text.replace(/[._]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+const downloadCsv = (filename: string, rows: unknown[][]) => {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 export const AdminOperations: React.FC<{ currentUser: User | null; initialView?: 'staff' | 'activity' }> = ({ currentUser, initialView = 'staff' }) => {
   const view = initialView;
@@ -109,6 +120,15 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
   const [profileDraft,setProfileDraft]=useState({name:'',email:'',phone:''});
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', staffRole: 'content_manager' as StaffRole });
   const [saving, setSaving] = useState(false);
+  const [showRoleMatrix, setShowRoleMatrix] = useState(false);
+  const [logPage, setLogPage] = useState(1);
+  const [logActorFilter, setLogActorFilter] = useState('');
+  const [logActionFilter, setLogActionFilter] = useState('');
+  const [logEntityFilter, setLogEntityFilter] = useState('');
+  const [logResultFilter, setLogResultFilter] = useState<'all' | 'success' | 'failure'>('all');
+  const [logSearch, setLogSearch] = useState('');
+  const [logFromDate, setLogFromDate] = useState('');
+  const [logToDate, setLogToDate] = useState('');
   const [pendingAction, setPendingAction] = useState<
     | { type: 'role'; member: StaffMember; nextRole: StaffRole }
     | { type: 'toggle'; member: StaffMember }
@@ -122,11 +142,62 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
     setLoading(true); setError('');
     try {
       if (view === 'staff') { const response = await api.adminStaff(); setStaff(response.staff); }
-      else setLogData(await api.adminAuditLogs());
+      else setLogData(await api.adminAuditLogs({
+        page: logPage,
+        pageSize: 25,
+        actorId: logActorFilter || undefined,
+        action: logActionFilter || undefined,
+        entity: logEntityFilter || undefined
+      }));
     } catch (cause) { setError((cause as Error).message || 'Could not load this section.'); }
     finally { setLoading(false); }
   };
-  useEffect(() => { void load(); }, [view]);
+  useEffect(() => { void load(); }, [view, logPage, logActorFilter, logActionFilter, logEntityFilter]);
+
+  const displayedLogs = useMemo(() => {
+    const raw = logData?.logs || [];
+    const q = logSearch.trim().toLowerCase();
+    const fromMs = logFromDate ? Date.parse(`${logFromDate}T00:00:00.000Z`) : Number.NEGATIVE_INFINITY;
+    const toMs = logToDate ? Date.parse(`${logToDate}T23:59:59.999Z`) : Number.POSITIVE_INFINITY;
+    return raw.filter((log) => {
+      if (logResultFilter !== 'all' && log.result !== logResultFilter) return false;
+      if (logFromDate || logToDate) {
+        const ms = Date.parse(log.createdAt);
+        if (!Number.isFinite(ms) || ms < fromMs || ms > toMs) return false;
+      }
+      if (!q) return true;
+      const safeMeta = Object.keys(log.metadata || {})
+        .filter((key) => !/(password|token|secret|payment|card)/i.test(key))
+        .map((key) => `${key} ${String(log.metadata[key])}`)
+        .join(' ');
+      return [log.actorName, log.actorRole, log.action, log.targetEntity, log.targetId, log.ipAddress, safeMeta]
+        .some((val) => (val || '').toLowerCase().includes(q));
+    });
+  }, [logData?.logs, logResultFilter, logSearch, logFromDate, logToDate]);
+
+  const exportAuditLogsCsv = () => {
+    const rows = [
+      ['Timestamp', 'Actor', 'Role', 'Action', 'Entity', 'Target ID', 'Result', 'IP Address', 'Details'],
+      ...displayedLogs.map((log) => {
+        const safeMeta = Object.keys(log.metadata || {})
+          .filter((key) => !/(password|token|secret|payment|card)/i.test(key))
+          .map((key) => `${human(key)}: ${String(log.metadata[key])}`)
+          .join(' | ');
+        return [
+          log.createdAt,
+          log.actorName,
+          log.actorRole,
+          log.action,
+          log.targetEntity,
+          log.targetId || '',
+          log.result,
+          log.ipAddress || '',
+          safeMeta
+        ];
+      })
+    ];
+    downloadCsv(`vyora-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  };
 
   const updateStaff = async (member: StaffMember, values: Partial<StaffMember>) => {
     setError(''); setNotice('');
@@ -152,11 +223,207 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{error}</div>}{notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{notice}</div>}
     {view === 'staff' && <><ModuleMetrics items={[{label:'Staff count',value:staff.length},{label:'Active accounts',value:staff.filter(member=>member.isActive).length},{label:'Inactive accounts',value:staff.filter(member=>!member.isActive).length},{label:'Roles in use',value:new Set(staff.map(member=>member.staffRole)).size}]}/><StaffRoleDistribution staff={staff}/></>}
     {view === 'activity' && logData && <><ModuleMetrics items={[{label:'Total activities',value:logData.total},{label:'Login events',value:logData.logs.filter(log=>log.action.startsWith('login.')).length,detail:'On the current page'},{label:'Content changes',value:logData.logs.filter(log=>/content|banner|media|story/i.test(log.action+' '+log.targetEntity)).length,detail:'On the current page'},{label:'Order operations',value:logData.logs.filter(log=>/order|shipment|refund|return/i.test(log.action+' '+log.targetEntity)).length,detail:'On the current page'}]}/><ModuleDistribution title="Activity groups · current page" items={[{label:'Login events',value:logData.logs.filter(log=>log.action.startsWith('login.')).length},{label:'Content changes',value:logData.logs.filter(log=>/content|banner|media|story/i.test(log.action+' '+log.targetEntity)).length,color:'bg-[#C5A46D]'},{label:'Order operations',value:logData.logs.filter(log=>/order|shipment|refund|return/i.test(log.action+' '+log.targetEntity)).length,color:'bg-sky-600'},{label:'Other actions',value:logData.logs.filter(log=>!(/login\.|content|banner|media|story|order|shipment|refund|return/i.test(log.action+' '+log.targetEntity))).length,color:'bg-slate-500'}]}/></>}
-    {view === 'staff' && <div className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><h3 className="font-serif text-xl text-[#32101E]">Administrator accounts</h3><p className="mt-1 text-xs text-[#88786e]">Roles set a maximum permission scope. Custom permissions can only narrow that scope.</p></div>{isSuper && <button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14}/> Add administrator</button>}</div>
+    {view === 'staff' && <div className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><h3 className="font-serif text-xl text-[#32101E]">Administrator accounts</h3><p className="mt-1 text-xs text-[#88786e]">Roles set a maximum permission scope. Custom permissions can only narrow that scope.</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setShowRoleMatrix((v) => !v)} className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DDD5] bg-[#fdfbf9] px-3.5 py-2 text-xs font-semibold text-[#5B112B] hover:border-[#C5A46D]">{showRoleMatrix ? 'Hide role matrix' : 'Review role matrix'}</button>{isSuper && <button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14}/> Add administrator</button>}</div></div>
+      {showRoleMatrix && (
+        <div className="mx-4 mb-4 rounded-2xl border border-[#E8DDD5] bg-[#faf6f2] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">RBAC Capability Ceilings</p>
+              <h4 className="font-serif text-lg text-[#32101E]">Role &amp; permission matrix</h4>
+            </div>
+            <span className="text-[11px] text-[#79675e]">Enforced on both backend API routes &amp; dashboard views</span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {roles.map((role) => (
+              <div key={role.id} className="rounded-xl border border-[#eadfd5] bg-white p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-xs font-bold text-[#32101E]">
+                    <i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: roleColors[role.id] }} />
+                    {role.label}
+                  </span>
+                  <span className="rounded-full bg-[#f6efe9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5B112B]">
+                    {roleCaps[role.id].length} rights
+                  </span>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1">
+                  {roleCaps[role.id].map((perm) => (
+                    <span key={perm} className="rounded border border-[#eee4dc] bg-[#fdfbf9] px-1.5 py-0.5 text-[10px] text-[#624e46]">
+                      {permissionLabels[perm] || human(perm)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {loading ? <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div> : staff.length ? <div className="space-y-3 p-4">{staff.map((member) => <div key={member.id} className="rounded-2xl border border-[#E8DDD5] bg-[#FFFCF9] p-4 shadow-sm"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(180px,1fr)_minmax(0,1fr)_auto] xl:items-center"><div className="min-w-0"><p className="text-sm font-semibold text-[#49352f]">{member.name}{member.id === currentUser?.id && <span className="ml-2 text-xs text-[#C5A46D]">You</span>}</p><p className="truncate text-xs text-[#88786e]">{member.email}</p><div className="mt-2 flex flex-wrap gap-2"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5 text-[11px] text-[#79675e]">Last login · {member.lastLoginAt ? dateTime(member.lastLoginAt) : "No login recorded"}</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5 text-[11px] text-[#79675e]">{member.activityCount} recorded actions</span></div>{isSuper&&<button onClick={()=>{setEditProfile(member);setProfileDraft({name:member.name,email:member.email,phone:member.phone});}} className="mt-1.5 text-[11px] font-semibold text-[#742D49] hover:underline">Edit profile</button>}</div><select disabled={!isSuper || (member.id === currentUser?.id && member.staffRole === 'super_admin' && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} aria-label={`Role for ${member.name}`} className={`${base} w-full min-w-0`} value={member.staffRole} onChange={(e)=>{const nextRole=e.target.value as StaffRole;if(nextRole!==member.staffRole)setPendingAction({type:'role',member,nextRole});}}>{roles.map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select><div className="flex flex-wrap items-center gap-2 text-[11px] text-[#79675e]"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5">{member.permissions.length} access rights</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5">Last activity · {member.lastActivityAt ? dateTime(member.lastActivityAt) : "No activity recorded"}</span>{isSuper&&<button onClick={()=>{setEditingPermissionsFor(member.id);setPermissionDraft(member.permissions);}} className="ml-2 font-semibold text-[#742D49] hover:underline">Edit</button>}</div><div className="flex justify-start xl:justify-end"><button disabled={!isSuper || member.id === currentUser?.id || (member.staffRole==='super_admin' && member.isActive && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} onClick={()=>setPendingAction({type:'toggle',member})} className={`rounded-full px-3 py-1.5 text-[11px] font-bold ${member.isActive?'bg-emerald-50 text-emerald-700':'bg-stone-100 text-stone-500'} disabled:cursor-not-allowed disabled:opacity-50`}>{member.isActive?'Active':'Inactive'}</button></div></div>{editingPermissionsFor===member.id&&<div className="mt-4 rounded-xl border border-[#E8DDD5] bg-[#fcf8f4] p-4"><p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Allowed permissions · role ceiling: {member.staffRole.replace('_',' ')}</p><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{roleCaps[member.staffRole].map((permission)=><label key={permission} className="flex items-center gap-2 text-xs text-[#624e46]"><input type="checkbox" checked={permissionDraft.includes(permission)} onChange={(e)=>setPermissionDraft((current)=>e.target.checked?[...new Set([...current,permission])]:current.filter((item)=>item!==permission))}/>{permissionLabels[permission]||human(permission)}</label>)}</div><div className="mt-3 flex justify-end gap-2"><button onClick={()=>setEditingPermissionsFor('')} className="rounded-lg border border-[#E8DDD5] px-3 py-2 text-xs font-semibold">Cancel</button><button onClick={()=>{void updateStaff(member,{permissions:permissionDraft});setEditingPermissionsFor('');}} className="rounded-lg bg-[#5B112B] px-3 py-2 text-xs font-semibold text-white">Save permissions</button></div></div>}</div>)}</div> : <p className="p-8 text-center text-sm text-[#88786e]">No administrator accounts were found.</p>}
       {!isSuper && <p className="px-5 py-3 text-[11px] text-[#8a786e]">Administrator access changes are restricted to Super Admins.</p>}
     </div>}
-    {view === 'activity' && <div className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white"><div className="border-b border-[#E8DDD5] px-5 py-4"><h3 className="font-serif text-xl text-[#32101E]">Activity timeline</h3><p className="mt-1 text-xs text-[#88786e]">Append-only audit records from backend workflows. Passwords, tokens, and payment secrets are excluded.</p></div>{loading ? <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div> : logData?.logs.length ? <div className="space-y-1">{logData.logs.map((log)=><div key={log.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_1.2fr_1fr_auto] sm:items-center"><div><p className="text-xs font-semibold text-[#49352f]">{log.actorName}</p><p className="text-[11px] text-[#a08e83]">{log.actorRole}</p></div><div><p className="text-xs font-semibold text-[#5B112B]">{human(log.action)}</p><p className="text-[11px] text-[#88786e]">{human(log.targetEntity)} · {log.targetId || 'No activity recorded'}</p></div><p className="break-all text-[11px] text-[#88786e]">{Object.keys(log.metadata || {}).filter((key)=>!/(password|token|secret|payment|card)/i.test(key)).map((key)=>`${human(key)}: ${String(log.metadata[key])}`).join(' · ') || 'No additional safe metadata'}</p><div className="sm:text-right"><span className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${log.result==="success"?"bg-emerald-50 text-emerald-700":"bg-rose-50 text-rose-700"}`}>{log.result === "success" ? "Success" : "Failed"}</span><time className="mt-1 block text-[11px] text-[#88786e]">{dateTime(log.createdAt)}</time>{log.ipAddress&&<small className="block text-[11px] text-[#a08e83]">IP {log.ipAddress}</small>}</div></div>)}</div> : <p className="p-8 text-center text-sm text-[#88786e]">No activity has been recorded yet.</p>}</div>}
+    {view === 'activity' && (
+      <div className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8DDD5] px-5 py-4">
+          <div>
+            <h3 className="font-serif text-xl text-[#32101E]">Activity timeline</h3>
+            <p className="mt-1 text-xs text-[#88786e]">Append-only audit records from backend workflows. Passwords, tokens, and payment secrets are excluded.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(logActorFilter || logActionFilter || logEntityFilter || logResultFilter !== 'all' || logSearch || logFromDate || logToDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLogPage(1);
+                  setLogActorFilter('');
+                  setLogActionFilter('');
+                  setLogEntityFilter('');
+                  setLogResultFilter('all');
+                  setLogSearch('');
+                  setLogFromDate('');
+                  setLogToDate('');
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] px-3 py-1.5 text-[11px] font-semibold text-[#6b5a52] hover:bg-[#faf4ef]"
+              >
+                <RotateCcw size={12} /> Reset
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={exportAuditLogsCsv}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#5B112B] hover:border-[#C5A46D] hover:bg-[#faf5ef]"
+            >
+              <Download size={12} /> Export CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Audit Log Filters */}
+        <div className="grid gap-2.5 border-b border-[#E8DDD5] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[1.4fr_1fr_1fr_1fr_auto_auto_auto]">
+          <label className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
+            <input
+              value={logSearch}
+              onChange={(e) => setLogSearch(e.target.value)}
+              placeholder="Search target ID, actor, IP or notes…"
+              className={`${base} w-full pl-8`}
+            />
+          </label>
+          <select
+            aria-label="Filter logs by actor"
+            value={logActorFilter}
+            onChange={(e) => { setLogPage(1); setLogActorFilter(e.target.value); }}
+            className={base}
+          >
+            <option value="">All administrators</option>
+            {(logData?.actors || []).map((actor) => (
+              <option key={actor.id} value={actor.id}>{actor.name}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter logs by action"
+            value={logActionFilter}
+            onChange={(e) => { setLogPage(1); setLogActionFilter(e.target.value); }}
+            className={base}
+          >
+            <option value="">All actions</option>
+            {(logData?.actions || []).map((act) => (
+              <option key={act} value={act}>{human(act)}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter logs by entity"
+            value={logEntityFilter}
+            onChange={(e) => { setLogPage(1); setLogEntityFilter(e.target.value); }}
+            className={base}
+          >
+            <option value="">All entities</option>
+            {(logData?.entities || []).map((ent) => (
+              <option key={ent} value={ent}>{human(ent)}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter logs by result"
+            value={logResultFilter}
+            onChange={(e) => setLogResultFilter(e.target.value as 'all' | 'success' | 'failure')}
+            className={base}
+          >
+            <option value="all">All results</option>
+            <option value="success">Success only</option>
+            <option value="failure">Failed only</option>
+          </select>
+          <input
+            type="date"
+            aria-label="Audit logs from date"
+            value={logFromDate}
+            onChange={(e) => setLogFromDate(e.target.value)}
+            className={base}
+          />
+          <input
+            type="date"
+            aria-label="Audit logs to date"
+            value={logToDate}
+            onChange={(e) => setLogToDate(e.target.value)}
+            className={base}
+          />
+        </div>
+
+        {loading ? (
+          <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div>
+        ) : displayedLogs.length ? (
+          <div className="divide-y divide-[#f2ebe4]">
+            {displayedLogs.map((log) => (
+              <div key={log.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_1.2fr_1fr_auto] sm:items-center hover:bg-[#fcfaf8]">
+                <div>
+                  <p className="text-xs font-semibold text-[#49352f]">{log.actorName}</p>
+                  <p className="text-[11px] text-[#a08e83]">{log.actorRole}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-[#5B112B]">{human(log.action)}</p>
+                  <p className="text-[11px] text-[#88786e]">{human(log.targetEntity)} · {log.targetId || 'No target ID'}</p>
+                </div>
+                <p className="break-all text-[11px] text-[#88786e]">
+                  {Object.keys(log.metadata || {}).filter((key)=>!/(password|token|secret|payment|card)/i.test(key)).map((key)=>`${human(key)}: ${String(log.metadata[key])}`).join(' · ') || 'No additional safe metadata'}
+                </p>
+                <div className="sm:text-right">
+                  <span className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${log.result==='success'?'bg-emerald-50 text-emerald-700':'bg-rose-50 text-rose-700'}`}>
+                    {log.result === 'success' ? 'Success' : 'Failed'}
+                  </span>
+                  <time className="mt-1 block text-[11px] text-[#88786e]">{dateTime(log.createdAt)}</time>
+                  {log.ipAddress && <small className="block text-[11px] text-[#a08e83]">IP {log.ipAddress}</small>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="p-8 text-center text-sm text-[#88786e]">No activity records match the selected filters.</p>
+        )}
+
+        {logData && logData.total > logData.pageSize && (
+          <div className="flex items-center justify-between border-t border-[#E8DDD5] bg-[#fcf9f6] px-5 py-3 text-xs text-[#6e5d55]">
+            <span>
+              Page {logData.page} of {Math.max(1, Math.ceil(logData.total / logData.pageSize))} · {logData.total} total records
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={logPage <= 1 || loading}
+                onClick={() => setLogPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E8DDD5] bg-white px-3 py-1.5 font-semibold text-[#5B112B] disabled:opacity-45"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <button
+                type="button"
+                disabled={logPage >= Math.ceil(logData.total / logData.pageSize) || loading}
+                onClick={() => setLogPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E8DDD5] bg-white px-3 py-1.5 font-semibold text-[#5B112B] disabled:opacity-45"
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )}
     {editProfile && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1b0e10]/55 p-3 sm:p-4"><form onSubmit={(event)=>void saveProfile(event)} className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto space-y-4 rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"><div className="flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C5A46D]">Administrator profile</p><h3 className="mt-1 font-serif text-2xl text-[#32101E]">Edit account details</h3></div><button type="button" onClick={()=>setEditProfile(null)} aria-label="Close" className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X size={16}/></button></div>{([['name','Name'],['email','Email'],['phone','Phone']] as const).map(([key,label])=><label key={key} className="block text-[10px] font-bold uppercase tracking-wider text-[#79675e]">{label}<input required={key!=='phone'} type={key==='email'?'email':'text'} maxLength={key==='name'?100:254} className={`${base} mt-1 w-full`} value={profileDraft[key]} onChange={(event)=>setProfileDraft((current)=>({...current,[key]:event.target.value}))}/></label>)}<div className="flex justify-end gap-2"><button type="button" onClick={()=>setEditProfile(null)} className="rounded-xl border border-[#E8DDD5] px-4 py-2.5 text-xs font-semibold">Cancel</button><button className="rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white">Save details</button></div></form></div>}
     {showCreate && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1b0e10]/55 p-3 sm:p-4"><form onSubmit={(event)=>void createStaff(event)} className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto space-y-4 rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"><div className="flex items-start justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C5A46D]">Staff access</p><h3 className="mt-1 font-serif text-2xl text-[#32101E]">Create administrator</h3></div><button type="button" onClick={()=>setShowCreate(false)} aria-label="Close" className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X size={16}/></button></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Name<input required minLength={2} maxLength={100} className={`${base} mt-1 w-full`} value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Email<input required type="email" className={`${base} mt-1 w-full`} value={form.email} onChange={(e)=>setForm({...form,email:e.target.value})}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Phone (optional)<input className={`${base} mt-1 w-full`} value={form.phone} onChange={(e)=>setForm({...form,phone:e.target.value})}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Role<select className={`${base} mt-1 w-full`} value={form.staffRole} onChange={(e)=>setForm({...form,staffRole:e.target.value as StaffRole})}>{roles.filter((role)=>role.id!=='super_admin').map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e] sm:col-span-2">Temporary password<input required minLength={12} type="password" autoComplete="new-password" className={`${base} mt-1 w-full`} value={form.password} onChange={(e)=>setForm({...form,password:e.target.value})}/><span className="mt-1 block font-normal normal-case tracking-normal text-[#9a897f]">At least 12 characters. Share it with the new administrator through a secure channel.</span></label></div><div className="flex justify-end gap-2"><button type="button" onClick={()=>setShowCreate(false)} className="rounded-xl border border-[#E8DDD5] px-4 py-2.5 text-xs font-semibold text-[#79675e]">Cancel</button><button disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><ShieldCheck size={14}/>{saving?'Creating…':'Create account'}</button></div></form></div>}
     <AdminConfirmModal

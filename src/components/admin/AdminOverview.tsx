@@ -4,29 +4,28 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  BarChart3,
   Calendar,
-  CheckCircle2,
   CircleAlert,
   Clock,
   Download,
   Eye,
-  Layers,
   Package,
-  PackageX,
   Plus,
+  RotateCcw,
+  ShieldCheck,
   ShoppingBag,
-  Sparkles,
   TrendingUp,
-  Truck,
   UserPlus,
   Users,
-  XCircle
+  Wallet
 } from 'lucide-react';
 import {
   AdminAnalyticsData,
+  AdminRefundSummary,
+  AdminReturnSummary,
   AnalyticsGranularity,
   AnalyticsRange,
+  AuditLogEntry,
   Order
 } from '../../types';
 
@@ -50,6 +49,16 @@ interface AdminOverviewProps {
   canAddProduct?: boolean;
   canReviewOrders?: boolean;
   canViewLowStock?: boolean;
+  returnStats?: AdminReturnSummary['stats'] | null;
+  refundStats?: AdminRefundSummary['stats'] | null;
+  canViewReturns?: boolean;
+  canViewRefunds?: boolean;
+  onNavigateReturns?: () => void;
+  onNavigateRefunds?: () => void;
+  auditLogs?: AuditLogEntry[];
+  auditLogsLoading?: boolean;
+  canViewAuditLogs?: boolean;
+  onNavigateActivity?: () => void;
   recentActivity?: React.ReactNode;
 }
 
@@ -57,7 +66,7 @@ const money = (amount: number) =>
   `₹${Math.round(amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 const humanize = (value: string) =>
-  value.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  value.replace(/[._]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 const dateLabel = (value?: string) => {
   if (!value) return '—';
@@ -65,6 +74,14 @@ const dateLabel = (value?: string) => {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const dateTimeLabel = (value?: string) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
 const rangeOptions: { id: AnalyticsRange; label: string }[] = [
@@ -117,7 +134,7 @@ const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
   const positive = value >= 0;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
         positive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
       }`}
     >
@@ -148,6 +165,16 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   canAddProduct = true,
   canReviewOrders = true,
   canViewLowStock = true,
+  returnStats = null,
+  refundStats = null,
+  canViewReturns = false,
+  canViewRefunds = false,
+  onNavigateReturns,
+  onNavigateRefunds,
+  auditLogs = [],
+  auditLogsLoading = false,
+  canViewAuditLogs = false,
+  onNavigateActivity,
   recentActivity
 }) => {
   const kpis = analytics?.kpis;
@@ -160,21 +187,30 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   const recentCustomers = analytics?.recentCustomers || [];
   const lowStock = analytics?.lowStock || [];
   const [activeRevenuePoint, setActiveRevenuePoint] = React.useState<number | null>(null);
+  const [chartMode, setChartMode] = React.useState<'revenue' | 'orders'>('revenue');
 
   const maxBucketRevenue = Math.max(1, ...series.flatMap((bucket) => [bucket.orderRevenue, bucket.collectedRevenue]));
+  const maxBucketOrders = Math.max(1, ...series.map((bucket) => bucket.orders));
   const revenueLabelInterval = series.length > 24 ? Math.ceil(series.length / 6) : series.length > 14 ? 3 : 1;
   const chartPoints = series.map((bucket, index) => ({
     ...bucket,
     x: series.length < 2 ? 514 : 48 + (index * 932) / (series.length - 1),
-    y: 190 - (bucket.orderRevenue / maxBucketRevenue) * 158
+    y: chartMode === 'revenue'
+      ? 190 - (bucket.orderRevenue / maxBucketRevenue) * 158
+      : 190 - (bucket.orders / maxBucketOrders) * 158
   }));
   const revenueLinePath = smoothCurve(chartPoints);
-  const collectedPoints = series.map((bucket, index) => ({ x: chartPoints[index].x, y: 190 - (bucket.collectedRevenue / maxBucketRevenue) * 158 }));
+  const collectedPoints = series.map((bucket, index) => ({
+    x: chartPoints[index].x,
+    y: chartMode === 'revenue'
+      ? 190 - (bucket.collectedRevenue / maxBucketRevenue) * 158
+      : 190 - ((bucket.orders - bucket.cancelled) / maxBucketOrders) * 158
+  }));
   const collectedLinePath = smoothCurve(collectedPoints);
   const revenueAreaPath = chartPoints.length > 1 ? `${revenueLinePath} L 980 190 L 48 190 Z` : '';
   const totalSeriesRevenue = series.reduce((sum, bucket) => sum + bucket.revenue, 0);
   const totalSeriesOrders = series.reduce((sum, bucket) => sum + bucket.orders, 0);
-  const categoryColors = ['#5B112B', '#C5A46D', '#9B5D68', '#758C78', '#8B79A5', '#C47D42'];
+  const categoryColors = ['#5B112B', '#C5A46D', '#9B5D68', '#758C78', '#A67C52', '#742D49'];
   const categoryTotal = categorySales.reduce((sum, item) => sum + item.revenue, 0);
   const categorySegments = categorySales.filter((item) => item.revenue > 0).reduce<Array<{ item: typeof categorySales[number]; color: string; offset: number; length: number }>>((segments, item, index) => {
     const length = categoryTotal ? item.revenue / categoryTotal * 100 : 0;
@@ -216,13 +252,31 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const pendingReturnsCount = returnStats?.pendingReturns ?? 0;
+  const openReturnsCount =
+    (returnStats?.pendingReturns ?? 0) +
+    (returnStats?.approvedReturns ?? 0) +
+    (returnStats?.receivedReturns ?? 0) +
+    (returnStats?.inspectedReturns ?? 0);
+  const pendingRefundsCount =
+    (refundStats?.pendingRefunds ?? 0) + (refundStats?.processingRefunds ?? 0);
+
   const cardClass =
-    'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
-  const primaryKpis = [
+    'min-w-0 rounded-2xl border border-[#E8DDD5] bg-white shadow-[0_8px_24px_rgba(50,16,30,.04)]';
+
+  const primaryKpis: Array<{
+    label: string;
+    value: string;
+    note: string;
+    icon: React.FC<{ className?: string }>;
+    tone: string;
+    delta?: number | null;
+    onClick?: () => void;
+  }> = [
     {
-      label: 'Order Revenue',
+      label: 'Total Revenue',
       value: money(kpis?.totalRevenue ?? 0),
-      note: 'Paid + pending non-cancelled orders',
+      note: `AOV ${money(kpis?.avgOrderValue ?? 0)} · non-cancelled`,
       icon: TrendingUp,
       tone: 'bg-[#f5eee0] text-[#987235]',
       delta: comparison?.revenueChangePercent ?? null
@@ -230,38 +284,40 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     {
       label: 'Collected Revenue',
       value: money(kpis?.collectedRevenue ?? 0),
-      note: 'Paid orders only',
-      icon: TrendingUp,
+      note: `Net ${money(kpis?.netCollectedRevenue ?? 0)} after refunds`,
+      icon: Wallet,
       tone: 'bg-[#eaf0e9] text-[#4d7450]'
     },
     {
       label: 'Pending Payments',
       value: money(kpis?.pendingPayments ?? 0),
-      note: 'Pending COD + pending payments',
+      note: 'Pending COD + awaiting payment',
       icon: Clock,
       tone: 'bg-[#fbf0e1] text-[#a76b30]'
-    },
-    {
-      label: 'Completed Refunds',
-      value: money(kpis?.completedRefunds ?? 0),
-      note: 'Successfully completed refunds',
-      icon: ShoppingBag,
-      tone: 'bg-[#f6e9eb] text-[#853c4a]'
     },
     {
       label: 'Total Orders',
       value: (kpis?.totalOrders ?? 0).toLocaleString('en-IN'),
       note: `${(kpis?.pendingOrders ?? 0) + (kpis?.processingOrders ?? 0) + (kpis?.shippedOrders ?? 0)} in active fulfillment`,
       icon: ShoppingBag,
-      tone: 'bg-[#f6e9eb] text-[#853c4a]',
-      delta: comparison?.ordersChangePercent ?? null
+      tone: 'bg-[#f6e9eb] text-[#5B112B]',
+      delta: comparison?.ordersChangePercent ?? null,
+      onClick: canReviewOrders ? () => onNavigateOrders('all') : undefined
+    },
+    {
+      label: 'Pending Orders',
+      value: (kpis?.pendingOrders ?? 0).toLocaleString('en-IN'),
+      note: `${kpis?.processingOrders ?? 0} processing · ${kpis?.deliveredOrders ?? 0} delivered`,
+      icon: Clock,
+      tone: 'bg-[#f6e9eb] text-[#742D49]',
+      onClick: canReviewOrders ? () => onNavigateOrders('placed') : undefined
     },
     {
       label: 'Total Customers',
       value: (kpis?.totalCustomers ?? 0).toLocaleString('en-IN'),
-      note: 'Registered customer accounts',
+      note: 'Registered patron accounts',
       icon: Users,
-      tone: 'bg-[#eeeaf4] text-[#705a8d]',
+      tone: 'bg-[#f5eee5] text-[#742D49]',
       delta: comparison?.customersChangePercent ?? null
     },
     {
@@ -269,49 +325,89 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       value: (kpis?.totalProducts ?? 0).toLocaleString('en-IN'),
       note: `${kpis?.outOfStockProducts ?? 0} out of stock`,
       icon: Package,
-      tone: 'bg-[#eaf0e9] text-[#4d7450]'
+      tone: 'bg-[#eaf0e9] text-[#4d7450]',
+      onClick: canViewLowStock ? () => onNavigateProducts('all') : undefined
     },
     {
-      label: 'Pending Orders',
-      value: (kpis?.pendingOrders ?? 0).toLocaleString('en-IN'),
-      note: 'Orders awaiting fulfillment',
-      icon: Clock,
-      tone: 'bg-[#f6e9eb] text-[#853c4a]',
-      onClick: () => onNavigateOrders('placed')
-    },
-    {
-      label: 'Inventory Alerts',
-      value: ((kpis?.lowStockProducts ?? 0) + (kpis?.outOfStockProducts ?? 0)).toLocaleString('en-IN'),
-      note: 'Products at or below their stock threshold',
+      label: 'Low Stock Products',
+      value: (kpis?.lowStockProducts ?? 0).toLocaleString('en-IN'),
+      note: `${kpis?.outOfStockProducts ?? 0} out of stock · click to review`,
       icon: CircleAlert,
       tone: 'bg-[#fbf0e1] text-[#a76b30]',
-      onClick: () => onNavigateProducts('low')
+      onClick: canViewLowStock ? () => onNavigateProducts('low') : undefined
+    },
+    {
+      label: 'Pending Returns',
+      value: canViewReturns ? pendingReturnsCount.toLocaleString('en-IN') : '—',
+      note: canViewReturns
+        ? `${openReturnsCount} open across return workflow`
+        : 'Returns access restricted',
+      icon: RotateCcw,
+      tone: 'bg-[#f6e9eb] text-[#742D49]',
+      onClick: canViewReturns && onNavigateReturns ? onNavigateReturns : undefined
+    },
+    {
+      label: 'Pending Refunds',
+      value: canViewRefunds ? pendingRefundsCount.toLocaleString('en-IN') : money(kpis?.completedRefunds ?? 0),
+      note: canViewRefunds
+        ? `${money(kpis?.completedRefunds ?? 0)} settled · ${refundStats?.failedRefunds ?? 0} failed`
+        : 'Completed refunds total',
+      icon: Wallet,
+      tone: 'bg-[#f5eee0] text-[#987235]',
+      onClick: canViewRefunds && onNavigateRefunds ? onNavigateRefunds : undefined
     }
   ];
+
+  const colSpanClass = 'xl:grid-cols-5';
 
   return (
     <div className="space-y-5">
       <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a88243]">Atelier · live operations</p><h2 className="mt-1 font-serif text-2xl text-[#32101E] sm:text-3xl">Store overview</h2><p className="mt-1 text-xs text-[#88786e]">Sales, customers and catalog health from your store records.</p></div>
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#C5A46D]">Atelier · live operations</p>
+          <h2 className="mt-1 font-serif text-2xl text-[#32101E] sm:text-3xl">Store overview</h2>
+          <p className="mt-1 text-xs text-[#88786e]">Sales, orders, inventory health, returns &amp; customer activity from live store records.</p>
+        </div>
         <div className="flex flex-wrap gap-2">
-            {canAddProduct && <button
+          {canAddProduct && (
+            <button
               type="button"
               onClick={onStartNewProduct}
-              className="inline-flex items-center gap-2 rounded-full bg-[#d7bd7d] px-4 py-2.5 text-xs font-bold text-[#3b1119] hover:bg-[#e6d5aa]"
+              className="inline-flex items-center gap-2 rounded-full bg-[#C5A46D] px-4 py-2.5 text-xs font-bold text-[#32101E] shadow-xs transition hover:bg-[#d5b988]"
             >
               <Plus className="h-3.5 w-3.5" />
               Add product
-            </button>}
-            {canReviewOrders && <button
+            </button>
+          )}
+          {canReviewOrders && (
+            <button
               type="button"
               onClick={() => onNavigateOrders('all')}
-              className="inline-flex items-center gap-2 rounded-full border border-[#eadfd5] px-4 py-2.5 text-xs font-semibold text-[#5b112b] hover:bg-[#f8f2ec]"
+              className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] bg-white px-4 py-2.5 text-xs font-semibold text-[#5B112B] transition hover:bg-[#f8f2ec]"
             >
               Review orders
               <ArrowRight className="h-3.5 w-3.5" />
-            </button>}
-            {canViewLowStock && <button type="button" onClick={() => onNavigateProducts('low')} className="rounded-full border border-[#eadfd5] px-3 py-2 text-[10px] font-semibold text-[#5b112b] hover:bg-[#f8f2ec]">Low stock</button>}
-            {allowedQuickTabs.map((target) => <button key={target} type="button" onClick={() => onOpenTab?.(target)} className="rounded-full border border-[#eadfd5] px-3 py-2 text-[10px] font-semibold text-[#5b112b] hover:bg-[#f8f2ec]">{{ reports:'Reports',content:'Story Builder',media:'Upload media',contact:'Contact inquiries' }[target]}</button>)}
+            </button>
+          )}
+          {canViewLowStock && (
+            <button
+              type="button"
+              onClick={() => onNavigateProducts('low')}
+              className="rounded-full border border-[#E8DDD5] bg-white px-3.5 py-2 text-[11px] font-semibold text-[#5B112B] transition hover:bg-[#f8f2ec]"
+            >
+              Low stock
+            </button>
+          )}
+          {allowedQuickTabs.map((target) => (
+            <button
+              key={target}
+              type="button"
+              onClick={() => onOpenTab?.(target)}
+              className="rounded-full border border-[#E8DDD5] bg-white px-3.5 py-2 text-[11px] font-semibold text-[#5B112B] transition hover:bg-[#f8f2ec]"
+            >
+              {{ reports: 'Reports', content: 'Story Builder', media: 'Upload media', contact: 'Contact inquiries' }[target]}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -320,7 +416,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#8b786e]">
-              <Calendar className="h-3.5 w-3.5 text-[#a88243]" />
+              <Calendar className="h-3.5 w-3.5 text-[#C5A46D]" />
               Date range
             </span>
             {rangeOptions.map((option) => (
@@ -330,7 +426,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 onClick={() => onRangeChange(option.id)}
                 className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
                   range === option.id
-                    ? 'bg-[#5b112b] text-white shadow-xs'
+                    ? 'bg-[#5B112B] text-white shadow-xs'
                     : 'bg-[#f8f3ee] text-[#6d5b53] hover:bg-[#efe6dd]'
                 }`}
               >
@@ -347,7 +443,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   aria-label="Analytics start date"
                   value={startDate}
                   onChange={(event) => onStartDateChange(event.target.value)}
-                  className="rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 text-xs text-[#3d302b] outline-none focus:border-[#8c3448]"
+                  className="rounded-lg border border-[#E8DDD5] bg-[#fdfbf9] px-2.5 py-1.5 text-xs text-[#32101E] outline-none focus:border-[#742D49]"
                 />
                 <span className="text-[11px] text-[#8d7c73]">to</span>
                 <input
@@ -355,12 +451,12 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   aria-label="Analytics end date"
                   value={endDate}
                   onChange={(event) => onEndDateChange(event.target.value)}
-                  className="rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 text-xs text-[#3d302b] outline-none focus:border-[#8c3448]"
+                  className="rounded-lg border border-[#E8DDD5] bg-[#fdfbf9] px-2.5 py-1.5 text-xs text-[#32101E] outline-none focus:border-[#742D49]"
                 />
               </div>
             )}
 
-            <div className="flex items-center gap-1 rounded-full border border-[#eadfd5] bg-[#fbf7f2] p-1">
+            <div className="flex items-center gap-1 rounded-full border border-[#E8DDD5] bg-[#F6F1EC] p-1">
               {granularityOptions.map((option) => (
                 <button
                   key={option.id}
@@ -368,8 +464,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                   onClick={() => onGranularityChange(option.id)}
                   className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${
                     granularity === option.id
-                      ? 'bg-[#3c111a] text-[#e7ce91]'
-                      : 'text-[#74635b] hover:text-[#3c111a]'
+                      ? 'bg-[#32101E] text-[#e7ce91]'
+                      : 'text-[#74635b] hover:text-[#32101E]'
                   }`}
                 >
                   {option.label}
@@ -380,7 +476,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               type="button"
               disabled={!analytics}
               onClick={exportReport}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#e8dcd1] bg-white px-3 py-2 text-[10px] font-semibold text-[#65443d] transition hover:bg-[#f8f2ec] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DDD5] bg-white px-3 py-2 text-[10px] font-semibold text-[#5B112B] transition hover:bg-[#f8f2ec] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" /> Export CSV
             </button>
@@ -388,43 +484,85 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </div>
       </section>
 
-      {/* Primary KPI Row */}
-      <section className="admin-kpi-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* Primary KPI Grid (10 focused metrics = 2 balanced rows on XL) */}
+      <section className={`admin-kpi-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3 ${colSpanClass}`}>
         {primaryKpis.map(({ label, value, note, icon: Icon, tone, delta, onClick }) => {
-          const content = <>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#897970]">{label}</p>
-                <p className="mt-2 font-serif text-2xl leading-none text-[#32101E] tabular-nums">{loading && !kpis ? '—' : value}</p>
+          const content = (
+            <>
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#897970]">{label}</p>
+                  <p className="mt-2 font-serif text-2xl leading-none text-[#32101E] tabular-nums">
+                    {loading && !kpis ? '—' : value}
+                  </p>
+                </div>
+                <span className={`admin-kpi-icon grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone}`}>
+                  <Icon className="h-[17px] w-[17px]" />
+                </span>
               </div>
-              <span className={`admin-kpi-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="h-[18px] w-[18px]" /></span>
-            </div>
-            <div className="mt-2 flex min-h-5 flex-wrap items-center gap-2">
-              {delta !== undefined && <DeltaBadge value={delta} />}
-              <span className="text-[10px] leading-4 text-[#897970]">{note}</span>
-            </div>
-          </>;
-          return onClick
-            ? <button key={label} type="button" onClick={onClick} className={`${cardClass} w-full p-5 text-left transition hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_12px_28px_rgba(50,16,30,0.08)]`}>{content}</button>
-            : <article key={label} className={`${cardClass} p-4 transition-shadow hover:shadow-[0_12px_28px_rgba(50,16,30,0.08)]`}>{content}</article>;
+              <div className="mt-2.5 flex min-h-5 flex-wrap items-center gap-1.5">
+                {delta !== undefined && <DeltaBadge value={delta} />}
+                <span className="text-[10px] leading-4 text-[#897970]">{note}</span>
+              </div>
+            </>
+          );
+          return onClick ? (
+            <button
+              key={label}
+              type="button"
+              onClick={onClick}
+              className={`${cardClass} w-full p-4 text-left transition hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_12px_28px_rgba(50,16,30,0.08)]`}
+            >
+              {content}
+            </button>
+          ) : (
+            <article
+              key={label}
+              className={`${cardClass} p-4 transition-shadow hover:shadow-[0_12px_28px_rgba(50,16,30,0.08)]`}
+            >
+              {content}
+            </article>
+          );
         })}
       </section>
 
-      {/* Revenue, category mix and live activity */}
+      {/* Revenue/Orders Interactive Trend, Category Breakdown, and Recent Admin Activity / Smart Alerts */}
       <section className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_.9fr_.95fr]">
         <div className={`${cardClass} admin-chart-surface p-5 sm:p-6`}>
-          <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
-                Revenue & order trends
+                Revenue &amp; order trends
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">
-                {humanize(granularity)} performance
+              <h3 className="mt-1 font-serif text-xl text-[#32101E]">
+                {humanize(granularity)} {chartMode === 'revenue' ? 'sales analytics' : 'order volume'}
               </h3>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef4ec] px-2.5 py-1 text-[10px] font-semibold text-[#517553]">
-              <Activity className="h-3 w-3" /> Live database
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-full border border-[#E8DDD5] bg-[#F6F1EC] p-0.5 text-[10px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setChartMode('revenue')}
+                  className={`rounded-full px-2.5 py-1 transition ${
+                    chartMode === 'revenue' ? 'bg-[#5B112B] text-white' : 'text-[#74635b] hover:text-[#32101E]'
+                  }`}
+                >
+                  Revenue
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMode('orders')}
+                  className={`rounded-full px-2.5 py-1 transition ${
+                    chartMode === 'orders' ? 'bg-[#5B112B] text-white' : 'text-[#74635b] hover:text-[#32101E]'
+                  }`}
+                >
+                  Orders
+                </button>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef4ec] px-2.5 py-1 text-[10px] font-semibold text-[#517553]">
+                <Activity className="h-3 w-3" /> Live database
+              </span>
+            </div>
           </div>
 
           {series.length === 0 ? (
@@ -432,33 +570,121 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               No orders recorded in this date window.
             </div>
           ) : (
-            <div className="mt-5 min-w-0 pb-2">
+            <div className="mt-4 min-w-0 pb-2">
               <div className="min-w-0">
-                <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] text-[#78665d]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]"/>Order revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]"/>Collected</span></div>
-                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && <div aria-live="polite" className="mb-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-[#3c111a] px-3 py-2 text-[10px] text-white"><span className="text-[#f2dfb4]">{chartPoints[activeRevenuePoint].label}</span><span className="font-semibold">{money(chartPoints[activeRevenuePoint].orderRevenue)} order revenue</span><span>{money(chartPoints[activeRevenuePoint].collectedRevenue)} collected</span><span>{money(chartPoints[activeRevenuePoint].pendingPayments)} pending</span><span>{money(chartPoints[activeRevenuePoint].cancelledRevenue)} cancelled</span><span>{chartPoints[activeRevenuePoint].orders} orders</span></div>}
-                <svg viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label={`${humanize(granularity)} revenue trend; ${totalSeriesOrders} orders and ${money(totalSeriesRevenue)} recorded order value`} className="h-[170px] w-full overflow-visible sm:h-[230px]">
-                  <defs><linearGradient id="overviewRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8D4054" stopOpacity=".5"/><stop offset="100%" stopColor="#C5A46D" stopOpacity=".16"/></linearGradient></defs>
+                <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] text-[#78665d]">
+                  {chartMode === 'revenue' ? (
+                    <>
+                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]" />Order revenue</span>
+                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]" />Collected</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5B112B]" />Total orders</span>
+                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]" />Active (non-cancelled)</span>
+                    </>
+                  )}
+                </div>
+                {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && (
+                  <div aria-live="polite" className="mb-2 inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg bg-[#32101E] px-3 py-2 text-[10px] text-white">
+                    <span className="font-semibold text-[#e7ce91]">{chartPoints[activeRevenuePoint].label}</span>
+                    <span className="font-semibold tabular-nums">{money(chartPoints[activeRevenuePoint].orderRevenue)} order revenue</span>
+                    <span className="tabular-nums">{money(chartPoints[activeRevenuePoint].collectedRevenue)} collected</span>
+                    <span className="tabular-nums">{money(chartPoints[activeRevenuePoint].pendingPayments)} pending</span>
+                    <span className="tabular-nums">{chartPoints[activeRevenuePoint].orders} orders</span>
+                  </div>
+                )}
+                <svg
+                  viewBox="0 0 1000 220"
+                  preserveAspectRatio="none"
+                  role="img"
+                  aria-label={`${humanize(granularity)} revenue trend; ${totalSeriesOrders} orders and ${money(totalSeriesRevenue)} recorded order value`}
+                  className="h-[170px] w-full overflow-visible sm:h-[230px]"
+                  onMouseLeave={() => setActiveRevenuePoint(null)}
+                >
+                  <defs>
+                    <linearGradient id="overviewRevenueFill" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#742D49" stopOpacity=".45" />
+                      <stop offset="100%" stopColor="#C5A46D" stopOpacity=".14" />
+                    </linearGradient>
+                  </defs>
                   {[0, 1, 2, 3, 4].map((step) => {
                     const y = 32 + step * 39.5;
-                    return <g key={step}><line x1="48" x2="980" y1={y} y2={y} stroke="#eee4dc" strokeDasharray={step === 4 ? undefined : '3 5'}/><text x="40" y={y + 4} textAnchor="end" fill="#9a877d" fontSize={12}>{money(maxBucketRevenue * (4 - step) / 4)}</text></g>;
+                    const tickValue = chartMode === 'revenue'
+                      ? money((maxBucketRevenue * (4 - step)) / 4)
+                      : String(Math.round((maxBucketOrders * (4 - step)) / 4));
+                    return (
+                      <g key={step}>
+                        <line x1="48" x2="980" y1={y} y2={y} stroke="#eee4dc" strokeDasharray={step === 4 ? undefined : '3 5'} />
+                        <text x="40" y={y + 4} textAnchor="end" fill="#9a877d" fontSize={12}>{tickValue}</text>
+                      </g>
+                    );
                   })}
-                  {revenueAreaPath && <path d={revenueAreaPath} fill="url(#overviewRevenueFill)"/>}
-                  {chartPoints.length > 1 && <path d={revenueLinePath} fill="none" stroke="#5B112B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>}
-                  {chartPoints.length > 1 && <path d={collectedLinePath} fill="none" stroke="#758C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>}
-                  {chartPoints.map((point, index) => (point.orderRevenue > 0 || point.collectedRevenue > 0) && <circle key={point.key} cx={point.x} cy={point.y} r="4" fill="#C5A46D" stroke="#fff" strokeWidth="2" tabIndex={0} role="img" aria-label={`${point.label}: ${money(point.orderRevenue)} revenue`} onMouseEnter={() => setActiveRevenuePoint(index)} onMouseLeave={() => setActiveRevenuePoint((active) => active === index ? null : active)} onFocus={() => setActiveRevenuePoint(index)} onBlur={() => setActiveRevenuePoint((active) => active === index ? null : active)}><title>{`${point.label}: ${money(point.orderRevenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title></circle>)}
+                  {revenueAreaPath && <path d={revenueAreaPath} fill="url(#overviewRevenueFill)" />}
+                  {chartPoints.length > 1 && <path d={revenueLinePath} fill="none" stroke="#5B112B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+                  {chartPoints.length > 1 && <path d={collectedLinePath} fill="none" stroke="#758C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+                  {activeRevenuePoint !== null && chartPoints[activeRevenuePoint] && (
+                    <line
+                      x1={chartPoints[activeRevenuePoint].x}
+                      x2={chartPoints[activeRevenuePoint].x}
+                      y1="26"
+                      y2="190"
+                      stroke="#C5A46D"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 4"
+                    />
+                  )}
+                  {chartPoints.map((point, index) => {
+                    const slotWidth = chartPoints.length > 1 ? 932 / chartPoints.length : 120;
+                    const showDot = activeRevenuePoint === index || point.orderRevenue > 0 || point.collectedRevenue > 0 || point.orders > 0;
+                    return (
+                      <g key={point.key}>
+                        {showDot && (
+                          <circle
+                            cx={point.x}
+                            cy={point.y}
+                            r={activeRevenuePoint === index ? '5.5' : '4'}
+                            fill={activeRevenuePoint === index ? '#5B112B' : '#C5A46D'}
+                            stroke="#fff"
+                            strokeWidth="2"
+                          />
+                        )}
+                        <rect
+                          x={Math.max(48, point.x - slotWidth / 2)}
+                          y="20"
+                          width={slotWidth}
+                          height="176"
+                          fill="transparent"
+                          tabIndex={0}
+                          role="img"
+                          aria-label={`${point.label}: ${money(point.orderRevenue)} revenue, ${point.orders} orders`}
+                          onMouseEnter={() => setActiveRevenuePoint(index)}
+                          onFocus={() => setActiveRevenuePoint(index)}
+                          onBlur={() => setActiveRevenuePoint((active) => (active === index ? null : active))}
+                          className="cursor-crosshair outline-none"
+                        >
+                          <title>{`${point.label}: ${money(point.orderRevenue)} revenue · ${point.orders} orders${point.cancelled ? ` · ${point.cancelled} cancelled` : ''}`}</title>
+                        </rect>
+                      </g>
+                    );
+                  })}
                 </svg>
-              <div className="-mt-1 flex justify-between gap-2 px-2 pt-2 text-[9px] text-[#897970]">
-                  {chartPoints.filter((_, index) => index % revenueLabelInterval === 0 || index === chartPoints.length - 1).map((point) => <span key={point.key} className="truncate">{point.label}</span>)}
+                <div className="-mt-1 flex justify-between gap-2 px-2 pt-2 text-[9px] text-[#897970]">
+                  {chartPoints
+                    .filter((_, index) => index % revenueLabelInterval === 0 || index === chartPoints.length - 1)
+                    .map((point) => (
+                      <span key={point.key} className="truncate">{point.label}</span>
+                    ))}
                 </div>
               </div>
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8c7b72]">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#f3ece6] pt-3 text-[11px] text-[#8c7b72] tabular-nums">
             <span>
               {totalSeriesOrders} total order{totalSeriesOrders === 1 ? '' : 's'} in selected view
             </span>
-            <span className="font-semibold text-[#6d343d]">
+            <span className="font-semibold text-[#5B112B]">
               {money(totalSeriesRevenue)} recorded order value
             </span>
           </div>
@@ -471,14 +697,121 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">
                 Department breakdown
               </p>
-              <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Category-wise sales</h3>
+              <h3 className="mt-1 font-serif text-xl text-[#32101E]">Category-wise sales</h3>
             </div>
-            <span className="text-[10px] font-semibold text-[#8b7a71]">{money(categoryTotal)} total</span>
+            <span className="text-[10px] font-semibold text-[#8b7a71] tabular-nums">{money(categoryTotal)} total</span>
           </div>
 
-          {categorySales.length === 0 ? <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p> : <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row xl:flex-col 2xl:flex-row"><svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0"><circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18"/>{categorySegments.map(({ item, color, offset, length }) => <circle key={item.categoryId} cx="60" cy="60" r="43" fill="none" stroke={color} strokeWidth="18" strokeDasharray={`${length} ${100-length}`} strokeDashoffset={-offset} pathLength="100" transform="rotate(-90 60 60)"><title>{`${item.label}: ${money(item.revenue)} (${Math.round(item.revenue/categoryTotal*100)}%)`}</title></circle>)}<text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71]" fontSize={7.5}>CATEGORY SALES</text><text x="60" y="69" textAnchor="middle" className="fill-[#32101E] font-semibold" fontSize={10}>{money(categoryTotal)}</text></svg><div className="w-full min-w-0 flex-1 space-y-2">{categorySegments.slice(0, 6).map(({ item, color }) => <div key={item.categoryId} className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span><span className="shrink-0 font-semibold text-[#32101E] tabular-nums">{Math.round(item.revenue/categoryTotal*100)}%</span><span className="shrink-0 text-[#8b7a71] tabular-nums">{money(item.revenue)}</span></div>)}</div></div>}
+          {categorySales.length === 0 ? (
+            <p className="py-12 text-center text-xs text-[#928178]">No completed category sales in this period yet.</p>
+          ) : (
+            <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row xl:flex-col 2xl:flex-row">
+              <svg viewBox="0 0 120 120" role="img" aria-label="Category sales share" className="h-36 w-36 shrink-0">
+                <circle cx="60" cy="60" r="43" fill="none" stroke="#f2ebe5" strokeWidth="18" />
+                {categorySegments.map(({ item, color, offset, length }) => (
+                  <circle
+                    key={item.categoryId}
+                    cx="60"
+                    cy="60"
+                    r="43"
+                    fill="none"
+                    stroke={color}
+                    strokeWidth="18"
+                    strokeDasharray={`${length} ${100 - length}`}
+                    strokeDashoffset={-offset}
+                    pathLength="100"
+                    transform="rotate(-90 60 60)"
+                  >
+                    <title>{`${item.label}: ${money(item.revenue)} (${Math.round((item.revenue / categoryTotal) * 100)}%)`}</title>
+                  </circle>
+                ))}
+                <text x="60" y="57" textAnchor="middle" className="fill-[#8b7a71]" fontSize={7.5}>CATEGORY SALES</text>
+                <text x="60" y="69" textAnchor="middle" className="fill-[#32101E] font-semibold" fontSize={10}>{money(categoryTotal)}</text>
+              </svg>
+              <div className="w-full min-w-0 flex-1 space-y-2">
+                {categorySegments.slice(0, 6).map(({ item, color }) => (
+                  <div key={item.categoryId} className="flex items-center gap-2 text-xs">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                    <span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span>
+                    <span className="shrink-0 font-semibold text-[#32101E] tabular-nums">{Math.round((item.revenue / categoryTotal) * 100)}%</span>
+                    <span className="shrink-0 text-[#8b7a71] tabular-nums">{money(item.revenue)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        {recentActivity || <div className={`${cardClass} p-5`}><h3 className="font-serif text-xl text-[#3b191e]">Recent activity</h3><p className="mt-3 text-xs text-[#928178]">Activity is not available for your current permissions.</p></div>}
+
+        {/* Recent Admin Activity (real audit trail) + Smart Alerts */}
+        <div className="space-y-4">
+          <div className={`${cardClass} overflow-hidden`}>
+            <div className="flex items-center justify-between gap-3 border-b border-[#E8DDD5] bg-[#F6F1EC] px-4 py-3.5 sm:px-5">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#32101E] text-[#C5A46D]">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="font-serif text-base text-[#32101E]">Recent admin activity</h3>
+                  <p className="text-[10px] text-[#755f56]">Server-recorded audit trail</p>
+                </div>
+              </div>
+              {canViewAuditLogs && onNavigateActivity && (
+                <button
+                  type="button"
+                  onClick={onNavigateActivity}
+                  className="rounded-xl border border-[#E8DDD5] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#5B112B] hover:bg-[#efe6dd]"
+                >
+                  Full log
+                </button>
+              )}
+            </div>
+            {!canViewAuditLogs ? (
+              <p className="px-4 py-6 text-center text-xs text-[#928178]">
+                Audit logs require Activity Log permissions.
+              </p>
+            ) : auditLogsLoading ? (
+              <div className="space-y-2 p-4">
+                {[1, 2, 3].map((idx) => (
+                  <div key={idx} className="h-10 animate-pulse rounded-lg bg-[#f3ebe4]" />
+                ))}
+              </div>
+            ) : auditLogs.length === 0 ? (
+              <p className="px-4 py-6 text-center text-xs text-[#928178]">
+                No administrative actions recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#f2eae3]">
+                {auditLogs.slice(0, 4).map((entry) => (
+                  <div key={entry.id} className="flex items-start justify-between gap-2 px-4 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#32101E]">
+                        {humanize(entry.action)}
+                      </p>
+                      <p className="mt-0.5 truncate text-[10px] text-[#7f6d65]">
+                        {entry.actorName} · {humanize(entry.targetEntity)}{entry.targetId ? ` #${entry.targetId}` : ''}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <span className={`inline-block rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                        entry.result === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                      }`}>
+                        {entry.result === 'success' ? 'OK' : 'Failed'}
+                      </span>
+                      <p className="mt-0.5 text-[9px] text-[#9a897f] tabular-nums">{dateTimeLabel(entry.createdAt)}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {recentActivity || (
+            <div className={`${cardClass} p-5`}>
+              <h3 className="font-serif text-lg text-[#32101E]">Smart alerts</h3>
+              <p className="mt-2 text-xs text-[#928178]">Alerts are not available for your current permissions.</p>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Best-Selling Products + Low Stock Watch */}
@@ -580,11 +913,17 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           <div className="mt-4 space-y-1">
             {lowStock.slice(0, 6).map((product) => (
               <div key={product.id} className="flex items-center gap-3 py-3">
-                <img
-                  src={product.primaryImage || undefined}
-                  alt=""
-                  className="h-11 w-11 rounded-lg bg-[#f6f0eb] object-cover shrink-0"
-                />
+                {product.primaryImage ? (
+                  <img
+                    src={product.primaryImage}
+                    alt=""
+                    className="h-11 w-11 rounded-lg bg-[#f6f0eb] object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="grid h-11 w-11 place-items-center rounded-lg bg-[#f6f0eb] text-[#9d8a7f] shrink-0">
+                    <Package className="h-4 w-4" />
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[#49342e]">{product.name}</p>
                   <p className="mt-0.5 text-[10px] text-[#94847a]">{product.category}</p>
@@ -712,7 +1051,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               </p>
               <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Recent customers</h3>
             </div>
-            <UserPlus className="h-5 w-5 text-[#705a8d]" />
+            <UserPlus className="h-5 w-5 text-[#742D49]" />
           </div>
           <div className="mt-4 space-y-1">
             {recentCustomers.slice(0, 6).map((customer) => (

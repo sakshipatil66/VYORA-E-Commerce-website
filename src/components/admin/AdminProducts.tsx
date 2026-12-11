@@ -180,6 +180,8 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
 
   const activeCount = products.filter((p) => p.isActive !== false).length;
   const inactiveCount = products.length - activeCount;
+  const lowStockCount = products.filter((p) => p.stockQuantity > 0 && p.stockQuantity <= (p.lowStockThreshold ?? 10)).length;
+  const outOfStockCount = products.filter((p) => p.stockQuantity === 0).length;
 
   const cardClass =
     'min-w-0 rounded-2xl border border-[#eadfd5] bg-white shadow-[0_8px_24px_rgba(47,20,20,.035)]';
@@ -234,6 +236,58 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               Add product
             </button>
           </div>
+        </div>
+
+        {/* Catalog Health Strip */}
+        <div className="grid grid-cols-2 gap-3 border-t border-[#eee4dc] bg-[#faf7f4] px-4 py-3.5 sm:grid-cols-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => { setStockFilter('all'); setVisibilityFilter('all'); setPage(1); }}
+            className={`rounded-xl border p-3 text-left transition ${
+              stockFilter === 'all' && visibilityFilter === 'all'
+                ? 'border-[#5B112B] bg-white shadow-xs'
+                : 'border-[#E8DDD5] bg-white/80 hover:border-[#C5A46D]'
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#897970]">Total SKUs</p>
+            <p className="mt-1 font-serif text-xl font-semibold text-[#32101E] tabular-nums">{products.length}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setVisibilityFilter('active'); setStockFilter('all'); setPage(1); }}
+            className={`rounded-xl border p-3 text-left transition ${
+              visibilityFilter === 'active'
+                ? 'border-[#5B112B] bg-white shadow-xs'
+                : 'border-[#E8DDD5] bg-white/80 hover:border-[#C5A46D]'
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#897970]">Active Listings</p>
+            <p className="mt-1 font-serif text-xl font-semibold text-emerald-800 tabular-nums">{activeCount}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setStockFilter('low'); setVisibilityFilter('all'); setPage(1); }}
+            className={`rounded-xl border p-3 text-left transition ${
+              stockFilter === 'low'
+                ? 'border-[#5B112B] bg-white shadow-xs'
+                : 'border-[#E8DDD5] bg-white/80 hover:border-[#C5A46D]'
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#897970]">Low Stock Alerts</p>
+            <p className="mt-1 font-serif text-xl font-semibold text-amber-800 tabular-nums">{lowStockCount}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setStockFilter('out'); setVisibilityFilter('all'); setPage(1); }}
+            className={`rounded-xl border p-3 text-left transition ${
+              stockFilter === 'out'
+                ? 'border-[#5B112B] bg-white shadow-xs'
+                : 'border-[#E8DDD5] bg-white/80 hover:border-[#C5A46D]'
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#897970]">Out of Stock</p>
+            <p className="mt-1 font-serif text-xl font-semibold text-rose-700 tabular-nums">{outOfStockCount}</p>
+          </button>
         </div>
 
         {/* Multi-criteria Filter Toolbar */}
@@ -330,11 +384,12 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
 
         {/* Products Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-left">
+          <table className="w-full min-w-[1000px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>
                 <th className="px-5 py-3 font-semibold">Product</th>
                 <th className="px-4 py-3 font-semibold">SKU</th>
+                <th className="px-4 py-3 font-semibold">Variants</th>
                 <th className="px-4 py-3 font-semibold">Category</th>
                 <th className="px-4 py-3 font-semibold">Pricing</th>
                 <th className="px-4 py-3 font-semibold">Stock</th>
@@ -346,6 +401,8 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               {visibleProducts.map((product) => {
                 const isActive = product.isActive !== false;
                 const threshold = product.lowStockThreshold ?? 10;
+                const colors = product.colors || [];
+                const sizes = product.sizes || [];
                 return (
                   <tr
                     key={product.id}
@@ -353,11 +410,27 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                   >
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={product.primaryImage || undefined}
-                          alt=""
-                          className="h-12 w-12 rounded-lg bg-[#f5efea] object-cover shrink-0"
-                        />
+                        <div className="relative h-14 w-11 shrink-0 overflow-hidden rounded-lg border border-[#eee4dc] bg-[#f5efea]">
+                          {product.primaryImage ? (
+                            <img
+                              src={product.primaryImage}
+                              alt={product.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="grid h-full w-full place-items-center text-[#9d8a7f]">
+                              <Package className="h-4 w-4" />
+                            </div>
+                          )}
+                          {product.images.length > 1 && (
+                            <span
+                              title={`${product.images.length} gallery images`}
+                              className="absolute bottom-0.5 right-0.5 rounded bg-[#32101E]/80 px-1 py-0.2 text-[8px] font-bold text-white"
+                            >
+                              +{product.images.length - 1}
+                            </span>
+                          )}
+                        </div>
                         <div className="min-w-0">
                           <p className="max-w-[230px] truncate font-semibold text-[#40312c]">
                             {product.name}
@@ -373,6 +446,35 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                       <span className="inline-block rounded-md border border-[#eadfd5] bg-[#faf6f2] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#5b2631]">
                         {product.sku || '—'}
                       </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {colors.length > 0 || sizes.length > 0 ? (
+                        <div className="space-y-1">
+                          {colors.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {colors.slice(0, 4).map((c) => (
+                                <span
+                                  key={c.name}
+                                  title={c.name}
+                                  className="inline-block h-3.5 w-3.5 rounded-full border border-black/15 shadow-2xs"
+                                  style={{ backgroundColor: c.hex }}
+                                />
+                              ))}
+                              {colors.length > 4 && (
+                                <span className="text-[10px] text-[#897970]">+{colors.length - 4}</span>
+                              )}
+                            </div>
+                          )}
+                          {sizes.length > 0 && (
+                            <p className="max-w-[140px] truncate text-[10px] text-[#725f56]" title={sizes.join(', ')}>
+                              {sizes.slice(0, 3).join(' · ')}
+                              {sizes.length > 3 ? ` +${sizes.length - 3}` : ''}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-[#9c8a80]">Standard</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-[#725f56]">
                       <p>{categoryMap.get(product.category) || product.category}</p>
@@ -485,7 +587,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
               })}
               {!visibleProducts.length && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#95847b]">
+                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#95847b]">
                     No products match your search or filters.
                   </td>
                 </tr>
@@ -637,6 +739,37 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
 
                 {liveViewProduct.description && (
                   <p className="leading-5 text-[#66564f]">{liveViewProduct.description}</p>
+                )}
+
+                {((liveViewProduct.colors && liveViewProduct.colors.length > 0) ||
+                  (liveViewProduct.sizes && liveViewProduct.sizes.length > 0)) && (
+                  <div className="grid gap-3 rounded-xl border border-[#eee4dc] bg-[#faf6f2] p-3 sm:grid-cols-2">
+                    {liveViewProduct.colors && liveViewProduct.colors.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#928178]">Color variants</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {liveViewProduct.colors.map((c) => (
+                            <span key={c.name} className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DDD5] bg-white px-2 py-0.5 text-[10px] text-[#32101E]">
+                              <span className="h-2.5 w-2.5 rounded-full border border-black/15" style={{ backgroundColor: c.hex }} />
+                              {c.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {liveViewProduct.sizes && liveViewProduct.sizes.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#928178]">Sizes / Volumes</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {liveViewProduct.sizes.map((s) => (
+                            <span key={s} className="rounded-md border border-[#E8DDD5] bg-white px-2 py-0.5 text-[10px] font-medium text-[#5B112B]">
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {liveViewProduct.highlights.length > 0 && (

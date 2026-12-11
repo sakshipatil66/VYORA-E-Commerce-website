@@ -381,6 +381,8 @@ export const Header: React.FC = () => {
 
           {currentUser ? (
             <button
+              type="button"
+              aria-label="My account profile"
               onClick={() => handleNavClick('profile')}
               className="flex items-center gap-2 p-1 pr-2.5 rounded-full hover:bg-[#F3ECE7] border border-transparent hover:border-[#E6DBD1] transition-colors text-xs font-medium text-[#4A3E39] cursor-pointer"
             >
