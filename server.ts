@@ -1788,6 +1788,10 @@ app.post('/api/webhooks/whatsapp', (req, res) => {
 
 const seedDemoAdmin = async () => {
   if (!testDatabaseMode) return false;
+  const existingAdmins = database
+    .prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate}`)
+    .get() as { count: number };
+  if (Number(existingAdmins?.count || 0) > 0) return false;
   const email = 'demo.admin@vyora.local';
   if (database.prepare('SELECT id FROM users WHERE email=? COLLATE NOCASE').get(email)) return false;
   const id = randomUUID();
