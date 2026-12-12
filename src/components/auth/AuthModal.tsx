@@ -1,20 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Phone, ShieldCheck, UserRound, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Phone, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { AdminSetupStatus, api } from '../../lib/api';
 
-type AuthModalMode = 'signin' | 'signup' | 'admin_setup';
+type AuthModalMode = 'signin' | 'signup' | 'admin_setup' | 'forgot_password';
 
 export const AuthModal: React.FC = () => {
   const {
     isAuthModalOpen,
     setIsAuthModalOpen,
     currentUser,
+    setCurrentUser,
     authenticateUser,
     activePage,
     setActivePage,
     authReturnPage,
-    setAuthReturnPage
+    setAuthReturnPage,
+    addToast
   } = useStore();
   const [mode, setMode] = useState<AuthModalMode>('signin');
   const [identity, setIdentity] = useState('');
@@ -23,6 +25,10 @@ export const AuthModal: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [setupToken, setSetupToken] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'verify'>('request');
+  const [resetCode, setResetCode] = useState('');
+  const [simulatedResetCode, setSimulatedResetCode] = useState('');
+  const [resetNotice, setResetNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,6 +74,10 @@ export const AuthModal: React.FC = () => {
     setPassword('');
     setConfirmPassword('');
     setSetupToken('');
+    setResetStep('request');
+    setResetCode('');
+    setSimulatedResetCode('');
+    setResetNotice('');
     setError('');
   };
 
@@ -87,6 +97,10 @@ export const AuthModal: React.FC = () => {
     setPassword('');
     setConfirmPassword('');
     setSetupToken('');
+    setResetStep('request');
+    setResetCode('');
+    setSimulatedResetCode('');
+    setResetNotice('');
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -96,6 +110,60 @@ export const AuthModal: React.FC = () => {
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentity);
     const identityDigits = cleanIdentity.replace(/\D/g, '');
     const optionalPhoneDigits = phone.replace(/\D/g, '');
+
+    if (mode === 'forgot_password') {
+      if (!cleanIdentity) {
+        setError('Enter your registered email address or phone number.');
+        return;
+      }
+      if (resetStep === 'request') {
+        setIsSubmitting(true);
+        try {
+          const result = await api.forgotPassword(cleanIdentity);
+          setResetNotice(result.message);
+          setSimulatedResetCode(result.simulatedVerificationCode || '');
+          if (result.simulatedVerificationCode) {
+            setResetCode(result.simulatedVerificationCode);
+          }
+          setResetStep('verify');
+        } catch (requestError) {
+          setError((requestError as Error).message);
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      if (!/^\d{6}$/.test(resetCode.trim())) {
+        setError('Enter the 6-digit verification code.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('Your new password must be at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        const result = await api.resetPassword(cleanIdentity, resetCode.trim(), password);
+        setCurrentUser(result.user);
+        setIsAuthModalOpen(false);
+        const nextPage = authReturnPage || 'home';
+        setActivePage(nextPage);
+        setAuthReturnPage(null);
+        setMode('signin');
+        resetFields();
+        addToast('Your password has been updated and you are now signed in.');
+      } catch (resetError) {
+        setError((resetError as Error).message);
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     if (mode === 'admin_setup') {
       if (name.trim().length < 2) {
@@ -168,16 +236,22 @@ export const AuthModal: React.FC = () => {
   const titleText =
     mode === 'admin_setup'
       ? 'Initialize Super Admin'
-      : mode === 'signin'
-        ? 'Welcome back'
-        : 'Create your account';
+      : mode === 'forgot_password'
+        ? 'Reset your password'
+        : mode === 'signin'
+          ? 'Welcome back'
+          : 'Create your account';
 
   const subtitleText =
     mode === 'admin_setup'
       ? 'No store administrator exists yet. Set up your initial Super Admin credentials to unlock the Admin Panel.'
-      : mode === 'signin'
-        ? 'Sign in to continue to your saved creations, orders, or store workspace.'
-        : 'Join VYORA to save your favourites and manage your orders.';
+      : mode === 'forgot_password'
+        ? resetStep === 'request'
+          ? 'Enter your registered customer email or phone number to receive a 6-digit verification code.'
+          : 'Enter your verification code and choose a new password for your account.'
+        : mode === 'signin'
+          ? 'Sign in to continue to your saved creations, orders, or store workspace.'
+          : 'Join VYORA to save your favourites and manage your orders.';
 
   return (
     <div
@@ -207,7 +281,11 @@ export const AuthModal: React.FC = () => {
             <span className="font-serif text-lg font-bold tracking-tight">VYORA</span>
           </div>
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E4C986]">
-            {mode === 'admin_setup' ? 'First-Run Store Setup' : 'Your private atelier'}
+            {mode === 'admin_setup'
+              ? 'First-Run Store Setup'
+              : mode === 'forgot_password'
+                ? 'Account Recovery'
+                : 'Your private atelier'}
           </p>
           <h2 id="auth-title" className="font-serif text-2xl font-bold">
             {titleText}
@@ -257,14 +335,14 @@ export const AuthModal: React.FC = () => {
                   className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
-            </label>
+            </div>
           )}
 
           <label className="block">
             <span className="mb-1.5 block text-xs font-semibold text-neutral-700">
               {mode === 'admin_setup'
                 ? 'Super Admin email (Admin ID)'
-                : mode === 'signin'
+                : mode === 'signin' || mode === 'forgot_password'
                   ? 'Email or phone number'
                   : 'Email address or phone number'}
             </span>
@@ -274,12 +352,13 @@ export const AuthModal: React.FC = () => {
                 : <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />}
               <input
                 type={mode === 'admin_setup' ? 'email' : 'text'}
-                autoComplete={mode === 'signin' ? 'username' : 'email'}
+                autoComplete={mode === 'signin' || mode === 'forgot_password' ? 'username' : 'email'}
                 value={identity}
+                disabled={mode === 'forgot_password' && resetStep === 'verify'}
                 onChange={(event) => setIdentity(event.target.value)}
                 placeholder={mode === 'admin_setup' ? 'admin@yourstore.com' : 'name@example.com or phone'}
                 required
-                className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10 disabled:bg-neutral-100"
               />
             </span>
             {mode === 'admin_setup' && setupStatus?.restrictedToConfiguredEmail && (
@@ -306,40 +385,92 @@ export const AuthModal: React.FC = () => {
             </label>
           )}
 
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Password</span>
-            <span className="relative block">
-              <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={
-                  mode === 'admin_setup'
-                    ? 'At least 12 characters'
-                    : mode === 'signup'
-                      ? 'At least 8 characters'
-                      : 'Enter your password'
-                }
-                required
-                minLength={mode === 'admin_setup' ? 12 : mode === 'signup' ? 8 : undefined}
-                className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword((visible) => !visible)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-700"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </span>
-          </label>
+          {mode === 'forgot_password' && resetStep === 'verify' && (
+            <>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-900 space-y-1">
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <span>{resetNotice || 'Verification code ready'}</span>
+                </div>
+                {simulatedResetCode && (
+                  <p className="font-mono text-[11px] text-emerald-800">
+                    Verification code: <strong className="text-sm">{simulatedResetCode}</strong>
+                  </p>
+                )}
+              </div>
 
-          {mode === 'admin_setup' && (
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">6-digit verification code</span>
+                <span className="relative block">
+                  <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    value={resetCode}
+                    onChange={(event) => setResetCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit code"
+                    required
+                    className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 font-mono text-sm tracking-widest outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                  />
+                </span>
+              </label>
+            </>
+          )}
+
+          {(mode !== 'forgot_password' || resetStep === 'verify') && (
+            <div className="block">
+              <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-neutral-700">
+                <label htmlFor="auth-password-input">
+                  {mode === 'forgot_password' ? 'New password' : 'Password'}
+                </label>
+                {mode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode('forgot_password')}
+                    className="text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <span className="relative block">
+                <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                <input
+                  id="auth-password-input"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder={
+                    mode === 'admin_setup'
+                      ? 'At least 12 characters'
+                      : mode === 'signup' || mode === 'forgot_password'
+                        ? 'At least 8 characters'
+                        : 'Enter your password'
+                  }
+                  required
+                  minLength={mode === 'admin_setup' ? 12 : mode === 'signup' || mode === 'forgot_password' ? 8 : undefined}
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-700"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </span>
+            </label>
+          )}
+
+          {(mode === 'admin_setup' || (mode === 'forgot_password' && resetStep === 'verify')) && (
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Confirm password</span>
+              <span className="mb-1.5 block text-xs font-semibold text-neutral-700">
+                {mode === 'forgot_password' ? 'Confirm new password' : 'Confirm password'}
+              </span>
               <span className="relative block">
                 <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
@@ -347,9 +478,9 @@ export const AuthModal: React.FC = () => {
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Re-enter your Super Admin password"
+                  placeholder={mode === 'forgot_password' ? 'Re-enter your new password' : 'Re-enter your Super Admin password'}
                   required
-                  minLength={12}
+                  minLength={mode === 'admin_setup' ? 12 : 8}
                   className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
@@ -390,14 +521,25 @@ export const AuthModal: React.FC = () => {
                 ? 'Please wait…'
                 : mode === 'admin_setup'
                   ? 'Initialize Super Admin & Open Panel'
-                  : mode === 'signin'
-                    ? 'Sign in securely'
-                    : 'Create account'}
+                  : mode === 'forgot_password'
+                    ? resetStep === 'request'
+                      ? 'Send Verification Code'
+                      : 'Reset Password & Sign In'
+                    : mode === 'signin'
+                      ? 'Sign in securely'
+                      : 'Create account'}
             </span>
             {!isSubmitting && <ArrowRight className="h-4 w-4" />}
           </button>
 
-          {mode === 'admin_setup' ? (
+          {mode === 'forgot_password' ? (
+            <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+              Remember your password?
+              <button type="button" onClick={() => switchMode('signin')} className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer">
+                Back to Sign in
+              </button>
+            </p>
+          ) : mode === 'admin_setup' ? (
             <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
               Already have an account?
               <button type="button" onClick={() => switchMode('signin')} className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer">
@@ -424,3 +566,4 @@ export const AuthModal: React.FC = () => {
     </div>
   );
 };
+

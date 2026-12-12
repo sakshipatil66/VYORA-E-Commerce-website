@@ -30,23 +30,43 @@ export const OrderConfirmationPage: React.FC = () => {
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-lg text-center space-y-6">
         
-        {/* Success Icon */}
-        <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-xs">
+        {/* Success / Pending Icon */}
+        <div
+          className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
+            currentOrder.paymentStatus === 'Pending'
+              ? 'bg-amber-100 text-amber-700'
+              : 'bg-emerald-100 text-emerald-700'
+          }`}
+        >
           <CheckCircle2 className="w-9 h-9" />
         </div>
 
         {/* Heading */}
         <div className="space-y-1.5">
           <p className="typo-eyebrow text-[#7A1438]">
-            {currentOrder.paymentStatus === 'Paid' ? 'Payment Verified' : 'Order Placed'}
+            {currentOrder.paymentStatus === 'Paid'
+              ? currentOrder.isSimulatedPayment
+                ? 'Simulated Payment Verified'
+                : 'Payment Verified'
+              : currentOrder.paymentStatus === 'Pending'
+                ? 'Payment Awaiting Confirmation'
+                : 'Order Placed'}
           </p>
           <h1 className="typo-h1 text-neutral-900">
-            {currentOrder.paymentStatus === 'Paid' ? 'Order Confirmed Successfully!' : 'Your COD Order Is Confirmed'}
+            {currentOrder.paymentStatus === 'Paid'
+              ? 'Order Confirmed Successfully!'
+              : currentOrder.paymentStatus === 'Pending'
+                ? 'Order Placed · Payment Pending'
+                : 'Your COD Order Is Confirmed'}
           </h1>
           <p className="typo-body-sm text-neutral-600 max-w-md mx-auto">
             {currentOrder.paymentStatus === 'Paid'
-              ? 'Your payment was verified by the payment provider and your order is confirmed.'
-              : 'Your order has been saved. Payment is due when it is delivered.'}
+              ? currentOrder.isSimulatedPayment
+                ? 'Your simulated Razorpay test-mode payment was verified and your order is confirmed.'
+                : 'Your payment was verified by the payment provider and your order is confirmed.'
+              : currentOrder.paymentStatus === 'Pending'
+                ? 'Your order has been created with a pending simulated payment. You can complete or cancel it anytime from Order Tracking.'
+                : 'Your order has been saved. Payment is due when it is delivered.'}
           </p>
         </div>
 
@@ -74,6 +94,11 @@ export const OrderConfirmationPage: React.FC = () => {
           <div className="min-w-0">
             <span className="typo-label text-neutral-500 block">Payment Mode</span>
             <span className="font-semibold text-neutral-800">{currentOrder.paymentMethod} ({currentOrder.paymentStatus})</span>
+            {currentOrder.isSimulatedPayment && (
+              <span className="typo-caption block text-[#7A1438] mt-0.5">
+                Simulated Test Mode
+              </span>
+            )}
             {currentOrder.paymentId && (
               <span className="typo-caption block text-neutral-500 mt-0.5 break-all">
                 Ref: {currentOrder.paymentId}

@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash, createHmac, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual, createHash, createHmac, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -271,11 +271,29 @@ database.exec(`
     payment_id TEXT
   );
   CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique ON users(phone) WHERE phone <> '';
+  CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, created_at DESC);
 `);
-const paymentIntentColumns = database.prepare('PRAGMA table_info(payment_intents)').all() as { name: string }[];
-if (!paymentIntentColumns.some((column) => column.name === 'payment_id')) {
-  database.exec('ALTER TABLE payment_intents ADD COLUMN payment_id TEXT');
-}
+const ensurePaymentIntentColumn = (name: string, definition: string) => {
+  const columns = database.prepare('PRAGMA table_info(payment_intents)').all() as { name: string }[];
+  if (!columns.some((column) => column.name === name)) {
+    database.exec(`ALTER TABLE payment_intents ADD COLUMN ${name} ${definition}`);
+  }
+};
+ensurePaymentIntentColumn('payment_id', 'TEXT');
+ensurePaymentIntentColumn('is_simulated', 'INTEGER NOT NULL DEFAULT 0');
+ensurePaymentIntentColumn('provider_mode', "TEXT NOT NULL DEFAULT ''");
+ensurePaymentIntentColumn('payment_method', "TEXT NOT NULL DEFAULT ''");
+ensurePaymentIntentColumn('failure_reason', "TEXT NOT NULL DEFAULT ''");
+ensurePaymentIntentColumn('created_at', 'TEXT');
+ensurePaymentIntentColumn('updated_at', 'TEXT');
 const orderColumns = database.prepare('PRAGMA table_info(orders)').all() as { name: string }[];
 if (!orderColumns.some((column) => column.name === 'idempotency_key')) {
   database.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT');
@@ -1033,15 +1051,27 @@ const fail = (status: number, message: string, expose = false): never => {
   throw error;
 };
 
-const getRazorpayCredentials = () => {
+const internalSimulatedRazorpaySecret = randomBytes(32).toString('hex');
+
+const getRazorpayCredentials = (): {
+  credentials: { keyId: string; keySecret: string; simulated?: boolean } | null;
+  error: string | null;
+} => {
   if (testDatabaseMode) {
     if (razorpayMode === 'live') {
       return { credentials: null, error: 'Razorpay Live Mode is disabled in the isolated VYORA test environment.' };
     }
     if (testRazorpayMockUrl) {
-      return { credentials: { keyId: 'rzp_test_local_mock', keySecret: 'qa-only-secret' }, error: null };
+      return { credentials: { keyId: 'rzp_test_local_mock', keySecret: 'qa-only-secret', simulated: false }, error: null };
     }
-    return { credentials: null, error: 'Razorpay requests are disabled in the isolated VYORA test environment.' };
+    return {
+      credentials: {
+        keyId: 'rzp_test_vyora_simulated',
+        keySecret: internalSimulatedRazorpaySecret,
+        simulated: true
+      },
+      error: null
+    };
   }
   const keyId = configuredKeyId;
   const keySecret = configuredKeySecret;
@@ -1066,7 +1096,7 @@ const getRazorpayCredentials = () => {
         error: 'RAZORPAY_MODE is set to "live", so RAZORPAY_KEY_ID must be a valid Razorpay Live Mode key beginning with rzp_live_.'
       };
     }
-    return { credentials: { keyId, keySecret }, error: null };
+    return { credentials: { keyId, keySecret, simulated: false }, error: null };
   }
   if (!/^rzp_test_[A-Za-z0-9]+$/.test(keyId)) {
     return {
@@ -1074,7 +1104,118 @@ const getRazorpayCredentials = () => {
       error: 'RAZORPAY_KEY_ID must be a valid Razorpay Test Mode key beginning with rzp_test_. Live Mode is disabled by default.'
     };
   }
-  return { credentials: { keyId, keySecret }, error: null };
+  return { credentials: { keyId, keySecret, simulated: false }, error: null };
+};
+
+const handleSimulatedRazorpayRequest = (
+  path: string,
+  method: 'GET' | 'POST',
+  body?: unknown
+): Record<string, unknown> => {
+  const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  if (method === 'POST' && path === '/orders') {
+    const orderId = `order_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
+    return {
+      id: orderId,
+      entity: 'order',
+      amount: Number(payload.amount || 0),
+      currency: String(payload.currency || 'INR'),
+      receipt: String(payload.receipt || ''),
+      status: 'created',
+      simulated: true
+    };
+  }
+
+  const paymentCaptureMatch = path.match(/^\/payments\/([^/]+)\/capture$/);
+  if (method === 'POST' && paymentCaptureMatch) {
+    const paymentId = decodeURIComponent(paymentCaptureMatch[1]);
+    const intent = database.prepare('SELECT razorpay_order_id, amount_paise, payment_method FROM payment_intents WHERE payment_id = ?')
+      .get(paymentId) as { razorpay_order_id: string; amount_paise: number; payment_method: string } | undefined;
+    return {
+      id: paymentId,
+      entity: 'payment',
+      order_id: intent?.razorpay_order_id || '',
+      amount: Number(payload.amount || intent?.amount_paise || 0),
+      currency: 'INR',
+      status: 'captured',
+      method: (intent?.payment_method || 'upi').toLowerCase(),
+      simulated: true
+    };
+  }
+
+  const paymentRefundMatch = path.match(/^\/payments\/([^/]+)\/refund$/);
+  if (method === 'POST' && paymentRefundMatch) {
+    const paymentId = decodeURIComponent(paymentRefundMatch[1]);
+    const notesObj = (payload.notes && typeof payload.notes === 'object' ? payload.notes : {}) as Record<string, unknown>;
+    const reasonText = String(notesObj.reason || '').toLowerCase();
+    const gwRefundId = `rfnd_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
+    return {
+      id: gwRefundId,
+      entity: 'refund',
+      payment_id: paymentId,
+      amount: Number(payload.amount || 0),
+      currency: 'INR',
+      status: reasonText.includes('simulate_pending') ? 'pending' : 'processed',
+      notes: notesObj,
+      simulated: true
+    };
+  }
+
+  const paymentRefundsListMatch = path.match(/^\/payments\/([^/]+)\/refunds$/);
+  if (method === 'GET' && paymentRefundsListMatch) {
+    const paymentId = decodeURIComponent(paymentRefundsListMatch[1]);
+    const rows = database.prepare('SELECT id, order_id, return_id, amount, gateway_refund_id, status FROM refund_records WHERE payment_id = ?')
+      .all(paymentId) as { id: string; order_id: string; return_id: string | null; amount: number; gateway_refund_id: string; status: string }[];
+    return {
+      entity: 'collection',
+      items: rows.map((row) => ({
+        id: row.gateway_refund_id || `rfnd_sim_${row.id.replace(/[^A-Z0-9]/gi, '').slice(0, 12)}`,
+        payment_id: paymentId,
+        amount: Math.round(Number(row.amount || 0) * 100),
+        status: row.status === 'failed' ? 'failed' : 'processed',
+        notes: {
+          vyoraRefundId: row.id,
+          orderId: row.order_id,
+          ...(row.return_id ? { returnId: row.return_id } : {})
+        },
+        simulated: true
+      }))
+    };
+  }
+
+  const paymentFetchMatch = path.match(/^\/payments\/([^/]+)$/);
+  if (method === 'GET' && paymentFetchMatch) {
+    const paymentId = decodeURIComponent(paymentFetchMatch[1]);
+    const intent = database.prepare('SELECT razorpay_order_id, amount_paise, status, payment_method FROM payment_intents WHERE payment_id = ?')
+      .get(paymentId) as { razorpay_order_id: string; amount_paise: number; status: string; payment_method: string } | undefined;
+    return {
+      id: paymentId,
+      entity: 'payment',
+      order_id: intent?.razorpay_order_id || '',
+      amount: intent ? Number(intent.amount_paise) : 0,
+      currency: 'INR',
+      status: intent?.status === 'failed'
+        ? 'failed'
+        : intent?.status === 'pending_confirmation'
+          ? 'created'
+          : 'captured',
+      method: (intent?.payment_method || 'upi').toLowerCase(),
+      simulated: true
+    };
+  }
+
+  const refundFetchMatch = path.match(/^\/refunds\/([^/]+)$/);
+  if (method === 'GET' && refundFetchMatch) {
+    const refundId = decodeURIComponent(refundFetchMatch[1]);
+    return {
+      id: refundId,
+      entity: 'refund',
+      status: 'processed',
+      simulated: true
+    };
+  }
+
+  return fail(404, `Unsupported simulated Razorpay endpoint: ${method} ${path}`);
 };
 
 const razorpayRequest = async (
@@ -1085,6 +1226,9 @@ const razorpayRequest = async (
 ) => {
   const { credentials, error } = getRazorpayCredentials();
   if (!credentials) return fail(503, error || 'Razorpay Test Mode credentials are not configured.');
+  if (credentials.simulated) {
+    return handleSimulatedRazorpayRequest(path, method, body);
+  }
 
   const redactCredentials = (value: string) => value
     .replaceAll(credentials.keyId, '[redacted]')
@@ -3299,9 +3443,14 @@ app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
 
 app.get('/api/payments/config', (_req, res) => {
   const { credentials, error } = getRazorpayCredentials();
+  const simulationMode = testDatabaseMode
+    ? (testRazorpayMockUrl ? 'mock_http' : 'internal_simulated_test')
+    : 'gateway';
   res.json({
     configured: Boolean(credentials),
     mode: razorpayMode,
+    simulated: Boolean(credentials?.simulated),
+    simulationMode,
     keyId: credentials?.keyId || null,
     diagnostics: razorpayCredentialDiagnostics,
     ...(error ? { error } : {})
@@ -3344,16 +3493,311 @@ app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
   });
   const razorpayOrderId = String(gatewayOrder.id || '');
   if (!razorpayOrderId) fail(502, 'Razorpay did not return a payment order. Please try again.');
+  const nowIso = new Date().toISOString();
   database.prepare(`
-    INSERT INTO payment_intents (razorpay_order_id, user_id, amount_paise, data_json)
-    VALUES (?, ?, ?, ?)
-  `).run(razorpayOrderId, req.user!.id, amountPaise, JSON.stringify(checkout));
+    INSERT INTO payment_intents (
+      razorpay_order_id, user_id, amount_paise, data_json, is_simulated, provider_mode, payment_method, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    razorpayOrderId,
+    req.user!.id,
+    amountPaise,
+    JSON.stringify(checkout),
+    credentials.simulated ? 1 : 0,
+    credentials.simulated ? 'simulated_razorpay_test' : 'razorpay_gateway',
+    paymentMethod,
+    nowIso,
+    nowIso
+  );
   res.status(201).json({
     razorpayOrderId,
     amount: amountPaise,
     currency: 'INR',
-    keyId: credentials.keyId
+    keyId: credentials.keyId,
+    simulated: Boolean(credentials.simulated),
+    simulationMode: credentials.simulated ? 'internal_simulated_test' : (testDatabaseMode ? 'mock_http' : 'gateway')
   });
+}));
+
+app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) => {
+  const { credentials } = getRazorpayCredentials();
+  if (!testDatabaseMode || !credentials?.simulated) {
+    return fail(403, 'Simulated Razorpay completion is only available in isolated test mode.');
+  }
+
+  const razorpayOrderId = typeof req.body.razorpayOrderId === 'string' ? req.body.razorpayOrderId.trim() : '';
+  const outcome = typeof req.body.outcome === 'string' ? req.body.outcome.trim() : '';
+  const requestedMethod = typeof req.body.paymentMethod === 'string' ? req.body.paymentMethod.trim() : '';
+  const failureReason = typeof req.body.failureReason === 'string' && req.body.failureReason.trim()
+    ? req.body.failureReason.trim().slice(0, 200)
+    : 'Payment authorization declined by simulated test gateway.';
+  if (!razorpayOrderId) return fail(400, 'Missing simulated payment order ID');
+  if (!['success', 'failure', 'pending'].includes(outcome)) return fail(400, 'Choose a valid simulated payment outcome');
+
+  const intent = database.prepare(`
+    SELECT razorpay_order_id, user_id, amount_paise, data_json, status, payment_method
+    FROM payment_intents
+    WHERE razorpay_order_id = ? AND user_id = ?
+  `).get(razorpayOrderId, req.user!.id) as {
+    razorpay_order_id: string;
+    user_id: string;
+    amount_paise: number;
+    data_json: string;
+    status: string;
+    payment_method: string;
+  } | undefined;
+  if (!intent) return fail(404, 'Simulated payment session not found');
+
+  const nowIso = new Date().toISOString();
+  const checkoutData = JSON.parse(intent.data_json) as {
+    address: Address;
+    paymentMethod: Exclude<Order['paymentMethod'], 'COD'>;
+    deliverySpeed: 'standard' | 'express';
+    couponCode?: string;
+    giftWrap?: boolean;
+  };
+  const resolvedMethod = (['UPI', 'Card', 'Netbanking', 'Wallet'].includes(requestedMethod)
+    ? requestedMethod
+    : intent.payment_method || checkoutData.paymentMethod || 'UPI') as Exclude<Order['paymentMethod'], 'COD'>;
+
+  if (outcome === 'success') {
+    if (intent.status !== 'pending') fail(409, 'This payment session is no longer pending');
+    const paymentId = `pay_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
+    database.prepare(`
+      UPDATE payment_intents
+      SET payment_id = ?, payment_method = ?, is_simulated = 1, provider_mode = 'simulated_razorpay_test', updated_at = ?
+      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
+    `).run(paymentId, resolvedMethod, nowIso, razorpayOrderId, req.user!.id);
+    const signature = createHmac('sha256', credentials.keySecret)
+      .update(`${razorpayOrderId}|${paymentId}`)
+      .digest('hex');
+    return res.json({
+      outcome: 'success',
+      simulated: true,
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: paymentId,
+      razorpay_signature: signature
+    });
+  }
+
+  if (outcome === 'failure') {
+    if (intent.status !== 'pending') fail(409, 'This payment session is no longer pending');
+    const failedPaymentId = `pay_sim_fail_${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+    database.prepare(`
+      UPDATE payment_intents
+      SET status = 'failed', payment_id = ?, payment_method = ?, failure_reason = ?, updated_at = ?
+      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
+    `).run(failedPaymentId, resolvedMethod, failureReason, nowIso, razorpayOrderId, req.user!.id);
+    database.prepare(`
+      INSERT OR IGNORE INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+      VALUES (?, ?, 'payment_failed', 'warning', 'Simulated online payment failed', ?, 'orders', ?, ?)
+    `).run(
+      randomUUID(),
+      `payment-failed:${razorpayOrderId}`,
+      `${req.user!.name || req.user!.email || 'Customer'} encountered a simulated ${resolvedMethod} payment failure (${failedPaymentId}).`,
+      razorpayOrderId,
+      nowIso
+    );
+    return res.json({
+      outcome: 'failure',
+      simulated: true,
+      razorpayOrderId,
+      paymentId: failedPaymentId,
+      reason: failureReason
+    });
+  }
+
+  // outcome === 'pending' -> create order cleanly with paymentStatus = 'Pending'
+  const idempotencyKey = typeof req.body.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+    fail(400, 'A valid checkout request key is required');
+  }
+  const previousOrder = database.prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?')
+    .get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+  if (previousOrder) {
+    return res.json({ outcome: 'pending', simulated: true, order: JSON.parse(previousOrder.data_json) as Order });
+  }
+  if (intent.status !== 'pending') fail(409, 'This payment session is no longer pending');
+
+  const cartRows = database.prepare(`
+    SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
+    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
+  `).all(req.user!.id) as {
+    item_id: string; product_id: string; quantity: number; selected_size: string | null;
+    selected_color: string | null; data_json: string; stock: number; is_active: number;
+  }[];
+  if (cartRows.length === 0) fail(400, 'Your cart is empty');
+  if (cartRows.some((row) => row.is_active === 0)) fail(409, 'A product in your bag is no longer available');
+  if (cartRows.some((row) => row.quantity > row.stock)) fail(409, 'A cart item no longer has enough stock');
+
+  const products = cartRows.map((row) => JSON.parse(row.data_json) as Product);
+  const cartLines = cartRows.map((row, index) => ({
+    category: products[index].category,
+    lineTotal: products[index].discountPrice * row.quantity
+  }));
+  const subtotal = cartLines.reduce((sum, line) => sum + line.lineTotal, 0);
+  const discount = cartRows.reduce((sum, row, index) =>
+    sum + (products[index].originalPrice - products[index].discountPrice) * row.quantity, 0);
+  const couponCode = typeof checkoutData.couponCode === 'string' ? checkoutData.couponCode.trim().toUpperCase() : '';
+  const couponEvaluation = couponCode ? evaluateCouponForCart(couponCode, cartLines, req.user!.id) : null;
+  const coupon = couponEvaluation?.coupon;
+  const couponDiscount = couponEvaluation?.couponDiscount ?? 0;
+  const deliveryFee = checkoutData.deliverySpeed === 'express' ? 149 : subtotal > 999 ? 0 : 99;
+  const giftWrap = checkoutData.giftWrap === true;
+  const total = Math.max(0, subtotal - couponDiscount + deliveryFee + (giftWrap ? 99 : 0));
+  if (intent.amount_paise !== Math.round(total * 100)) {
+    fail(409, 'Your cart changed after payment started. Please refresh checkout and try again.');
+  }
+
+  const now = new Date();
+  const address = checkoutData.address;
+  const location = findLocationByCityOrState(`${address.city}, ${address.state}`);
+  const deliveryDays = location
+    ? checkoutData.deliverySpeed === 'express' ? location.expressDays : location.standardDays
+    : checkoutData.deliverySpeed === 'express' ? 2 : 4;
+  const deliveryDate = new Date(now.getTime() + deliveryDays * 86400000);
+  const orderId = `VYO-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
+  const pendingPaymentId = `pay_sim_pend_${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+  const estimatedDeliveryDate = deliveryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const pendingOrder: Order = {
+    id: orderId,
+    date: now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    createdAt: nowIso,
+    customerName: req.user!.name || address.fullName,
+    customerEmail: req.user!.email || undefined,
+    customerPhone: req.user!.phone || address.phone,
+    items: cartRows.map((row, index) => ({
+      productId: row.product_id,
+      name: products[index].name,
+      price: products[index].discountPrice,
+      quantity: row.quantity,
+      size: row.selected_size || undefined,
+      color: row.selected_color || undefined,
+      image: products[index].primaryImage
+    })),
+    subtotal,
+    discount,
+    couponApplied: coupon?.code,
+    couponDiscount,
+    giftWrap,
+    deliveryFee,
+    total,
+    paymentMethod: resolvedMethod,
+    paymentStatus: 'Pending',
+    paymentId: pendingPaymentId,
+    paymentOrderId: razorpayOrderId,
+    isSimulatedPayment: true,
+    paymentProviderMode: 'simulated_razorpay_test',
+    shippingAddress: address,
+    billingAddress: address,
+    status: 'placed',
+    statusHistory: [{
+      status: 'placed',
+      timestamp: nowIso,
+      note: 'Order placed with simulated payment pending confirmation',
+      updatedBy: req.user!.name || 'Customer'
+    }],
+    shipment: {
+      shipmentStatus: 'pending',
+      estimatedDeliveryDate
+    },
+    estimatedDeliveryDate
+  };
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const duplicate = database.prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?')
+      .get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+    if (duplicate) {
+      database.exec('COMMIT');
+      return res.json({ outcome: 'pending', simulated: true, order: JSON.parse(duplicate.data_json) as Order });
+    }
+    const claimed = database.prepare(`
+      UPDATE payment_intents
+      SET status = 'pending_confirmation', order_id = ?, payment_id = ?, payment_method = ?, is_simulated = 1, provider_mode = 'simulated_razorpay_test', updated_at = ?
+      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
+    `).run(orderId, pendingPaymentId, resolvedMethod, nowIso, razorpayOrderId, req.user!.id);
+    if (Number(claimed.changes) !== 1) fail(409, 'This payment session was already updated');
+
+    if (coupon) {
+      if (coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
+        const currentUserUsage = database.prepare(
+          'SELECT COUNT(*) AS count FROM coupon_usages WHERE coupon_code = ? COLLATE NOCASE AND user_id = ?'
+        ).get(coupon.code, req.user!.id) as { count: number };
+        if (Number(currentUserUsage.count) >= coupon.perUserLimit) {
+          fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
+        }
+      }
+      const couponClaim = database.prepare(`
+        UPDATE coupons
+        SET used_count = used_count + 1, updated_at = ?
+        WHERE code = ? COLLATE NOCASE AND COALESCE(is_active, 1) = 1 AND (usage_limit IS NULL OR used_count < usage_limit)
+      `).run(nowIso, coupon.code);
+      if (Number(couponClaim.changes) !== 1) fail(409, 'This coupon is no longer available or has reached its usage limit');
+      const refreshedCouponRow = database.prepare(`
+        SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+        FROM coupons WHERE code = ? COLLATE NOCASE
+      `).get(coupon.code) as CouponDbRow;
+      database.prepare('UPDATE coupons SET data_json = ? WHERE code = ? COLLATE NOCASE')
+        .run(JSON.stringify(hydrateCouponRow(refreshedCouponRow)), coupon.code);
+      database.prepare(`
+        INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `CU-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`,
+        coupon.code,
+        orderId,
+        req.user!.id,
+        req.user!.name || address.fullName,
+        req.user!.email || '',
+        couponDiscount,
+        total,
+        nowIso
+      );
+    }
+
+    const updateStock = database.prepare(
+      'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ? AND COALESCE(is_active, 1) = 1'
+    );
+    for (const row of cartRows) {
+      const stockUpdate = updateStock.run(row.quantity, row.product_id, row.quantity);
+      if (Number(stockUpdate.changes) !== 1) fail(409, 'A cart item no longer has enough stock');
+      const current = database.prepare('SELECT stock, sku, data_json FROM products WHERE id = ?')
+        .get(row.product_id) as { stock: number; sku: string | null; data_json: string };
+      const currentProduct = JSON.parse(current.data_json) as Product;
+      const newStock = Number(current.stock);
+      currentProduct.stockQuantity = Math.max(0, newStock);
+      currentProduct.inStock = currentProduct.stockQuantity > 0;
+      currentProduct.updatedAt = nowIso;
+      database.prepare('UPDATE products SET data_json = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(currentProduct), nowIso, row.product_id);
+      recordInventoryLog({
+        productId: row.product_id,
+        sku: current.sku || currentProduct.sku || '',
+        productName: currentProduct.name,
+        previousQuantity: newStock + row.quantity,
+        adjustedQuantity: -row.quantity,
+        newQuantity: currentProduct.stockQuantity,
+        reason: 'order_sale',
+        note: `Order #${orderId} (Pending Simulated Payment)`,
+        adminId: req.user!.id,
+        adminName: req.user!.name || 'Customer',
+        createdAt: nowIso
+      });
+    }
+
+    database.prepare('INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)')
+      .run(pendingOrder.id, req.user!.id, pendingOrder.status, JSON.stringify(pendingOrder), idempotencyKey);
+    database.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user!.id);
+    database.prepare('UPDATE users SET club_points = club_points + ? WHERE id = ?')
+      .run(Math.round(total / 10), req.user!.id);
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  return res.status(201).json({ outcome: 'pending', simulated: true, order: pendingOrder });
 }));
 
 app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
@@ -3570,6 +4014,99 @@ app.post('/api/auth/logout', (req, res) => {
   clearSessionCookie(req, res);
   res.json({ success: true });
 });
+
+app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
+  const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
+  if (!identity || identity.length > 254) fail(400, 'Enter your email address or phone number');
+  const normalizedEmail = identity.toLowerCase();
+  const normalizedPhone = identity.replace(/\D/g, '');
+  const row = database.prepare(
+    'SELECT id, role, is_active FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
+  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as { id: string; role: string; is_active: number | null } | undefined;
+
+  if (!row || Number(row.is_active ?? 1) === 0 || normalizeUserRole(row.role) !== 'customer') {
+    return res.json({
+      success: true,
+      message: 'If an eligible customer account exists for that email or phone number, a password reset code has been issued.'
+    });
+  }
+
+  const code = String(randomInt(100000, 1000000));
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAt = nowMs + 15 * 60 * 1000;
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso, row.id);
+    database.prepare(
+      'INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(randomUUID(), row.id, hashToken(code), expiresAt, nowIso);
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  res.json({
+    success: true,
+    message: 'A 6-digit password reset verification code has been generated.',
+    expiresInMinutes: 15,
+    ...(testDatabaseMode ? { simulatedVerificationCode: code } : {})
+  });
+});
+
+app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) => {
+  const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
+  const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+  const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
+  if (!identity) fail(400, 'Enter your email address or phone number');
+  if (!/^\d{6}$/.test(code)) fail(400, 'Enter the 6-digit verification code');
+  if (newPassword.length < 8 || newPassword.length > 1024) fail(400, 'New password must be between 8 and 1024 characters');
+
+  const normalizedEmail = identity.toLowerCase();
+  const normalizedPhone = identity.replace(/\D/g, '');
+  const userRow = database.prepare(
+    'SELECT id, role, is_active FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
+  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as { id: string; role: string; is_active: number | null } | undefined;
+
+  if (!userRow || Number(userRow.is_active ?? 1) === 0 || normalizeUserRole(userRow.role) !== 'customer') {
+    return fail(400, 'Invalid or expired password reset verification code');
+  }
+
+  const nowMs = Date.now();
+  const tokenRow = database.prepare(`
+    SELECT id, token_hash, expires_at
+    FROM password_reset_tokens
+    WHERE user_id = ? AND used_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1
+  `).get(userRow.id) as { id: string; token_hash: string; expires_at: number } | undefined;
+  if (!tokenRow || Number(tokenRow.expires_at) <= nowMs) {
+    return fail(400, 'Verification code has expired or is invalid. Request a new code.');
+  }
+
+  const expectedDigest = Buffer.from(tokenRow.token_hash, 'hex');
+  const submittedDigest = Buffer.from(hashToken(code), 'hex');
+  if (expectedDigest.length !== submittedDigest.length || !timingSafeEqual(expectedDigest, submittedDigest)) {
+    fail(400, 'Invalid verification code. Please check and try again.');
+  }
+
+  const nextHash = await passwordHash(newPassword);
+  const nowIso = new Date(nowMs).toISOString();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(nextHash, nowIso, userRow.id);
+    database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso, userRow.id);
+    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userRow.id);
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  const sessionToken = issueSession(userRow.id, req, res);
+  res.json({ success: true, user: publicUser(userById(userRow.id)!), sessionToken });
+}));
 
 app.patch('/api/auth/profile', ...authenticate((req, res) => {
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : req.user!.name;
@@ -3910,7 +4447,8 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   if (previousOrder) {
     return res.json({ order: JSON.parse(previousOrder.data_json) as Order });
   }
-  let paymentIntent: { razorpay_order_id: string; amount_paise: number; data_json: string } | undefined;
+  let paymentIntent: { razorpay_order_id: string; amount_paise: number; data_json: string; is_simulated: number } | undefined;
+  let paymentSimulated = false;
   if (req.body.paymentMethod !== 'COD') {
     const razorpayOrderId = typeof req.body.razorpay_order_id === 'string' ? req.body.razorpay_order_id : '';
     const razorpayPaymentId = typeof req.body.razorpay_payment_id === 'string' ? req.body.razorpay_payment_id : '';
@@ -3918,15 +4456,17 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     const { credentials, error } = getRazorpayCredentials();
     if (!credentials) return fail(503, `Razorpay payment verification is unavailable. ${error} Restart the API after updating .env.`);
     const intent = database.prepare(`
-      SELECT razorpay_order_id, amount_paise, data_json FROM payment_intents
+      SELECT razorpay_order_id, amount_paise, data_json, COALESCE(is_simulated, 0) AS is_simulated
+      FROM payment_intents
       WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
     `).get(razorpayOrderId, req.user!.id) as {
-      razorpay_order_id: string; amount_paise: number; data_json: string;
+      razorpay_order_id: string; amount_paise: number; data_json: string; is_simulated: number;
     } | undefined;
     if (!intent || !razorpayPaymentId || !razorpaySignature) {
       return fail(400, 'A valid pending Razorpay payment is required');
     }
     paymentIntent = intent;
+    paymentSimulated = Boolean(credentials.simulated || intent.is_simulated);
     const expectedSignature = createHmac('sha256', credentials.keySecret)
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest();
@@ -4055,13 +4595,23 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     paymentStatus: paymentIntent ? 'Paid' : 'Pending COD',
     paymentId: paymentIntent ? String(req.body.razorpay_payment_id) : undefined,
     paymentOrderId: paymentIntent?.razorpay_order_id,
+    ...(paymentIntent ? {
+      isSimulatedPayment: paymentSimulated,
+      paymentProviderMode: paymentSimulated ? 'simulated_razorpay_test' : 'razorpay_gateway'
+    } : {
+      paymentProviderMode: 'cod'
+    }),
     shippingAddress: address,
     billingAddress: address,
     status: 'placed',
     statusHistory: [{
       status: 'placed',
       timestamp: createdAt,
-      note: paymentIntent ? 'Order placed with verified Razorpay payment' : 'Order placed (Cash on Delivery)',
+      note: paymentIntent
+        ? (paymentSimulated
+          ? 'Order placed with verified simulated Razorpay test payment'
+          : 'Order placed with verified Razorpay payment')
+        : 'Order placed (Cash on Delivery)',
       updatedBy: req.user!.name || 'Customer'
     }],
     shipment: {
@@ -4613,6 +5163,192 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
 
   recordAdminActivity(req, 'order.status_updated', 'order', req.params.orderId, { previousStatus: previousStatusForAudit, status: nextStatus });
   recordAdminActivity(req, 'shipment.updated', 'order', req.params.orderId, { status: updatedOrder?.shipment?.shipmentStatus || '' });
+  res.json({ order: updatedOrder });
+}));
+
+app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => {
+  const { credentials } = getRazorpayCredentials();
+  if (!testDatabaseMode || !credentials?.simulated) {
+    fail(403, 'Simulated payment completion is available only in isolated test mode.');
+  }
+  const outcome = req.body.outcome === 'success' ? 'success' : req.body.outcome === 'failure' ? 'failure' : '';
+  if (!outcome) fail(400, 'Choose success or failure');
+
+  const nowIso = new Date().toISOString();
+  let updatedOrder: Order | null = null;
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare(`
+      SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?
+    `).get(req.params.orderId) as {
+      user_id: string; data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    } | undefined;
+    if (!row) return fail(404, 'Order not found');
+    if (row.user_id !== req.user!.id && req.user!.role !== 'admin') {
+      return fail(403, 'You do not have permission to update this order payment');
+    }
+
+    const order = hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    });
+    if (!order.isSimulatedPayment || order.paymentStatus !== 'Pending' || order.status === 'cancelled') {
+      fail(409, 'Only active orders with a pending simulated payment can be settled here.');
+    }
+
+    if (outcome === 'success') {
+      const settledPaymentId = `pay_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
+      order.paymentStatus = 'Paid';
+      order.paymentId = settledPaymentId;
+      order.statusHistory = [
+        ...(order.statusHistory || []),
+        {
+          status: order.status,
+          timestamp: nowIso,
+          note: `Simulated Razorpay payment confirmed (${settledPaymentId})`,
+          updatedBy: req.user!.name || 'Customer'
+        }
+      ];
+      database.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(JSON.stringify(order), order.id);
+      if (order.paymentOrderId) {
+        database.prepare(`
+          UPDATE payment_intents SET status = 'completed', payment_id = ?, updated_at = ?
+          WHERE razorpay_order_id = ?
+        `).run(settledPaymentId, nowIso, order.paymentOrderId);
+      }
+    } else {
+      if (!order.stockRestored) {
+        for (const item of order.items) {
+          const prodRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?')
+            .get(item.productId) as { data_json: string; stock: number; sku: string | null } | undefined;
+          if (!prodRow) continue;
+          const prevStock = Number(prodRow.stock);
+          const product = JSON.parse(prodRow.data_json) as Product;
+          product.stockQuantity = Math.max(0, prevStock + item.quantity);
+          product.inStock = product.stockQuantity > 0;
+          product.updatedAt = nowIso;
+          database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?')
+            .run(JSON.stringify(product), product.stockQuantity, nowIso, item.productId);
+          recordInventoryLog({
+            productId: item.productId,
+            sku: prodRow.sku || product.sku || '',
+            productName: product.name,
+            previousQuantity: prevStock,
+            adjustedQuantity: item.quantity,
+            newQuantity: product.stockQuantity,
+            reason: 'order_cancel_restock',
+            note: `Order #${order.id} cancelled due to simulated payment failure`,
+            adminId: req.user!.id,
+            adminName: req.user!.name || 'Customer',
+            createdAt: nowIso
+          });
+        }
+        order.stockRestored = true;
+      }
+      order.status = 'cancelled';
+      order.cancelledAt = nowIso;
+      order.cancellationReason = 'Simulated online payment failed before capture';
+      order.shipment = { ...order.shipment, shipmentStatus: 'cancelled' };
+      order.statusHistory = [
+        ...(order.statusHistory || []),
+        {
+          status: 'cancelled',
+          timestamp: nowIso,
+          note: 'Simulated payment failed; order cancelled and stock restored',
+          updatedBy: req.user!.name || 'Customer'
+        }
+      ];
+      database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?')
+        .run('cancelled', JSON.stringify(order), order.id);
+      if (order.paymentOrderId) {
+        database.prepare(`
+          UPDATE payment_intents SET status = 'failed', failure_reason = ?, updated_at = ?
+          WHERE razorpay_order_id = ?
+        `).run('Simulated payment failed while pending', nowIso, order.paymentOrderId);
+      }
+    }
+
+    const [enriched] = attachShipmentHistoryToOrders([order]);
+    updatedOrder = enriched;
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  res.json({ order: updatedOrder });
+}));
+
+app.patch('/api/orders/:orderId/payment-status', ...authenticate((req, res) => {
+  assertStaffPermission(req, 'manage_orders');
+  const nextPaymentStatus = req.body.paymentStatus as Order['paymentStatus'];
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+  if (!['Paid', 'Pending COD', 'Pending'].includes(nextPaymentStatus)) {
+    fail(400, 'Choose a valid payment status (Paid, Pending COD, or Pending)');
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedOrder: Order | null = null;
+  let previousPaymentStatus = '';
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const row = database.prepare(`
+      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?
+    `).get(req.params.orderId) as {
+      data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    } | undefined;
+    if (!row) return fail(404, 'Order not found');
+
+    const order = hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    });
+    if (order.status === 'cancelled' && nextPaymentStatus === 'Paid') {
+      fail(409, 'Cannot mark a cancelled order as Paid');
+    }
+
+    previousPaymentStatus = order.paymentStatus;
+    if (order.paymentStatus !== nextPaymentStatus) {
+      order.paymentStatus = nextPaymentStatus;
+      if (nextPaymentStatus === 'Paid' && order.isSimulatedPayment && (!order.paymentId || order.paymentId.startsWith('pay_sim_pend_'))) {
+        order.paymentId = `pay_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
+      }
+      order.statusHistory = [
+        ...(order.statusHistory || []),
+        {
+          status: order.status,
+          timestamp: nowIso,
+          note: note || `Payment status updated from ${previousPaymentStatus} to ${nextPaymentStatus}`,
+          updatedBy: req.user!.name || req.user!.email || 'Administrator'
+        }
+      ];
+      database.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(JSON.stringify(order), order.id);
+      if (order.paymentOrderId && nextPaymentStatus === 'Paid') {
+        database.prepare(`
+          UPDATE payment_intents SET status = 'completed', payment_id = COALESCE(NULLIF(?, ''), payment_id), updated_at = ?
+          WHERE razorpay_order_id = ?
+        `).run(order.paymentId || '', nowIso, order.paymentOrderId);
+      }
+    }
+
+    const [enriched] = attachShipmentHistoryToOrders([order]);
+    updatedOrder = enriched;
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+
+  recordAdminActivity(req, 'order.payment_status_updated', 'order', req.params.orderId, {
+    previousPaymentStatus,
+    paymentStatus: nextPaymentStatus
+  });
   res.json({ order: updatedOrder });
 }));
 

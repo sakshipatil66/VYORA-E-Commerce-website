@@ -224,6 +224,8 @@ export interface Order {
   paymentStatus: 'Paid' | 'Pending COD' | 'Pending';
   paymentId?: string;
   paymentOrderId?: string;
+  isSimulatedPayment?: boolean;
+  paymentProviderMode?: 'simulated_razorpay_test' | 'razorpay_gateway' | 'cod';
   shippingAddress: Address;
   billingAddress?: Address;
   status: OrderStatus;

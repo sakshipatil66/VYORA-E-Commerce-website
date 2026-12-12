@@ -31,10 +31,12 @@ export const OrderTrackingPage: React.FC = () => {
     refreshOrder,
     refreshReturns,
     createReturnRequest,
+    simulateOrderPayment,
     setActivePage,
     addToast
   } = useStore();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
   const [returnModalOpen, setReturnModalOpen] = useState(false);
 
   const order = currentOrder || orders[0];
@@ -78,7 +80,11 @@ export const OrderTrackingPage: React.FC = () => {
     { label: 'Order Placed', desc: `Placed ${order.date}`, icon: Clock, isComplete: true },
     {
       label: 'Payment Confirmed',
-      desc: order.paymentStatus === 'Paid' ? 'Payment verified by Razorpay' : 'Payment is not yet confirmed',
+      desc: order.paymentStatus === 'Paid'
+        ? (order.isSimulatedPayment ? 'Verified (Simulated Test Mode)' : 'Payment verified by Razorpay')
+        : order.paymentStatus === 'Pending COD'
+          ? 'Cash due on delivery'
+          : 'Awaiting payment confirmation',
       icon: CheckCircle2,
       isComplete: order.paymentStatus === 'Paid'
     },
@@ -98,6 +104,11 @@ export const OrderTrackingPage: React.FC = () => {
     } finally {
       setIsRefreshing(false);
     }
+  };
+  const handleSimulatedPaymentUpdate = async (outcome: 'success' | 'failure') => {
+    setIsUpdatingPayment(true);
+    await simulateOrderPayment(order.id, outcome);
+    setIsUpdatingPayment(false);
   };
 
   return (
@@ -320,8 +331,41 @@ export const OrderTrackingPage: React.FC = () => {
           <span className="font-bold text-neutral-900">Order total</span>
           <span className="typo-num text-right font-mono font-bold text-[#4A0E17]">₹{order.total.toLocaleString('en-IN')}</span>
           <span className="text-neutral-500">Payment</span>
-          <span className="text-right font-semibold">{order.paymentMethod} · {order.paymentStatus}</span>
+          <span className="text-right font-semibold">
+            {order.paymentMethod} · {order.paymentStatus}
+            {order.isSimulatedPayment ? ' (Simulated Test)' : ''}
+            {order.paymentId ? ` · Ref: ${order.paymentId}` : ''}
+          </span>
         </div>
+
+        {order.isSimulatedPayment && order.paymentStatus === 'Pending' && !isCancelled && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#4A0E17]">Simulated Payment Pending</p>
+              <p className="text-xs text-neutral-600">
+                Complete or fail the simulated Razorpay test payment for order #{order.id}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isUpdatingPayment}
+                onClick={() => void handleSimulatedPaymentUpdate('success')}
+                className="typo-btn-sm rounded-md bg-emerald-700 px-3.5 py-2 text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+              >
+                {isUpdatingPayment ? 'Updating…' : 'Complete Simulated Payment'}
+              </button>
+              <button
+                type="button"
+                disabled={isUpdatingPayment}
+                onClick={() => void handleSimulatedPaymentUpdate('failure')}
+                className="typo-btn-sm rounded-md border border-rose-200 bg-white px-3.5 py-2 text-rose-700 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+              >
+                Simulate Failure & Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Items & Shipping Address Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-[#EBE4DD]">

@@ -39,6 +39,7 @@ interface AdminOrdersProps {
   onSelectOrder: (order: Order | null) => void;
   onUpdateStatus: (orderId: string, status: OrderStatus, note?: string) => Promise<boolean>;
   onUpdateShipment: (orderId: string, shipment: OrderShipmentInfo) => Promise<boolean>;
+  onUpdatePaymentStatus?: (orderId: string, paymentStatus: Order['paymentStatus'], note?: string) => Promise<boolean>;
 }
 
 const ALL_ORDER_STATUSES: OrderStatus[] = [
@@ -130,7 +131,8 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   selectedOrder,
   onSelectOrder,
   onUpdateStatus,
-  onUpdateShipment
+  onUpdateShipment,
+  onUpdatePaymentStatus
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
@@ -596,6 +598,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                       >
                         {order.paymentStatus}
                       </span>
+                      {order.isSimulatedPayment && (
+                        <span className="mt-1 ml-1 inline-block rounded-full border border-[#e7dbd0] bg-[#faf4ef] px-1.5 py-0.5 text-[9px] font-semibold text-[#7A1438]">
+                          Simulated
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <span
@@ -782,7 +789,19 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                 </p>
                 <p className="pt-1 text-[11px] font-medium text-[#5b112b]">
                   {liveSelectedOrder.paymentMethod} · {liveSelectedOrder.paymentStatus}
+                  {liveSelectedOrder.isSimulatedPayment ? ' · Simulated Test' : ''}
                 </p>
+                {onUpdatePaymentStatus && liveSelectedOrder.paymentStatus !== 'Paid' && liveSelectedOrder.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    disabled={updatingOrderId === liveSelectedOrder.id}
+                    onClick={() => void onUpdatePaymentStatus(liveSelectedOrder.id, 'Paid', 'Payment settled by administrator')}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    <Check className="h-3 w-3" />
+                    Mark Payment Paid
+                  </button>
+                )}
               </div>
 
               <div className="rounded-xl border border-[#eee4dc] bg-[#faf6f2] p-4 space-y-1">

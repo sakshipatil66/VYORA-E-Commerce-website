@@ -1,6 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Banknote,
+  CheckCircle2,
+  Clock,
   CreditCard,
   Landmark,
   Lock,
@@ -8,7 +11,10 @@ import {
   Gift,
   MapPin,
   Check,
-  Smartphone
+  ShieldCheck,
+  Smartphone,
+  X,
+  XCircle
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { Address } from '../../types';
@@ -82,6 +88,7 @@ export const CheckoutPage: React.FC = () => {
     currentUser,
     updateUserAddresses,
     createOrder,
+    registerPlacedOrder,
     setActivePage,
     selectedLocation,
     setSelectedLocation,
@@ -104,6 +111,33 @@ export const CheckoutPage: React.FC = () => {
   const [isAddingNewAddress, setIsAddingNewAddress] = useState(!currentUser?.addresses.length);
   const [isGiftWrap, setIsGiftWrap] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState<{
+    configured: boolean;
+    simulated?: boolean;
+    simulationMode?: string;
+    error?: string;
+  } | null>(null);
+  const [simulatedSession, setSimulatedSession] = useState<{
+    razorpayOrderId: string;
+    amountPaise: number;
+    keyId: string;
+    paymentMethod: 'UPI' | 'Card' | 'Netbanking' | 'Wallet';
+  } | null>(null);
+  const [simulatedInstrumentInput, setSimulatedInstrumentInput] = useState('customer@okaxis');
+  const [simulatedFailureBanner, setSimulatedFailureBanner] = useState('');
+  const [isSimulatingOutcome, setIsSimulatingOutcome] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.paymentConfig()
+      .then((cfg) => {
+        if (active) setPaymentConfig(cfg);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // New Address Form state (Defaulted to Pune, Maharashtra, India)
   const [newFullName, setNewFullName] = useState(currentUser?.name || '');
@@ -205,8 +239,69 @@ export const CheckoutPage: React.FC = () => {
     addToast(`Delivery destination saved: ${formattedLoc}`);
   };
 
+  const defaultInstrumentForMethod = (method: 'UPI' | 'Card' | 'Netbanking' | 'Wallet') => {
+    if (method === 'Card') return '4242 •••• •••• 4242';
+    if (method === 'Netbanking') return 'HDFC Bank Retail';
+    if (method === 'Wallet') return 'Paytm Wallet';
+    return 'customer@okaxis';
+  };
+
+  const handleSimulatedOutcome = async (outcome: 'success' | 'failure' | 'pending') => {
+    if (!simulatedSession) return;
+    setIsSimulatingOutcome(true);
+    try {
+      const result = await api.completeSimulatedPayment({
+        razorpayOrderId: simulatedSession.razorpayOrderId,
+        outcome,
+        paymentMethod: simulatedSession.paymentMethod,
+        ...(outcome === 'pending' ? { idempotencyKey: checkoutRequestId.current } : {}),
+        ...(outcome === 'failure'
+          ? { failureReason: `Simulated ${simulatedSession.paymentMethod} authorization declined (${simulatedInstrumentInput || 'test instrument'})` }
+          : {})
+      });
+
+      if (result.outcome === 'success') {
+        await createOrder({
+          address: selectedAddress,
+          paymentMethod: simulatedSession.paymentMethod,
+          deliverySpeed,
+          idempotencyKey: checkoutRequestId.current,
+          giftWrap: isGiftWrap,
+          razorpay_order_id: result.razorpay_order_id,
+          razorpay_payment_id: result.razorpay_payment_id,
+          razorpay_signature: result.razorpay_signature
+        });
+        setSimulatedSession(null);
+        setSimulatedFailureBanner('');
+        setActivePage('order_confirmation');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      if (result.outcome === 'pending') {
+        registerPlacedOrder(result.order, selectedAddress);
+        setSimulatedSession(null);
+        setSimulatedFailureBanner('');
+        setActivePage('order_confirmation');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      checkoutRequestId.current = crypto.randomUUID();
+      setSimulatedSession(null);
+      setSimulatedFailureBanner(result.reason);
+      addToast(`Payment failed: ${result.reason} No order was placed.`, 'warning');
+    } catch (error) {
+      addToast(`Simulated payment error: ${(error as Error).message}`, 'warning');
+    } finally {
+      setIsSimulatingOutcome(false);
+      setIsProcessing(false);
+    }
+  };
+
   const handlePlaceOrder = async () => {
     setIsProcessing(true);
+    setSimulatedFailureBanner('');
     let waitingForGateway = false;
     try {
       if (paymentMethod === 'COD') {
@@ -229,6 +324,19 @@ export const CheckoutPage: React.FC = () => {
         couponCode: appliedCoupon?.code,
         giftWrap: isGiftWrap
       });
+
+      if (gatewayOrder.simulated) {
+        waitingForGateway = true;
+        setSimulatedInstrumentInput(defaultInstrumentForMethod(paymentMethod));
+        setSimulatedSession({
+          razorpayOrderId: gatewayOrder.razorpayOrderId,
+          amountPaise: gatewayOrder.amount,
+          keyId: gatewayOrder.keyId,
+          paymentMethod
+        });
+        return;
+      }
+
       await loadRazorpayCheckout();
       if (!window.Razorpay) throw new Error('Razorpay checkout is unavailable. Please try Cash on Delivery.');
 
@@ -761,12 +869,20 @@ export const CheckoutPage: React.FC = () => {
                   Pay the delivery partner when your order arrives at {activeAddressLabel}.
                 </p>
               </div> : <div className="space-y-2 text-xs text-neutral-700">
-                <p className="font-semibold text-[#4A0E17]">Secure payment powered by Razorpay</p>
+                <p className="font-semibold text-[#4A0E17]">
+                  {paymentConfig?.simulated
+                    ? 'Simulated Razorpay Test-Mode Checkout'
+                    : 'Secure payment powered by Razorpay'}
+                </p>
                 <p className="leading-relaxed">
-                  Complete your {paymentMethod} payment in Razorpay’s secure checkout. Supported UPI apps (such as Google Pay, PhonePe or Paytm), UPI intent or QR, cards, banks and wallets appear only when enabled for the merchant account and supported by your device. VYORA does not collect or store payment credentials.
+                  {paymentConfig?.simulated
+                    ? `Complete your ${paymentMethod} payment in VYORA's simulated Razorpay test-mode checkout. Test success, failure, and pending scenarios safely without initiating any real financial charge.`
+                    : `Complete your ${paymentMethod} payment in Razorpay’s secure checkout. Supported UPI apps (such as Google Pay, PhonePe or Paytm), UPI intent or QR, cards, banks and wallets appear only when enabled for the merchant account and supported by your device. VYORA does not collect or store payment credentials.`}
                 </p>
                 <p className="text-[11px] text-neutral-500">
-                  Test payments require RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in the server .env file.
+                  {paymentConfig?.simulated
+                    ? 'Simulated test mode active · Transaction IDs are recorded safely as simulated demo payments.'
+                    : 'Test payments require RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in the server .env file.'}
                 </p>
               </div>}
             </div>
@@ -866,6 +982,19 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
 
+            {simulatedFailureBanner && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">Online Payment Failed</p>
+                  <p>{simulatedFailureBanner} Your shopping bag is intact — retry online payment or choose Cash on Delivery.</p>
+                </div>
+              </div>
+            )}
+
             <button
               onClick={handlePlaceOrder}
               disabled={isProcessing}
@@ -893,6 +1022,129 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {simulatedSession && (
+        <div
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isSimulatingOutcome) {
+              setSimulatedSession(null);
+              setIsProcessing(false);
+              addToast('Simulated payment was dismissed. No order was placed.', 'info');
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sim-razorpay-title"
+            className="w-full max-w-md rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] shadow-2xl overflow-hidden"
+          >
+            <div className="relative bg-[#4A0E17] px-6 py-5 text-white">
+              <button
+                type="button"
+                disabled={isSimulatingOutcome}
+                aria-label="Close payment simulator"
+                onClick={() => {
+                  setSimulatedSession(null);
+                  setIsProcessing(false);
+                  addToast('Simulated payment was cancelled. No order was placed.', 'info');
+                }}
+                className="absolute right-4 top-4 rounded-full p-1.5 text-rose-200 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#E4C986]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Razorpay Test Mode · Simulated Checkout</span>
+              </div>
+              <h2 id="sim-razorpay-title" className="mt-1.5 font-serif text-xl font-bold">
+                VYORA Atelier Payment
+              </h2>
+              <div className="mt-3 flex items-baseline justify-between border-t border-white/15 pt-3">
+                <span className="text-xs text-rose-100/80">
+                  Method: <strong className="text-white">{simulatedSession.paymentMethod}</strong>
+                </span>
+                <span className="font-mono text-lg font-bold text-[#E4C986]">
+                  ₹{(simulatedSession.amountPaise / 100).toLocaleString('en-IN')}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="rounded-xl border border-[#EBE4DD] bg-white p-3.5 text-xs space-y-1">
+                <p className="text-neutral-500">
+                  Gateway Order ID:{' '}
+                  <strong className="font-mono text-[#4A0E17]">{simulatedSession.razorpayOrderId}</strong>
+                </p>
+                <p className="text-neutral-500">
+                  Key ID: <span className="font-mono text-neutral-700">{simulatedSession.keyId}</span>
+                </p>
+              </div>
+
+              <label className="block text-xs">
+                <span className="mb-1.5 block font-semibold text-neutral-700">
+                  {simulatedSession.paymentMethod === 'UPI'
+                    ? 'Test UPI ID / VPA'
+                    : simulatedSession.paymentMethod === 'Card'
+                      ? 'Test Card Reference'
+                      : simulatedSession.paymentMethod === 'Netbanking'
+                        ? 'Test Bank Selection'
+                        : 'Test Wallet Account'}
+                </span>
+                <input
+                  type="text"
+                  value={simulatedInstrumentInput}
+                  onChange={(event) => setSimulatedInstrumentInput(event.target.value)}
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white px-3 py-2.5 text-xs font-mono text-neutral-800 outline-none focus:border-[#7A1438]"
+                />
+              </label>
+
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  data-testid="sim-pay-success"
+                  disabled={isSimulatingOutcome}
+                  onClick={() => void handleSimulatedOutcome('success')}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5B112B] px-4 py-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#430C1F] disabled:opacity-60 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#E4C986]" />
+                  <span>
+                    Pay ₹{(simulatedSession.amountPaise / 100).toLocaleString('en-IN')} (Simulate Success)
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="sim-pay-pending"
+                  disabled={isSimulatingOutcome}
+                  onClick={() => void handleSimulatedOutcome('pending')}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-60 cursor-pointer"
+                >
+                  <Clock className="w-4 h-4" />
+                  <span>Simulate Payment Pending</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="sim-pay-failure"
+                  disabled={isSimulatingOutcome}
+                  onClick={() => void handleSimulatedOutcome('failure')}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60 cursor-pointer"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>Simulate Payment Failure</span>
+                </button>
+              </div>
+
+              <p className="text-center text-[11px] leading-relaxed text-neutral-500">
+                Simulated test environment only — no real bank or card charge is initiated.
+              </p>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

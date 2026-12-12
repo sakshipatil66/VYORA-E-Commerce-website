@@ -281,6 +281,13 @@ export const api = {
       memorySessionToken = null;
     }
   },
+  forgotPassword: (identity: string) =>
+    request<{ success: boolean; message: string; expiresInMinutes?: number; simulatedVerificationCode?: string }>(
+      '/auth/forgot-password',
+      json({ identity })
+    ),
+  resetPassword: (identity: string, code: string, newPassword: string) =>
+    request<{ success: boolean; user: User }>('/auth/reset-password', json({ identity, code, newPassword })),
   updateProfile: (user: Pick<User, 'name' | 'phone' | 'addresses'>) =>
     request<{ user: User }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(user) }),
   cart: () => request<{ items: CartItem[] }>('/cart'),
@@ -302,16 +309,42 @@ export const api = {
   createCancellationRequest: (orderId: string, reason: string) => request<{ request: { id: string; orderId: string; reason: string; status: string; createdAt: string } }>(`/orders/${encodeURIComponent(orderId)}/cancellation-requests`, json({ reason })),
   adminCancellationRequests: () => request<{ requests: { id: string; order_id: string; reason: string; status: string; admin_note: string; created_at: string; customer_name?: string; customer_email?: string }[] }>('/admin/cancellation-requests'),
   decideCancellationRequest: (id: string, decision: 'approve' | 'reject', note?: string) => request<{ status: string; order: Order | null }>(`/admin/cancellation-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ decision, note }) }),
+  paymentConfig: () => request<{
+    configured: boolean;
+    mode: string;
+    simulated?: boolean;
+    simulationMode?: string;
+    keyId: string | null;
+    error?: string;
+  }>('/payments/config'),
   createPaymentOrder: (data: {
     address: Address;
     paymentMethod: Exclude<Order['paymentMethod'], 'COD'>;
     deliverySpeed: 'standard' | 'express';
     couponCode?: string;
     giftWrap?: boolean;
-  }) => request<{ razorpayOrderId: string; amount: number; currency: string; keyId: string }>(
+  }) => request<{
+    razorpayOrderId: string;
+    amount: number;
+    currency: string;
+    keyId: string;
+    simulated?: boolean;
+    simulationMode?: string;
+  }>(
     '/payments/razorpay/order',
     json(data)
   ),
+  completeSimulatedPayment: (data: {
+    razorpayOrderId: string;
+    outcome: 'success' | 'failure' | 'pending';
+    paymentMethod?: Exclude<Order['paymentMethod'], 'COD'>;
+    failureReason?: string;
+    idempotencyKey?: string;
+  }) => request<
+    | { outcome: 'success'; simulated: true; razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+    | { outcome: 'failure'; simulated: true; razorpayOrderId: string; paymentId: string; reason: string }
+    | { outcome: 'pending'; simulated: true; order: Order }
+  >('/payments/simulated/complete', json(data)),
   createOrder: (data: {
     address: Address;
     paymentMethod: Order['paymentMethod'];
@@ -323,6 +356,13 @@ export const api = {
     razorpay_payment_id?: string;
     razorpay_signature?: string;
   }) => request<{ order: Order }>('/orders', json(data)),
+  simulateOrderPayment: (orderId: string, outcome: 'success' | 'failure') =>
+    request<{ order: Order }>(`/orders/${encodeURIComponent(orderId)}/payment/simulate`, json({ outcome })),
+  updateOrderPaymentStatus: (orderId: string, paymentStatus: Order['paymentStatus'], note?: string) =>
+    request<{ order: Order }>(`/orders/${encodeURIComponent(orderId)}/payment-status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paymentStatus, ...(note ? { note } : {}) })
+    }),
   updateOrderStatus: (orderId: string, status: OrderStatus, note?: string) =>
     request<{ order: Order }>(`/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',

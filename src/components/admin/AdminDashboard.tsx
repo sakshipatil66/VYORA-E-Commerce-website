@@ -546,7 +546,7 @@ const Modal: React.FC<{ children: React.ReactNode; onClose: () => void; wide?: b
 export const AdminDashboard: React.FC = () => {
   const {
     products, categories, saveCategory, removeCategory, orders, refreshOrders, refreshProducts,
-    refreshCoupons, updateOrderStatus, updateOrderShipment,
+    refreshCoupons, updateOrderStatus, updateOrderShipment, updateOrderPaymentStatus,
     addProduct, updateProduct, deleteProduct, currentUser, logout,
     setActivePage, addToast
   } = useStore();
@@ -1009,6 +1009,20 @@ export const AdminDashboard: React.FC = () => {
     const succeeded = await updateOrderShipment(orderId, shipment);
     if (succeeded) {
       await Promise.all([loadAnalytics(false), loadReturnsRefundsAndShipping(false), refreshOrders()]);
+    }
+    return succeeded;
+  };
+
+  const handlePaymentStatusUpdate = async (
+    orderId: string,
+    paymentStatus: Order['paymentStatus'],
+    note?: string
+  ) => {
+    setUpdatingOrderId(orderId);
+    const succeeded = await updateOrderPaymentStatus(orderId, paymentStatus, note);
+    setUpdatingOrderId('');
+    if (succeeded) {
+      await Promise.all([loadAnalytics(false), loadReturnsRefundsAndShipping(false)]);
     }
     return succeeded;
   };
@@ -1555,6 +1569,7 @@ export const AdminDashboard: React.FC = () => {
               onSelectOrder={setOrderDetails}
               onUpdateStatus={handleStatusChange}
               onUpdateShipment={handleShipmentUpdate}
+              onUpdatePaymentStatus={handlePaymentStatusUpdate}
             />
           )}
 

@@ -148,6 +148,9 @@ interface StoreContextType {
     razorpay_payment_id?: string;
     razorpay_signature?: string;
   }) => Promise<Order>;
+  registerPlacedOrder: (order: Order, shippingAddress?: Address) => void;
+  simulateOrderPayment: (orderId: string, outcome: 'success' | 'failure') => Promise<Order | null>;
+  updateOrderPaymentStatus: (orderId: string, paymentStatus: Order['paymentStatus'], note?: string) => Promise<boolean>;
   trackOrder: (orderId: string) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderStatus, note?: string) => Promise<boolean>;
   updateOrderShipment: (orderId: string, shipment: OrderShipmentInfo) => Promise<boolean>;
@@ -548,6 +551,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
+    const existingItem = cart.find((item) => item.id === itemKey);
+    const desiredQuantity = (existingItem?.quantity || 0) + quantity;
+    if (desiredQuantity > product.stockQuantity) {
+      addToast(`Only ${product.stockQuantity} unit${product.stockQuantity === 1 ? '' : 's'} available in stock`, 'warning');
+      return;
+    }
+
     setCart((prev) => {
       const existing = prev.find((item) => item.id === itemKey);
       if (existing) return prev.map((item) =>
@@ -568,6 +578,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const updateCartQuantity = (itemId: string, newQuantity: number) => {
     if (newQuantity <= 0) {
       removeFromCart(itemId);
+      return;
+    }
+    const targetItem = cart.find((item) => item.id === itemId);
+    if (targetItem && newQuantity > targetItem.product.stockQuantity) {
+      addToast(`Maximum available stock reached (${targetItem.product.stockQuantity})`, 'warning');
       return;
     }
     const update = () => setCart((prev) =>
@@ -745,6 +760,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isInWishlist = (productId: string) => wishlist.includes(productId);
 
+  const registerPlacedOrder = (order: Order, shippingAddress?: Address) => {
+    const resolvedAddress = shippingAddress || order.shippingAddress;
+    if (resolvedAddress) {
+      const addrLoc = findLocationByCityOrState(`${resolvedAddress.city}, ${resolvedAddress.state}`);
+      if (addrLoc) setSelectedLocationState(addrLoc);
+    }
+    setOrders((prev) => [order, ...prev.filter((existing) => existing.id !== order.id)]);
+    setCurrentOrder(order);
+    setCart([]);
+    setAppliedCoupon(null);
+    addToast(`Order ${order.id} has been placed.`);
+    api.products().then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
+      .catch((error: Error) => addToast(`Order placed, but inventory refresh failed: ${error.message}`, 'warning'));
+    api.me().then(({ user }) => setCurrentUser(user))
+      .catch((error: Error) => addToast(`Order placed, but account refresh failed: ${error.message}`, 'warning'));
+  };
+
   const createOrder = async (orderData: {
     address: Address;
     paymentMethod: 'UPI' | 'Card' | 'Netbanking' | 'Wallet' | 'COD';
@@ -760,18 +792,41 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ...orderData,
       couponCode: orderData.couponCode ?? appliedCoupon?.code
     });
-    const addrLoc = findLocationByCityOrState(`${orderData.address.city}, ${orderData.address.state}`);
-    if (addrLoc) setSelectedLocationState(addrLoc);
-    setOrders((prev) => [order, ...prev.filter((existing) => existing.id !== order.id)]);
-    setCurrentOrder(order);
-    setCart([]);
-    setAppliedCoupon(null);
-    addToast(`Order ${order.id} has been placed.`);
-    api.products().then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
-      .catch((error: Error) => addToast(`Order placed, but inventory refresh failed: ${error.message}`, 'warning'));
-    api.me().then(({ user }) => setCurrentUser(user))
-      .catch((error: Error) => addToast(`Order placed, but account refresh failed: ${error.message}`, 'warning'));
+    registerPlacedOrder(order, orderData.address);
     return order;
+  };
+
+  const simulateOrderPayment = async (orderId: string, outcome: 'success' | 'failure'): Promise<Order | null> => {
+    try {
+      const { order } = await api.simulateOrderPayment(orderId, outcome);
+      setOrders((prev) => prev.map((existing) => (existing.id === orderId ? order : existing)));
+      setCurrentOrder((prev) => (prev?.id === orderId ? order : prev));
+      if (outcome === 'failure') {
+        api.products()
+          .then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
+          .catch(() => { /* ignore background inventory refresh error */ });
+        addToast(`Order #${orderId} cancelled after simulated payment failure.`, 'warning');
+      } else {
+        addToast(`Simulated payment confirmed for order #${orderId}.`);
+      }
+      return order;
+    } catch (error) {
+      addToast(`Could not update simulated payment: ${(error as Error).message}`, 'warning');
+      return null;
+    }
+  };
+
+  const updateOrderPaymentStatus = async (orderId: string, paymentStatus: Order['paymentStatus'], note?: string) => {
+    try {
+      const { order } = await api.updateOrderPaymentStatus(orderId, paymentStatus, note);
+      setOrders((prev) => prev.map((existing) => (existing.id === orderId ? order : existing)));
+      setCurrentOrder((prev) => (prev?.id === orderId ? order : prev));
+      addToast(`Order #${orderId} payment marked as ${paymentStatus}`);
+      return true;
+    } catch (error) {
+      addToast(`Could not update payment status: ${(error as Error).message}`, 'warning');
+      return false;
+    }
   };
 
   const refreshOrders = async () => {
@@ -1078,6 +1133,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authReturnPage,
         setAuthReturnPage,
         createOrder,
+        registerPlacedOrder,
+        simulateOrderPayment,
+        updateOrderPaymentStatus,
         trackOrder,
         updateOrderStatus,
         updateOrderShipment,
