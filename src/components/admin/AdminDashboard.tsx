@@ -604,8 +604,8 @@ export const AdminDashboard: React.FC = () => {
   const [inventoryFocusProductId, setInventoryFocusProductId] = useState<string | null>(null);
   const [productStockFilterPreset, setProductStockFilterPreset] = useState<string>('all');
   const [isLoading, setIsLoading] = useState(true);
-  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('30d');
-  const [analyticsGranularity, setAnalyticsGranularity] = useState<AnalyticsGranularity>('daily');
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('all');
+  const [analyticsGranularity, setAnalyticsGranularity] = useState<AnalyticsGranularity>('monthly');
   const [analyticsStartDate, setAnalyticsStartDate] = useState('');
   const [analyticsEndDate, setAnalyticsEndDate] = useState('');
   const [orderStatusPreset, setOrderStatusPreset] = useState('all');

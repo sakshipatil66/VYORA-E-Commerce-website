@@ -39,18 +39,23 @@ export const AdminReports: React.FC<Props> = (props) => {
   const [auxError, setAuxError] = useState('');
   const [exporting, setExporting] = useState(false);
 
+  const canManageInventory = props.canAccess('manage_inventory');
+  const canManageCoupons = props.canAccess('manage_coupons');
+  const canManageReturns = props.canAccess('manage_returns');
+  const canManageRefunds = props.canAccess('manage_refunds');
+
   useEffect(() => {
     let alive = true;
     Promise.all([
-      props.canAccess('manage_inventory') ? api.adminInventory() : Promise.resolve(null),
-      props.canAccess('manage_coupons') ? api.adminCoupons() : Promise.resolve(null),
-      props.canAccess('manage_returns') ? api.adminReturns() : Promise.resolve(null),
-      props.canAccess('manage_refunds') ? api.adminRefunds() : Promise.resolve(null)
+      canManageInventory ? api.adminInventory() : Promise.resolve(null),
+      canManageCoupons ? api.adminCoupons() : Promise.resolve(null),
+      canManageReturns ? api.adminReturns() : Promise.resolve(null),
+      canManageRefunds ? api.adminRefunds() : Promise.resolve(null)
     ])
       .then(([inv, coup, ret, ref]) => { if (alive) { if(inv)setInventory(inv); if(coup)setCoupons(coup); if(ret)setReturns(ret); if(ref)setRefunds(ref); setAuxError(''); } })
       .catch((error: Error) => { if (alive) setAuxError(error.message || 'Some operational reports could not be loaded.'); });
     return () => { alive = false; };
-  }, []);
+  }, [canManageInventory, canManageCoupons, canManageReturns, canManageRefunds]);
 
   const analytics = props.analytics;
   const orderWindow = useMemo(() => {
@@ -92,6 +97,17 @@ export const AdminReports: React.FC<Props> = (props) => {
     const pendingPayments = activeOrders
       .filter((order) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
       .reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const filteredOrderIds = new Set(filteredOrders.map((order) => order.id));
+    const completedRefunds = (refunds?.refunds || [])
+      .filter((refund) => {
+        if ((refund.status !== 'successful' && refund.status !== 'manually_completed') || !filteredOrderIds.has(refund.orderId)) {
+          return false;
+        }
+        if (props.range === 'all') return true;
+        const ms = Date.parse(refund.completedAt || refund.createdAt);
+        return Number.isFinite(ms) && ms >= orderWindow.from && ms <= orderWindow.to;
+      })
+      .reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
     return {
       totalOrders: filteredOrders.length,
       cancelledOrders: filteredOrders.length - activeOrders.length,
@@ -100,12 +116,12 @@ export const AdminReports: React.FC<Props> = (props) => {
       orderRevenue: totalRevenue,
       collectedRevenue,
       pendingPayments,
-      completedRefunds: 0,
-      netCollectedRevenue: collectedRevenue,
+      completedRefunds,
+      netCollectedRevenue: collectedRevenue - completedRefunds,
       grossRevenue: activeOrders.reduce((sum, order) => sum + order.subtotal + order.discount, 0),
       avgOrderValue: activeOrders.length ? totalRevenue / activeOrders.length : 0
     };
-  }, [analytics?.kpis, filteredOrders, localChartFilters]);
+  }, [analytics?.kpis, filteredOrders, localChartFilters, refunds?.refunds, props.range, orderWindow]);
   const cancellationRate = filteredKpis?.totalOrders ? (filteredKpis.cancelledOrders / filteredKpis.totalOrders) * 100 : 0;
   const lowStock = inventory?.products.filter((product) => product.stockQuantity > 0 && product.stockQuantity <= (product.lowStockThreshold ?? 10)) || [];
   const outOfStock = inventory?.products.filter((product) => product.stockQuantity === 0) || [];
@@ -222,7 +238,8 @@ export const AdminReports: React.FC<Props> = (props) => {
   const maxCategory = Math.max(1, ...categoryRows.map((row) => row.revenue));
   const topCategory = categoryRows[0];
   const displayedCategoryRevenue = categoryRows.reduce((sum, row) => sum + row.revenue, 0);
-  const allProductRows = (localChartFilters ? localAggregates.products : analytics?.bestSellers || []).filter((row) => (productFilter === 'all' || row.productId === productFilter) && (categoryFilter === 'all' || row.category === categoryFilter)).sort((a, b) => b.revenue - a.revenue);
+  const useLocalProductTotals = props.orders.length > 0 && props.products.length > 0;
+  const allProductRows = (localChartFilters || useLocalProductTotals ? localAggregates.products : analytics?.bestSellers || []).filter((row) => (productFilter === 'all' || row.productId === productFilter) && (categoryFilter === 'all' || row.category === categoryFilter)).sort((a, b) => b.revenue - a.revenue);
   const productRows = allProductRows.slice(0, 6);
   const topProduct = [...allProductRows].sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)[0];
   const maxProduct = Math.max(1, ...productRows.map((row) => row.revenue));
@@ -465,7 +482,7 @@ export const AdminReports: React.FC<Props> = (props) => {
             <div className="max-h-96 space-y-1 overflow-y-auto">{filteredOrders.slice(0,30).map((order) => <div key={order.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="truncate">#{order.id} · {order.status}<small className="ml-2 text-[#9b887c]">{order.paymentMethod} · {order.paymentStatus}</small></span><b>{money(order.total)}</b></div>)}{!filteredOrders.length && <p className="p-6 text-sm text-[#88786e]">No matching records for this selection.</p>}</div>
           )}
         </article>
-        <article className="rounded-2xl border border-[#eadfd5] bg-white p-5"><div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#9b7541]"/><h3 className="font-serif text-xl text-[#3b191e]">Report coverage</h3></div><div className="mt-4 grid grid-cols-2 gap-3 text-xs">{[['Inventory SKUs', inventory?.summary.totalSkus ?? '—'],['Coupon redemptions', filteredCouponUsages.length],['Return requests', filteredReturns.length],['Refund records', filteredRefunds.length],['New customers', analytics.comparison.previousCustomers > 0 ? `${analytics.comparison.customersChangePercent ?? '—'}% vs prior` : 'No prior baseline'],['Orders in filters', filteredOrders.length]].map(([label,value])=><div key={label} className="rounded-xl bg-[#faf6f1] p-4"><p className="text-[#8d796e]">{label}</p><p className="mt-1 font-semibold text-[#4d252d]">{value}</p></div>)}</div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Users className="h-4 w-4 shrink-0 text-[#9b7541]"/>Customer breakdown uses order names only. No emails, phone numbers, addresses, or customer IDs are included in report exports.</div><div className="mt-3 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Package className="h-4 w-4 shrink-0 text-[#9b7541]"/>Inventory exports show current stock; movement history remains available in Inventory management.</div></article>
+        <article className="rounded-2xl border border-[#eadfd5] bg-white p-5"><div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#9b7541]"/><h3 className="font-serif text-xl text-[#3b191e]">Report coverage</h3></div><div className="mt-4 grid grid-cols-2 gap-3 text-xs">{[['Inventory SKUs', inventory?.summary.totalSkus ?? '—'],['Coupon redemptions', filteredCouponUsages.length],['Return requests', filteredReturns.length],['Refund records', filteredRefunds.length],['Customers', props.range === 'all' ? `${analytics.kpis.totalCustomers} registered` : analytics.comparison.previousCustomers > 0 ? `${analytics.comparison.customersChangePercent ?? '—'}% vs prior` : 'No prior baseline'],['Orders in filters', filteredOrders.length]].map(([label,value])=><div key={label} className="rounded-xl bg-[#faf6f1] p-4"><p className="text-[#8d796e]">{label}</p><p className="mt-1 font-semibold text-[#4d252d]">{value}</p></div>)}</div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Users className="h-4 w-4 shrink-0 text-[#9b7541]"/>Customer breakdown uses order names only. No emails, phone numbers, addresses, or customer IDs are included in report exports.</div><div className="mt-3 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Package className="h-4 w-4 shrink-0 text-[#9b7541]"/>Inventory exports show current stock; movement history remains available in Inventory management.</div></article>
       </div>
     </>}
   </section>;

@@ -4442,6 +4442,26 @@ app.delete('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
 const humanizeOrderStatus = (status: string) =>
   status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
+const DEFAULT_CATEGORY_LABELS: Record<string, string> = {
+  fashion: 'Couture & Fashion',
+  jewellery: 'Fine Jewellery',
+  beauty: 'Ayurveda & Beauty',
+  electronics: 'Electronics & Audio',
+  home: 'Living & Decor',
+  footwear: 'Artisan Footwear',
+  bags: 'Bags & Luggage',
+  toys: 'Toys & Games',
+  stationery: 'Books & Stationery',
+  fitness: 'Sports & Fitness',
+  essentials: 'Gourmet Pantry',
+  gifting: 'Gifts & Hampers'
+};
+
+const resolveCategoryLabel = (id: string, storedLabel?: string | null) => {
+  const trimmed = typeof storedLabel === 'string' ? storedLabel.trim() : '';
+  return trimmed || DEFAULT_CATEGORY_LABELS[id] || humanizeOrderStatus(id);
+};
+
 app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
   assertStaffPermission(req, 'manage_orders');
   const nextStatus = req.body.status as OrderStatus;
@@ -4907,7 +4927,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
   const productById = new Map(products.map((product) => [product.id, product]));
 
   const categoryRows = database.prepare('SELECT id, label FROM categories').all() as { id: string; label: string }[];
-  const categoryLabelMap = new Map(categoryRows.map((row) => [row.id, row.label || row.id]));
+  const categoryLabelMap = new Map(categoryRows.map((row) => [row.id, resolveCategoryLabel(row.id, row.label)]));
 
   const customerRows = database.prepare(`
     SELECT id, name, email, phone, club_tier, created_at
@@ -5318,7 +5338,7 @@ app.get('/api/admin/overview', ...authenticate((req, res) => {
       pending
     },
     monthlySales: Array.from(monthMap.values()),
-    categories: categories.map((category) => ({ id: category.id, label: category.label, products: categoryCounts.get(category.id) || 0 })),
+    categories: categories.map((category) => ({ id: category.id, label: resolveCategoryLabel(category.id, category.label), products: categoryCounts.get(category.id) || 0 })),
     customers: customerRows.map((customer) => {
       const activity = customerSpend.get(customer.id) || { orders: 0, spend: 0, lastOrder: null };
       return {
@@ -5955,7 +5975,7 @@ app.get('/api/admin/customers/:customerId', ...authenticate((req, res) => {
   }));
 
   const categoryRows = database.prepare('SELECT id, label FROM categories').all() as { id: string; label: string }[];
-  const categoryLabelMap = new Map(categoryRows.map((c) => [c.id, c.label || c.id]));
+  const categoryLabelMap = new Map(categoryRows.map((c) => [c.id, resolveCategoryLabel(c.id, c.label)]));
   const productRows = database.prepare('SELECT id, category FROM products').all() as { id: string; category: string }[];
   const productCategoryMap = new Map(productRows.map((p) => [p.id, p.category]));
 

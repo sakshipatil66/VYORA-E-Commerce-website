@@ -210,7 +210,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   const revenueAreaPath = chartPoints.length > 1 ? `${revenueLinePath} L 980 190 L 48 190 Z` : '';
   const totalSeriesRevenue = series.reduce((sum, bucket) => sum + bucket.revenue, 0);
   const totalSeriesOrders = series.reduce((sum, bucket) => sum + bucket.orders, 0);
-  const categoryColors = ['#5B112B', '#C5A46D', '#9B5D68', '#758C78', '#A67C52', '#742D49'];
+  const categoryColors = ['#5B112B', '#C5A46D', '#9B5D68', '#758C78', '#A67C52', '#742D49', '#8E6C88', '#527568'];
   const categoryTotal = categorySales.reduce((sum, item) => sum + item.revenue, 0);
   const categorySegments = categorySales.filter((item) => item.revenue > 0).reduce<Array<{ item: typeof categorySales[number]; color: string; offset: number; length: number }>>((segments, item, index) => {
     const length = categoryTotal ? item.revenue / categoryTotal * 100 : 0;
@@ -256,6 +256,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   const openReturnsCount =
     (returnStats?.pendingReturns ?? 0) +
     (returnStats?.approvedReturns ?? 0) +
+    (returnStats?.inTransitReturns ?? 0) +
     (returnStats?.receivedReturns ?? 0) +
     (returnStats?.inspectedReturns ?? 0);
   const pendingRefundsCount =
@@ -350,7 +351,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       label: 'Pending Refunds',
       value: canViewRefunds ? pendingRefundsCount.toLocaleString('en-IN') : money(kpis?.completedRefunds ?? 0),
       note: canViewRefunds
-        ? `${money(kpis?.completedRefunds ?? 0)} settled · ${refundStats?.failedRefunds ?? 0} failed`
+        ? `${money(refundStats?.totalRefundedAmount ?? kpis?.completedRefunds ?? 0)} settled · ${refundStats?.failedRefunds ?? 0} failed`
         : 'Completed refunds total',
       icon: Wallet,
       tone: 'bg-[#f5eee0] text-[#987235]',
@@ -729,7 +730,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 <text x="60" y="69" textAnchor="middle" className="fill-[#32101E] font-semibold" fontSize={10}>{money(categoryTotal)}</text>
               </svg>
               <div className="w-full min-w-0 flex-1 space-y-2">
-                {categorySegments.slice(0, 6).map(({ item, color }) => (
+                {categorySegments.map(({ item, color }) => (
                   <div key={item.categoryId} className="flex items-center gap-2 text-xs">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                     <span className="min-w-0 flex-1 truncate text-[#624e46]">{item.label}</span>
