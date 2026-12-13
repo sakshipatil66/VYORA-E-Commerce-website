@@ -179,14 +179,19 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     assert.equal(customerSignup.status, 201);
     const customerToken = customerSignup.payload.sessionToken;
 
-    // Verify API-level RBAC boundaries
+    // Verify API-level RBAC boundaries: admin and super_admin share all 23 permissions
     const adminLoginRes = await apiCall('/auth/login', {
       method: 'POST',
       body: { identity: 'sample.admin.qa@vyora.invalid', password: 'SampleAdmin#2026' }
     });
     assert.equal(adminLoginRes.status, 200);
-    assert.equal((await apiCall('/admin/staff', { token: adminLoginRes.payload.sessionToken })).status, 403);
-    assert.equal((await apiCall('/admin/settings', { token: adminLoginRes.payload.sessionToken })).status, 403);
+    assert.deepEqual(
+      [...(adminLoginRes.payload.user.permissions || [])].sort(),
+      [...(superLogin.payload.user.permissions || [])].sort(),
+      'Admin and Super Admin must have identical effective permission sets (23/23)'
+    );
+    assert.equal((await apiCall('/admin/staff', { token: adminLoginRes.payload.sessionToken })).status, 200);
+    assert.equal((await apiCall('/admin/settings', { token: adminLoginRes.payload.sessionToken })).status, 200);
     assert.equal((await apiCall('/admin/analytics?range=30d&granularity=daily', { token: adminLoginRes.payload.sessionToken })).status, 200);
 
     const analystLoginRes = await apiCall('/auth/login', {
@@ -271,7 +276,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       await ctx.close();
     }
 
-    // 2. Admin login (standard & legacy empty permissions_json='[]') -> Permitted Admin Dashboard visible
+    // 2. Admin login (standard & legacy empty permissions_json='[]') -> Full 25-tab Admin Dashboard visible with Staff & General Settings
     for (const adminEmail of ['sample.admin.qa@vyora.invalid', 'legacy.admin.qa@vyora.invalid']) {
       const pass = adminEmail.startsWith('legacy.') ? 'VyoraDemo@2026' : 'SampleAdmin#2026';
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -284,8 +289,8 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       assert.ok(navLabels.some((t) => t.includes('Overview')), `Admin (${adminEmail}) must see Overview`);
       assert.ok(navLabels.some((t) => t.includes('Products')), `Admin (${adminEmail}) must see Products`);
       assert.ok(navLabels.some((t) => t.includes('Orders')), `Admin (${adminEmail}) must see Orders`);
-      assert.equal(navLabels.some((t) => t.includes('Staff & permissions')), false, 'Admin must not see Super Admin Staff & permissions');
-      assert.equal(navLabels.some((t) => t.includes('General settings')), false, 'Admin must not see Super Admin General settings');
+      assert.ok(navLabels.some((t) => t.includes('Staff & permissions')), `Admin (${adminEmail}) must see Staff & permissions`);
+      assert.ok(navLabels.some((t) => t.includes('General settings')), `Admin (${adminEmail}) must see General settings`);
       assert.equal((await page.locator('.vyora-admin-shell main').textContent())?.includes('Access restricted'), false);
       await ctx.close();
     }

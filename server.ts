@@ -1511,7 +1511,7 @@ const allStaffPermissions: CmsPermission[] = [
 ];
 const rolePermissionDefaults: Record<StaffRole, CmsPermission[]> = {
   super_admin: allStaffPermissions,
-  admin: allStaffPermissions.filter((permission) => permission !== 'manage_staff' && permission !== 'manage_settings'),
+  admin: allStaffPermissions,
   order_manager: ['view_overview','manage_orders','manage_shipping','manage_returns','manage_refunds','manage_customers','manage_contact','manage_notifications'],
   inventory_manager: ['view_overview','manage_products','manage_inventory','manage_returns','view_reports','manage_notifications'],
   customer_support: ['view_overview','manage_orders','manage_customers','manage_returns','manage_contact','manage_notifications'],
@@ -2543,16 +2543,12 @@ const staffRows = () => database.prepare(`
   FROM users u LEFT JOIN audit_logs a ON a.actor_id = u.id
   WHERE ${sqlAdminRolePredicate.replace(/\brole\b/g, 'u.role')} GROUP BY u.id ORDER BY u.created_at ASC
 `).all() as Record<string, unknown>[];
-const requireSuperAdmin = (req: AuthenticatedRequest) => {
-  if (req.user?.role !== 'admin' || (req.user.staffRole || 'super_admin') !== 'super_admin') fail(403, 'Super Admin access is required');
-};
-
 app.get('/api/admin/staff', ...authenticate((req, res) => {
-  requireSuperAdmin(req);
+  assertStaffPermission(req, 'manage_staff');
   res.json({ staff: staffRows().map(staffMemberFromRow), roles: Object.keys(rolePermissionDefaults), permissions: allStaffPermissions, rolePermissions: rolePermissionDefaults });
 }));
 app.post('/api/admin/staff', ...authenticate(async (req, res) => {
-  requireSuperAdmin(req);
+  assertStaffPermission(req, 'manage_staff');
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : '';
@@ -2573,7 +2569,7 @@ app.post('/api/admin/staff', ...authenticate(async (req, res) => {
   res.status(201).json({ staff: staffMemberFromRow(staffRows().find((row) => row.id === id)!) });
 }));
 app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
-  requireSuperAdmin(req);
+  assertStaffPermission(req, 'manage_staff');
   const target = database.prepare(`SELECT id, name, email, phone, role, staff_role, permissions_json, is_active FROM users WHERE id = ? AND ${sqlAdminRolePredicate}`).get(req.params.staffId) as { id:string;name:string;email:string;phone:string|null;role:string;staff_role:string|null;permissions_json:string|null;is_active:number|null } | undefined;
   if (!target) return fail(404, 'Administrator account not found');
   const currentRole = normalizeStaffRole(target.staff_role, target.role);
@@ -2597,7 +2593,10 @@ app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
     if (nextRole !== currentRole || !permissions.length) permissions = rolePermissionDefaults[nextRole];
   }
   const currentActive = Number(target.is_active ?? 1) !== 0;
-  if (target.id === req.user!.id && (nextRole !== 'super_admin' || !isActive)) {
+  if (target.id === req.user!.id && !isActive) {
+    fail(409, 'You cannot deactivate your own account');
+  }
+  if (target.id === req.user!.id && currentRole === 'super_admin' && nextRole !== 'super_admin') {
     const otherRoot = database.prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`).get(String(target.id)) as { count: number };
     if (!otherRoot.count) fail(409, 'You cannot remove your own access as the final active Super Admin');
   }

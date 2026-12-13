@@ -599,17 +599,19 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // =========================================================================
     // SCENARIO 10: Admin & Super Admin Login, RBAC Check & Admin Order Processing
     // =========================================================================
-    // Verify Admin (non-super-admin) logs in & sees operational tabs without Staff/Settings
+    // Verify Admin (admin@gmail.com) logs in & sees full 25-section dashboard including Staff & permissions & General settings
     await openAdminLogin('admin@gmail.com', 'StoreAdminQa#2026');
     const adminNav = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
     assert.ok(adminNav.some((t) => t.includes('Orders')));
-    assert.ok(!adminNav.some((t) => t.includes('Staff & permissions')), 'Non-super-admin must not see Staff & permissions');
+    assert.ok(adminNav.some((t) => t.includes('Staff & permissions')), 'Admin must see Staff & permissions');
+    assert.ok(adminNav.some((t) => t.includes('General settings')), 'Admin must see General settings');
     await signOutFromAdmin();
 
     // Sign in as Super Admin (sakshibpatil66@gmail.com)
     await openAdminLogin('sakshibpatil66@gmail.com', 'SuperQaPassword#2026');
     const superNav = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
     assert.ok(superNav.some((t) => t.includes('Staff & permissions')), 'Super Admin must see Staff & permissions');
+    assert.deepEqual(adminNav.map((t) => t.trim()), superNav.map((t) => t.trim()), 'Admin and Super Admin must see identical navigation tabs');
 
     await page.locator('.admin-sidebar nav button:has-text("Orders")').click();
     await page.waitForSelector('h2:has-text("Orders & invoices")', { timeout: 6000 });

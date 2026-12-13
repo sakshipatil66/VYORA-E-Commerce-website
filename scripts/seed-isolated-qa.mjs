@@ -400,9 +400,9 @@ const staffProfiles = [
     permissions: [
       'view_overview', 'manage_products', 'manage_inventory', 'manage_categories', 'manage_orders',
       'manage_shipping', 'manage_returns', 'manage_refunds', 'manage_customers', 'manage_coupons',
-      'view_reports', 'manage_notifications', 'view_audit_logs', 'view_advanced_analytics',
+      'view_reports', 'manage_notifications', 'manage_staff', 'view_audit_logs', 'view_advanced_analytics',
       'manage_reviews', 'manage_banners', 'manage_seo', 'manage_campaigns', 'manage_cms',
-      'manage_media', 'manage_contact'
+      'manage_media', 'manage_contact', 'manage_settings'
     ]
   }
 ];
