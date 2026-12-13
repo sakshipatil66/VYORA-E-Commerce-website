@@ -1076,11 +1076,19 @@ const getRazorpayCredentials = (): {
   const keyId = configuredKeyId;
   const keySecret = configuredKeySecret;
   if (!keyId && !keySecret) {
+    if (razorpayMode !== 'live') {
+      return {
+        credentials: {
+          keyId: 'rzp_test_vyora_simulated',
+          keySecret: internalSimulatedRazorpaySecret,
+          simulated: true
+        },
+        error: null
+      };
+    }
     return {
       credentials: null,
-      error: razorpayMode === 'live'
-        ? 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET for Razorpay Live Mode.'
-        : 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the project .env file using Razorpay Test Mode credentials.'
+      error: 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET for Razorpay Live Mode.'
     };
   }
   if (!keyId) {
@@ -3443,9 +3451,9 @@ app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
 
 app.get('/api/payments/config', (_req, res) => {
   const { credentials, error } = getRazorpayCredentials();
-  const simulationMode = testDatabaseMode
-    ? (testRazorpayMockUrl ? 'mock_http' : 'internal_simulated_test')
-    : 'gateway';
+  const simulationMode = credentials?.simulated
+    ? 'internal_simulated_test'
+    : (testDatabaseMode && testRazorpayMockUrl ? 'mock_http' : 'gateway');
   res.json({
     configured: Boolean(credentials),
     mode: razorpayMode,
@@ -3519,10 +3527,41 @@ app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
   });
 }));
 
+const applyOrderLoyaltyPoints = ({
+  userId,
+  delta,
+  reason,
+  note,
+  actorId,
+  createdAt
+}: {
+  userId: string;
+  delta: number;
+  reason: string;
+  note: string;
+  actorId: string;
+  createdAt: string;
+}) => {
+  const roundedDelta = Math.round(delta);
+  if (!userId || roundedDelta === 0) return;
+  const row = database.prepare('SELECT club_points FROM users WHERE id = ?')
+    .get(userId) as { club_points: number | null } | undefined;
+  if (!row) return;
+  const prevPoints = Number(row.club_points || 0);
+  const nextPoints = Math.max(0, prevPoints + roundedDelta);
+  const appliedDelta = nextPoints - prevPoints;
+  if (appliedDelta === 0) return;
+  database.prepare('UPDATE users SET club_points = ?, updated_at = ? WHERE id = ?')
+    .run(nextPoints, createdAt, userId);
+  database.prepare(
+    'INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(randomUUID(), userId, appliedDelta, nextPoints, reason, note, actorId, createdAt);
+};
+
 app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) => {
   const { credentials } = getRazorpayCredentials();
-  if (!testDatabaseMode || !credentials?.simulated) {
-    return fail(403, 'Simulated Razorpay completion is only available in isolated test mode.');
+  if (razorpayMode === 'live' || !credentials?.simulated) {
+    return fail(403, 'Simulated Razorpay completion is disabled in live payment mode.');
   }
 
   const razorpayOrderId = typeof req.body.razorpayOrderId === 'string' ? req.body.razorpayOrderId.trim() : '';
@@ -3789,8 +3828,14 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
     database.prepare('INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)')
       .run(pendingOrder.id, req.user!.id, pendingOrder.status, JSON.stringify(pendingOrder), idempotencyKey);
     database.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user!.id);
-    database.prepare('UPDATE users SET club_points = club_points + ? WHERE id = ?')
-      .run(Math.round(total / 10), req.user!.id);
+    applyOrderLoyaltyPoints({
+      userId: req.user!.id,
+      delta: Math.round(total / 10),
+      reason: 'Order reward points',
+      note: `Order #${pendingOrder.id}`,
+      actorId: req.user!.id,
+      createdAt: nowIso
+    });
     database.exec('COMMIT');
   } catch (error) {
     database.exec('ROLLBACK');
@@ -4051,7 +4096,9 @@ app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
     success: true,
     message: 'A 6-digit password reset verification code has been generated.',
     expiresInMinutes: 15,
-    ...(testDatabaseMode ? { simulatedVerificationCode: code } : {})
+    ...((testDatabaseMode || (process.env.NODE_ENV !== 'production' && !environmentValue('SMTP_HOST')))
+      ? { simulatedVerificationCode: code }
+      : {})
   });
 });
 
@@ -4732,8 +4779,14 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
       if (Number(completedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
     }
     database.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user!.id);
-    database.prepare('UPDATE users SET club_points = club_points + ? WHERE id = ?')
-      .run(Math.round(total / 10), req.user!.id);
+    applyOrderLoyaltyPoints({
+      userId: req.user!.id,
+      delta: Math.round(total / 10),
+      reason: 'Order reward points',
+      note: `Order #${order.id}`,
+      actorId: req.user!.id,
+      createdAt: orderStamp
+    });
     database.exec('COMMIT');
   } catch (error) {
     database.exec('ROLLBACK');
@@ -4858,10 +4911,11 @@ app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, r
     if (!request) return fail(404, 'Pending cancellation request not found.');
     let updatedOrder: Order | null = null;
     if (decision === 'approved') {
-      const orderRow = database.prepare('SELECT data_json, created_at FROM orders WHERE id = ?').get(request.order_id) as {data_json:string;created_at:string}|undefined;
+      const orderRow = database.prepare('SELECT user_id, data_json, created_at FROM orders WHERE id = ?').get(request.order_id) as {user_id:string;data_json:string;created_at:string}|undefined;
       if (!orderRow) return fail(404, 'Order no longer exists.');
       const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
       if (!(allowedOrderTransitions[order.status] || []).includes('cancelled')) fail(409, 'Order has moved beyond the cancellation window.');
+      const shouldReversePoints = !order.stockRestored;
       if (!order.stockRestored) {
         for (const item of order.items) {
           const productRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?').get(item.productId) as {data_json:string;stock:number;sku:string|null}|undefined;
@@ -4873,6 +4927,16 @@ app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, r
           recordInventoryLog({ productId:item.productId, sku:productRow.sku || product.sku || '', productName:product.name, previousQuantity:Number(productRow.stock), adjustedQuantity:item.quantity, newQuantity:nextStock, reason:'order_cancel_restock', note:`Order #${order.id} cancellation approved`, adminId:req.user!.id, adminName:req.user!.name || req.user!.email || 'Administrator', createdAt:now });
         }
         order.stockRestored = true;
+      }
+      if (shouldReversePoints) {
+        applyOrderLoyaltyPoints({
+          userId: orderRow.user_id,
+          delta: -Math.round(Number(order.total || 0) / 10),
+          reason: 'Order cancellation points reversal',
+          note: `Order #${order.id} cancelled`,
+          actorId: req.user!.id,
+          createdAt: now
+        });
       }
       order.status = 'cancelled'; order.cancelledAt = now; order.cancellationReason = request.reason;
       order.shipment = { ...order.shipment, shipmentStatus:'cancelled' };
@@ -5029,12 +5093,12 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
   database.exec('BEGIN IMMEDIATE');
   try {
     const row = database.prepare(`
-      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
       FROM orders o
       LEFT JOIN users u ON u.id = o.user_id
       WHERE o.id = ?
     `).get(req.params.orderId) as {
-      data_json: string; created_at: string;
+      user_id: string; data_json: string; created_at: string;
       user_name: string | null; user_email: string | null; user_phone: string | null;
     } | undefined;
     if (row === undefined) return fail(404, 'Order not found');
@@ -5058,6 +5122,7 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
     const previousStatus = order.status;
     previousStatusForAudit = previousStatus;
     if (nextStatus === 'cancelled') {
+      const shouldReversePoints = !order.stockRestored;
       if (!order.stockRestored) {
         const restoreStock = database.prepare('UPDATE products SET stock = stock + ? WHERE id = ?');
         for (const item of order.items) {
@@ -5088,6 +5153,16 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
           }
         }
         order.stockRestored = true;
+      }
+      if (shouldReversePoints) {
+        applyOrderLoyaltyPoints({
+          userId: row.user_id,
+          delta: -Math.round(Number(order.total || 0) / 10),
+          reason: 'Order cancellation points reversal',
+          note: `Order #${order.id} cancelled`,
+          actorId: req.user!.id,
+          createdAt: nowIso
+        });
       }
       order.cancelledAt = nowIso;
       order.cancellationReason = note || 'Cancelled by store administrator';
@@ -5168,8 +5243,8 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
 
 app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => {
   const { credentials } = getRazorpayCredentials();
-  if (!testDatabaseMode || !credentials?.simulated) {
-    fail(403, 'Simulated payment completion is available only in isolated test mode.');
+  if (razorpayMode === 'live' || !credentials?.simulated) {
+    fail(403, 'Simulated payment completion is disabled in live payment mode.');
   }
   const outcome = req.body.outcome === 'success' ? 'success' : req.body.outcome === 'failure' ? 'failure' : '';
   if (!outcome) fail(400, 'Choose success or failure');
@@ -5247,6 +5322,14 @@ app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => 
           });
         }
         order.stockRestored = true;
+        applyOrderLoyaltyPoints({
+          userId: row.user_id,
+          delta: -Math.round(Number(order.total || 0) / 10),
+          reason: 'Order cancellation points reversal',
+          note: `Order #${order.id} simulated payment failed`,
+          actorId: req.user!.id,
+          createdAt: nowIso
+        });
       }
       order.status = 'cancelled';
       order.cancelledAt = nowIso;

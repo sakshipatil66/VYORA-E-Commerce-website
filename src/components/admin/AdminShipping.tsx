@@ -587,16 +587,49 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
                   </datalist>
                 </label>
 
-                <label className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
-                  Tracking / AWB Number
+                <div className="text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="admin-shipping-awb-input" className="cursor-pointer">
+                      Tracking / AWB Number
+                    </label>
+                    {selectedOrder.status !== 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const courier = (draft.courierName || '').toLowerCase();
+                          const prefix = courier.includes('bluedart')
+                            ? 'BD'
+                            : courier.includes('delhivery')
+                              ? 'DL'
+                              : courier.includes('dtdc')
+                                ? 'DT'
+                                : courier.includes('india post')
+                                  ? 'IP'
+                                  : courier.includes('ecom')
+                                    ? 'EE'
+                                    : 'VYO';
+                          const digits = String(Math.floor(100000000 + Math.random() * 899999999));
+                          setDraft((prev) => ({
+                            ...prev,
+                            courierName: prev.courierName?.trim() ? prev.courierName : COURIER_PRESETS[0],
+                            trackingNumber: `${prefix}-${digits}IN`
+                          }));
+                        }}
+                        className="text-[10px] font-bold normal-case tracking-normal text-[#7a1438] hover:underline cursor-pointer"
+                      >
+                        Generate AWB
+                      </button>
+                    )}
+                  </div>
                   <input
+                    id="admin-shipping-awb-input"
                     disabled={selectedOrder.status === 'cancelled'}
                     value={draft.trackingNumber || ''}
                     onChange={(e) => setDraft((prev) => ({ ...prev, trackingNumber: e.target.value }))}
                     placeholder="e.g. BD-884120934IN"
                     className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 font-mono text-xs text-[#30231f] outline-none focus:border-[#8c3448] disabled:opacity-65"
                   />
-                </label>
+                </div>
 
                 <div className="sm:col-span-2 rounded-xl border border-[#e7dbd0] bg-[#fdfbf9] p-3.5">
                   <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Package Details</p>

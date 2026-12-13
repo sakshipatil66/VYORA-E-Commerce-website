@@ -335,7 +335,7 @@ export const AuthModal: React.FC = () => {
                   className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
-            </div>
+            </label>
           )}
 
           <label className="block">
@@ -463,7 +463,7 @@ export const AuthModal: React.FC = () => {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </span>
-            </label>
+            </div>
           )}
 
           {(mode === 'admin_setup' || (mode === 'forgot_password' && resetStep === 'verify')) && (
