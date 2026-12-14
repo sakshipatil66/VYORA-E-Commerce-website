@@ -8660,10 +8660,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = join(serverDirectory, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(join(distPath, 'index.html'));
-    });
+    const indexHtmlPath = join(distPath, 'index.html');
+    if (existsSync(indexHtmlPath)) {
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(indexHtmlPath);
+      });
+    } else {
+      app.get('*', (_req, res) => {
+        res.status(404).json({ error: 'Frontend bundle is not built on this API server.' });
+      });
+    }
   }
 
   database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
