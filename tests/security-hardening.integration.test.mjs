@@ -824,3 +824,242 @@ test('Forgot password delivers single-use expiring verification code via email a
   }
 });
 
+test('Stale vyora_session cookies do not block credential-authentication routes while authenticated state-changing routes remain CSRF-protected', async () => {
+  const capturedEmails = [];
+  const captureServer = createServer((req, res) => {
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      try {
+        capturedEmails.push(JSON.parse(raw));
+      } catch { /* ignore */ }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((resolveListen) => captureServer.listen(0, '127.0.0.1', resolveListen));
+  const captureAddr = captureServer.address();
+  const captureUrl = `http://127.0.0.1:${captureAddr.port}/send`;
+
+  const allowedOrigin = 'https://vyora-storefront.netlify.app';
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `csrf-auth-stale-cookie-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test',
+      ALLOWED_ORIGINS: allowedOrigin,
+      VYORA_TEST_EMAIL_CAPTURE_URL: captureUrl
+    }
+  });
+
+  const staleCookie = 'vyora_session=stale-expired-token-from-previous-deploy';
+
+  // 1. Fresh instance (no seeded admin): POST /api/auth/admin-setup succeeds (201) even with stale cookie and no Origin/Referer
+  const freshDbPath = join(tmpdir(), `vyora-csrf-admin-setup-${process.pid}-${Date.now()}.sqlite`);
+  const freshServer = await startServerProcess({
+    dbPath: freshDbPath,
+    env: {
+      NODE_ENV: 'development',
+      VYORA_TEST_MODE: '0',
+      RAZORPAY_MODE: 'test',
+      ALLOWED_ORIGINS: allowedOrigin
+    }
+  });
+  try {
+    const adminSetupRes = await fetch(`${freshServer.baseUrl}/auth/admin-setup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie
+      },
+      body: JSON.stringify({
+        name: 'Primary Super Admin',
+        email: 'csrf-admin@vyora.invalid',
+        password: 'SuperAdminStrongPassword#2026'
+      })
+    });
+    assert.equal(adminSetupRes.status, 201);
+  } finally {
+    await freshServer.stop();
+  }
+
+  try {
+    // 2. When admin already exists, POST /api/auth/admin-setup still reaches route validation (409, not 403 CSRF)
+    const existingAdminSetup = await fetch(`${server.baseUrl}/auth/admin-setup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie
+      },
+      body: JSON.stringify({
+        name: 'Primary Super Admin',
+        email: 'csrf-admin@vyora.invalid',
+        password: 'SuperAdminStrongPassword#2026'
+      })
+    });
+    assert.equal(existingAdminSetup.status, 409);
+
+    // 3. Sign up a customer (with stale cookie), then verify login with stale cookie (no Origin/Referer and allowed Origin)
+    const signupRes = await fetch(`${server.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie
+      },
+      body: JSON.stringify({
+        name: 'Stale Cookie Customer',
+        email: 'stale-customer@vyora.invalid',
+        password: 'CustomerPassword#2026'
+      })
+    });
+    assert.equal(signupRes.status, 201);
+    const customerCookiePair = (signupRes.headers.get('set-cookie') || '').match(/vyora_session=[^;]+/)?.[0];
+    assert.ok(customerCookiePair);
+
+    const loginNoOrigin = await fetch(`${server.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie
+      },
+      body: JSON.stringify({
+        identity: 'stale-customer@vyora.invalid',
+        password: 'CustomerPassword#2026'
+      })
+    });
+    assert.equal(loginNoOrigin.status, 200);
+    const loginCookiePair = (loginNoOrigin.headers.get('set-cookie') || '').match(/vyora_session=[^;]+/)?.[0];
+    assert.ok(loginCookiePair, 'Expected session cookie from login');
+
+    const loginAllowedOrigin = await fetch(`${server.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie,
+        Origin: allowedOrigin
+      },
+      body: JSON.stringify({
+        identity: 'stale-customer@vyora.invalid',
+        password: 'CustomerPassword#2026'
+      })
+    });
+    assert.equal(loginAllowedOrigin.status, 200);
+
+    // 4. Disallowed Origin is still blocked by ALLOWED_ORIGINS on credential-auth routes
+    const loginEvilOrigin = await fetch(`${server.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie,
+        Origin: 'https://evil.example'
+      },
+      body: JSON.stringify({
+        identity: 'stale-customer@vyora.invalid',
+        password: 'CustomerPassword#2026'
+      })
+    });
+    assert.equal(loginEvilOrigin.status, 403);
+    const evilOriginPayload = await loginEvilOrigin.json();
+    assert.equal(evilOriginPayload.error, 'Origin is not allowed.');
+
+    // 5. POST /api/auth/forgot-password and /api/auth/reset-password succeed with stale cookie
+    const forgotRes = await fetch(`${server.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie
+      },
+      body: JSON.stringify({ identity: 'stale-customer@vyora.invalid' })
+    });
+    assert.equal(forgotRes.status, 200);
+    const codeMatch = String(capturedEmails[0]?.text || '').match(/\b(\d{6})\b/);
+    assert.ok(codeMatch);
+
+    const resetRes = await fetch(`${server.baseUrl}/auth/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: staleCookie
+      },
+      body: JSON.stringify({
+        identity: 'stale-customer@vyora.invalid',
+        code: codeMatch[1],
+        newPassword: 'UpdatedCustomerPassword#2026'
+      })
+    });
+    assert.equal(resetRes.status, 200);
+    const resetCookiePair = (resetRes.headers.get('set-cookie') || '').match(/vyora_session=[^;]+/)?.[0] || loginCookiePair;
+
+    // 6. Authenticated state-changing routes remain strictly CSRF-protected when using cookie auth
+    const products = await fetch(`${server.baseUrl}/products`).then((r) => r.json());
+    const activeProduct = products.find((p) => p.inStock && p.stockQuantity > 0);
+    assert.ok(activeProduct);
+
+    const cartMissingOrigin = await fetch(`${server.baseUrl}/cart/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: resetCookiePair
+      },
+      body: JSON.stringify({ productId: activeProduct.id, quantity: 1 })
+    });
+    assert.equal(cartMissingOrigin.status, 403);
+    assert.equal((await cartMissingOrigin.json()).error, 'Cross-site request blocked.');
+
+    const cartEvilOrigin = await fetch(`${server.baseUrl}/cart/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: resetCookiePair,
+        Origin: 'https://evil.example'
+      },
+      body: JSON.stringify({ productId: activeProduct.id, quantity: 1 })
+    });
+    assert.equal(cartEvilOrigin.status, 403);
+
+    const passwordChangeMissingOrigin = await fetch(`${server.baseUrl}/auth/password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: resetCookiePair
+      },
+      body: JSON.stringify({
+        currentPassword: 'UpdatedCustomerPassword#2026',
+        newPassword: 'AnotherStrongPassword#2026'
+      })
+    });
+    assert.equal(passwordChangeMissingOrigin.status, 403);
+    assert.equal((await passwordChangeMissingOrigin.json()).error, 'Cross-site request blocked.');
+
+    const logoutMissingOrigin = await fetch(`${server.baseUrl}/auth/logout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: resetCookiePair
+      },
+      body: JSON.stringify({})
+    });
+    assert.equal(logoutMissingOrigin.status, 403);
+    assert.equal((await logoutMissingOrigin.json()).error, 'Cross-site request blocked.');
+
+    // Same-origin cookie POST with allowed Origin continues to succeed
+    const cartAllowedOrigin = await fetch(`${server.baseUrl}/cart/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: resetCookiePair,
+        Origin: allowedOrigin
+      },
+      body: JSON.stringify({ productId: activeProduct.id, quantity: 1 })
+    });
+    assert.equal(cartAllowedOrigin.status, 201);
+  } finally {
+    await server.stop();
+    await new Promise((resolveClose) => captureServer.close(resolveClose));
+  }
+});
+
+

@@ -911,6 +911,14 @@ const resolveClientIp = (req: Request): string => {
   return req.ip || 'unknown';
 };
 
+const credentialAuthCsrfExemptPaths = new Set([
+  '/auth/login',
+  '/auth/signup',
+  '/auth/admin-setup',
+  '/auth/forgot-password',
+  '/auth/reset-password'
+]);
+
 app.use('/api', (req, res, next) => {
   const isWebhookRoute = req.path === '/webhooks/razorpay' || req.path === '/webhooks/whatsapp';
   if (isWebhookRoute) return next();
@@ -949,6 +957,11 @@ app.use('/api', (req, res, next) => {
   }
 
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+
+  const normalizedApiPath = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
+  if (req.method === 'POST' && credentialAuthCsrfExemptPaths.has(normalizedApiPath)) {
+    return next();
+  }
 
   const authHeader = req.get('authorization') || '';
   if (/^Bearer\s+/i.test(authHeader)) return next();
