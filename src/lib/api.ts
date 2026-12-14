@@ -267,7 +267,21 @@ export const api = {
       json({ code, items })
     ),
   me: () => request<{ user: User }>('/auth/me'),
-  adminSetupStatus: () => request<AdminSetupStatus>('/auth/admin-setup-status'),
+  adminSetupStatus: async (): Promise<AdminSetupStatus> => {
+    const payload = await request<Partial<AdminSetupStatus>>('/auth/admin-setup-status');
+    if (
+      typeof payload.setupRequired !== 'boolean' ||
+      typeof payload.setupTokenRequired !== 'boolean' ||
+      typeof payload.restrictedToConfiguredEmail !== 'boolean'
+    ) {
+      throw new Error('Could not verify administrator setup status.');
+    }
+    return {
+      setupRequired: payload.setupRequired,
+      setupTokenRequired: payload.setupTokenRequired,
+      restrictedToConfiguredEmail: payload.restrictedToConfiguredEmail
+    };
+  },
   adminSetup: (data: { name: string; email: string; phone?: string; password: string; setupToken?: string }) =>
     request<{ user: User }>('/auth/admin-setup', json(data)),
   login: (identity: string, password: string) =>

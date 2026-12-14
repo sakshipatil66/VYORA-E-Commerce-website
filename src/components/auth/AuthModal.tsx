@@ -33,22 +33,34 @@ export const AuthModal: React.FC = () => {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [setupStatus, setSetupStatus] = useState<AdminSetupStatus | null>(null);
+  const [setupStatusLoading, setSetupStatusLoading] = useState(false);
+  const [setupStatusError, setSetupStatusError] = useState('');
+  const [setupStatusNonce, setSetupStatusNonce] = useState(0);
   const autoSelectedSetupRef = useRef(false);
+  const isAdminPath =
+    typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/admin';
+  const isAdminContext = authReturnPage === 'admin' || activePage === 'admin' || isAdminPath;
 
   useEffect(() => {
     if (!isAuthModalOpen) {
       autoSelectedSetupRef.current = false;
       setError('');
+      setSetupStatusError('');
+      setSetupStatusLoading(false);
       return;
     }
 
     let active = true;
+    setSetupStatusLoading(true);
+    setSetupStatusError('');
     api.adminSetupStatus()
       .then((status) => {
         if (!active) return;
         setSetupStatus(status);
+        setSetupStatusError('');
         if (status.setupRequired) {
-          if (authReturnPage === 'admin' && !autoSelectedSetupRef.current) {
+          if (isAdminContext && !autoSelectedSetupRef.current) {
             autoSelectedSetupRef.current = true;
             setMode('admin_setup');
           }
@@ -56,14 +68,23 @@ export const AuthModal: React.FC = () => {
           setMode((current) => (current === 'admin_setup' ? 'signin' : current));
         }
       })
-      .catch(() => {
-        if (active) setSetupStatus(null);
+      .catch((statusError: unknown) => {
+        if (!active) return;
+        setSetupStatus(null);
+        setSetupStatusError(
+          statusError instanceof Error && statusError.message
+            ? statusError.message
+            : 'Could not verify whether a Super Admin account exists yet.'
+        );
+      })
+      .finally(() => {
+        if (active) setSetupStatusLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [isAuthModalOpen, authReturnPage]);
+  }, [isAuthModalOpen, isAdminContext, setupStatusNonce]);
 
   if (!isAuthModalOpen) return null;
 
@@ -83,9 +104,16 @@ export const AuthModal: React.FC = () => {
 
   const closeAuthModal = () => {
     setIsAuthModalOpen(false);
-    setAuthReturnPage(null);
     setMode('signin');
     resetFields();
+    if (isAdminContext) {
+      setAuthReturnPage('admin');
+      if (!currentUser && activePage !== 'login') {
+        setActivePage('login');
+      }
+      return;
+    }
+    setAuthReturnPage(null);
     if (!currentUser && activePage === 'login') {
       setActivePage('home');
     }
@@ -296,6 +324,27 @@ export const AuthModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-7">
+          {setupStatusError && mode !== 'admin_setup' && (
+            <div role="status" aria-live="polite" className="rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-3 text-xs text-[#4A0E17]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="font-semibold">Unable to verify Super Admin setup status</p>
+                  <p className="leading-relaxed text-neutral-700">
+                    {setupStatusError} Sign in remains available, or retry checking whether first-run Super Admin setup is required.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={setupStatusLoading}
+                  onClick={() => setSetupStatusNonce((prev) => prev + 1)}
+                  className="shrink-0 rounded-lg border border-[#4A0E17]/20 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#4A0E17] transition hover:bg-[#FAF7F5] disabled:opacity-60 cursor-pointer"
+                >
+                  {setupStatusLoading ? 'Checking…' : 'Retry'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {setupStatus?.setupRequired && mode !== 'admin_setup' && (
             <div className="rounded-xl border border-[#D4AF37]/45 bg-amber-50/80 px-3.5 py-3 text-xs text-[#4A0E17]">
               <div className="flex items-start gap-2.5">
