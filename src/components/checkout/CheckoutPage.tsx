@@ -113,6 +113,7 @@ export const CheckoutPage: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<{
     configured: boolean;
+    mode?: string;
     simulated?: boolean;
     simulationMode?: string;
     error?: string;
@@ -888,7 +889,9 @@ export const CheckoutPage: React.FC = () => {
                     ? 'Cash on Delivery remains available for completing your order.'
                     : paymentConfig?.simulated
                       ? 'Simulated test mode active · Transaction IDs are recorded safely as simulated demo payments.'
-                      : 'Live payments require RAZORPAY_MODE=live with valid Razorpay keys on the server.'}
+                      : paymentConfig?.mode === 'test'
+                        ? 'Razorpay Test Mode active · Complete checkout safely using Razorpay test cards, UPI, or netbanking.'
+                        : 'Live payments require RAZORPAY_MODE=live with valid Razorpay keys on the server.'}
                 </p>
               </div>}
             </div>

@@ -3,14 +3,18 @@ services:
     name: vyora-api
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm install
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
       - key: DATABASE_PATH
         value: /tmp/vyora/vyora.sqlite
+      - key: SESSION_COOKIE_SAMESITE
+        value: lax
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_SETUP_TOKEN
@@ -22,7 +26,7 @@ services:
       - key: VYORA_PROXY_SECRET
         sync: false
       - key: RAZORPAY_MODE
-        sync: false
+        value: test
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

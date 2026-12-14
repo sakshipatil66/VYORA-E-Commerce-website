@@ -971,8 +971,9 @@ app.use('/api', (req, res, next) => {
     .some((part) => part.trim().startsWith(`${sessionCookie}=`));
   if (!hasSessionCookie) return next();
 
+  const trustedProxyHost = proxyVerified ? req.get('x-vyora-forwarded-host') : undefined;
   const trustedForwardedHost = proxyVerified
-    ? req.get('x-forwarded-host')
+    ? (trustedProxyHost || req.get('x-forwarded-host'))
     : !configuredProxySecret && allowedOriginHosts.size === 0
       ? req.get('x-forwarded-host')
       : undefined;
@@ -1089,19 +1090,19 @@ const getRazorpayCredentials = (): {
   }
   const keyId = configuredKeyId;
   const keySecret = configuredKeySecret;
-  if (isProductionEnv) {
-    if (razorpayMode !== 'live') {
-      return {
-        credentials: null,
-        error: 'Online payments are unavailable in production because RAZORPAY_MODE is not set to "live" with live Razorpay credentials.'
-      };
-    }
-    if (!keyId && !keySecret) {
+  if (isProductionEnv && !keyId && !keySecret) {
+    if (razorpayMode === 'live') {
       return {
         credentials: null,
         error: 'Live Razorpay credentials (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.'
       };
     }
+    return {
+      credentials: null,
+      error: rawRazorpayMode === 'test'
+        ? 'Razorpay Test Mode credentials (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.'
+        : 'Online payments are unavailable in production because RAZORPAY_MODE is not set to "live" or configured with Razorpay Test Mode credentials.'
+    };
   }
   if (!keyId && !keySecret) {
     if (razorpayMode !== 'live') {

@@ -14,16 +14,19 @@ const FORWARDED_REQUEST_HEADERS = [
   'content-type',
   'cookie',
   'origin',
-  'referer'
+  'referer',
+  'x-upload-filename'
 ];
 
 const FORWARDED_RESPONSE_HEADERS = [
   'cache-control',
+  'content-length',
   'content-type',
   'etag',
   'location',
   'retry-after',
   'vary',
+  'x-content-type-options',
   'x-ratelimit-limit',
   'x-ratelimit-remaining',
   'x-ratelimit-reset'
@@ -83,6 +86,7 @@ export default async (request, context = {}) => {
 
   if (incomingUrl.host) {
     headers.set('x-forwarded-host', incomingUrl.host);
+    headers.set('x-vyora-forwarded-host', incomingUrl.host);
   }
   const incomingProto = incomingUrl.protocol.replace(/:$/, '');
   if (incomingProto === 'http' || incomingProto === 'https') {
@@ -129,7 +133,8 @@ export default async (request, context = {}) => {
     if (setCookie) responseHeaders.set('set-cookie', setCookie);
   }
 
-  return new Response(request.method === 'HEAD' ? null : upstream.body, {
+  const nullBodyStatus = upstream.status === 204 || upstream.status === 205 || upstream.status === 304;
+  return new Response(request.method === 'HEAD' || nullBodyStatus ? null : upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers: responseHeaders

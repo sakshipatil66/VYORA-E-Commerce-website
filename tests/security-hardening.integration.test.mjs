@@ -1062,4 +1062,144 @@ test('Stale vyora_session cookies do not block credential-authentication routes 
   }
 });
 
+test('Production mode allows Razorpay Test Mode credentials without enabling simulated payments', async () => {
+  const prodDb = join(tmpdir(), `vyora-prod-rzp-test-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath: prodDb,
+    env: {
+      NODE_ENV: 'production',
+      VYORA_TEST_MODE: '',
+      RAZORPAY_MODE: 'test',
+      RAZORPAY_KEY_ID: 'rzp_test_DummyProdTestKey123',
+      RAZORPAY_KEY_SECRET: 'dummy_non_operational_secret'
+    }
+  });
+
+  try {
+    const payCfgRes = await fetch(`${server.baseUrl}/payments/config`);
+    assert.equal(payCfgRes.status, 200);
+    const payCfg = await payCfgRes.json();
+    assert.equal(payCfg.configured, true);
+    assert.equal(payCfg.mode, 'test');
+    assert.equal(payCfg.simulated, false);
+    assert.equal(payCfg.simulationMode, 'gateway');
+    assert.equal(payCfg.keyId, 'rzp_test_DummyProdTestKey123');
+
+    const signupRes = await fetch(`${server.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Prod TestMode Customer',
+        email: 'prod-testmode@example.in',
+        password: 'ProdPassword#2026'
+      })
+    });
+    assert.equal(signupRes.status, 201);
+    const { sessionToken } = await signupRes.json();
+
+    // Simulated payments remain strictly blocked in production even when RAZORPAY_MODE=test
+    const simComplete = await fetch(`${server.baseUrl}/payments/simulated/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({ razorpayOrderId: 'order_sim_TEST', outcome: 'success', paymentMethod: 'UPI' })
+    });
+    assert.equal(simComplete.status, 403);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('Netlify proxy forwards x-upload-filename for admin media uploads and preserves verified proxy host when x-forwarded-host is overwritten', async () => {
+  const dbPath = join(tmpdir(), `vyora-netlify-media-csrf-${process.pid}-${Date.now()}.sqlite`);
+  const proxySecret = 'qa-only-media-proxy-secret';
+  const siteOrigin = 'https://vyora-storefront.netlify.app';
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'development',
+      VYORA_TEST_MODE: '0',
+      RAZORPAY_MODE: 'test',
+      VYORA_PROXY_SECRET: proxySecret
+    }
+  });
+
+  const previousApiUrl = process.env.VYORA_API_URL;
+  const previousProxySecret = process.env.VYORA_PROXY_SECRET;
+  try {
+    process.env.VYORA_API_URL = server.origin;
+    process.env.VYORA_PROXY_SECRET = proxySecret;
+
+    // 1. Initialize super admin through Netlify proxy
+    const setupRes = await netlifyApiHandler(
+      new Request(`${siteOrigin}/api/auth/admin-setup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: siteOrigin },
+        body: JSON.stringify({
+          name: 'Media Admin',
+          email: 'media-admin@vyora.invalid',
+          password: 'SuperAdminStrongPassword#2026'
+        })
+      }),
+      { ip: '198.51.100.55' }
+    );
+    assert.equal(setupRes.status, 201);
+    const cookiePair = (setupRes.headers.get('set-cookie') || '').match(/vyora_session=[^;]+/)?.[0];
+    assert.ok(cookiePair);
+
+    // 2. Even if an intermediate edge proxy overwrites x-forwarded-host, verified x-vyora-forwarded-host preserves CSRF host match
+    const directOverwrittenForwardedHost = await fetch(`${server.baseUrl}/cart/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookiePair,
+        Origin: siteOrigin,
+        'X-Vyora-Proxy-Secret': proxySecret,
+        'X-Forwarded-Host': 'vyora-api-b2xc.onrender.com',
+        'X-Vyora-Forwarded-Host': 'vyora-storefront.netlify.app'
+      },
+      body: JSON.stringify({ productId: 'vyo-fash-01', quantity: 1 })
+    });
+    assert.equal(directOverwrittenForwardedHost.status, 201);
+
+    // 3. Tiny valid 1x1 PNG upload through Netlify proxy preserves x-upload-filename
+    const png1x1 = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9sAAAAASUVORK5CYII=',
+      'base64'
+    );
+    const uploadRes = await netlifyApiHandler(
+      new Request(`${siteOrigin}/api/admin/media`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'image/png',
+          cookie: cookiePair,
+          origin: siteOrigin,
+          'x-upload-filename': encodeURIComponent('silk-swatch.png')
+        },
+        body: png1x1
+      }),
+      { ip: '198.51.100.55' }
+    );
+    assert.equal(uploadRes.status, 201);
+    const uploaded = await uploadRes.json();
+    assert.equal(uploaded.asset.originalName, 'silk-swatch.png');
+    assert.equal(uploaded.asset.mimeType, 'image/png');
+
+    // 4. Fetching uploaded media through Netlify proxy returns image bytes and security headers
+    const fetchMediaRes = await netlifyApiHandler(
+      new Request(`${siteOrigin}${uploaded.asset.url}`, { method: 'GET' }),
+      { ip: '198.51.100.55' }
+    );
+    assert.equal(fetchMediaRes.status, 200);
+    assert.equal(fetchMediaRes.headers.get('content-type'), 'image/png');
+    assert.equal(fetchMediaRes.headers.get('x-content-type-options'), 'nosniff');
+  } finally {
+    if (previousApiUrl === undefined) delete process.env.VYORA_API_URL;
+    else process.env.VYORA_API_URL = previousApiUrl;
+    if (previousProxySecret === undefined) delete process.env.VYORA_PROXY_SECRET;
+    else process.env.VYORA_PROXY_SECRET = previousProxySecret;
+    await server.stop();
+  }
+});
+
+
 
