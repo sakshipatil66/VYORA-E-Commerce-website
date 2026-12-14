@@ -870,19 +870,25 @@ export const CheckoutPage: React.FC = () => {
                 </p>
               </div> : <div className="space-y-2 text-xs text-neutral-700">
                 <p className="font-semibold text-[#4A0E17]">
-                  {paymentConfig?.simulated
-                    ? 'Simulated Razorpay Test-Mode Checkout'
-                    : 'Secure payment powered by Razorpay'}
+                  {paymentConfig && !paymentConfig.configured
+                    ? 'Online payments are currently unavailable'
+                    : paymentConfig?.simulated
+                      ? 'Simulated Razorpay Test-Mode Checkout'
+                      : 'Secure payment powered by Razorpay'}
                 </p>
                 <p className="leading-relaxed">
-                  {paymentConfig?.simulated
-                    ? `Complete your ${paymentMethod} payment in VYORA's simulated Razorpay test-mode checkout. Test success, failure, and pending scenarios safely without initiating any real financial charge.`
-                    : `Complete your ${paymentMethod} payment in Razorpay’s secure checkout. Supported UPI apps (such as Google Pay, PhonePe or Paytm), UPI intent or QR, cards, banks and wallets appear only when enabled for the merchant account and supported by your device. VYORA does not collect or store payment credentials.`}
+                  {paymentConfig && !paymentConfig.configured
+                    ? `${paymentConfig.error || 'Live payment gateway credentials are not configured on the server.'} Please select Cash on Delivery or try again later.`
+                    : paymentConfig?.simulated
+                      ? `Complete your ${paymentMethod} payment in VYORA's simulated Razorpay test-mode checkout. Test success, failure, and pending scenarios safely without initiating any real financial charge.`
+                      : `Complete your ${paymentMethod} payment in Razorpay’s secure checkout. Supported UPI apps (such as Google Pay, PhonePe or Paytm), UPI intent or QR, cards, banks and wallets appear only when enabled for the merchant account and supported by your device. VYORA does not collect or store payment credentials.`}
                 </p>
                 <p className="text-[11px] text-neutral-500">
-                  {paymentConfig?.simulated
-                    ? 'Simulated test mode active · Transaction IDs are recorded safely as simulated demo payments.'
-                    : 'Test payments require RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in the server .env file.'}
+                  {paymentConfig && !paymentConfig.configured
+                    ? 'Cash on Delivery remains available for completing your order.'
+                    : paymentConfig?.simulated
+                      ? 'Simulated test mode active · Transaction IDs are recorded safely as simulated demo payments.'
+                      : 'Live payments require RAZORPAY_MODE=live with valid Razorpay keys on the server.'}
                 </p>
               </div>}
             </div>

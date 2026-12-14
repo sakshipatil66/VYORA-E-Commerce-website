@@ -677,7 +677,11 @@ const MainLayout: React.FC = () => {
       {!isAdminPage && <Header />}
 
       {/* Main Dynamic Viewport */}
-      <main className="flex-1"><Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense></main>
+      {isAdminPage && currentUser?.role === 'admin' ? (
+        <div className="flex-1"><Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense></div>
+      ) : (
+        <main className="flex-1"><Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense></main>
+      )}
 
       {/* Luxury Multi-Column Footer */}
       {!isAdminPage && <Footer />}

@@ -1434,7 +1434,7 @@ export const AdminDashboard: React.FC = () => {
           {tab === 'siteContent' && <AdminCmsContent />}
           {tab === 'operations' && <AdminOperations key={tab} currentUser={currentUser} initialView="staff" />}
           {tab === 'activity' && <AdminOperations key={tab} currentUser={currentUser} initialView="activity" />}
-          {tab === 'settings' && <div className="space-y-5"><AdminGeneralSettingsPanel /><AdminNotificationPreferences /><AdminSecuritySettings currentUser={currentUser} /></div>}
+          {tab === 'settings' && <div className="space-y-5"><AdminGeneralSettingsPanel />{canAccess('manage_notifications') && <AdminNotificationPreferences />}<AdminSecuritySettings currentUser={currentUser} /></div>}
 
           {tab === 'loyalty' && <AdminLoyalty />}
           {tab === 'insights' && <AdminInsights analytics={analytics} />}

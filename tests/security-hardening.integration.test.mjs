@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -611,6 +612,215 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
     if (previousProxySecret === undefined) delete process.env.VYORA_PROXY_SECRET;
     else process.env.VYORA_PROXY_SECRET = previousProxySecret;
     await server.stop();
+  }
+});
+
+test('Production mode fails closed for simulated payments, missing Razorpay live credentials, and unconfigured forgot-password SMTP', async () => {
+  const prodDb = join(tmpdir(), `vyora-prod-guard-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath: prodDb,
+    env: {
+      NODE_ENV: 'production',
+      VYORA_TEST_MODE: '',
+      RAZORPAY_MODE: '',
+      RAZORPAY_KEY_ID: '',
+      RAZORPAY_KEY_SECRET: '',
+      SMTP_HOST: '',
+      SMTP_USER: '',
+      SMTP_PASSWORD: '',
+      SMTP_FROM: ''
+    }
+  });
+
+  try {
+    const payCfgRes = await fetch(`${server.baseUrl}/payments/config`);
+    assert.equal(payCfgRes.status, 200);
+    const payCfg = await payCfgRes.json();
+    assert.equal(payCfg.configured, false);
+    assert.equal(payCfg.simulated, false);
+    assert.match(payCfg.error, /RAZORPAY_MODE is not set to "live"/i);
+
+    const signupRes = await fetch(`${server.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Prod Guard Customer',
+        email: 'prod-guard@example.in',
+        password: 'ProdPassword#2026'
+      })
+    });
+    assert.equal(signupRes.status, 201);
+    const { sessionToken } = await signupRes.json();
+    assert.ok(sessionToken);
+
+    const products = await fetch(`${server.baseUrl}/products`).then((r) => r.json());
+    const inStockProduct = (Array.isArray(products) ? products : products.products).find((p) => p.inStock && p.stockQuantity >= 2);
+    assert.ok(inStockProduct);
+
+    const addCartRes = await fetch(`${server.baseUrl}/cart/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({ productId: inStockProduct.id, quantity: 1 })
+    });
+    assert.equal(addCartRes.status, 201);
+
+    const address = {
+      type: 'Home',
+      fullName: 'Prod Guard Customer',
+      phone: '9822112244',
+      pincode: '411004',
+      city: 'Pune',
+      state: 'Maharashtra',
+      street: '10 Bhandarkar Road, Deccan, Pune'
+    };
+
+    const createRazorpayOrder = await fetch(`${server.baseUrl}/payments/razorpay/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({ address, paymentMethod: 'UPI', deliverySpeed: 'standard' })
+    });
+    assert.equal(createRazorpayOrder.status, 503);
+    const orderErr = await createRazorpayOrder.json();
+    assert.match(orderErr.error, /Online payments are unavailable/i);
+
+    const simComplete = await fetch(`${server.baseUrl}/payments/simulated/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({ razorpayOrderId: 'order_sim_TEST', outcome: 'success', paymentMethod: 'UPI' })
+    });
+    assert.equal(simComplete.status, 403);
+
+    const createOnlineOrder = await fetch(`${server.baseUrl}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({
+        address,
+        paymentMethod: 'UPI',
+        deliverySpeed: 'standard',
+        idempotencyKey: 'prod-guard-sim-reject-01',
+        razorpay_order_id: 'order_sim_FAKE',
+        razorpay_payment_id: 'pay_sim_FAKE',
+        razorpay_signature: 'a'.repeat(64)
+      })
+    });
+    assert.ok([403, 503].includes(createOnlineOrder.status));
+
+    // COD remains available cleanly
+    const codOrder = await fetch(`${server.baseUrl}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({
+        address,
+        paymentMethod: 'COD',
+        deliverySpeed: 'standard',
+        idempotencyKey: 'prod-guard-cod-ok-01'
+      })
+    });
+    assert.equal(codOrder.status, 201);
+
+    // Forgot password fails closed cleanly without SMTP and never leaks a code in production
+    const forgotRes = await fetch(`${server.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'prod-guard@example.in' })
+    });
+    assert.equal(forgotRes.status, 503);
+    const forgotPayload = await forgotRes.json();
+    assert.equal(forgotPayload.simulatedVerificationCode, undefined);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('Forgot password delivers single-use expiring verification code via email adapter', async () => {
+  const capturedEmails = [];
+  const captureServer = createServer((req, res) => {
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      try {
+        capturedEmails.push(JSON.parse(raw));
+      } catch { /* ignore */ }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((resolveListen) => captureServer.listen(0, '127.0.0.1', resolveListen));
+  const captureAddr = captureServer.address();
+  const captureUrl = `http://127.0.0.1:${captureAddr.port}/send`;
+
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `forgot-smtp-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test',
+      VYORA_TEST_EMAIL_CAPTURE_URL: captureUrl
+    }
+  });
+
+  try {
+    const signupRes = await fetch(`${server.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Reset Email Customer',
+        email: 'reset-smtp@example.in',
+        password: 'OldPassword#2026'
+      })
+    });
+    assert.equal(signupRes.status, 201);
+
+    const forgotRes = await fetch(`${server.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'reset-smtp@example.in' })
+    });
+    assert.equal(forgotRes.status, 200);
+    assert.equal(capturedEmails.length, 1);
+    assert.equal(capturedEmails[0].to, 'reset-smtp@example.in');
+    const codeMatch = String(capturedEmails[0].text || '').match(/\b(\d{6})\b/);
+    assert.ok(codeMatch, 'Expected 6-digit verification code in delivered reset email');
+    const code = codeMatch[1];
+
+    const resetRes = await fetch(`${server.baseUrl}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identity: 'reset-smtp@example.in',
+        code,
+        newPassword: 'NewStrongPassword#2026'
+      })
+    });
+    assert.equal(resetRes.status, 200);
+
+    // Single-use enforcement: reusing the same code fails
+    const reuseRes = await fetch(`${server.baseUrl}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identity: 'reset-smtp@example.in',
+        code,
+        newPassword: 'AnotherStrongPassword#2026'
+      })
+    });
+    assert.equal(reuseRes.status, 400);
+
+    // New password logs in cleanly
+    const loginRes = await fetch(`${server.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identity: 'reset-smtp@example.in',
+        password: 'NewStrongPassword#2026'
+      })
+    });
+    assert.equal(loginRes.status, 200);
+  } finally {
+    await server.stop();
+    await new Promise((resolveClose) => captureServer.close(resolveClose));
   }
 });
 

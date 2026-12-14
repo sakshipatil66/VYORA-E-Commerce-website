@@ -12,6 +12,12 @@ const eventLabels: Record<DeliveryNotificationEvent, string> = {
 const emptySettings = (): AdminChannelNotificationSettings => ({ emailEnabled: true, whatsappEnabled: true, events: Object.fromEntries(Object.keys(eventLabels).map(key => [key, true])) as Record<DeliveryNotificationEvent, boolean> });
 const card = 'rounded-2xl border border-[#E8DDD5] bg-white p-4 shadow-sm sm:p-5';
 
+const normalizeSettings = (raw?: Partial<AdminChannelNotificationSettings> | null): AdminChannelNotificationSettings => ({
+  emailEnabled: raw?.emailEnabled !== false,
+  whatsappEnabled: raw?.whatsappEnabled !== false,
+  events: { ...emptySettings().events, ...(raw?.events || {}) }
+});
+
 export const AdminNotificationChannels: React.FC = () => {
   const [settings, setSettings] = useState<AdminChannelNotificationSettings>(emptySettings);
   const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
@@ -26,7 +32,7 @@ export const AdminNotificationChannels: React.FC = () => {
     setError('');
     try {
       const [config, history] = await Promise.all([api.adminChannelNotificationSettings(), api.adminNotificationDeliveries()]);
-      setSettings(config.settings);
+      setSettings(normalizeSettings(config.settings));
       setProviders(config.providers || null);
       setDeliveries(history.deliveries);
     } catch (cause) {
@@ -39,7 +45,7 @@ export const AdminNotificationChannels: React.FC = () => {
     setSaving(true); setError(''); setSuccess('');
     try {
       const result = await api.saveAdminChannelNotificationSettings(settings);
-      setSettings(result.settings);
+      setSettings(normalizeSettings(result.settings));
       setSuccess('Notification settings saved.');
       await refresh();
     } catch (cause) { setError((cause as Error).message || 'Could not save notification settings.'); }
@@ -75,8 +81,8 @@ export const AdminNotificationChannels: React.FC = () => {
     </div>
     <div className={`${card} space-y-5`}>
       <div><h3 className="font-serif text-lg text-[#32101E]">Event preferences</h3><p className="mt-1 text-xs text-[#806f65]">Select which return and refund events create provider deliveries.</p></div>
-      <div><h4 className="mb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#a88243]">Customer events</h4><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{customerEvents.map(event => <label key={event} className="flex items-center gap-2 rounded-lg bg-[#fffdfa] p-2.5 text-xs text-[#49352f]"><input className={input} type="checkbox" checked={settings.events[event]} onChange={e => setSettings(s => ({ ...s, events: { ...s.events, [event]: e.target.checked } }))}/>{eventLabels[event]}{event.startsWith('refund_') || event.startsWith('return_') ? <span className="ml-auto text-[9px] text-[#a08e83]">WA template {providers?.whatsappTemplates[event] ? 'ready' : 'missing'}</span> : null}</label>)}</div></div>
-      <div><h4 className="mb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#a88243]">Admin email events</h4><div className="grid gap-2 sm:grid-cols-2">{adminEvents.map(event => <label key={event} className="flex items-center gap-2 rounded-lg bg-[#fffdfa] p-2.5 text-xs text-[#49352f]"><input className={input} type="checkbox" checked={settings.events[event]} onChange={e => setSettings(s => ({ ...s, events: { ...s.events, [event]: e.target.checked } }))}/>{eventLabels[event]}</label>)}</div></div>
+      <div><h4 className="mb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#a88243]">Customer events</h4><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{customerEvents.map(event => <label key={event} className="flex items-center gap-2 rounded-lg bg-[#fffdfa] p-2.5 text-xs text-[#49352f]"><input className={input} type="checkbox" checked={Boolean(settings.events[event])} onChange={e => setSettings(s => ({ ...s, events: { ...s.events, [event]: e.target.checked } }))}/>{eventLabels[event]}{event.startsWith('refund_') || event.startsWith('return_') ? <span className="ml-auto text-[9px] text-[#a08e83]">WA template {providers?.whatsappTemplates[event] ? 'ready' : 'missing'}</span> : null}</label>)}</div></div>
+      <div><h4 className="mb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#a88243]">Admin email events</h4><div className="grid gap-2 sm:grid-cols-2">{adminEvents.map(event => <label key={event} className="flex items-center gap-2 rounded-lg bg-[#fffdfa] p-2.5 text-xs text-[#49352f]"><input className={input} type="checkbox" checked={Boolean(settings.events[event])} onChange={e => setSettings(s => ({ ...s, events: { ...s.events, [event]: e.target.checked } }))}/>{eventLabels[event]}</label>)}</div></div>
       <button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><Save size={14}/>{saving ? 'Saving…' : 'Save notification settings'}</button>
     </div>
     <div className={`${card} space-y-4`}>

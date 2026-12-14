@@ -61,6 +61,7 @@ const environmentValue = (name: string) =>
     ? (process.env[name] ?? '').trim()
     : (envFileValues[name] ?? '').trim();
 type RazorpayMode = 'test' | 'live';
+const isProductionEnv = process.env.NODE_ENV === 'production';
 const rawRazorpayMode = environmentValue('RAZORPAY_MODE').toLowerCase();
 if (rawRazorpayMode && rawRazorpayMode !== 'test' && rawRazorpayMode !== 'live') {
   throw new Error('RAZORPAY_MODE must be either "test" or "live" (default: "test").');
@@ -1075,6 +1076,20 @@ const getRazorpayCredentials = (): {
   }
   const keyId = configuredKeyId;
   const keySecret = configuredKeySecret;
+  if (isProductionEnv) {
+    if (razorpayMode !== 'live') {
+      return {
+        credentials: null,
+        error: 'Online payments are unavailable in production because RAZORPAY_MODE is not set to "live" with live Razorpay credentials.'
+      };
+    }
+    if (!keyId && !keySecret) {
+      return {
+        credentials: null,
+        error: 'Live Razorpay credentials (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.'
+      };
+    }
+  }
   if (!keyId && !keySecret) {
     if (razorpayMode !== 'live') {
       return {
@@ -1702,6 +1717,19 @@ const redactNotificationError = (error: unknown) => {
   return message.replace(/(authorization|password|token|secret|api[-_ ]?key)\s*[:=]?\s*\S+/gi, '$1 [redacted]').slice(0, 400);
 };
 
+const isSmtpConfigured = () => {
+  if (testDatabaseMode) return Boolean(emailCaptureUrl);
+  const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
+  const smtpSecure = ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || smtpPort === 465;
+  return Boolean(
+    environmentValue('SMTP_HOST') &&
+    smtpSecure &&
+    environmentValue('SMTP_USER') &&
+    environmentValue('SMTP_PASSWORD') &&
+    environmentValue('SMTP_FROM')
+  );
+};
+
 const deliverSmtpEmail = async (recipient: string, subject: string, body: string, messageId: string) => {
   if (testDatabaseMode && !emailCaptureUrl) throw new Error('Test mode permits local email capture only.');
   if (emailCaptureUrl) {
@@ -1870,9 +1898,7 @@ const enqueueNotificationEvent = (eventKey: string, eventType: NotificationEvent
 
 app.get('/api/admin/notification-settings', ...authenticate((req, res) => {
   assertStaffPermission(req, 'manage_notifications');
-  const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
-  const smtpSecure = ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || smtpPort === 465;
-  const smtpConfigured = Boolean(testDatabaseMode ? emailCaptureUrl : environmentValue('SMTP_HOST') && smtpSecure && environmentValue('SMTP_USER') && environmentValue('SMTP_PASSWORD') && environmentValue('SMTP_FROM'));
+  const smtpConfigured = isSmtpConfigured();
   const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
   const templateStatus = Object.fromEntries(Object.entries(notificationTemplateEnvironment).map(([event, env]) => [event, Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue(env))]));
   res.json({ settings: readNotificationSettings(), providers: { emailConfigured: smtpConfigured, whatsappConfigured, whatsappTemplates: templateStatus } });
@@ -3480,7 +3506,9 @@ app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
 
   const { credentials, error } = getRazorpayCredentials();
   if (!credentials) {
-    return res.status(503).json({ error: `Online payments are unavailable. ${error} After updating .env, restart the API.` });
+    return res.status(503).json({
+      error: `Online payments are unavailable. ${error}${isProductionEnv ? ' Please choose Cash on Delivery or try again later.' : ' After updating .env, restart the API.'}`
+    });
   }
   const checkout = {
     address,
@@ -3559,8 +3587,8 @@ const applyOrderLoyaltyPoints = ({
 
 app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) => {
   const { credentials } = getRazorpayCredentials();
-  if (razorpayMode === 'live' || !credentials?.simulated) {
-    return fail(403, 'Simulated Razorpay completion is disabled in live payment mode.');
+  if (isProductionEnv || razorpayMode === 'live' || !credentials?.simulated) {
+    return fail(403, 'Simulated Razorpay completion is disabled in production and live payment mode.');
   }
 
   const razorpayOrderId = typeof req.body.razorpayOrderId === 'string' ? req.body.razorpayOrderId.trim() : '';
@@ -4059,14 +4087,27 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ success: true });
 });
 
-app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
+app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res) => {
   const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
   if (!identity || identity.length > 254) fail(400, 'Enter your email address or phone number');
+
+  const smtpConfigured = isSmtpConfigured();
+  const exposeSimulatedCode = !isProductionEnv && (testDatabaseMode || !smtpConfigured);
+  if (isProductionEnv && !smtpConfigured) {
+    return fail(503, 'Password reset email delivery is currently unavailable. Please try again later or contact support.');
+  }
+
   const normalizedEmail = identity.toLowerCase();
   const normalizedPhone = identity.replace(/\D/g, '');
   const row = database.prepare(
-    'SELECT id, role, is_active FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
-  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as { id: string; role: string; is_active: number | null } | undefined;
+    'SELECT id, name, email, role, is_active FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
+  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    is_active: number | null;
+  } | undefined;
 
   if (!row || Number(row.is_active ?? 1) === 0 || normalizeUserRole(row.role) !== 'customer') {
     return res.json({
@@ -4075,6 +4116,16 @@ app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
     });
   }
 
+  const recipientEmail = String(row.email || '').trim();
+  const hasDeliverableEmail = Boolean(recipientEmail) && !recipientEmail.endsWith('@phone.vyora.invalid');
+  if (isProductionEnv && !hasDeliverableEmail) {
+    return res.json({
+      success: true,
+      message: 'If an eligible customer account exists for that email or phone number, a password reset code has been issued.'
+    });
+  }
+
+  const tokenId = randomUUID();
   const code = String(randomInt(100000, 1000000));
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
@@ -4084,22 +4135,45 @@ app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
     database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso, row.id);
     database.prepare(
       'INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(randomUUID(), row.id, hashToken(code), expiresAt, nowIso);
+    ).run(tokenId, row.id, hashToken(code), expiresAt, nowIso);
     database.exec('COMMIT');
   } catch (error) {
     database.exec('ROLLBACK');
     throw error;
   }
 
+  if (smtpConfigured && hasDeliverableEmail) {
+    try {
+      const subject = 'VYORA · Password Reset Verification Code';
+      const body = [
+        `${row.name || 'VYORA customer'},`,
+        '',
+        'We received a request to reset your VYORA customer account password.',
+        `Your 6-digit verification code is: ${code}`,
+        '',
+        'This single-use verification code expires in 15 minutes.',
+        'If you did not request a password reset, you can safely ignore this email.',
+        '',
+        'VYORA Customer Care'
+      ].join('\n');
+      await deliverSmtpEmail(recipientEmail, subject, body, tokenId);
+    } catch (deliveryError) {
+      database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL')
+        .run(new Date().toISOString(), tokenId);
+      console.warn('[auth] Password reset email delivery failed:', redactNotificationError(deliveryError));
+      return fail(502, 'Could not deliver the password reset verification email right now. Please try again shortly.');
+    }
+  }
+
   res.json({
     success: true,
-    message: 'A 6-digit password reset verification code has been generated.',
+    message: isProductionEnv
+      ? 'If an eligible customer account exists for that email or phone number, a password reset verification code has been sent.'
+      : 'A 6-digit password reset verification code has been generated.',
     expiresInMinutes: 15,
-    ...((testDatabaseMode || (process.env.NODE_ENV !== 'production' && !environmentValue('SMTP_HOST')))
-      ? { simulatedVerificationCode: code }
-      : {})
+    ...(exposeSimulatedCode ? { simulatedVerificationCode: code } : {})
   });
-});
+}));
 
 app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) => {
   const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
@@ -4500,7 +4574,9 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     const razorpayPaymentId = typeof req.body.razorpay_payment_id === 'string' ? req.body.razorpay_payment_id : '';
     const razorpaySignature = typeof req.body.razorpay_signature === 'string' ? req.body.razorpay_signature : '';
     const { credentials, error } = getRazorpayCredentials();
-    if (!credentials) return fail(503, `Razorpay payment verification is unavailable. ${error} Restart the API after updating .env.`);
+    if (!credentials) {
+      return fail(503, `Online payment verification is unavailable. ${error}${isProductionEnv ? '' : ' Restart the API after updating .env.'}`);
+    }
     const intent = database.prepare(`
       SELECT razorpay_order_id, amount_paise, data_json, COALESCE(is_simulated, 0) AS is_simulated
       FROM payment_intents
@@ -4510,6 +4586,12 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     } | undefined;
     if (!intent || !razorpayPaymentId || !razorpaySignature) {
       return fail(400, 'A valid pending Razorpay payment is required');
+    }
+    if (
+      (isProductionEnv || razorpayMode === 'live') &&
+      (credentials.simulated || intent.is_simulated || razorpayOrderId.startsWith('order_sim_') || razorpayPaymentId.startsWith('pay_sim_'))
+    ) {
+      return fail(403, 'Simulated Razorpay payments cannot be processed in production or live payment mode.');
     }
     paymentIntent = intent;
     paymentSimulated = Boolean(credentials.simulated || intent.is_simulated);
@@ -5242,8 +5324,8 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
 
 app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => {
   const { credentials } = getRazorpayCredentials();
-  if (razorpayMode === 'live' || !credentials?.simulated) {
-    fail(403, 'Simulated payment completion is disabled in live payment mode.');
+  if (isProductionEnv || razorpayMode === 'live' || !credentials?.simulated) {
+    fail(403, 'Simulated payment completion is disabled in production and live payment mode.');
   }
   const outcome = req.body.outcome === 'success' ? 'success' : req.body.outcome === 'failure' ? 'failure' : '';
   if (!outcome) fail(400, 'Choose success or failure');
@@ -5393,6 +5475,9 @@ app.patch('/api/orders/:orderId/payment-status', ...authenticate((req, res) => {
     });
     if (order.status === 'cancelled' && nextPaymentStatus === 'Paid') {
       fail(409, 'Cannot mark a cancelled order as Paid');
+    }
+    if ((isProductionEnv || razorpayMode === 'live') && order.isSimulatedPayment && nextPaymentStatus === 'Paid') {
+      fail(409, 'Simulated test-mode orders cannot be marked Paid in production or live payment mode.');
     }
 
     previousPaymentStatus = order.paymentStatus;
