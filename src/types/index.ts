@@ -525,6 +525,7 @@ export interface ReturnRequest {
   deliveredAt?: string;
   eligibleUntil?: string;
   estimatedRefundAmount: number;
+  verifiedRefundAmount?: number;
   refundedAmount: number;
   orderPaymentMethod?: Order['paymentMethod'];
   orderPaymentStatus?: Order['paymentStatus'];

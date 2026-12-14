@@ -7301,6 +7301,20 @@ const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
     } catch {
       timeline = [];
     }
+    const itemsList = itemsByReturn.get(row.id) || [];
+    const canVerify =
+      row.status === 'inspected' ||
+      row.status === 'refunded' ||
+      (row.status === 'approved' && row.reason === 'missing_item');
+    const qtyKey = row.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+    const grossVerified = itemsList.reduce(
+      (sum, item) => sum + Number(item.unitPrice || 0) * Number(item[qtyKey] || 0),
+      0
+    );
+    const netVerifiedCap = Math.round(grossVerified * computeOrderNetItemsRatio(parsedOrder) * 100) / 100;
+    const verifiedRefundAmount = canVerify
+      ? Math.max(0, Math.min(Number(row.estimated_refund_amount || 0), netVerifiedCap))
+      : undefined;
     return {
       id: row.id,
       orderId: row.order_id,
@@ -7316,11 +7330,12 @@ const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
       deliveredAt: sqliteTimestampToIso(row.delivered_at) || row.delivered_at || undefined,
       eligibleUntil: sqliteTimestampToIso(row.eligible_until) || row.eligible_until || undefined,
       estimatedRefundAmount: Number(row.estimated_refund_amount || 0),
+      verifiedRefundAmount,
       refundedAmount: Number(row.refunded_amount || 0),
       orderPaymentMethod: parsedOrder?.paymentMethod,
       orderPaymentStatus: parsedOrder?.paymentStatus,
       orderTotal: parsedOrder?.total,
-      items: itemsByReturn.get(row.id) || [],
+      items: itemsList,
       timeline,
       refunds: refundsByReturn.get(row.id) || [],
       createdAt: sqliteTimestampToIso(row.created_at) || row.created_at,

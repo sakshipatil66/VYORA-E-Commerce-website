@@ -138,13 +138,23 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
     [refunds, inspectRefundId]
   );
 
+  const getReturnVerifiedCap = (ret: ReturnRequest) => {
+    if (typeof ret.verifiedRefundAmount === 'number') {
+      return Math.max(0, ret.verifiedRefundAmount);
+    }
+    const quantityField = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
+    const requestedGross = ret.items.reduce((sum, item) => sum + item.unitPrice * item.requestedQuantity, 0);
+    const ratio = requestedGross > 0 ? Math.min(1, Math.max(0, ret.estimatedRefundAmount / requestedGross)) : 1;
+    const verifiedGross = ret.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0);
+    return Math.min(ret.estimatedRefundAmount, Math.round(verifiedGross * ratio * 100) / 100);
+  };
+
   const eligibleReturns = useMemo(
     () => returns.filter((ret) => {
       if (ret.status !== 'inspected' && !(ret.status === 'approved' && ret.reason === 'missing_item')) return false;
       const order = refundableOrders.find((candidate) => candidate.orderId === ret.orderId);
       if (!order || order.remainingRefundable <= 0) return false;
-      const quantityField = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
-      const verifiedCap = Math.min(ret.estimatedRefundAmount, ret.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0));
+      const verifiedCap = getReturnVerifiedCap(ret);
       const committed = refunds.filter((refund) => refund.returnId === ret.id && refund.status !== 'failed').reduce((sum, refund) => sum + refund.amount, 0);
       return Math.min(order.remainingRefundable, verifiedCap - committed) > 0;
     }),
@@ -161,11 +171,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   );
   const selectedReturnBalance = useMemo(() => {
     if (!selectedReturnSummary) return null;
-    const quantityField = selectedReturnSummary.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
-    const verifiedCap = Math.min(
-      selectedReturnSummary.estimatedRefundAmount,
-      selectedReturnSummary.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0)
-    );
+    const verifiedCap = getReturnVerifiedCap(selectedReturnSummary);
     const committed = refunds
       .filter((refund) => refund.returnId === selectedReturnSummary.id && refund.status !== 'failed')
       .reduce((sum, refund) => sum + refund.amount, 0);
@@ -196,11 +202,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
             ? 'manual_cod'
             : 'manual_bank'
       );
-      const quantityField = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
-      const verifiedCap = Math.min(
-        ret.estimatedRefundAmount,
-        ret.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0)
-      );
+      const verifiedCap = getReturnVerifiedCap(ret);
       const alreadyCommitted = refunds
         .filter((refund) => refund.returnId === ret.id && refund.status !== 'failed')
         .reduce((sum, refund) => sum + refund.amount, 0);
@@ -262,11 +264,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       setMethod(canRazorpay ? 'razorpay' : ord.paymentMethod === 'COD' ? 'manual_cod' : 'manual_bank');
       let suggested = ord.remainingRefundable;
       if (matchedReturn) {
-        const quantityField = matchedReturn.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
-        const verifiedCap = Math.min(
-          matchedReturn.estimatedRefundAmount,
-          matchedReturn.items.reduce((sum, item) => sum + item.unitPrice * item[quantityField], 0)
-        );
+        const verifiedCap = getReturnVerifiedCap(matchedReturn);
         const committed = refunds
           .filter((rf) => rf.returnId === matchedReturn.id && rf.status !== 'failed')
           .reduce((sum, rf) => sum + rf.amount, 0);
@@ -722,7 +720,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                             Reconcile Status
                           </button>
                         )}
-                        {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'failed') && (
+                        {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'processing' || r.status === 'failed') && (
                           <button
                             type="button"
                             disabled={updatingRefundId === r.id}
@@ -733,7 +731,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                             Complete Payout
                           </button>
                         )}
-                        {r.method !== 'razorpay' && r.status === 'pending' && (
+                        {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'processing') && (
                           <button
                             type="button"
                             disabled={updatingRefundId === r.id}
@@ -853,14 +851,15 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                       const matched = eligibleReturns.find((r) => r.id === nextId);
                       if (!matched && selectedOrderSummary) setAmountInput(String(selectedOrderSummary.remainingRefundable));
                       if (matched && selectedOrderSummary) {
+                        const verifiedCap = getReturnVerifiedCap(matched);
+                        const committed = refunds
+                          .filter((refund) => refund.returnId === matched.id && refund.status !== 'failed')
+                          .reduce((sum, refund) => sum + refund.amount, 0);
                         const amountCap = Math.min(
-                          matched.estimatedRefundAmount,
                           selectedOrderSummary.remainingRefundable,
-                          Math.max(0, Math.min(matched.estimatedRefundAmount, matched.items.reduce((sum, item) => sum + item.unitPrice * (matched.reason === 'missing_item' ? item.requestedQuantity : item.receivedQuantity), 0)) - refunds.filter((refund) => refund.returnId === matched.id && refund.status !== 'failed').reduce((sum, refund) => sum + refund.amount, 0))
+                          Math.max(0, Math.round((verifiedCap - committed) * 100) / 100)
                         );
-                        setAmountInput(
-                          String(amountCap)
-                        );
+                        setAmountInput(String(amountCap));
                       }
                     }}
                     className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"

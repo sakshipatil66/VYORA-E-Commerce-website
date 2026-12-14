@@ -46,15 +46,20 @@ const humanize = (value: string) =>
   value.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 
 const verifiedRefundAmount = (ret: ReturnRequest) => {
+  if (typeof ret.verifiedRefundAmount === 'number') {
+    return Math.max(0, ret.verifiedRefundAmount);
+  }
   const canCalculate =
     ret.status === 'inspected' || ret.status === 'refunded' ||
     (ret.status === 'approved' && ret.reason === 'missing_item');
   if (!canCalculate) return null;
   const quantityKey = ret.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
-  const verifiedValue = ret.items.reduce(
-    (sum, item) => sum + item.unitPrice * item[quantityKey],
-    0
-  );
+  const requestedGross = ret.items.reduce((sum, item) => sum + item.unitPrice * item.requestedQuantity, 0);
+  const ratio = requestedGross > 0 ? Math.min(1, Math.max(0, ret.estimatedRefundAmount / requestedGross)) : 1;
+  const verifiedValue =
+    Math.round(
+      ret.items.reduce((sum, item) => sum + item.unitPrice * item[quantityKey], 0) * ratio * 100
+    ) / 100;
   return Math.max(0, Math.min(ret.estimatedRefundAmount, verifiedValue));
 };
 
@@ -714,7 +719,10 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
 
               <div className="space-y-3">
                 {selectedReturn.items.map((item) => {
-                  const canInspect = ['approved', 'in_transit', 'received', 'inspected'].includes(selectedReturn.status) && !item.restocked;
+                  const canInspect =
+                    ['approved', 'in_transit', 'received', 'inspected'].includes(selectedReturn.status) &&
+                    !item.restocked &&
+                    item.inspectionStatus !== 'inspected';
                   const draft = inspectionDraft[item.productId] || {
                     received: item.receivedQuantity,
                     restockable: item.restockableQuantity,
