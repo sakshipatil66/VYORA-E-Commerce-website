@@ -63,9 +63,22 @@ export const AuthModal: React.FC = () => {
           if (isAdminContext && !autoSelectedSetupRef.current) {
             autoSelectedSetupRef.current = true;
             setMode('admin_setup');
+            setPassword('');
+            setConfirmPassword('');
+            setSetupToken('');
+            setError('');
           }
         } else {
-          setMode((current) => (current === 'admin_setup' ? 'signin' : current));
+          setMode((current) => {
+            if (current === 'admin_setup') {
+              setPassword('');
+              setConfirmPassword('');
+              setSetupToken('');
+              setError('');
+              return 'signin';
+            }
+            return current;
+          });
         }
       })
       .catch((statusError: unknown) => {
@@ -209,8 +222,8 @@ export const AuthModal: React.FC = () => {
         setError('Enter a valid 10–15 digit phone number or leave it blank.');
         return;
       }
-      if (password.length < 12) {
-        setError('Super Admin password must be at least 12 characters.');
+      if (password.length < 10) {
+        setError('Super Admin password must be at least 10 characters.');
         return;
       }
       if (password !== confirmPassword) {
@@ -326,7 +339,7 @@ export const AuthModal: React.FC = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-7">
+        <form key={mode} onSubmit={handleSubmit} noValidate className="space-y-4 p-7">
           {setupStatusError && mode !== 'admin_setup' && (
             <div role="status" aria-live="polite" className="rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-3 text-xs text-[#4A0E17]">
               <div className="flex items-start justify-between gap-3">
@@ -376,6 +389,8 @@ export const AuthModal: React.FC = () => {
               <span className="relative block">
                 <UserRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
+                  id={`auth-name-${mode}`}
+                  name="name"
                   type="text"
                   autoComplete="name"
                   value={name}
@@ -403,6 +418,8 @@ export const AuthModal: React.FC = () => {
                 ? <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 : <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />}
               <input
+                id={`auth-identity-${mode}`}
+                name={mode === 'admin_setup' ? 'admin-email' : 'username'}
                 type={mode === 'admin_setup' ? 'email' : 'text'}
                 autoComplete={mode === 'signin' || mode === 'forgot_password' ? 'username' : 'email'}
                 value={identity}
@@ -426,6 +443,8 @@ export const AuthModal: React.FC = () => {
               <span className="relative block">
                 <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
+                  id={`auth-phone-${mode}`}
+                  name="phone"
                   type="tel"
                   autoComplete="tel"
                   value={phone}
@@ -491,19 +510,20 @@ export const AuthModal: React.FC = () => {
                 <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
                   id="auth-password-input"
+                  name={mode === 'signin' ? 'current-password' : `new-password-${mode}`}
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={
                     mode === 'admin_setup'
-                      ? 'At least 12 characters'
+                      ? 'At least 10 characters'
                       : mode === 'signup' || mode === 'forgot_password'
                         ? 'At least 8 characters'
                         : 'Enter your password'
                   }
                   required
-                  minLength={mode === 'admin_setup' ? 12 : mode === 'signup' || mode === 'forgot_password' ? 8 : undefined}
+                  minLength={mode === 'admin_setup' ? 10 : mode === 'signup' || mode === 'forgot_password' ? 8 : undefined}
                   className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
                 <button
@@ -526,13 +546,15 @@ export const AuthModal: React.FC = () => {
               <span className="relative block">
                 <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
+                  id={`auth-confirm-password-${mode}`}
+                  name="confirm-new-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   placeholder={mode === 'forgot_password' ? 'Re-enter your new password' : 'Re-enter your Super Admin password'}
                   required
-                  minLength={mode === 'admin_setup' ? 12 : 8}
+                  minLength={mode === 'admin_setup' ? 10 : 8}
                   className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
@@ -545,6 +567,8 @@ export const AuthModal: React.FC = () => {
               <span className="relative block">
                 <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
+                  id={`auth-setup-token-${mode}`}
+                  name="setup-token"
                   type="password"
                   autoComplete="off"
                   value={setupToken}

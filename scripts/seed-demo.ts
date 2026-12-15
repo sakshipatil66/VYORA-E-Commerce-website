@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { openConfiguredDatabase } from '../src/db/connect';
 import { ensurePostgresSchema } from '../src/db/schema-postgres';
 import { ensureSqliteSchema } from '../src/db/schema-sqlite';
 import { seedCatalogDefaults } from '../src/db/seed-catalog';
 import { ORDERED_CATEGORIES } from '../src/data/categories';
-import type { DbExecutor } from '../src/db/types';
+import type { DbClient, DbExecutor } from '../src/db/types';
 import type { Product } from '../src/types';
 
 const scrypt = promisify(scryptCallback);
@@ -69,22 +70,31 @@ interface ProductRow {
 
 const DEMO_MARKER = { demoSeed: true, dataset: 'vyora_demo_v1' };
 
-async function main() {
-  const args = new Set(process.argv.slice(2));
-  const withStaffRequested = args.has('--with-staff');
-  const forceMerge = args.has('--force-demo-merge');
+export interface SeedDemoOptions {
+  db: DbClient;
+  dialect: 'postgres' | 'sqlite';
+  targetDescription: string;
+  readEnv: (name: string) => string;
+  singleAdminMode?: boolean;
+  withStaffRequested?: boolean;
+  forceMerge?: boolean;
+  usesLegacyCms?: boolean;
+}
 
-  const { db, dialect, targetDescription, readEnv } = openConfiguredDatabase();
-  const singleAdminMode =
-    !withStaffRequested &&
-    (args.has('--no-staff') ||
-      args.has('--single-admin') ||
-      readEnv('VYORA_SINGLE_ADMIN') === '1' ||
-      readEnv('VYORA_NO_STAFF') === '1');
+export async function seedDemoDatabase(options: SeedDemoOptions) {
+  const {
+    db,
+    dialect,
+    targetDescription,
+    readEnv,
+    singleAdminMode = false,
+    withStaffRequested = false,
+    forceMerge = false
+  } = options;
   const projectRoot = resolve(import.meta.dirname, '..');
 
-  try {
-    let usesLegacyCms = false;
+  let usesLegacyCms = options.usesLegacyCms ?? false;
+  if (options.usesLegacyCms === undefined) {
     if (dialect === 'postgres') {
       await ensurePostgresSchema(db);
     } else {
@@ -92,6 +102,7 @@ async function main() {
       usesLegacyCms = sqliteSchema.usesLegacyCmsSettingsSchema;
     }
     await seedCatalogDefaults(db);
+  }
 
     const nonDemoCustomerRow = await db.get<{ count: number | string }>(
       "SELECT COUNT(*) AS count FROM users WHERE role = 'customer' AND id NOT LIKE 'cust-vy-%' AND id NOT LIKE 'qa-cust-%'"
@@ -1906,33 +1917,58 @@ async function main() {
       });
     });
 
-    console.info(
-      JSON.stringify(
-        {
-          ok: true,
-          dialect,
-          target: targetDescription,
-          customersSeeded: customers.length,
-          staffSeeded: shouldSeedStaff ? staffProfiles.length : 0,
-          adminBootstrapPending: !hasConfiguredPrimaryAdmin,
-          ordersSeeded: 14,
-          returnsSeeded: 7,
-          refundsSeeded: 5,
-          reviewsSeeded: 13,
-          note: !hasConfiguredPrimaryAdmin && !withStaffRequested
-            ? 'No admin accounts were created so first-run Super Admin bootstrap via /admin & ADMIN_SETUP_TOKEN remains unlocked. After creating your Super Admin, optionally run `npm run db:seed:demo -- --with-staff` to add the 5 sample RBAC department staff accounts.'
-            : 'Demo dataset and RBAC staff profiles synchronized cleanly.'
-        },
-        null,
-        2
-      )
-    );
+    const summary = {
+      ok: true,
+      dialect,
+      target: targetDescription,
+      customersSeeded: customers.length,
+      staffSeeded: shouldSeedStaff ? staffProfiles.length : 0,
+      adminBootstrapPending: !hasConfiguredPrimaryAdmin,
+      ordersSeeded: 14,
+      returnsSeeded: 7,
+      refundsSeeded: 5,
+      reviewsSeeded: 13,
+      note: !hasConfiguredPrimaryAdmin && !withStaffRequested
+        ? 'No admin accounts were created so first-run Super Admin bootstrap via /admin & ADMIN_SETUP_TOKEN remains unlocked. After creating your Super Admin, optionally run `npm run db:seed:demo -- --with-staff` to add the 5 sample RBAC department staff accounts.'
+        : 'Demo dataset and RBAC staff profiles synchronized cleanly.'
+    };
+    console.info(JSON.stringify(summary, null, 2));
+    return summary;
+}
+
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  const withStaffRequested = args.has('--with-staff');
+  const forceMerge = args.has('--force-demo-merge');
+  const { db, dialect, targetDescription, readEnv } = openConfiguredDatabase();
+  const singleAdminMode =
+    !withStaffRequested &&
+    (args.has('--no-staff') ||
+      args.has('--single-admin') ||
+      readEnv('VYORA_SINGLE_ADMIN') === '1' ||
+      readEnv('VYORA_NO_STAFF') === '1');
+  try {
+    await seedDemoDatabase({
+      db,
+      dialect,
+      targetDescription,
+      readEnv,
+      singleAdminMode,
+      withStaffRequested,
+      forceMerge
+    });
   } finally {
     await db.close();
   }
 }
 
-main().catch((error) => {
-  console.error('[db:seed:demo] Failed:', error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+const isCliEntry =
+  Boolean(process.argv[1]) &&
+  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+
+if (isCliEntry) {
+  main().catch((error) => {
+    console.error('[db:seed:demo] Failed:', error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

@@ -394,7 +394,7 @@ test('RAZORPAY_MODE guards and production DATABASE_PATH fail-closed startup chec
     assert.notEqual(liveInTest.status, 0);
     assert.match(liveInTest.stderr, /RAZORPAY_MODE=live cannot be used when VYORA_TEST_MODE=1/);
 
-    // 3. NODE_ENV=production without DATABASE_PATH fails closed on startup
+    // 3. NODE_ENV=production with ephemeral /tmp/vyora DATABASE_PATH fails closed on startup
     const missingProdDb = spawnSync(process.execPath, [tsxCli, 'server.ts'], {
       cwd: projectRoot,
       env: {
@@ -402,13 +402,14 @@ test('RAZORPAY_MODE guards and production DATABASE_PATH fail-closed startup chec
         NODE_OPTIONS: nodeOpts,
         NODE_ENV: 'production',
         VYORA_TEST_MODE: '',
-        DATABASE_PATH: ''
+        DATABASE_URL: '',
+        DATABASE_PATH: '/tmp/vyora/vyora.sqlite'
       },
       encoding: 'utf8',
       timeout: 8000
     });
     assert.notEqual(missingProdDb.status, 0);
-    assert.match(missingProdDb.stderr, /Refusing to start in production without DATABASE_PATH/);
+    assert.match(missingProdDb.stderr, /Refusing to start in production with ephemeral \/tmp\/vyora SQLite storage/);
   } finally {
     if (existsSync(qaPreload)) rmSync(qaPreload, { force: true });
   }

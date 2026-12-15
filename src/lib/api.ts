@@ -254,28 +254,53 @@ const uploadMediaFile = (path: string, file: File, onProgress?: (progress: numbe
   xhr.send(file);
 });
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-  const requestToken = getSessionToken();
-  const response = await fetch(`/api${path}`, {
-    ...init,
-    credentials: 'same-origin',
-    headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {}),
-      ...init.headers
+  const method = (init.method || 'GET').toUpperCase();
+  const canRetry = method === 'GET';
+  const maxAttempts = canRetry ? 3 : 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const requestToken = getSessionToken();
+    let response: Response;
+    try {
+      response = await fetch(`/api${path}`, {
+        ...init,
+        credentials: 'same-origin',
+        headers: {
+          ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {}),
+          ...init.headers
+        }
+      });
+    } catch (networkError) {
+      if (attempt < maxAttempts) {
+        await sleep(1200 * attempt);
+        continue;
+      }
+      throw networkError;
     }
-  });
-  const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
-  if (!response.ok) {
-    if (response.status === 401) {
-      clearSessionToken(requestToken);
+
+    if (canRetry && [502, 503, 504].includes(response.status) && attempt < maxAttempts) {
+      await sleep(1200 * attempt);
+      continue;
     }
-    throw new Error(payload.error || `Request failed (${response.status})`);
+
+    const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearSessionToken(requestToken);
+      }
+      throw new Error(payload.error || `Request failed (${response.status})`);
+    }
+    if (typeof payload.sessionToken === 'string' && payload.sessionToken) {
+      setSessionToken(payload.sessionToken);
+    }
+    return payload;
   }
-  if (typeof payload.sessionToken === 'string' && payload.sessionToken) {
-    setSessionToken(payload.sessionToken);
-  }
-  return payload;
+
+  throw new Error('Request failed');
 };
 
 const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });

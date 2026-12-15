@@ -15,6 +15,7 @@ import { createSqliteAdapter } from './src/db/sqlite-adapter';
 import { ensurePostgresSchema } from './src/db/schema-postgres';
 import { ensureSqliteSchema } from './src/db/schema-sqlite';
 import { seedCatalogDefaults } from './src/db/seed-catalog';
+import { seedDemoDatabase } from './scripts/seed-demo';
 import { INITIAL_PRODUCTS } from './src/data/products';
 import { findLocationByCityOrState } from './src/data/locations';
 import {
@@ -211,7 +212,7 @@ if (!usePostgres) {
     throw new Error('Production mode cannot open an isolated test database.');
   }
   if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-    throw new Error('Refusing to start in production without DATABASE_PATH. Configure a persistent .sqlite database path.');
+    console.warn('[startup] DATABASE_URL and DATABASE_PATH are not set; using local SQLite fallback at', databasePath);
   }
   const ephemeralVyoraTmpDir = `${resolve('/tmp', 'vyora')}${sep}`;
   if (
@@ -3912,7 +3913,7 @@ app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => 
   if (name.length < 2 || name.length > 100) fail(400, 'Enter your full name (2–100 characters).');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) fail(400, 'Enter a valid administrator email address.');
   if (phone && !/^\d{10,15}$/.test(phone)) fail(400, 'Enter a valid phone number.');
-  if (password.length < 12 || password.length > 1024) fail(400, 'Super Admin password must be between 12 and 1024 characters.');
+  if (password.length < 10 || password.length > 1024) fail(400, 'Super Admin password must be between 10 and 1024 characters.');
 
   if (configuredAdminEmail && email !== configuredAdminEmail) {
     fail(403, 'Super Admin initialization is restricted to the configured ADMIN_EMAIL.');
@@ -9881,9 +9882,86 @@ app.use((error: ApiError, _req: Request, res: Response, _next: NextFunction) => 
   });
 });
 
+const bootstrapRenderDemoAndAdmin = async (): Promise<void> => {
+  if (testDatabaseMode) return;
+
+  const initialAdminPassword = environmentValue('ADMIN_INITIAL_PASSWORD') || environmentValue('ADMIN_PASSWORD');
+  if (configuredAdminEmail && initialAdminPassword) {
+    const activeAdmins = await countConfiguredAdmins();
+    if (activeAdmins === 0) {
+      const existingUser = await database.get<{ id: string }>(
+        `SELECT id FROM users WHERE ${eqNoCase('email')}`,
+        configuredAdminEmail
+      );
+      const nowIso = new Date().toISOString();
+      const permissionsJson = JSON.stringify(rolePermissionDefaults.super_admin);
+      const hash = await passwordHash(initialAdminPassword);
+      const adminName = environmentValue('ADMIN_NAME') || 'Sakshi Patil';
+
+      await database.transaction(async (tx) => {
+        if (existingUser) {
+          await tx.run(
+            `UPDATE users
+             SET role = 'admin',
+                 staff_role = 'super_admin',
+                 permissions_json = ?,
+                 password_hash = ?,
+                 is_active = 1,
+                 updated_at = ?
+             WHERE id = ?`,
+            permissionsJson,
+            hash,
+            nowIso,
+            existingUser.id
+          );
+        } else {
+          await tx.run(
+            `INSERT INTO users (
+              id, name, email, phone, password_hash, role, staff_role, permissions_json,
+              club_tier, addresses_json, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, '', ?, 'admin', 'super_admin', ?, 'Platinum', '[]', 1, ?, ?)`,
+            randomUUID(),
+            adminName,
+            configuredAdminEmail,
+            hash,
+            permissionsJson,
+            nowIso,
+            nowIso
+          );
+        }
+      });
+      console.info(`[startup] Initialized Super Admin account for ${configuredAdminEmail}`);
+    }
+  }
+
+  if (demoModeEnabled && environmentValue('VYORA_AUTO_SEED_DEMO') === '1') {
+    const orderRow = await database.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM orders');
+    const customerRow = await database.get<{ count: number | string }>(
+      "SELECT COUNT(*) AS count FROM users WHERE role = 'customer'"
+    );
+    const existingOrders = Number(orderRow?.count ?? 0);
+    const existingCustomers = Number(customerRow?.count ?? 0);
+    if (existingOrders === 0 && existingCustomers === 0) {
+      console.info('[startup] Empty database detected with VYORA_DEMO_MODE=1 and VYORA_AUTO_SEED_DEMO=1; seeding demo dataset...');
+      await seedDemoDatabase({
+        db: database,
+        dialect: isPostgres ? 'postgres' : 'sqlite',
+        targetDescription: isPostgres ? 'postgresql (DATABASE_URL)' : `sqlite (${databasePath})`,
+        readEnv: environmentValue,
+        singleAdminMode: true,
+        usesLegacyCms: usesLegacyCmsSettingsSchema
+      });
+    }
+  }
+};
+
 async function startServer() {
   await initializeDatabase();
-  if (testDatabaseMode) await seedDemoAdmin();
+  if (testDatabaseMode) {
+    await seedDemoAdmin();
+  } else {
+    await bootstrapRenderDemoAndAdmin();
+  }
   const httpServer = createServer(app);
   let viteServer: { close: () => Promise<void> } | null = null;
 

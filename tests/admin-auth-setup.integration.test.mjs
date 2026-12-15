@@ -160,7 +160,12 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     const dialog = page.locator('[role="dialog"][aria-labelledby="auth-title"]');
     await dialog.locator('input[autocomplete="name"]').fill('Vyora Store Owner');
     await dialog.locator('input[type="email"]').fill(ownerEmail);
-    await dialog.locator('input[placeholder="At least 12 characters"]').fill(ownerPassword);
+    await dialog.locator('input[placeholder="At least 10 characters"]').fill(ownerPassword);
+    await dialog.locator('input[placeholder="Re-enter your Super Admin password"]').fill('MismatchPass1');
+    await dialog.locator('button[type="submit"]').click();
+    await dialog.locator('[role="alert"]').waitFor({ timeout: 4000 });
+    assert.match(await dialog.locator('[role="alert"]').textContent(), /do not match/i);
+
     await dialog.locator('input[placeholder="Re-enter your Super Admin password"]').fill(ownerPassword);
     await dialog.locator('button[type="submit"]').click();
 

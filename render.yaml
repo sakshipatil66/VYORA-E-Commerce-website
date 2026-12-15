@@ -3,7 +3,7 @@ services:
     name: vyora-api
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm install && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
@@ -19,7 +19,13 @@ services:
         value: lax
       - key: VYORA_DEMO_MODE
         value: "1"
+      - key: VYORA_AUTO_SEED_DEMO
+        value: "1"
       - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: DEMO_CUSTOMER_PASSWORD
         sync: false
       - key: ADMIN_SETUP_TOKEN
         sync: false
