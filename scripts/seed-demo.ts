@@ -627,7 +627,7 @@ async function main() {
           user: customers[1],
           status: 'delivered',
           paymentMethod: 'COD',
-          paymentStatus: 'Pending COD',
+          paymentStatus: 'Paid',
           couponCode: 'FESTIVE20',
           discountAmount: 2400,
           daysAgo: 8,
@@ -780,7 +780,7 @@ async function main() {
           user: customers[5],
           status: 'delivered',
           paymentMethod: 'Card',
-          paymentStatus: 'Paid',
+          paymentStatus: 'Refunded',
           discountAmount: 0,
           daysAgo: 41,
           items: [{ ...prodMeta(p2), quantity: 1 }],
@@ -794,7 +794,7 @@ async function main() {
           user: customers[0],
           status: 'delivered',
           paymentMethod: 'UPI',
-          paymentStatus: 'Paid',
+          paymentStatus: 'Partially Refunded',
           couponCode: 'VYORA10',
           discountAmount: 500,
           daysAgo: 74,
@@ -810,6 +810,12 @@ async function main() {
       ];
 
       const couponUsageTotals = new Map<string, number>();
+      const couponApplicableCategoriesByCode: Record<string, string[]> = {
+        FESTIVE20: ['fashion', 'jewellery'],
+        SILK750: ['fashion', 'jewellery', 'home']
+      };
+      const settled8901 = prodMeta(p2).unitPrice;
+      const processing8902 = Math.min(750, prodMeta(p6).unitPrice);
 
       for (const ord of demoOrders) {
         const createdAt = isoDaysAgo(ord.daysAgo, 11);
@@ -824,9 +830,28 @@ async function main() {
             : isoDaysAgo(Math.max(-3, ord.daysAgo - 3)).slice(0, 10);
 
         const isPrepaidMethod = ord.paymentMethod !== 'COD';
+        const isCollectedPayment = ['Paid', 'Partially Refunded', 'Refunded'].includes(ord.paymentStatus);
         const simOrderRef = ord.id.replace(/[^A-Za-z0-9]/g, '');
         const simRazorpayOrderId = isPrepaidMethod ? `order_sim_vy_${simOrderRef}` : undefined;
-        const simPaymentId = isPrepaidMethod && ord.paymentStatus === 'Paid' ? `pay_sim_vy_${simOrderRef}` : undefined;
+        const simPaymentId = isPrepaidMethod && isCollectedPayment ? `pay_sim_vy_${simOrderRef}` : undefined;
+        const couponCategories = ord.couponCode ? couponApplicableCategoriesByCode[ord.couponCode] : undefined;
+
+        const orderRefundedAmount =
+          ord.id === 'VY-2026-8901'
+            ? Math.min(totalAmount, settled8901)
+            : ord.id === 'VY-2026-8902'
+              ? 500
+              : 0;
+        const orderCommittedRefund =
+          ord.id === 'VY-2026-8901'
+            ? Math.min(totalAmount, settled8901)
+            : ord.id === 'VY-2026-8902'
+              ? Math.round((500 + processing8902) * 100) / 100
+              : 0;
+        const orderRemainingRefundable = Math.max(
+          0,
+          Math.round((totalAmount - orderCommittedRefund) * 100) / 100
+        );
 
         const orderObj = {
           id: ord.id,
@@ -838,6 +863,7 @@ async function main() {
           items: ord.items.map((item) => ({
             productId: item.productId,
             name: item.product.name,
+            category: item.product.category,
             price: item.unitPrice,
             quantity: item.quantity,
             ...(item.selectedSize ? { size: item.selectedSize } : {}),
@@ -848,8 +874,13 @@ async function main() {
           discount: 0,
           couponApplied: ord.couponCode || undefined,
           couponDiscount,
+          ...(couponCategories ? { couponApplicableCategories: couponCategories } : {}),
           deliveryFee: 0,
           giftWrap: ord.items.length > 1,
+          total: totalAmount,
+          ...(orderRefundedAmount > 0 ? { refundedAmount: orderRefundedAmount } : {}),
+          ...(orderCommittedRefund > 0 ? { committedRefundAmount: orderCommittedRefund } : {}),
+          ...(orderCommittedRefund > 0 ? { remainingRefundable: orderRemainingRefundable } : {}),
           status: ord.status,
           paymentMethod: ord.paymentMethod,
           paymentStatus: ord.paymentStatus,
@@ -897,7 +928,7 @@ async function main() {
         );
 
         if (isPrepaidMethod && simRazorpayOrderId) {
-          const intentStatus = ord.paymentStatus === 'Paid' ? 'completed' : 'pending_confirmation';
+          const intentStatus = isCollectedPayment ? 'completed' : 'pending_confirmation';
           await tx.run(
             `INSERT INTO payment_intents (
               razorpay_order_id, user_id, amount_paise, data_json, status, order_id, payment_id,
