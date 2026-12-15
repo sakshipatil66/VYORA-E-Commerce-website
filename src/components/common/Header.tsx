@@ -116,6 +116,20 @@ export const Header: React.FC = () => {
     }
   };
 
+  const handleAdminLoginClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    if (typeof window !== 'undefined' && window.location.pathname !== '/admin/login') {
+      window.history.pushState({}, '', '/admin/login');
+    }
+    setActivePage('admin_login');
+    setIsDropdownOpen(false);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNavClick = (page: string, category?: CategoryId, subCategory?: string | null) => {
     if (category) {
       openCategoryPage(category, subCategory ?? null);
@@ -394,15 +408,26 @@ export const Header: React.FC = () => {
               </span>
             </button>
           ) : (
-            <button
-              onClick={() => {
-                setAuthReturnPage(null);
-                setIsAuthModalOpen(true);
-              }}
-              className="py-2 px-3.5 text-xs font-semibold text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
-            >
-              Sign In
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthReturnPage(null);
+                  setIsAuthModalOpen(true);
+                }}
+                className="py-2 px-3 sm:px-3.5 text-xs font-semibold text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
+              >
+                Customer Login
+              </button>
+              <a
+                href="/admin/login"
+                onClick={handleAdminLoginClick}
+                className="hidden sm:inline-flex items-center gap-1.5 py-2 px-3 text-xs font-semibold text-[#4A0E17] bg-white hover:bg-[#F3ECE7] border border-[#DFD2C5] rounded-full transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#7A1438]" />
+                <span>Admin Login</span>
+              </a>
+            </div>
           )}
 
           {currentUser?.role === 'admin' && (
@@ -648,6 +673,29 @@ export const Header: React.FC = () => {
             >
               Authenticity & Returns Guide
             </button>
+            {!currentUser && (
+              <div className="pt-2 mt-1 border-t border-[#EADFD7] flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setAuthReturnPage(null);
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="flex-1 py-2.5 px-3 rounded-lg bg-[#4A0E17] text-white text-xs font-semibold text-center cursor-pointer"
+                >
+                  Customer Login
+                </button>
+                <a
+                  href="/admin/login"
+                  onClick={handleAdminLoginClick}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-white border border-[#DFD2C5] text-[#4A0E17] text-xs font-semibold"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#7A1438]" />
+                  <span>Admin Login</span>
+                </a>
+              </div>
+            )}
             {currentUser?.role === 'admin' && (
               <button
                 onClick={() => handleNavClick('admin')}

@@ -451,6 +451,30 @@ export const CustomerAuthGate: React.FC = () => {
               <p className="text-center text-[11px] leading-relaxed text-neutral-400">
                 Protected by a secure server-side session. Customer self-registration provisions standard patron permissions only.
               </p>
+
+              <div className="border-t border-[#EBE4DD] pt-4 flex items-center justify-between gap-3 text-xs text-neutral-600">
+                <span>Store administrator?</span>
+                <a
+                  href="/admin/login"
+                  data-testid="customer-gate-admin-login"
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                      return;
+                    }
+                    event.preventDefault();
+                    if (typeof window !== 'undefined' && window.location.pathname !== '/admin/login') {
+                      window.history.pushState({}, '', '/admin/login');
+                    }
+                    setAuthReturnPage(null);
+                    setActivePage('admin_login');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD2C5] bg-white px-3.5 py-1.5 font-semibold text-[#4A0E17] transition hover:border-[#7A1438] hover:bg-[#F3ECE7]"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#7A1438]" />
+                  <span>Admin Login</span>
+                </a>
+              </div>
             </form>
           </div>
         </section>

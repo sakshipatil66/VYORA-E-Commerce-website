@@ -94,7 +94,6 @@ const SLIDES: Slide[] = [
 
 export const HeroCarousel: React.FC = () => {
   const [current, setCurrent] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
   const [campaigns, setCampaigns] = useState<HomeBanner[]>([]);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
 
@@ -117,12 +116,12 @@ export const HeroCarousel: React.FC = () => {
     : SLIDES;
 
   useEffect(() => {
-    if (isPaused) return;
-    const timer = setInterval(() => {
+    if (slides.length <= 1) return;
+    const timer = window.setInterval(() => {
       setCurrent((prev) => (prev + 1) % slides.length);
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [isPaused, slides.length]);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [slides.length]);
 
   const slide = slides[current % slides.length];
 
@@ -134,11 +133,7 @@ export const HeroCarousel: React.FC = () => {
   };
 
   return (
-    <section
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      className="relative overflow-hidden bg-[#22050B]"
-    >
+    <section className="relative overflow-hidden bg-[#22050B]">
       {/* Main Hero Canvas */}
       <div className="relative min-h-[540px] sm:min-h-[600px] lg:min-h-[640px] flex items-center">
         {/* Crossfading Background Photography */}
