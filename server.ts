@@ -199,689 +199,763 @@ if (existsSync(resolvedDatabasePath) && statSync(resolvedDatabasePath).isDirecto
 }
 mkdirSync(dirname(databasePath), { recursive: true });
 
-const database = new DatabaseSync(databasePath);
-database.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA synchronous = NORMAL;
-  PRAGMA busy_timeout = 5000;
-  PRAGMA foreign_keys = ON;
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-    phone TEXT NOT NULL DEFAULT '',
-    password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'customer',
-    club_tier TEXT NOT NULL DEFAULT 'Silver',
-    club_points INTEGER NOT NULL DEFAULT 0,
-    addresses_json TEXT NOT NULL DEFAULT '[]',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS products (
-    id TEXT PRIMARY KEY,
-    category TEXT NOT NULL,
-    name TEXT NOT NULL,
-    price REAL NOT NULL,
-    stock INTEGER NOT NULL,
-    data_json TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS categories (
-    id TEXT PRIMARY KEY COLLATE NOCASE,
-    label TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    image TEXT NOT NULL DEFAULT ''
-  );
-  CREATE TABLE IF NOT EXISTS coupons (
-    code TEXT PRIMARY KEY COLLATE NOCASE,
-    data_json TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS cart_items (
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    item_id TEXT NOT NULL,
-    product_id TEXT NOT NULL REFERENCES products(id),
-    quantity INTEGER NOT NULL CHECK(quantity > 0),
-    selected_size TEXT,
-    selected_color TEXT,
-    PRIMARY KEY (user_id, item_id)
-  );
-  CREATE TABLE IF NOT EXISTS wishlists (
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, product_id)
-  );
-  CREATE TABLE IF NOT EXISTS orders (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id),
-    status TEXT NOT NULL,
-    data_json TEXT NOT NULL,
-    idempotency_key TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS payment_intents (
-    razorpay_order_id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id),
-    amount_paise INTEGER NOT NULL,
-    data_json TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    order_id TEXT,
-    payment_id TEXT
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique ON users(phone) WHERE phone <> '';
-  CREATE TABLE IF NOT EXISTS password_reset_tokens (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash TEXT NOT NULL,
-    expires_at INTEGER NOT NULL,
-    used_at TEXT,
-    created_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, created_at DESC);
-`);
-const ensurePaymentIntentColumn = (name: string, definition: string) => {
-  const columns = database.prepare('PRAGMA table_info(payment_intents)').all() as { name: string }[];
-  if (!columns.some((column) => column.name === name)) {
-    database.exec(`ALTER TABLE payment_intents ADD COLUMN ${name} ${definition}`);
-  }
+const rawPoolMax = Number(environmentValue('DATABASE_POOL_MAX'));
+const database: DbClient = usePostgres
+  ? createPostgresAdapter({
+      connectionString: requestedDatabaseUrl,
+      sslMode: requestedSslMode || undefined,
+      poolMax: Number.isInteger(rawPoolMax) && rawPoolMax >= 1 ? rawPoolMax : undefined
+    })
+  : createSqliteAdapter({ databasePath });
+
+const isPostgres = database.dialect === 'postgres';
+const eqNoCase = (column: string): string =>
+  isPostgres ? `LOWER(${column}) = LOWER(?)` : `${column} = ? COLLATE NOCASE`;
+const orderNoCase = (column: string): string =>
+  isPostgres ? `LOWER(${column})` : `${column} COLLATE NOCASE`;
+const rowidCol = (alias?: string): string => {
+  const col = isPostgres ? 'seq' : 'rowid';
+  return alias ? `${alias}.${col}` : col;
 };
-ensurePaymentIntentColumn('payment_id', 'TEXT');
-ensurePaymentIntentColumn('is_simulated', 'INTEGER NOT NULL DEFAULT 0');
-ensurePaymentIntentColumn('provider_mode', "TEXT NOT NULL DEFAULT ''");
-ensurePaymentIntentColumn('payment_method', "TEXT NOT NULL DEFAULT ''");
-ensurePaymentIntentColumn('failure_reason', "TEXT NOT NULL DEFAULT ''");
-ensurePaymentIntentColumn('created_at', 'TEXT');
-ensurePaymentIntentColumn('updated_at', 'TEXT');
-const orderColumns = database.prepare('PRAGMA table_info(orders)').all() as { name: string }[];
-if (!orderColumns.some((column) => column.name === 'idempotency_key')) {
-  database.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT');
-}
-database.exec('CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key_unique ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
-
-// Phase 3: Idempotent product columns & inventory_logs schema migrations
-database.exec(`
-  CREATE TABLE IF NOT EXISTS inventory_logs (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL,
-    sku TEXT NOT NULL DEFAULT '',
-    product_name TEXT NOT NULL,
-    previous_quantity INTEGER NOT NULL,
-    adjusted_quantity INTEGER NOT NULL,
-    new_quantity INTEGER NOT NULL,
-    reason TEXT NOT NULL,
-    note TEXT NOT NULL DEFAULT '',
-    admin_id TEXT NOT NULL DEFAULT '',
-    admin_name TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+const likeOp = (): string => (isPostgres ? 'ILIKE' : 'LIKE');
+const utcNowSqlExpr = (): string =>
+  isPostgres
+    ? "to_char(timezone('UTC', CURRENT_TIMESTAMP), 'YYYY-MM-DD HH24:MI:SS')"
+    : 'CURRENT_TIMESTAMP';
+const thirtyDaysAgoExpr = (): string =>
+  isPostgres
+    ? "to_char(timezone('UTC', CURRENT_TIMESTAMP - INTERVAL '30 days'), 'YYYY-MM-DD HH24:MI:SS')"
+    : "datetime('now','-30 days')";
+const isUniqueViolationError = (error: unknown): boolean => {
+  const err = error as { code?: string; message?: string };
+  const code = typeof err?.code === 'string' ? err.code : '';
+  const msg = typeof err?.message === 'string' ? err.message : '';
+  return (
+    code === '23505' ||
+    code === 'SQLITE_CONSTRAINT_UNIQUE' ||
+    code === 'SQLITE_CONSTRAINT_PRIMARYKEY' ||
+    msg.includes('UNIQUE') ||
+    msg.includes('PRIMARY KEY') ||
+    msg.toLowerCase().includes('duplicate key value')
   );
-  CREATE INDEX IF NOT EXISTS idx_inventory_logs_created_at ON inventory_logs(created_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_inventory_logs_product_id ON inventory_logs(product_id);
-`);
+};
 
-const productColumns = database.prepare('PRAGMA table_info(products)').all() as { name: string }[];
-if (!productColumns.some((column) => column.name === 'sku')) {
-  database.exec('ALTER TABLE products ADD COLUMN sku TEXT');
-}
-if (!productColumns.some((column) => column.name === 'is_active')) {
-  database.exec('ALTER TABLE products ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-}
-if (!productColumns.some((column) => column.name === 'low_stock_threshold')) {
-  database.exec('ALTER TABLE products ADD COLUMN low_stock_threshold INTEGER NOT NULL DEFAULT 10');
-}
-if (!productColumns.some((column) => column.name === 'updated_at')) {
-  database.exec("ALTER TABLE products ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-}
-
-const initialProductCount = database.prepare('SELECT COUNT(*) AS count FROM products').get() as { count: number };
-if (initialProductCount.count === 0) {
-  const nowIso = new Date().toISOString();
-  const insertProduct = database.prepare(
-    'INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  );
-  for (const product of INITIAL_PRODUCTS) {
-    const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
-    const enriched: Product = {
-      ...product,
-      sku,
-      isActive: true,
-      lowStockThreshold: 10,
-      updatedAt: nowIso
-    };
-    insertProduct.run(
-      product.id,
-      product.category,
-      product.name,
-      product.discountPrice,
-      product.stockQuantity,
-      sku,
-      1,
-      10,
-      nowIso,
-      JSON.stringify(enriched)
-    );
-  }
-}
-
-const insertMissingMensProduct = database.prepare(
-  'INSERT OR IGNORE INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-);
-for (const product of INITIAL_PRODUCTS.filter(({ id }) => id.startsWith('vyo-men-'))) {
-  const nowIso = new Date().toISOString();
-  const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
-  const enriched: Product = {
-    ...product,
-    sku,
-    isActive: true,
-    lowStockThreshold: 10,
-    updatedAt: nowIso
-  };
-  insertMissingMensProduct.run(
-    product.id,
-    product.category,
-    product.name,
-    product.discountPrice,
-    product.stockQuantity,
-    sku,
-    1,
-    10,
-    nowIso,
-    JSON.stringify(enriched)
-  );
-}
-
-// Backfill SKUs, visibility, thresholds & updated_at cleanly for existing products
-(() => {
-  const rows = database.prepare(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY rowid ASC'
-  ).all() as {
-    id: string;
-    stock: number;
-    sku: string | null;
-    is_active: number | null;
-    low_stock_threshold: number | null;
-    updated_at: string | null;
-    data_json: string;
-  }[];
-  const usedSkus = new Set<string>(
-    rows.map((r) => (r.sku || '').trim().toUpperCase()).filter(Boolean)
-  );
-  const needsMigration = rows.some(
-    (r) => !r.sku || !r.sku.trim() || !r.updated_at || !r.updated_at.trim()
-  );
-  if (needsMigration) {
-    const nowIso = new Date().toISOString();
-    const updateStmt = database.prepare(
-      'UPDATE products SET sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?'
-    );
-    database.exec('BEGIN IMMEDIATE');
-    try {
-      for (const row of rows) {
-        const parsed = JSON.parse(row.data_json) as Product;
-        let sku = (row.sku || parsed.sku || '').trim().toUpperCase();
-        if (!sku) {
-          const base = `VY-${row.id.replace(/^vyo-/i, '').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase() || 'ITEM'}`;
-          sku = base.slice(0, 36);
-          let suffix = 2;
-          while (usedSkus.has(sku)) {
-            sku = `${base.slice(0, 32)}-${suffix}`;
-            suffix += 1;
-          }
-          usedSkus.add(sku);
-        }
-        const isActive = row.is_active === null || row.is_active === undefined ? true : row.is_active !== 0;
-        const threshold =
-          row.low_stock_threshold !== null && row.low_stock_threshold !== undefined
-            ? row.low_stock_threshold
-            : 10;
-        const updatedAt = row.updated_at && row.updated_at.trim()
-          ? row.updated_at.trim()
-          : parsed.updatedAt || nowIso;
-        const nextProduct: Product = {
-          ...parsed,
-          sku,
-          isActive,
-          lowStockThreshold: threshold,
-          stockQuantity: row.stock,
-          inStock: row.stock > 0,
-          updatedAt
-        };
-        updateStmt.run(sku, isActive ? 1 : 0, threshold, updatedAt, JSON.stringify(nextProduct), row.id);
-      }
-      database.exec('COMMIT');
-    } catch (error) {
-      database.exec('ROLLBACK');
-      throw error;
-    }
-  }
-})();
-
-database.exec('CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique ON products(sku COLLATE NOCASE) WHERE sku IS NOT NULL AND sku <> \'\'');
-
-// Phase 4: Idempotent users, coupons & coupon_usages migrations
-database.exec(`
-  CREATE TABLE IF NOT EXISTS coupon_usages (
-    id TEXT PRIMARY KEY,
-    coupon_code TEXT NOT NULL COLLATE NOCASE,
-    order_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    customer_name TEXT NOT NULL DEFAULT '',
-    customer_email TEXT NOT NULL DEFAULT '',
-    discount_amount REAL NOT NULL DEFAULT 0,
-    order_total REAL NOT NULL DEFAULT 0,
-    used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_coupon_usages_code ON coupon_usages(coupon_code COLLATE NOCASE);
-  CREATE INDEX IF NOT EXISTS idx_coupon_usages_user ON coupon_usages(user_id);
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_usages_order_code ON coupon_usages(order_id, coupon_code COLLATE NOCASE);
-`);
-
-// Phase 5: Idempotent returns, return items, refund records & shipment history tables
-database.exec(`
-  CREATE TABLE IF NOT EXISTS return_requests (
-    id TEXT PRIMARY KEY,
-    order_id TEXT NOT NULL REFERENCES orders(id),
-    user_id TEXT NOT NULL REFERENCES users(id),
-    status TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    admin_notes TEXT NOT NULL DEFAULT '',
-    return_window_days INTEGER NOT NULL DEFAULT 7,
-    delivered_at TEXT,
-    eligible_until TEXT,
-    estimated_refund_amount REAL NOT NULL DEFAULT 0,
-    refunded_amount REAL NOT NULL DEFAULT 0,
-    timeline_json TEXT NOT NULL DEFAULT '[]',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    approved_at TEXT,
-    rejected_at TEXT,
-    received_at TEXT,
-    inspected_at TEXT,
-    refunded_at TEXT
-  );
-  CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id);
-  CREATE INDEX IF NOT EXISTS idx_return_requests_user ON return_requests(user_id);
-  CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status);
-
-  CREATE TABLE IF NOT EXISTS return_items (
-    id TEXT PRIMARY KEY,
-    return_id TEXT NOT NULL REFERENCES return_requests(id) ON DELETE CASCADE,
-    order_id TEXT NOT NULL REFERENCES orders(id),
-    product_id TEXT NOT NULL,
-    product_name TEXT NOT NULL,
-    sku TEXT NOT NULL DEFAULT '',
-    unit_price REAL NOT NULL DEFAULT 0,
-    ordered_quantity INTEGER NOT NULL,
-    requested_quantity INTEGER NOT NULL,
-    received_quantity INTEGER NOT NULL DEFAULT 0,
-    restockable_quantity INTEGER NOT NULL DEFAULT 0,
-    damaged_quantity INTEGER NOT NULL DEFAULT 0,
-    inspection_status TEXT NOT NULL DEFAULT 'pending_inspection',
-    restocked INTEGER NOT NULL DEFAULT 0,
-    restocked_at TEXT,
-    inspected_by TEXT NOT NULL DEFAULT ''
-  );
-  CREATE INDEX IF NOT EXISTS idx_return_items_return ON return_items(return_id);
-  CREATE INDEX IF NOT EXISTS idx_return_items_order ON return_items(order_id);
-
-  CREATE TABLE IF NOT EXISTS refund_records (
-    id TEXT PRIMARY KEY,
-    order_id TEXT NOT NULL REFERENCES orders(id),
-    return_id TEXT REFERENCES return_requests(id),
-    user_id TEXT NOT NULL REFERENCES users(id),
-    method TEXT NOT NULL,
-    status TEXT NOT NULL,
-    amount REAL NOT NULL,
-    currency TEXT NOT NULL DEFAULT 'INR',
-    payment_id TEXT NOT NULL DEFAULT '',
-    gateway_refund_id TEXT NOT NULL DEFAULT '',
-    gateway_status TEXT NOT NULL DEFAULT '',
-    reference_id TEXT NOT NULL DEFAULT '',
-    idempotency_key TEXT NOT NULL UNIQUE,
-    notes TEXT NOT NULL DEFAULT '',
-    processed_by TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    completed_at TEXT
-  );
-  CREATE INDEX IF NOT EXISTS idx_refund_records_order ON refund_records(order_id);
-  CREATE INDEX IF NOT EXISTS idx_refund_records_return ON refund_records(return_id);
-  CREATE INDEX IF NOT EXISTS idx_refund_records_status ON refund_records(status);
-
-  CREATE TABLE IF NOT EXISTS order_cancellation_requests (
-    id TEXT PRIMARY KEY,
-    order_id TEXT NOT NULL REFERENCES orders(id),
-    user_id TEXT NOT NULL REFERENCES users(id),
-    reason TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    admin_note TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_cancel_requests_user ON order_cancellation_requests(user_id, created_at DESC);
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_cancel_requests_pending_order ON order_cancellation_requests(order_id) WHERE status = 'pending';
-
-  CREATE TABLE IF NOT EXISTS shipment_history (
-    id TEXT PRIMARY KEY,
-    order_id TEXT NOT NULL REFERENCES orders(id),
-    shipment_status TEXT NOT NULL,
-    courier_name TEXT NOT NULL DEFAULT '',
-    tracking_number TEXT NOT NULL DEFAULT '',
-    dispatch_date TEXT NOT NULL DEFAULT '',
-    estimated_delivery_date TEXT NOT NULL DEFAULT '',
-    actual_delivery_date TEXT NOT NULL DEFAULT '',
-    notes TEXT NOT NULL DEFAULT '',
-    updated_by TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_shipment_history_order ON shipment_history(order_id, created_at DESC);
-`);
-
- // Phase 6: CMS settings, homepage banners & contact inquiries
-database.exec(`
-  CREATE TABLE IF NOT EXISTS cms_settings (
-    id TEXT PRIMARY KEY,
-    content_json TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS home_banners (
-    id TEXT PRIMARY KEY,
-    position INTEGER NOT NULL DEFAULT 0,
-    data_json TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_home_banners_position ON home_banners(position);
-  CREATE TABLE IF NOT EXISTS contact_inquiries (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL,
-    subject TEXT NOT NULL DEFAULT '',
-    message TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'new',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_contact_inquiries_created ON contact_inquiries(created_at DESC);
-  CREATE TABLE IF NOT EXISTS media_assets (
-    id TEXT PRIMARY KEY,
-    filename TEXT NOT NULL UNIQUE,
-    original_name TEXT NOT NULL,
-    mime_type TEXT NOT NULL,
-    size_bytes INTEGER NOT NULL,
-    width INTEGER NOT NULL,
-    height INTEGER NOT NULL,
-    alt_text TEXT NOT NULL DEFAULT '',
-    content BLOB NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
-`);
-const userColumns = database.prepare('PRAGMA table_info(users)').all() as { name: string }[];
-if (!userColumns.some((column) => column.name === 'is_active')) {
-  database.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-}
-if (!userColumns.some((column) => column.name === 'updated_at')) {
-  database.exec("ALTER TABLE users ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-}
-if (!userColumns.some((column) => column.name === 'staff_role')) {
-  database.exec('ALTER TABLE users ADD COLUMN staff_role TEXT');
-}
-if (!userColumns.some((column) => column.name === 'permissions_json')) {
-  database.exec("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
-}
-if (!userColumns.some((column) => column.name === 'last_login_at')) {
-  database.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
-}
-database.prepare("UPDATE users SET updated_at = COALESCE(NULLIF(created_at, ''), ?) WHERE updated_at = ''")
-  .run(new Date().toISOString());
-
-const couponColumns = database.prepare('PRAGMA table_info(coupons)').all() as { name: string }[];
-if (!couponColumns.some((column) => column.name === 'is_active')) {
-  database.exec('ALTER TABLE coupons ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-}
-if (!couponColumns.some((column) => column.name === 'starts_at')) {
-  database.exec('ALTER TABLE coupons ADD COLUMN starts_at TEXT');
-}
-if (!couponColumns.some((column) => column.name === 'expires_at')) {
-  database.exec('ALTER TABLE coupons ADD COLUMN expires_at TEXT');
-}
-if (!couponColumns.some((column) => column.name === 'usage_limit')) {
-  database.exec('ALTER TABLE coupons ADD COLUMN usage_limit INTEGER');
-}
-if (!couponColumns.some((column) => column.name === 'per_user_limit')) {
-  database.exec('ALTER TABLE coupons ADD COLUMN per_user_limit INTEGER');
-}
-if (!couponColumns.some((column) => column.name === 'used_count')) {
-  database.exec('ALTER TABLE coupons ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0');
-}
-if (!couponColumns.some((column) => column.name === 'created_at')) {
-  database.exec("ALTER TABLE coupons ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
-}
-if (!couponColumns.some((column) => column.name === 'updated_at')) {
-  database.exec("ALTER TABLE coupons ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-}
-
-const initialCouponCount = database.prepare('SELECT COUNT(*) AS count FROM coupons').get() as { count: number };
-if (initialCouponCount.count === 0) {
-  const nowIso = new Date().toISOString();
-  const insertCoupon = database.prepare(`
-    INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  for (const coupon of INITIAL_COUPONS) {
-    const enriched: Coupon = {
-      ...coupon,
-      isActive: true,
-      startsAt: null,
-      expiresAt: null,
-      usageLimit: null,
-      perUserLimit: null,
-      applicableCategories: [],
-      usedCount: 0,
-      createdAt: nowIso,
-      updatedAt: nowIso
-    };
-    insertCoupon.run(coupon.code, JSON.stringify(enriched), 1, null, null, null, null, 0, nowIso, nowIso);
-  }
-} else {
-  // Backfill created_at / updated_at / used_count on existing coupons if empty
-  const existingCouponRows = database.prepare(
-    'SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at FROM coupons'
-  ).all() as {
-    code: string;
-    data_json: string;
-    is_active: number | null;
-    starts_at: string | null;
-    expires_at: string | null;
-    usage_limit: number | null;
-    per_user_limit: number | null;
-    used_count: number | null;
-    created_at: string | null;
-    updated_at: string | null;
-  }[];
-  const needsCouponBackfill = existingCouponRows.some((r) => !r.created_at || !r.updated_at);
-  if (needsCouponBackfill) {
-    const nowIso = new Date().toISOString();
-    const upd = database.prepare(
-      'UPDATE coupons SET is_active = ?, created_at = ?, updated_at = ?, data_json = ? WHERE code = ?'
-    );
-    for (const r of existingCouponRows) {
-      const parsed = JSON.parse(r.data_json) as Coupon;
-      const isActive = r.is_active === null || r.is_active === undefined ? parsed.isActive !== false : r.is_active !== 0;
-      const createdAt = r.created_at || parsed.createdAt || nowIso;
-      const updatedAt = r.updated_at || parsed.updatedAt || nowIso;
-      const nextPayload: Coupon = {
-        ...parsed,
-        code: r.code.toUpperCase(),
-        isActive,
-        startsAt: r.starts_at ?? parsed.startsAt ?? null,
-        expiresAt: r.expires_at ?? parsed.expiresAt ?? null,
-        usageLimit: r.usage_limit ?? parsed.usageLimit ?? null,
-        perUserLimit: r.per_user_limit ?? parsed.perUserLimit ?? null,
-        applicableCategories: Array.isArray(parsed.applicableCategories) ? parsed.applicableCategories : [],
-        usedCount: Number(r.used_count ?? parsed.usedCount ?? 0),
-        createdAt,
-        updatedAt
-      };
-      upd.run(isActive ? 1 : 0, createdAt, updatedAt, JSON.stringify(nextPayload), r.code);
-    }
-  }
-}
-
-const existingCategories = database.prepare('SELECT DISTINCT category FROM products').all() as { category: string }[];
-const insertCategory = database.prepare(
-  'INSERT OR IGNORE INTO categories (id, label, description, image) VALUES (?, ?, ?, ?)'
-);
-for (const { category } of existingCategories) {
-  insertCategory.run(category, '', '', '');
-}
-
+let usesLegacyCmsSettingsSchema = false;
 const configuredAdminEmail = environmentValue('ADMIN_EMAIL').toLowerCase();
 const configuredAdminSetupToken = environmentValue('ADMIN_SETUP_TOKEN');
-if (configuredAdminEmail && testDatabaseMode) {
-  database.prepare("UPDATE users SET role = 'admin' WHERE email = ? COLLATE NOCASE")
-    .run(configuredAdminEmail);
-} else if (configuredAdminEmail) {
-  console.info('[startup] ADMIN_EMAIL is configured; automatic admin promotion for unverified accounts is disabled outside test mode. Use make-admin.mjs or first-run Super Admin setup to initialize a verified account.');
-}
-database.prepare("UPDATE users SET staff_role='super_admin' WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin') AND (staff_role IS NULL OR trim(staff_role) = '')").run();
 
-// Phase 6: Admin Activity Log
-database.exec(`
-  CREATE TABLE IF NOT EXISTS audit_logs (
-    id TEXT PRIMARY KEY,
-    actor_id TEXT NOT NULL,
-    actor_name TEXT NOT NULL,
-    actor_role TEXT NOT NULL,
-    action TEXT NOT NULL,
-    target_entity TEXT NOT NULL,
-    target_id TEXT NOT NULL DEFAULT '',
-    metadata_json TEXT NOT NULL DEFAULT '{}',
-    ip_address TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+const initializeDatabase = async (): Promise<void> => {
+  if (isPostgres) {
+    await ensurePostgresSchema(database);
+    usesLegacyCmsSettingsSchema = false;
+  } else {
+    await database.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        phone TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'customer',
+        club_tier TEXT NOT NULL DEFAULT 'Silver',
+        club_points INTEGER NOT NULL DEFAULT 0,
+        addresses_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS products (
+        id TEXT PRIMARY KEY,
+        category TEXT NOT NULL,
+        name TEXT NOT NULL,
+        price REAL NOT NULL,
+        stock INTEGER NOT NULL,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY COLLATE NOCASE,
+        label TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        image TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS coupons (
+        code TEXT PRIMARY KEY COLLATE NOCASE,
+        data_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS cart_items (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL,
+        product_id TEXT NOT NULL REFERENCES products(id),
+        quantity INTEGER NOT NULL CHECK(quantity > 0),
+        selected_size TEXT,
+        selected_color TEXT,
+        PRIMARY KEY (user_id, item_id)
+      );
+      CREATE TABLE IF NOT EXISTS wishlists (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        PRIMARY KEY (user_id, product_id)
+      );
+      CREATE TABLE IF NOT EXISTS orders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        idempotency_key TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS payment_intents (
+        razorpay_order_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        amount_paise INTEGER NOT NULL,
+        data_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        order_id TEXT,
+        payment_id TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique ON users(phone) WHERE phone <> '';
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, created_at DESC);
+    `);
+
+    const paymentIntentColumns = new Set(await database.getTableColumns('payment_intents'));
+    const ensurePaymentIntentColumn = async (name: string, definition: string) => {
+      if (!paymentIntentColumns.has(name)) {
+        await database.exec(`ALTER TABLE payment_intents ADD COLUMN ${name} ${definition}`);
+        paymentIntentColumns.add(name);
+      }
+    };
+    await ensurePaymentIntentColumn('payment_id', 'TEXT');
+    await ensurePaymentIntentColumn('is_simulated', 'INTEGER NOT NULL DEFAULT 0');
+    await ensurePaymentIntentColumn('provider_mode', "TEXT NOT NULL DEFAULT ''");
+    await ensurePaymentIntentColumn('payment_method', "TEXT NOT NULL DEFAULT ''");
+    await ensurePaymentIntentColumn('failure_reason', "TEXT NOT NULL DEFAULT ''");
+    await ensurePaymentIntentColumn('created_at', 'TEXT');
+    await ensurePaymentIntentColumn('updated_at', 'TEXT');
+
+    const orderColumns = new Set(await database.getTableColumns('orders'));
+    if (!orderColumns.has('idempotency_key')) {
+      await database.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT');
+    }
+    await database.exec('CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key_unique ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
+
+    await database.exec(`
+      CREATE TABLE IF NOT EXISTS inventory_logs (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        sku TEXT NOT NULL DEFAULT '',
+        product_name TEXT NOT NULL,
+        previous_quantity INTEGER NOT NULL,
+        adjusted_quantity INTEGER NOT NULL,
+        new_quantity INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        admin_id TEXT NOT NULL DEFAULT '',
+        admin_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_inventory_logs_created_at ON inventory_logs(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_inventory_logs_product_id ON inventory_logs(product_id);
+    `);
+
+    const productColumns = new Set(await database.getTableColumns('products'));
+    if (!productColumns.has('sku')) {
+      await database.exec('ALTER TABLE products ADD COLUMN sku TEXT');
+    }
+    if (!productColumns.has('is_active')) {
+      await database.exec('ALTER TABLE products ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!productColumns.has('low_stock_threshold')) {
+      await database.exec('ALTER TABLE products ADD COLUMN low_stock_threshold INTEGER NOT NULL DEFAULT 10');
+    }
+    if (!productColumns.has('updated_at')) {
+      await database.exec("ALTER TABLE products ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+    }
+    await database.exec("CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique ON products(sku COLLATE NOCASE) WHERE sku IS NOT NULL AND sku <> ''");
+
+    await database.exec(`
+      CREATE TABLE IF NOT EXISTS coupon_usages (
+        id TEXT PRIMARY KEY,
+        coupon_code TEXT NOT NULL COLLATE NOCASE,
+        order_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        customer_name TEXT NOT NULL DEFAULT '',
+        customer_email TEXT NOT NULL DEFAULT '',
+        discount_amount REAL NOT NULL DEFAULT 0,
+        order_total REAL NOT NULL DEFAULT 0,
+        used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_coupon_usages_code ON coupon_usages(coupon_code COLLATE NOCASE);
+      CREATE INDEX IF NOT EXISTS idx_coupon_usages_user ON coupon_usages(user_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_usages_order_code ON coupon_usages(order_id, coupon_code COLLATE NOCASE);
+
+      CREATE TABLE IF NOT EXISTS return_requests (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        user_id TEXT NOT NULL REFERENCES users(id),
+        status TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        admin_notes TEXT NOT NULL DEFAULT '',
+        return_window_days INTEGER NOT NULL DEFAULT 7,
+        delivered_at TEXT,
+        eligible_until TEXT,
+        estimated_refund_amount REAL NOT NULL DEFAULT 0,
+        refunded_amount REAL NOT NULL DEFAULT 0,
+        timeline_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        approved_at TEXT,
+        rejected_at TEXT,
+        received_at TEXT,
+        inspected_at TEXT,
+        refunded_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id);
+      CREATE INDEX IF NOT EXISTS idx_return_requests_user ON return_requests(user_id);
+      CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status);
+
+      CREATE TABLE IF NOT EXISTS return_items (
+        id TEXT PRIMARY KEY,
+        return_id TEXT NOT NULL REFERENCES return_requests(id) ON DELETE CASCADE,
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        product_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        sku TEXT NOT NULL DEFAULT '',
+        unit_price REAL NOT NULL DEFAULT 0,
+        ordered_quantity INTEGER NOT NULL,
+        requested_quantity INTEGER NOT NULL,
+        received_quantity INTEGER NOT NULL DEFAULT 0,
+        restockable_quantity INTEGER NOT NULL DEFAULT 0,
+        damaged_quantity INTEGER NOT NULL DEFAULT 0,
+        inspection_status TEXT NOT NULL DEFAULT 'pending_inspection',
+        restocked INTEGER NOT NULL DEFAULT 0,
+        restocked_at TEXT,
+        inspected_by TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_return_items_return ON return_items(return_id);
+      CREATE INDEX IF NOT EXISTS idx_return_items_order ON return_items(order_id);
+
+      CREATE TABLE IF NOT EXISTS refund_records (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        return_id TEXT REFERENCES return_requests(id),
+        user_id TEXT NOT NULL REFERENCES users(id),
+        method TEXT NOT NULL,
+        status TEXT NOT NULL,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        payment_id TEXT NOT NULL DEFAULT '',
+        gateway_refund_id TEXT NOT NULL DEFAULT '',
+        gateway_status TEXT NOT NULL DEFAULT '',
+        reference_id TEXT NOT NULL DEFAULT '',
+        idempotency_key TEXT NOT NULL UNIQUE,
+        notes TEXT NOT NULL DEFAULT '',
+        processed_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_refund_records_order ON refund_records(order_id);
+      CREATE INDEX IF NOT EXISTS idx_refund_records_return ON refund_records(return_id);
+      CREATE INDEX IF NOT EXISTS idx_refund_records_status ON refund_records(status);
+
+      CREATE TABLE IF NOT EXISTS order_cancellation_requests (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        user_id TEXT NOT NULL REFERENCES users(id),
+        reason TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        admin_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_cancel_requests_user ON order_cancellation_requests(user_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_cancel_requests_pending_order ON order_cancellation_requests(order_id) WHERE status = 'pending';
+
+      CREATE TABLE IF NOT EXISTS shipment_history (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        shipment_status TEXT NOT NULL,
+        courier_name TEXT NOT NULL DEFAULT '',
+        tracking_number TEXT NOT NULL DEFAULT '',
+        dispatch_date TEXT NOT NULL DEFAULT '',
+        estimated_delivery_date TEXT NOT NULL DEFAULT '',
+        actual_delivery_date TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        updated_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_shipment_history_order ON shipment_history(order_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS cms_settings (
+        id TEXT PRIMARY KEY,
+        content_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS home_banners (
+        id TEXT PRIMARY KEY,
+        position INTEGER NOT NULL DEFAULT 0,
+        data_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_home_banners_position ON home_banners(position);
+      CREATE TABLE IF NOT EXISTS contact_inquiries (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_contact_inquiries_created ON contact_inquiries(created_at DESC);
+      CREATE TABLE IF NOT EXISTS media_assets (
+        id TEXT PRIMARY KEY,
+        filename TEXT NOT NULL UNIQUE,
+        original_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        alt_text TEXT NOT NULL DEFAULT '',
+        content BLOB NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
+    `);
+
+    const userColumns = new Set(await database.getTableColumns('users'));
+    if (!userColumns.has('is_active')) {
+      await database.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!userColumns.has('updated_at')) {
+      await database.exec("ALTER TABLE users ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+    }
+    if (!userColumns.has('staff_role')) {
+      await database.exec('ALTER TABLE users ADD COLUMN staff_role TEXT');
+    }
+    if (!userColumns.has('permissions_json')) {
+      await database.exec("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!userColumns.has('last_login_at')) {
+      await database.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
+    }
+
+    const couponColumns = new Set(await database.getTableColumns('coupons'));
+    if (!couponColumns.has('is_active')) {
+      await database.exec('ALTER TABLE coupons ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!couponColumns.has('starts_at')) {
+      await database.exec('ALTER TABLE coupons ADD COLUMN starts_at TEXT');
+    }
+    if (!couponColumns.has('expires_at')) {
+      await database.exec('ALTER TABLE coupons ADD COLUMN expires_at TEXT');
+    }
+    if (!couponColumns.has('usage_limit')) {
+      await database.exec('ALTER TABLE coupons ADD COLUMN usage_limit INTEGER');
+    }
+    if (!couponColumns.has('per_user_limit')) {
+      await database.exec('ALTER TABLE coupons ADD COLUMN per_user_limit INTEGER');
+    }
+    if (!couponColumns.has('used_count')) {
+      await database.exec('ALTER TABLE coupons ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!couponColumns.has('created_at')) {
+      await database.exec("ALTER TABLE coupons ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
+    }
+    if (!couponColumns.has('updated_at')) {
+      await database.exec("ALTER TABLE coupons ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+    }
+
+    await database.exec(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY,
+        actor_id TEXT NOT NULL,
+        actor_name TEXT NOT NULL,
+        actor_role TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target_entity TEXT NOT NULL,
+        target_id TEXT NOT NULL DEFAULT '',
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        ip_address TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_id ON audit_logs(actor_id);
+
+      CREATE TABLE IF NOT EXISTS admin_notifications (
+        id TEXT PRIMARY KEY,
+        event_key TEXT NOT NULL UNIQUE,
+        type TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        target_tab TEXT NOT NULL,
+        entity_id TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS admin_notification_reads (
+        notification_id TEXT NOT NULL REFERENCES admin_notifications(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (notification_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_admin_notifications_created ON admin_notifications(created_at DESC);
+      CREATE TABLE IF NOT EXISTS loyalty_ledger (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        delta INTEGER NOT NULL,
+        balance_after INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        actor_id TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_loyalty_ledger_user ON loyalty_ledger(user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS insight_snapshots (
+        id TEXT PRIMARY KEY,
+        granularity TEXT NOT NULL CHECK(granularity IN ('weekly','monthly')),
+        metrics_json TEXT NOT NULL,
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_insight_snapshots_created ON insight_snapshots(created_at DESC);
+      CREATE TABLE IF NOT EXISTS admin_notification_preferences (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        preferences_json TEXT NOT NULL DEFAULT '{}',
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS notification_channel_settings (
+        id TEXT PRIMARY KEY CHECK(id = 'global'),
+        settings_json TEXT NOT NULL,
+        updated_by TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS notification_deliveries (
+        id TEXT PRIMARY KEY,
+        event_key TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        order_id TEXT NOT NULL DEFAULT '',
+        return_id TEXT NOT NULL DEFAULT '',
+        refund_amount REAL,
+        recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        audience TEXT NOT NULL CHECK(audience IN ('customer','admin')),
+        channel TEXT NOT NULL CHECK(channel IN ('email','whatsapp')),
+        status TEXT NOT NULL CHECK(status IN ('queued','sent','delivered','read','failed','unconfirmed','not_configured','disabled')),
+        provider_message_id TEXT NOT NULL DEFAULT '',
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(event_key, recipient_user_id, channel)
+      );
+      CREATE INDEX IF NOT EXISTS idx_notification_deliveries_history ON notification_deliveries(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_notification_deliveries_retry ON notification_deliveries(status, attempt_count, updated_at);
+      CREATE TABLE IF NOT EXISTS cms_publication_history (
+        id TEXT PRIMARY KEY,
+        content_key TEXT NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('draft','publish')),
+        snapshot_json TEXT NOT NULL,
+        actor_id TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
+      CREATE TABLE IF NOT EXISTS payment_rollback_refunds (
+        id TEXT PRIMARY KEY,
+        razorpay_order_id TEXT NOT NULL UNIQUE,
+        payment_id TEXT NOT NULL,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        amount_paise INTEGER NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL CHECK(status IN ('processing', 'refunded', 'failed')),
+        gateway_refund_id TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_payment_rollback_refunds_status ON payment_rollback_refunds(status, updated_at DESC);
+      CREATE TABLE IF NOT EXISTS product_reviews (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        user_name TEXT NOT NULL,
+        user_city TEXT NOT NULL DEFAULT 'India',
+        rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
+        title TEXT NOT NULL DEFAULT '',
+        comment TEXT NOT NULL,
+        verified_purchase INTEGER NOT NULL DEFAULT 0,
+        helpful_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','hidden')),
+        admin_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status ON product_reviews(product_id, status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_product_reviews_status ON product_reviews(status, created_at DESC);
+    `);
+
+    const cmsSettingsColumns = new Set(await database.getTableColumns('cms_settings'));
+    usesLegacyCmsSettingsSchema =
+      cmsSettingsColumns.has('key') &&
+      cmsSettingsColumns.has('data_json') &&
+      !cmsSettingsColumns.has('id');
+  }
+
+  // Initial catalog seeding & idempotent backfills (safe for both SQLite and PostgreSQL)
+  const initialProductCount = await database.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM products');
+  if (Number(initialProductCount?.count ?? 0) === 0) {
+    const nowIso = new Date().toISOString();
+    await database.transaction(async (tx) => {
+      for (const product of INITIAL_PRODUCTS) {
+        const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
+        const enriched: Product = {
+          ...product,
+          sku,
+          isActive: true,
+          lowStockThreshold: 10,
+          updatedAt: nowIso
+        };
+        await tx.run(
+          `INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO NOTHING`,
+          product.id,
+          product.category,
+          product.name,
+          product.discountPrice,
+          product.stockQuantity,
+          sku,
+          1,
+          10,
+          nowIso,
+          JSON.stringify(enriched)
+        );
+      }
+    });
+  }
+
+  const mensProducts = INITIAL_PRODUCTS.filter(({ id }) => id.startsWith('vyo-men-'));
+  if (mensProducts.length > 0) {
+    const nowIso = new Date().toISOString();
+    await database.transaction(async (tx) => {
+      for (const product of mensProducts) {
+        const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
+        const enriched: Product = {
+          ...product,
+          sku,
+          isActive: true,
+          lowStockThreshold: 10,
+          updatedAt: nowIso
+        };
+        await tx.run(
+          `INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO NOTHING`,
+          product.id,
+          product.category,
+          product.name,
+          product.discountPrice,
+          product.stockQuantity,
+          sku,
+          1,
+          10,
+          nowIso,
+          JSON.stringify(enriched)
+        );
+      }
+    });
+  }
+
+  // Backfill SKUs, visibility, thresholds & updated_at cleanly for existing products
+  {
+    const rows = await database.all<{
+      id: string;
+      stock: number;
+      sku: string | null;
+      is_active: number | null;
+      low_stock_threshold: number | null;
+      updated_at: string | null;
+      data_json: string;
+    }>(`SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY ${rowidCol()} ASC`);
+    const usedSkus = new Set<string>(
+      rows.map((r) => (r.sku || '').trim().toUpperCase()).filter(Boolean)
+    );
+    const needsMigration = rows.some(
+      (r) => !r.sku || !r.sku.trim() || !r.updated_at || !r.updated_at.trim()
+    );
+    if (needsMigration) {
+      const nowIso = new Date().toISOString();
+      await database.transaction(async (tx) => {
+        for (const row of rows) {
+          const parsed = JSON.parse(row.data_json) as Product;
+          let sku = (row.sku || parsed.sku || '').trim().toUpperCase();
+          if (!sku) {
+            const base = `VY-${row.id.replace(/^vyo-/i, '').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase() || 'ITEM'}`;
+            sku = base.slice(0, 36);
+            let suffix = 2;
+            while (usedSkus.has(sku)) {
+              sku = `${base.slice(0, 32)}-${suffix}`;
+              suffix += 1;
+            }
+            usedSkus.add(sku);
+          }
+          const isActive = row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0;
+          const threshold =
+            row.low_stock_threshold !== null && row.low_stock_threshold !== undefined
+              ? Number(row.low_stock_threshold)
+              : 10;
+          const updatedAt = row.updated_at && row.updated_at.trim()
+            ? row.updated_at.trim()
+            : parsed.updatedAt || nowIso;
+          const stockNum = Number(row.stock);
+          const nextProduct: Product = {
+            ...parsed,
+            sku,
+            isActive,
+            lowStockThreshold: threshold,
+            stockQuantity: stockNum,
+            inStock: stockNum > 0,
+            updatedAt
+          };
+          await tx.run(
+            'UPDATE products SET sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?',
+            sku,
+            isActive ? 1 : 0,
+            threshold,
+            updatedAt,
+            JSON.stringify(nextProduct),
+            row.id
+          );
+        }
+      });
+    }
+  }
+
+  await database.run(
+    "UPDATE users SET updated_at = COALESCE(NULLIF(created_at, ''), ?) WHERE updated_at = ''",
+    new Date().toISOString()
   );
 
-  CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
-  ON audit_logs(created_at DESC);
+  const initialCouponCount = await database.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM coupons');
+  if (Number(initialCouponCount?.count ?? 0) === 0) {
+    const nowIso = new Date().toISOString();
+    await database.transaction(async (tx) => {
+      for (const coupon of INITIAL_COUPONS) {
+        const enriched: Coupon = {
+          ...coupon,
+          isActive: true,
+          startsAt: null,
+          expiresAt: null,
+          usageLimit: null,
+          perUserLimit: null,
+          applicableCategories: [],
+          usedCount: 0,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        await tx.run(
+          `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (code) DO NOTHING`,
+          coupon.code,
+          JSON.stringify(enriched),
+          1,
+          null,
+          null,
+          null,
+          null,
+          0,
+          nowIso,
+          nowIso
+        );
+      }
+    });
+  } else {
+    const existingCouponRows = await database.all<{
+      code: string;
+      data_json: string;
+      is_active: number | null;
+      starts_at: string | null;
+      expires_at: string | null;
+      usage_limit: number | null;
+      per_user_limit: number | null;
+      used_count: number | null;
+      created_at: string | null;
+      updated_at: string | null;
+    }>('SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at FROM coupons');
+    const needsCouponBackfill = existingCouponRows.some((r) => !r.created_at || !r.updated_at);
+    if (needsCouponBackfill) {
+      const nowIso = new Date().toISOString();
+      await database.transaction(async (tx) => {
+        for (const r of existingCouponRows) {
+          const parsed = JSON.parse(r.data_json) as Coupon;
+          const isActive = r.is_active === null || r.is_active === undefined ? parsed.isActive !== false : Number(r.is_active) !== 0;
+          const createdAt = r.created_at || parsed.createdAt || nowIso;
+          const updatedAt = r.updated_at || parsed.updatedAt || nowIso;
+          const nextPayload: Coupon = {
+            ...parsed,
+            code: r.code.toUpperCase(),
+            isActive,
+            startsAt: r.starts_at ?? parsed.startsAt ?? null,
+            expiresAt: r.expires_at ?? parsed.expiresAt ?? null,
+            usageLimit: r.usage_limit ?? parsed.usageLimit ?? null,
+            perUserLimit: r.per_user_limit ?? parsed.perUserLimit ?? null,
+            applicableCategories: Array.isArray(parsed.applicableCategories) ? parsed.applicableCategories : [],
+            usedCount: Number(r.used_count ?? parsed.usedCount ?? 0),
+            createdAt,
+            updatedAt
+          };
+          await tx.run(
+            'UPDATE coupons SET is_active = ?, created_at = ?, updated_at = ?, data_json = ? WHERE code = ?',
+            isActive ? 1 : 0,
+            createdAt,
+            updatedAt,
+            JSON.stringify(nextPayload),
+            r.code
+          );
+        }
+      });
+    }
+  }
 
-  CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_id
-  ON audit_logs(actor_id);
+  const existingCategories = await database.all<{ category: string }>('SELECT DISTINCT category FROM products');
+  const presentCategories = await database.all<{ id: string }>('SELECT id FROM categories');
+  const presentCategoryLower = new Set(presentCategories.map((c) => c.id.toLowerCase()));
+  for (const { category } of existingCategories) {
+    if (!presentCategoryLower.has(category.toLowerCase())) {
+      await database.run(
+        'INSERT INTO categories (id, label, description, image) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
+        category,
+        '',
+        '',
+        ''
+      );
+      presentCategoryLower.add(category.toLowerCase());
+    }
+  }
 
-  CREATE TABLE IF NOT EXISTS admin_notifications (
-    id TEXT PRIMARY KEY,
-    event_key TEXT NOT NULL UNIQUE,
-    type TEXT NOT NULL,
-    severity TEXT NOT NULL,
-    title TEXT NOT NULL,
-    message TEXT NOT NULL,
-    target_tab TEXT NOT NULL,
-    entity_id TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS admin_notification_reads (
-    notification_id TEXT NOT NULL REFERENCES admin_notifications(id) ON DELETE CASCADE,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (notification_id, user_id)
-  );
-  CREATE INDEX IF NOT EXISTS idx_admin_notifications_created ON admin_notifications(created_at DESC);
-  CREATE TABLE IF NOT EXISTS loyalty_ledger (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id),
-    delta INTEGER NOT NULL,
-    balance_after INTEGER NOT NULL,
-    reason TEXT NOT NULL,
-    note TEXT NOT NULL DEFAULT '',
-    actor_id TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_loyalty_ledger_user ON loyalty_ledger(user_id, created_at DESC);
-  CREATE TABLE IF NOT EXISTS insight_snapshots (
-    id TEXT PRIMARY KEY,
-    granularity TEXT NOT NULL CHECK(granularity IN ('weekly','monthly')),
-    metrics_json TEXT NOT NULL,
-    created_by TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_insight_snapshots_created ON insight_snapshots(created_at DESC);
-  CREATE TABLE IF NOT EXISTS admin_notification_preferences (
-    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    preferences_json TEXT NOT NULL DEFAULT '{}',
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS notification_channel_settings (
-    id TEXT PRIMARY KEY CHECK(id = 'global'),
-    settings_json TEXT NOT NULL,
-    updated_by TEXT NOT NULL DEFAULT '',
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS notification_deliveries (
-    id TEXT PRIMARY KEY,
-    event_key TEXT NOT NULL,
-    event_type TEXT NOT NULL,
-    entity_type TEXT NOT NULL,
-    entity_id TEXT NOT NULL,
-    order_id TEXT NOT NULL DEFAULT '',
-    return_id TEXT NOT NULL DEFAULT '',
-    refund_amount REAL,
-    recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    audience TEXT NOT NULL CHECK(audience IN ('customer','admin')),
-    channel TEXT NOT NULL CHECK(channel IN ('email','whatsapp')),
-    status TEXT NOT NULL CHECK(status IN ('queued','sent','delivered','read','failed','unconfirmed','not_configured','disabled')),
-    provider_message_id TEXT NOT NULL DEFAULT '',
-    attempt_count INTEGER NOT NULL DEFAULT 0,
-    last_error TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    UNIQUE(event_key, recipient_user_id, channel)
-  );
-  CREATE INDEX IF NOT EXISTS idx_notification_deliveries_history ON notification_deliveries(created_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_notification_deliveries_retry ON notification_deliveries(status, attempt_count, updated_at);
-  CREATE TABLE IF NOT EXISTS cms_publication_history (
-    id TEXT PRIMARY KEY,
-    content_key TEXT NOT NULL,
-    action TEXT NOT NULL CHECK(action IN ('draft','publish')),
-    snapshot_json TEXT NOT NULL,
-    actor_id TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
-  CREATE TABLE IF NOT EXISTS payment_rollback_refunds (
-    id TEXT PRIMARY KEY,
-    razorpay_order_id TEXT NOT NULL UNIQUE,
-    payment_id TEXT NOT NULL,
-    user_id TEXT NOT NULL REFERENCES users(id),
-    amount_paise INTEGER NOT NULL,
-    idempotency_key TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL CHECK(status IN ('processing', 'refunded', 'failed')),
-    gateway_refund_id TEXT NOT NULL DEFAULT '',
-    last_error TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_payment_rollback_refunds_status ON payment_rollback_refunds(status, updated_at DESC);
-  CREATE TABLE IF NOT EXISTS product_reviews (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL,
-    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-    user_name TEXT NOT NULL,
-    user_city TEXT NOT NULL DEFAULT 'India',
-    rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
-    title TEXT NOT NULL DEFAULT '',
-    comment TEXT NOT NULL,
-    verified_purchase INTEGER NOT NULL DEFAULT 0,
-    helpful_count INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','hidden')),
-    admin_note TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status ON product_reviews(product_id, status, created_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_product_reviews_status ON product_reviews(status, created_at DESC);
-`);
+  if (configuredAdminEmail && testDatabaseMode) {
+    await database.run(`UPDATE users SET role = 'admin' WHERE ${eqNoCase('email')}`, configuredAdminEmail);
+  } else if (configuredAdminEmail) {
+    console.info('[startup] ADMIN_EMAIL is configured; automatic admin promotion for unverified accounts is disabled outside test mode. Use make-admin.mjs or first-run Super Admin setup to initialize a verified account.');
+  }
+  await database.run("UPDATE users SET staff_role='super_admin' WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin') AND (staff_role IS NULL OR trim(staff_role) = '')");
+};
+
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -1016,8 +1090,13 @@ app.use(express.json({ limit: '1mb', verify: (req, _res, buffer) => {
   (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
 } }));
 
+const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    handler(req, res).catch(next);
+  };
+
 // Razorpay retries webhooks. Verify the exact raw bytes and apply refund events idempotently.
-app.post('/api/webhooks/razorpay', (req, res) => {
+app.post('/api/webhooks/razorpay', asyncRoute(async (req, res) => {
   const secret = environmentValue('RAZORPAY_WEBHOOK_SECRET');
   if (!secret || (testDatabaseMode && !testRazorpayMockUrl)) {
     return res.status(503).json({ error: 'Razorpay webhooks are unavailable.' });
@@ -1039,22 +1118,26 @@ app.post('/api/webhooks/razorpay', (req, res) => {
   const gatewayId = typeof entity?.id === 'string' ? entity.id : '';
   if (!gatewayId) return res.status(400).json({ error: 'Refund event has no refund ID.' });
   const internalRefundId = typeof entity?.notes?.vyoraRefundId === 'string' ? entity.notes.vyoraRefundId : '';
-  const refund = database.prepare(`
-    SELECT * FROM refund_records
-    WHERE gateway_refund_id = ? OR (? <> '' AND id = ?)
-    ORDER BY CASE WHEN gateway_refund_id = ? THEN 0 ELSE 1 END
-    LIMIT 1
-  `).get(gatewayId, internalRefundId, internalRefundId, gatewayId) as RefundRecordDbRow | undefined;
+  const refund = await database.get<RefundRecordDbRow>(
+    `
+      SELECT * FROM refund_records
+      WHERE gateway_refund_id = ? OR (? <> '' AND id = ?)
+      ORDER BY CASE WHEN gateway_refund_id = ? THEN 0 ELSE 1 END
+      LIMIT 1
+    `,
+    gatewayId,
+    internalRefundId,
+    internalRefundId,
+    gatewayId
+  );
   if (!refund) return res.status(200).json({ received: true, unmatched: true });
   const nextStatus: RefundStatus = event === 'refund.processed' ? 'successful' : 'failed';
   const now = new Date().toISOString();
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    applyGatewayRefundStatus(refund.id, nextStatus, event === 'refund.processed' ? 'processed' : 'failed', gatewayId, 'Razorpay webhook', now);
-    database.exec('COMMIT');
-  } catch (error) { database.exec('ROLLBACK'); throw error; }
-  res.status(200).json({ received: true });
-});
+  await database.transaction(async () => {
+    await applyGatewayRefundStatus(refund.id, nextStatus, event === 'refund.processed' ? 'processed' : 'failed', gatewayId, 'Razorpay webhook', now);
+  });
+  return res.status(200).json({ received: true });
+}));
 
 type AuthenticatedRequest = Request & { user?: User };
 type ApiError = Error & { status?: number; expose?: boolean };
@@ -1144,11 +1227,11 @@ const getRazorpayCredentials = (): {
   return { credentials: { keyId, keySecret, simulated: false }, error: null };
 };
 
-const handleSimulatedRazorpayRequest = (
+const handleSimulatedRazorpayRequest = async (
   path: string,
   method: 'GET' | 'POST',
   body?: unknown
-): Record<string, unknown> => {
+): Promise<Record<string, unknown>> => {
   const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   if (method === 'POST' && path === '/orders') {
     const orderId = `order_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
@@ -1166,8 +1249,10 @@ const handleSimulatedRazorpayRequest = (
   const paymentCaptureMatch = path.match(/^\/payments\/([^/]+)\/capture$/);
   if (method === 'POST' && paymentCaptureMatch) {
     const paymentId = decodeURIComponent(paymentCaptureMatch[1]);
-    const intent = database.prepare('SELECT razorpay_order_id, amount_paise, payment_method FROM payment_intents WHERE payment_id = ?')
-      .get(paymentId) as { razorpay_order_id: string; amount_paise: number; payment_method: string } | undefined;
+    const intent = await database.get<{ razorpay_order_id: string; amount_paise: number; payment_method: string }>(
+      'SELECT razorpay_order_id, amount_paise, payment_method FROM payment_intents WHERE payment_id = ?',
+      paymentId
+    );
     return {
       id: paymentId,
       entity: 'payment',
@@ -1201,8 +1286,10 @@ const handleSimulatedRazorpayRequest = (
   const paymentRefundsListMatch = path.match(/^\/payments\/([^/]+)\/refunds$/);
   if (method === 'GET' && paymentRefundsListMatch) {
     const paymentId = decodeURIComponent(paymentRefundsListMatch[1]);
-    const rows = database.prepare('SELECT id, order_id, return_id, amount, gateway_refund_id, status FROM refund_records WHERE payment_id = ?')
-      .all(paymentId) as { id: string; order_id: string; return_id: string | null; amount: number; gateway_refund_id: string; status: string }[];
+    const rows = await database.all<{ id: string; order_id: string; return_id: string | null; amount: number; gateway_refund_id: string; status: string }>(
+      'SELECT id, order_id, return_id, amount, gateway_refund_id, status FROM refund_records WHERE payment_id = ?',
+      paymentId
+    );
     return {
       entity: 'collection',
       items: rows.map((row) => ({
@@ -1223,8 +1310,10 @@ const handleSimulatedRazorpayRequest = (
   const paymentFetchMatch = path.match(/^\/payments\/([^/]+)$/);
   if (method === 'GET' && paymentFetchMatch) {
     const paymentId = decodeURIComponent(paymentFetchMatch[1]);
-    const intent = database.prepare('SELECT razorpay_order_id, amount_paise, status, payment_method FROM payment_intents WHERE payment_id = ?')
-      .get(paymentId) as { razorpay_order_id: string; amount_paise: number; status: string; payment_method: string } | undefined;
+    const intent = await database.get<{ razorpay_order_id: string; amount_paise: number; status: string; payment_method: string }>(
+      'SELECT razorpay_order_id, amount_paise, status, payment_method FROM payment_intents WHERE payment_id = ?',
+      paymentId
+    );
     return {
       id: paymentId,
       entity: 'payment',
@@ -1264,7 +1353,7 @@ const razorpayRequest = async (
   const { credentials, error } = getRazorpayCredentials();
   if (!credentials) return fail(503, error || 'Razorpay Test Mode credentials are not configured.');
   if (credentials.simulated) {
-    return handleSimulatedRazorpayRequest(path, method, body);
+    return await handleSimulatedRazorpayRequest(path, method, body);
   }
 
   const redactCredentials = (value: string) => value
@@ -1428,17 +1517,20 @@ const isCouponCurrentlyOfferValid = (coupon: Coupon, nowMs = Date.now()): boolea
   return true;
 };
 
-const evaluateCouponForCart = (
+const evaluateCouponForCart = async (
   rawCode: string,
   cartLines: { category: string; lineTotal: number }[],
   userId?: string,
   nowMs = Date.now()
-): { coupon: Coupon; couponDiscount: number; eligibleSubtotal: number } => {
+): Promise<{ coupon: Coupon; couponDiscount: number; eligibleSubtotal: number }> => {
   const code = rawCode.trim().toUpperCase();
-  const row = database.prepare(`
-    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-    FROM coupons WHERE code = ? COLLATE NOCASE
-  `).get(code) as CouponDbRow | undefined;
+  const row = await database.get<CouponDbRow>(
+    `
+      SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+      FROM coupons WHERE ${eqNoCase('code')}
+    `,
+    code
+  );
   if (!row) return fail(400, 'This coupon code is not valid');
 
   const coupon = hydrateCouponRow(row);
@@ -1465,10 +1557,12 @@ const evaluateCouponForCart = (
   }
 
   if (userId && coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
-    const usedByUser = database.prepare(
-      'SELECT COUNT(*) AS count FROM coupon_usages WHERE coupon_code = ? COLLATE NOCASE AND user_id = ?'
-    ).get(coupon.code, userId) as { count: number };
-    if (Number(usedByUser.count) >= coupon.perUserLimit) {
+    const usedByUser = await database.get<{ count: number | string }>(
+      `SELECT COUNT(*) AS count FROM coupon_usages WHERE ${eqNoCase('coupon_code')} AND user_id = ?`,
+      coupon.code,
+      userId
+    );
+    if (Number(usedByUser?.count ?? 0) >= coupon.perUserLimit) {
       fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
     }
   }
@@ -1495,23 +1589,26 @@ const evaluateCouponForCart = (
   return { coupon, couponDiscount, eligibleSubtotal };
 };
 
-const calculateCheckoutAmountPaise = (userId: string, checkout: Record<string, unknown>) => {
-  const rows = database.prepare(`
-    SELECT c.quantity, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
-    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
-  `).all(userId) as { quantity: number; data_json: string; stock: number; is_active: number }[];
+const calculateCheckoutAmountPaise = async (userId: string, checkout: Record<string, unknown>): Promise<number> => {
+  const rows = await database.all<{ quantity: number; data_json: string; stock: number; is_active: number }>(
+    `
+      SELECT c.quantity, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
+      FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
+    `,
+    userId
+  );
   if (rows.length === 0) fail(400, 'Your cart is empty');
-  if (rows.some((row) => row.is_active === 0)) fail(409, 'An item in your bag is no longer available');
-  if (rows.some((row) => row.quantity > row.stock)) fail(409, 'A cart item no longer has enough stock');
+  if (rows.some((row) => Number(row.is_active) === 0)) fail(409, 'An item in your bag is no longer available');
+  if (rows.some((row) => Number(row.quantity) > Number(row.stock))) fail(409, 'A cart item no longer has enough stock');
 
   const cartLines = rows.map((row) => {
     const prod = JSON.parse(row.data_json) as Product;
-    return { category: prod.category, lineTotal: prod.discountPrice * row.quantity };
+    return { category: prod.category, lineTotal: prod.discountPrice * Number(row.quantity) };
   });
   const subtotal = cartLines.reduce((sum, line) => sum + line.lineTotal, 0);
   const couponCode = typeof checkout.couponCode === 'string' ? checkout.couponCode.trim().toUpperCase() : '';
   const couponDiscount = couponCode
-    ? evaluateCouponForCart(couponCode, cartLines, userId).couponDiscount
+    ? (await evaluateCouponForCart(couponCode, cartLines, userId)).couponDiscount
     : 0;
   const deliveryFee = checkout.deliverySpeed === 'express' ? 149 : subtotal > 999 ? 0 : 99;
   const giftWrapFee = checkout.giftWrap === true ? 99 : 0;
@@ -1603,7 +1700,7 @@ const publicUser = (row: Record<string, unknown>): User => {
 };
 
 const userById = (id: string) =>
-  database.prepare('SELECT * FROM users WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+  database.get<Record<string, unknown>>('SELECT * FROM users WHERE id = ?', id);
 
 const getSessionToken = (req: Request) => {
   const authorization = req.get('authorization') || '';
@@ -1616,33 +1713,39 @@ const getSessionToken = (req: Request) => {
     ?.slice(sessionCookie.length + 1) || '';
 };
 
-const getSessionUser = (req: Request) => {
+const getSessionUser = async (req: Request): Promise<User | null> => {
   const token = getSessionToken(req);
   if (!token) return null;
-  const session = database
-    .prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?')
-    .get(hashToken(token), Date.now()) as { user_id: string } | undefined;
+  const session = await database.get<{ user_id: string }>(
+    'SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?',
+    hashToken(token),
+    Date.now()
+  );
   if (!session) return null;
-  const row = userById(session.user_id);
+  const row = await userById(session.user_id);
   if (!row || Number(row.is_active ?? 1) === 0) {
-    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(session.user_id);
+    await database.run('DELETE FROM sessions WHERE user_id = ?', session.user_id);
     return null;
   }
   return publicUser(row);
 };
 
-const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  const user = getSessionUser(req);
-  if (!user) {
-    const authHeader = req.get('authorization') || '';
-    const rawCookie = req.headers.cookie || '';
-    if (!/^Bearer\s+/i.test(authHeader) && rawCookie.split(';').some((part) => part.trim().startsWith(`${sessionCookie}=`))) {
-      clearSessionCookie(req, res);
+const requireAuth = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      const authHeader = req.get('authorization') || '';
+      const rawCookie = req.headers.cookie || '';
+      if (!/^Bearer\s+/i.test(authHeader) && rawCookie.split(';').some((part) => part.trim().startsWith(`${sessionCookie}=`))) {
+        clearSessionCookie(req, res);
+      }
+      return next(Object.assign(new Error('Please sign in to continue'), { status: 401 }));
     }
-    return next(Object.assign(new Error('Please sign in to continue'), { status: 401 }));
+    req.user = user;
+    return next();
+  } catch (error) {
+    return next(error);
   }
-  req.user = user;
-  next();
 };
 
 const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -1676,8 +1779,8 @@ const notificationEventDefaults: Record<NotificationEvent, boolean> = {
 };
 const notificationEventSet = new Set<string>(Object.keys(notificationEventDefaults));
 const defaultNotificationSettings: NotificationSettings = { emailEnabled: true, whatsappEnabled: true, events: notificationEventDefaults };
-const readNotificationSettings = (): NotificationSettings => {
-  const row = database.prepare("SELECT settings_json FROM notification_channel_settings WHERE id='global'").get() as { settings_json: string } | undefined;
+const readNotificationSettings = async (): Promise<NotificationSettings> => {
+  const row = await database.get<{ settings_json: string }>("SELECT settings_json FROM notification_channel_settings WHERE id='global'");
   if (!row) return defaultNotificationSettings;
   try {
     const stored = JSON.parse(row.settings_json) as Partial<NotificationSettings>;
@@ -1840,27 +1943,36 @@ const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEve
   return { messageId: result.messages?.[0]?.id || `whatsapp-${randomUUID()}` };
 };
 
+const notificationAsyncContext = new AsyncResource('vyora.notification');
+const scheduleNotificationDelivery = (deliveryId: string) => {
+  setImmediate(() => {
+    notificationAsyncContext.runInAsyncScope(() => {
+      void attemptNotificationDelivery(deliveryId);
+    });
+  });
+};
+
 const attemptNotificationDelivery = async (deliveryId: string) => {
-  const row = database.prepare('SELECT * FROM notification_deliveries WHERE id=?').get(deliveryId) as Record<string, unknown> | undefined;
+  const row = await database.get<Record<string, unknown>>('SELECT * FROM notification_deliveries WHERE id=?', deliveryId);
   if (!row || !['queued', 'failed'].includes(String(row.status)) || Number(row.attempt_count) >= 5) return;
   const channel = String(row.channel) as 'email' | 'whatsapp';
   const eventType = String(row.event_type) as NotificationEvent;
-  const settings = readNotificationSettings();
+  const settings = await readNotificationSettings();
   const enabled = channel === 'email' ? settings.emailEnabled : settings.whatsappEnabled;
   if (!enabled || !settings.events[eventType]) {
-    database.prepare("UPDATE notification_deliveries SET status='disabled',updated_at=? WHERE id=?").run(new Date().toISOString(), deliveryId);
+    await database.run("UPDATE notification_deliveries SET status='disabled',updated_at=? WHERE id=?", new Date().toISOString(), deliveryId);
     return;
   }
-  const customer = database.prepare('SELECT name,email,phone FROM users WHERE id=?').get(String(row.recipient_user_id)) as { name: string; email: string; phone: string } | undefined;
+  const customer = await database.get<{ name: string; email: string; phone: string }>('SELECT name,email,phone FROM users WHERE id=?', String(row.recipient_user_id));
   if (!customer) return;
   const eventStatusRow = row.entity_type === 'refund'
-    ? database.prepare('SELECT status FROM refund_records WHERE id=?').get(String(row.entity_id)) as { status: string; estimated_refund_amount?: number } | undefined
-    : database.prepare('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?').get(String(row.return_id || row.entity_id)) as { status: string; estimated_refund_amount: number } | undefined;
+    ? await database.get<{ status: string; estimated_refund_amount?: number }>('SELECT status FROM refund_records WHERE id=?', String(row.entity_id))
+    : await database.get<{ status: string; estimated_refund_amount: number }>('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?', String(row.return_id || row.entity_id));
   const status = String(eventStatusRow?.status || eventType.replaceAll('_', ' '));
   const amount = row.refund_amount === null ? eventStatusRow?.estimated_refund_amount ?? null : Number(row.refund_amount);
   const details = notificationDetails(eventType, String(row.order_id || ''), String(row.return_id || ''), row.entity_type === 'refund' ? String(row.entity_id) : '', amount, status);
   const now = new Date().toISOString();
-  database.prepare("UPDATE notification_deliveries SET attempt_count=attempt_count+1,status='queued',last_error='',updated_at=? WHERE id=?").run(now, deliveryId);
+  await database.run("UPDATE notification_deliveries SET attempt_count=attempt_count+1,status='queued',last_error='',updated_at=? WHERE id=?", now, deliveryId);
   try {
     let providerResult: { messageId: string };
     if (channel === 'email') {
@@ -1871,24 +1983,34 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
       if (String(row.audience) !== 'customer') throw new Error('WhatsApp notifications are customer-only.');
       providerResult = await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
     }
-    database.prepare("UPDATE notification_deliveries SET status='sent',provider_message_id=?,last_error='',updated_at=? WHERE id=?")
-      .run(providerResult.messageId, new Date().toISOString(), deliveryId);
+    await database.run(
+      "UPDATE notification_deliveries SET status='sent',provider_message_id=?,last_error='',updated_at=? WHERE id=?",
+      providerResult.messageId, new Date().toISOString(), deliveryId
+    );
   } catch (error) {
     const message = redactNotificationError(error);
     const unconfigured = /not configured|no deliverable email|not a valid international/i.test(message);
     const unconfirmed = error instanceof NotificationDeliveryUnconfirmed;
-    database.prepare('UPDATE notification_deliveries SET status=?,last_error=?,updated_at=? WHERE id=?')
-      .run(unconfigured ? 'not_configured' : unconfirmed ? 'unconfirmed' : 'failed', message, new Date().toISOString(), deliveryId);
+    await database.run(
+      'UPDATE notification_deliveries SET status=?,last_error=?,updated_at=? WHERE id=?',
+      unconfigured ? 'not_configured' : unconfirmed ? 'unconfirmed' : 'failed', message, new Date().toISOString(), deliveryId
+    );
     if (!unconfigured) console.warn('[notifications] Delivery failed or is unconfirmed', { deliveryId, channel, attemptCount: Number(row.attempt_count) + 1 });
   }
 };
 
-const enqueueNotificationEvent = (eventKey: string, eventType: NotificationEvent, entityType: 'return' | 'refund', entityId: string, orderId: string, returnId: string, amount: number | null) => {
-  const settings = readNotificationSettings();
+const enqueueNotificationEvent = async (eventKey: string, eventType: NotificationEvent, entityType: 'return' | 'refund', entityId: string, orderId: string, returnId: string, amount: number | null) => {
+  const settings = await readNotificationSettings();
   const audience = eventType.startsWith('admin_') ? 'admin' : 'customer';
   const recipients = audience === 'customer'
-    ? database.prepare("SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)").all(entityId, entityId) as { id: string }[]
-    : (database.prepare(`SELECT id,role,staff_role,permissions_json FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`).all() as { id: string; role: string | null; staff_role: string | null; permissions_json: string | null }[])
+    ? await database.all<{ id: string }>(
+        'SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
+        entityId,
+        entityId
+      )
+    : (await database.all<{ id: string; role: string | null; staff_role: string | null; permissions_json: string | null }>(
+        `SELECT id,role,staff_role,permissions_json FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`
+      ))
       .filter((admin) => {
         const role = normalizeStaffRole(admin.staff_role, admin.role);
         let permissions: CmsPermission[] = [];
@@ -1904,20 +2026,25 @@ const enqueueNotificationEvent = (eventKey: string, eventType: NotificationEvent
   for (const recipient of recipients) for (const channel of channels) {
     const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
     const id = randomUUID();
-    const result = database.prepare(`INSERT OR IGNORE INTO notification_deliveries(id,event_key,event_type,entity_type,entity_id,order_id,return_id,refund_amount,recipient_user_id,audience,channel,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, recipient.id, audience, channel, status, new Date().toISOString(), new Date().toISOString());
-    if (result.changes && status === 'queued') setImmediate(() => { void attemptNotificationDelivery(id); });
+    const nowIso = new Date().toISOString();
+    const result = await database.run(
+      `INSERT INTO notification_deliveries(id,event_key,event_type,entity_type,entity_id,order_id,return_id,refund_amount,recipient_user_id,audience,channel,status,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT (event_key, recipient_user_id, channel) DO NOTHING`,
+      id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, recipient.id, audience, channel, status, nowIso, nowIso
+    );
+    if (result.changes && status === 'queued') scheduleNotificationDelivery(id);
   }
 };
 
-app.get('/api/admin/notification-settings', ...authenticate((req, res) => {
+app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_notifications');
   const smtpConfigured = isSmtpConfigured();
   const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
   const templateStatus = Object.fromEntries(Object.entries(notificationTemplateEnvironment).map(([event, env]) => [event, Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue(env))]));
-  res.json({ settings: readNotificationSettings(), providers: { emailConfigured: smtpConfigured, whatsappConfigured, whatsappTemplates: templateStatus } });
+  res.json({ settings: await readNotificationSettings(), providers: { emailConfigured: smtpConfigured, whatsappConfigured, whatsappTemplates: templateStatus } });
 }));
-app.put('/api/admin/notification-settings', ...authenticate((req, res) => {
+app.put('/api/admin/notification-settings', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_notifications');
   const input = req.body?.settings;
   if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.emailEnabled !== 'boolean' || typeof input.whatsappEnabled !== 'boolean' || !input.events || typeof input.events !== 'object' || Array.isArray(input.events)) fail(400, 'Provide valid notification channel settings.');
@@ -1925,29 +2052,34 @@ app.put('/api/admin/notification-settings', ...authenticate((req, res) => {
   if (keys.some((key) => !notificationEventSet.has(key)) || Object.keys(notificationEventDefaults).some((key) => typeof input.events[key] !== 'boolean')) fail(400, 'Provide a true or false value for every supported notification event.');
   const settings: NotificationSettings = { emailEnabled: input.emailEnabled, whatsappEnabled: input.whatsappEnabled, events: { ...input.events } as Record<NotificationEvent, boolean> };
   const now = new Date().toISOString();
-  database.prepare(`INSERT INTO notification_channel_settings(id,settings_json,updated_by,updated_at) VALUES('global',?,?,?)
-    ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
-    .run(JSON.stringify(settings), req.user!.id, now);
-  recordAdminActivity(req, 'notification.channels_updated', 'notification_settings', 'global', { emailEnabled: settings.emailEnabled, whatsappEnabled: settings.whatsappEnabled });
+  await database.run(
+    `INSERT INTO notification_channel_settings(id,settings_json,updated_by,updated_at) VALUES('global',?,?,?)
+     ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+    JSON.stringify(settings), req.user!.id, now
+  );
+  await recordAdminActivity(req, 'notification.channels_updated', 'notification_settings', 'global', { emailEnabled: settings.emailEnabled, whatsappEnabled: settings.whatsappEnabled });
   res.json({ settings, updatedAt: now });
 }));
-app.get('/api/admin/notification-deliveries', ...authenticate((req, res) => {
+app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_notifications');
   const requestedLimit = Number(req.query.limit || 100);
   const limit = Number.isInteger(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 100;
-  const rows = database.prepare(`SELECT d.*,u.email,u.phone FROM notification_deliveries d JOIN users u ON u.id=d.recipient_user_id ORDER BY d.created_at DESC LIMIT ?`).all(limit) as Record<string, unknown>[];
+  const rows = await database.all<Record<string, unknown>>(
+    'SELECT d.*,u.email,u.phone FROM notification_deliveries d JOIN users u ON u.id=d.recipient_user_id ORDER BY d.created_at DESC LIMIT ?',
+    limit
+  );
   res.json({ deliveries: rows.map((row) => ({ id: row.id, eventKey: row.event_key, eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id, orderId: row.order_id, returnId: row.return_id, refundAmount: row.refund_amount === null ? null : Number(row.refund_amount), audience: row.audience, recipient: row.audience === 'admin' ? 'Admin' : String(row.email || row.phone || 'Customer').replace(/^(.{2}).+(@.+)$/, '$1***$2'), channel: row.channel, status: row.status, providerMessageId: row.provider_message_id || '', attemptCount: Number(row.attempt_count), lastError: row.last_error || '', createdAt: row.created_at, updatedAt: row.updated_at })) });
 }));
-app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate((req, res) => {
+app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_notifications');
-  const row = database.prepare('SELECT status,attempt_count FROM notification_deliveries WHERE id=?').get(req.params.deliveryId) as { status: string; attempt_count: number } | undefined;
+  const row = await database.get<{ status: string; attempt_count: number }>('SELECT status,attempt_count FROM notification_deliveries WHERE id=?', req.params.deliveryId);
   if (!row) return fail(404, 'Notification delivery not found.');
   if (row.status !== 'failed' || Number(row.attempt_count) >= 5) return fail(409, 'Only failed notifications with fewer than five attempts can be retried.');
-  const changed = database.prepare("UPDATE notification_deliveries SET status='queued',last_error='',updated_at=? WHERE id=? AND status='failed' AND attempt_count<5")
-    .run(new Date().toISOString(), req.params.deliveryId).changes;
+  const changed = (await database.run("UPDATE notification_deliveries SET status='queued',last_error='',updated_at=? WHERE id=? AND status='failed' AND attempt_count<5",
+    new Date().toISOString(), req.params.deliveryId)).changes;
   if (!changed) return fail(409, 'This notification is already queued or is no longer eligible for retry.');
-  recordAdminActivity(req, 'notification.delivery_retried', 'notification_delivery', req.params.deliveryId);
-  setImmediate(() => { void attemptNotificationDelivery(req.params.deliveryId); });
+  await recordAdminActivity(req, 'notification.delivery_retried', 'notification_delivery', req.params.deliveryId);
+  scheduleNotificationDelivery(req.params.deliveryId);
   res.status(202).json({ queued: true });
 }));
 
@@ -1956,7 +2088,7 @@ app.get('/api/webhooks/whatsapp', (req, res) => {
   if (!verifyToken || req.query['hub.mode'] !== 'subscribe' || req.query['hub.verify_token'] !== verifyToken || !req.query['hub.challenge']) return res.sendStatus(403);
   res.type('text/plain').send(String(req.query['hub.challenge']));
 });
-app.post('/api/webhooks/whatsapp', (req, res) => {
+app.post('/api/webhooks/whatsapp', asyncRoute(async (req, res) => {
   const appSecret = environmentValue('WHATSAPP_APP_SECRET');
   const signature = req.header('x-hub-signature-256') || '';
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
@@ -1965,33 +2097,37 @@ app.post('/api/webhooks/whatsapp', (req, res) => {
   const received = Buffer.from(signature.slice(7), 'hex');
   if (received.length !== expected.length || !timingSafeEqual(expected, received)) return res.sendStatus(401);
   const statuses = Array.isArray(req.body?.entry) ? req.body.entry.flatMap((entry: any) => entry?.changes || []).flatMap((change: any) => change?.value?.statuses || []) : [];
-  const update = database.prepare(`UPDATE notification_deliveries
-    SET status=CASE status WHEN 'read' THEN 'read' WHEN 'failed' THEN 'failed' WHEN 'delivered' THEN CASE WHEN ?='read' THEN 'read' ELSE 'delivered' END ELSE ? END,
-        last_error=CASE WHEN ?='failed' THEN ? ELSE '' END, updated_at=?
-    WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered','read','failed')`);
   for (const status of statuses) {
     const providerStatus = String(status?.status || '');
     if (!['sent', 'delivered', 'read', 'failed'].includes(providerStatus) || typeof status?.id !== 'string') continue;
     const error = providerStatus === 'failed' ? String(status?.errors?.[0]?.title || 'WhatsApp delivery failed').slice(0, 300) : '';
-    update.run(providerStatus, providerStatus, providerStatus, error, new Date().toISOString(), status.id);
+    await database.run(
+      `UPDATE notification_deliveries
+       SET status=CASE status WHEN 'read' THEN 'read' WHEN 'failed' THEN 'failed' WHEN 'delivered' THEN CASE WHEN ?='read' THEN 'read' ELSE 'delivered' END ELSE ? END,
+           last_error=CASE WHEN ?='failed' THEN ? ELSE '' END, updated_at=?
+       WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered','read','failed')`,
+      providerStatus, providerStatus, providerStatus, error, new Date().toISOString(), status.id
+    );
   }
   res.json({ received: true });
-});
+}));
 
 const seedDemoAdmin = async () => {
   if (!testDatabaseMode) return false;
-  const existingAdmins = database
-    .prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate}`)
-    .get() as { count: number };
+  const existingAdmins = await database.get<{ count: number | string }>(
+    `SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate}`
+  );
   if (Number(existingAdmins?.count || 0) > 0) return false;
   const email = 'demo.admin@vyora.local';
-  if (database.prepare('SELECT id FROM users WHERE email=? COLLATE NOCASE').get(email)) return false;
+  if (await database.get(`SELECT id FROM users WHERE ${eqNoCase('email')}`, email)) return false;
   const id = randomUUID();
   const hash = await passwordHash('VyoraDemo@2026');
   const now = new Date().toISOString();
-  database.prepare(`INSERT INTO users(id,name,email,phone,password_hash,role,staff_role,permissions_json,club_tier,addresses_json,created_at,updated_at)
-    VALUES(?,?,?,?,?,'admin','super_admin',?,'Silver','[]',?,?)`)
-    .run(id, 'DEMO / QA Administrator', email, '', hash, JSON.stringify(rolePermissionDefaults.super_admin), now, now);
+  await database.run(
+    `INSERT INTO users(id,name,email,phone,password_hash,role,staff_role,permissions_json,club_tier,addresses_json,created_at,updated_at)
+     VALUES(?,?,?,?,?,'admin','super_admin',?,'Silver','[]',?,?)`,
+    id, 'DEMO / QA Administrator', email, '', hash, JSON.stringify(rolePermissionDefaults.super_admin), now, now
+  );
   console.info('[qa] Isolated DEMO / QA super-admin account seeded.');
   return true;
 };
@@ -2035,7 +2171,7 @@ app.use('/api/admin', requireAuth, (req: AuthenticatedRequest, res: Response, ne
   next();
 });
 
-const recordAdminActivity = (
+const recordAdminActivity = async (
   req: AuthenticatedRequest,
   action: string,
   targetEntity: string,
@@ -2046,13 +2182,14 @@ const recordAdminActivity = (
 
   if (!actor || actor.role !== 'admin') return;
 
-  database.prepare(`
-    INSERT INTO audit_logs (
-      id, actor_id, actor_name, actor_role,
-      action, target_entity, target_id, metadata_json, ip_address
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+  await database.run(
+    `
+      INSERT INTO audit_logs (
+        id, actor_id, actor_name, actor_role,
+        action, target_entity, target_id, metadata_json, ip_address
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
     randomUUID(),
     actor.id,
     actor.name || 'Administrator',
@@ -2143,7 +2280,7 @@ const cleanUploadedName = (value: string) => {
   return basename.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 180) || 'image';
 };
 
-const sqliteBlob = (content: Buffer): NodeJS.ArrayBufferView => {
+const sqliteBlob = (content: Buffer): Uint8Array => {
   const bytes = new Uint8Array(new ArrayBuffer(content.length));
   bytes.set(content);
   return bytes;
@@ -2151,7 +2288,7 @@ const sqliteBlob = (content: Buffer): NodeJS.ArrayBufferView => {
 
 const mediaAssetUrl = (id: string) => `/api/media/${encodeURIComponent(id)}`;
 
-const mediaReferences = (id: string) => {
+const mediaReferences = async (id: string): Promise<string[]> => {
   const locations: string[] = [];
   const target = mediaAssetUrl(id);
   const visit = (value: unknown, location: string): void => {
@@ -2173,18 +2310,18 @@ const mediaReferences = (id: string) => {
     if (!json) return;
     try { visit(JSON.parse(json), label); } catch { /* malformed legacy content cannot block safe deletion */ }
   };
-  for (const row of database.prepare('SELECT data_json FROM home_banners').all() as { data_json: string }[]) inspect(row.data_json, 'Homepage banner');
-  for (const row of database.prepare('SELECT data_json FROM products').all() as { data_json: string }[]) inspect(row.data_json, 'Product');
-  for (const row of database.prepare('SELECT image FROM categories WHERE image <> ?').all('') as { image: string }[]) if (row.image === target || row.image.endsWith(target)) locations.push('Category image');
-  for (const row of readCmsContentRows()) inspect(row.content_json, row.id === 'brand_story' ? 'Brand story' : 'Store content');
+  for (const row of await database.all<{ data_json: string }>('SELECT data_json FROM home_banners')) inspect(row.data_json, 'Homepage banner');
+  for (const row of await database.all<{ data_json: string }>('SELECT data_json FROM products')) inspect(row.data_json, 'Product');
+  for (const row of await database.all<{ image: string }>('SELECT image FROM categories WHERE image <> ?', '')) if (row.image === target || row.image.endsWith(target)) locations.push('Category image');
+  for (const row of await readCmsContentRows()) inspect(row.content_json, row.id === 'brand_story' ? 'Brand story' : 'Store content');
   return [...new Set(locations)];
 };
 
-const mediaSummary = (row: { id: string; filename: string; original_name: string; mime_type: string; size_bytes: number; width: number; height: number; alt_text: string; created_at: string; updated_at: string }) => ({
+const mediaSummary = async (row: { id: string; filename: string; original_name: string; mime_type: string; size_bytes: number; width: number; height: number; alt_text: string; created_at: string; updated_at: string }) => ({
   id: row.id, filename: row.filename, originalName: row.original_name, mimeType: row.mime_type,
-  sizeBytes: row.size_bytes, width: row.width, height: row.height, altText: row.alt_text,
+  sizeBytes: Number(row.size_bytes), width: Number(row.width), height: Number(row.height), altText: row.alt_text,
   url: mediaAssetUrl(row.id), createdAt: row.created_at, updatedAt: row.updated_at,
-  usage: mediaReferences(row.id)
+  usage: await mediaReferences(row.id)
 });
 
 const mediaUpload = express.raw({ type: 'image/*', limit: MEDIA_UPLOAD_LIMIT });
@@ -2194,66 +2331,71 @@ const uploadNameFromRequest = (req: Request) => {
   catch { return fail(400, 'The uploaded filename is invalid'); }
 };
 
-app.get('/api/media/:id', (req, res) => {
-  const row = database.prepare('SELECT mime_type, content FROM media_assets WHERE id = ?').get(req.params.id) as { mime_type: string; content: Uint8Array } | undefined;
+app.get('/api/media/:id', asyncRoute(async (req, res) => {
+  const row = await database.get<{ mime_type: string; content: Uint8Array }>('SELECT mime_type, content FROM media_assets WHERE id = ?', req.params.id);
   if (!row) return res.status(404).json({ error: 'Image not found' });
   res.setHeader('Content-Type', row.mime_type);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
   return res.status(200).send(Buffer.from(row.content));
-});
-
-app.get('/api/admin/media', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const rows = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets ORDER BY created_at DESC, id DESC').all() as Parameters<typeof mediaSummary>[0][];
-  res.json({ assets: rows.map(mediaSummary) });
 }));
 
-app.post('/api/admin/media', requireAuth, requireAdmin, mediaUpload, authenticatedMediaHandler((req, res) => {
+app.get('/api/admin/media', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = await database.all<Parameters<typeof mediaSummary>[0]>('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets ORDER BY created_at DESC, id DESC');
+  const assets = await Promise.all(rows.map(mediaSummary));
+  res.json({ assets });
+}));
+
+app.post('/api/admin/media', requireAuth, requireAdmin, mediaUpload, authenticatedMediaHandler(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const originalName = uploadNameFromRequest(req);
   const validated = validateMediaBytes(req.body, String(req.headers['content-type'] || '').split(';')[0], originalName);
   const id = randomUUID();
   const filename = `${id}.${validated.extension}`;
-  database.prepare('INSERT INTO media_assets (id, filename, original_name, mime_type, size_bytes, width, height, content) VALUES ($id, $filename, $originalName, $mime, $size, $width, $height, $content)')
-    .run({ $id: id, $filename: filename, $originalName: originalName, $mime: validated.mime, $size: validated.content.length, $width: validated.width, $height: validated.height, $content: sqliteBlob(validated.content) });
-  recordAdminActivity(req, 'upload', 'media_asset', id, { filename, sizeBytes: validated.content.length });
-  const row = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?').get(id) as Parameters<typeof mediaSummary>[0];
-  res.status(201).json({ asset: mediaSummary(row) });
+  await database.run(
+    'INSERT INTO media_assets (id, filename, original_name, mime_type, size_bytes, width, height, content) VALUES ($id, $filename, $originalName, $mime, $size, $width, $height, $content)',
+    { $id: id, $filename: filename, $originalName: originalName, $mime: validated.mime, $size: validated.content.length, $width: validated.width, $height: validated.height, $content: sqliteBlob(validated.content) }
+  );
+  await recordAdminActivity(req, 'upload', 'media_asset', id, { filename, sizeBytes: validated.content.length });
+  const row = (await database.get<Parameters<typeof mediaSummary>[0]>('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?', id))!;
+  res.status(201).json({ asset: await mediaSummary(row) });
 }));
 
-app.patch('/api/admin/media/:id', ...authenticate((req, res) => {
+app.patch('/api/admin/media/:id', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const altText = req.body?.altText;
   if (typeof altText !== 'string' || altText.length > 500) fail(400, 'Alt text must be 500 characters or fewer');
-  const result = database.prepare('UPDATE media_assets SET alt_text = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(altText.trim(), req.params.id);
+  const result = await database.run(`UPDATE media_assets SET alt_text = ?, updated_at = ${utcNowSqlExpr()} WHERE id = ?`, altText.trim(), req.params.id);
   if (!result.changes) fail(404, 'Image not found');
-  recordAdminActivity(req, 'update', 'media_asset', req.params.id, { field: 'alt_text' });
-  const row = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?').get(req.params.id) as Parameters<typeof mediaSummary>[0];
-  res.json({ asset: mediaSummary(row) });
+  await recordAdminActivity(req, 'update', 'media_asset', req.params.id, { field: 'alt_text' });
+  const row = (await database.get<Parameters<typeof mediaSummary>[0]>('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?', req.params.id))!;
+  res.json({ asset: await mediaSummary(row) });
 }));
 
-app.put('/api/admin/media/:id/replace', requireAuth, requireAdmin, mediaUpload, authenticatedMediaHandler((req, res) => {
+app.put('/api/admin/media/:id/replace', requireAuth, requireAdmin, mediaUpload, authenticatedMediaHandler(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const originalName = uploadNameFromRequest(req);
   const validated = validateMediaBytes(req.body, String(req.headers['content-type'] || '').split(';')[0], originalName);
   const replacementFilename = `${req.params.id}.${validated.extension}`;
-  const result = database.prepare('UPDATE media_assets SET filename = $filename, original_name = $originalName, mime_type = $mime, size_bytes = $size, width = $width, height = $height, content = $content, updated_at = CURRENT_TIMESTAMP WHERE id = $id')
-    .run({ $filename: replacementFilename, $originalName: originalName, $mime: validated.mime, $size: validated.content.length, $width: validated.width, $height: validated.height, $content: sqliteBlob(validated.content), $id: req.params.id });
+  const result = await database.run(
+    `UPDATE media_assets SET filename = $filename, original_name = $originalName, mime_type = $mime, size_bytes = $size, width = $width, height = $height, content = $content, updated_at = ${utcNowSqlExpr()} WHERE id = $id`,
+    { $filename: replacementFilename, $originalName: originalName, $mime: validated.mime, $size: validated.content.length, $width: validated.width, $height: validated.height, $content: sqliteBlob(validated.content), $id: req.params.id }
+  );
   if (!result.changes) fail(404, 'Image not found');
-  recordAdminActivity(req, 'replace', 'media_asset', req.params.id, { filename: replacementFilename, sizeBytes: validated.content.length });
-  const row = database.prepare('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?').get(req.params.id) as Parameters<typeof mediaSummary>[0];
-  res.json({ asset: mediaSummary(row) });
+  await recordAdminActivity(req, 'replace', 'media_asset', req.params.id, { filename: replacementFilename, sizeBytes: validated.content.length });
+  const row = (await database.get<Parameters<typeof mediaSummary>[0]>('SELECT id, filename, original_name, mime_type, size_bytes, width, height, alt_text, created_at, updated_at FROM media_assets WHERE id = ?', req.params.id))!;
+  res.json({ asset: await mediaSummary(row) });
 }));
 
-app.delete('/api/admin/media/:id', ...authenticate((req, res) => {
+app.delete('/api/admin/media/:id', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const row = database.prepare('SELECT id FROM media_assets WHERE id = ?').get(req.params.id);
+  const row = await database.get('SELECT id FROM media_assets WHERE id = ?', req.params.id);
   if (!row) fail(404, 'Image not found');
-  const usage = mediaReferences(req.params.id);
+  const usage = await mediaReferences(req.params.id);
   if (usage.length) return res.status(409).json({ error: 'This image is still used by saved content. Replace or remove those image references before deleting it.', usage });
-  database.prepare('DELETE FROM media_assets WHERE id = ?').run(req.params.id);
-  recordAdminActivity(req, 'delete', 'media_asset', req.params.id);
+  await database.run('DELETE FROM media_assets WHERE id = ?', req.params.id);
+  await recordAdminActivity(req, 'delete', 'media_asset', req.params.id);
   res.json({ success: true });
 }));
 
@@ -2266,23 +2408,22 @@ const emptyBrandStory = {
   milestones: [] as { id: string; year: string; title: string; description: string; image: string }[]
 };
 
-const cmsSettingsColumns = new Set(
-  (database.prepare('PRAGMA table_info(cms_settings)').all() as { name: string }[]).map(({ name }) => name)
-);
-const usesLegacyCmsSettingsSchema = cmsSettingsColumns.has('key') && cmsSettingsColumns.has('data_json') && !cmsSettingsColumns.has('id');
-const readCmsSettings = (id: string) => database.prepare(
+const readCmsSettings = (id: string) => database.get<{ content_json: string }>(
   usesLegacyCmsSettingsSchema
     ? 'SELECT data_json AS content_json FROM cms_settings WHERE key = ?'
-    : 'SELECT content_json FROM cms_settings WHERE id = ?'
-).get(id) as { content_json: string } | undefined;
-const writeCmsSettings = (id: string, contentJson: string) => database.prepare(
+    : 'SELECT content_json FROM cms_settings WHERE id = ?',
+  id
+);
+const writeCmsSettings = (id: string, contentJson: string) => database.run(
   usesLegacyCmsSettingsSchema
     ? 'INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data_json = excluded.data_json'
-    : 'INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = CURRENT_TIMESTAMP'
-).run(id, contentJson);
+    : `INSERT INTO cms_settings (id, content_json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, updated_at = ${utcNowSqlExpr()}`,
+  id,
+  contentJson
+);
 const defaultAdminSettings = { lowStockThreshold: 10, storeName: 'VYORA Indian Luxury', supportEmail: 'concierge@vyora.in', supportPhone: '', city: 'Pune', state: 'Maharashtra', timezone: 'Asia/Kolkata', currency: 'INR' };
-const readAdminSettings = () => {
-  const row = readCmsSettings('admin_settings');
+const readAdminSettings = async () => {
+  const row = await readCmsSettings('admin_settings');
   if (!row) return { ...defaultAdminSettings, updatedAt: null as string | null };
   try {
     const parsed = JSON.parse(row.content_json) as Partial<typeof defaultAdminSettings> & { updatedAt?: unknown };
@@ -2295,20 +2436,21 @@ const readAdminSettings = () => {
     };
   } catch { return { ...defaultAdminSettings, updatedAt: null }; }
 };
-const readCmsContentRows = () => database.prepare(
+const readCmsContentRows = () => database.all<{ id: string; content_json: string }>(
   usesLegacyCmsSettingsSchema
     ? "SELECT key AS id, data_json AS content_json FROM cms_settings WHERE key IN ('store_content','brand_story')"
     : "SELECT id, content_json FROM cms_settings WHERE id IN ('store_content','brand_story')"
-).all() as { id: string; content_json: string }[];
-const searchCmsSettings = (like: string) => database.prepare(
+);
+const searchCmsSettings = (like: string) => database.all<{ key: string }>(
   usesLegacyCmsSettingsSchema
-    ? 'SELECT key FROM cms_settings WHERE key LIKE ? LIMIT 8'
-    : 'SELECT id AS key FROM cms_settings WHERE id LIKE ? LIMIT 8'
-).all(like) as { key: string }[];
+    ? `SELECT key FROM cms_settings WHERE key ${likeOp()} ? LIMIT 8`
+    : `SELECT id AS key FROM cms_settings WHERE id ${likeOp()} ? LIMIT 8`,
+  like
+);
 
-const readStoreCmsRecord = () => {
+const readStoreCmsRecord = async () => {
   const defaultRecord = { draft: defaultStoreCmsContent, published: defaultStoreCmsContent, updatedAt: null as string | null };
-  const row = readCmsSettings('store_content');
+  const row = await readCmsSettings('store_content');
   if (!row) return defaultRecord;
   try {
     const parsed = JSON.parse(row.content_json) as Record<string, unknown>;
@@ -2345,8 +2487,8 @@ const validBrandStory = (value: unknown): value is typeof emptyBrandStory => {
   });
 };
 
-app.get('/api/content/home-banners', (_req, res) => {
-  const rows = database.prepare('SELECT data_json FROM home_banners ORDER BY position ASC, rowid ASC').all() as { data_json: string }[];
+app.get('/api/content/home-banners', asyncRoute(async (_req, res) => {
+  const rows = await database.all<{ data_json: string }>(`SELECT data_json FROM home_banners ORDER BY position ASC, ${rowidCol()} ASC`);
   const now = Date.now();
   const banners = rows.map((row) => JSON.parse(row.data_json) as Record<string, unknown>)
     .filter((banner) => {
@@ -2356,28 +2498,29 @@ app.get('/api/content/home-banners', (_req, res) => {
       return (!Number.isFinite(startsAt) || startsAt <= now) && (!Number.isFinite(endsAt) || endsAt >= now);
     });
   res.json({ banners });
-});
-
-app.get('/api/content/settings', (_req, res) => {
-  const record = readStoreCmsRecord();
-  res.json({ content: record.published || defaultStoreCmsContent });
-});
-
-app.get('/api/admin/content/settings', ...authenticate((req, res) => {
-  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  res.json(readStoreCmsRecord());
 }));
 
-app.get('/api/admin/content/home-banners', ...authenticate((req, res) => {
+app.get('/api/content/settings', asyncRoute(async (_req, res) => {
+  const record = await readStoreCmsRecord();
+  res.json({ content: record.published || defaultStoreCmsContent });
+}));
+
+app.get('/api/admin/content/settings', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const rows = database.prepare('SELECT data_json FROM home_banners ORDER BY position ASC, rowid ASC').all() as { data_json: string }[];
+  res.json(await readStoreCmsRecord());
+}));
+
+app.get('/api/admin/content/home-banners', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rows = await database.all<{ data_json: string }>(`SELECT data_json FROM home_banners ORDER BY position ASC, ${rowidCol()} ASC`);
   const banners = rows.map((row) => JSON.parse(row.data_json));
   res.json({ banners });
 }));
-app.put('/api/admin/content/home-banners', ...authenticate((req, res) => {
+app.put('/api/admin/content/home-banners', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const banners = req.body?.banners as unknown;
-  const categories = new Set(['all', ...(database.prepare('SELECT id FROM categories').all() as { id: string }[]).map((row) => row.id)]);
+  const categoryRows = await database.all<{ id: string }>('SELECT id FROM categories');
+  const categories = new Set(['all', ...categoryRows.map((row) => row.id)]);
   if (!Array.isArray(banners) || banners.length > 12) fail(400, 'Provide no more than 12 homepage banners');
   const bannerList = banners as unknown[];
   const ids = new Set<string>();
@@ -2404,21 +2547,18 @@ app.put('/api/admin/content/home-banners', ...authenticate((req, res) => {
     }
   }
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database.prepare('DELETE FROM home_banners').run();
-    const insert = database.prepare('INSERT INTO home_banners (id, position, data_json) VALUES (?, ?, ?)');
-    bannerList.forEach((banner, index) => insert.run(String((banner as Record<string, unknown>).id), index, JSON.stringify(banner)));
-    recordAdminActivity(req, 'update', 'home_banners', '', { count: bannerList.length });
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  await database.transaction(async (tx) => {
+    await tx.run('DELETE FROM home_banners');
+    for (let index = 0; index < bannerList.length; index += 1) {
+      const banner = bannerList[index] as Record<string, unknown>;
+      await tx.run('INSERT INTO home_banners (id, position, data_json) VALUES (?, ?, ?)', String(banner.id), index, JSON.stringify(banner));
+    }
+    await recordAdminActivity(req, 'update', 'home_banners', '', { count: bannerList.length });
+  });
   res.json({ banners: bannerList });
 }));
 
-app.put('/api/admin/content/settings', ...authenticate((req, res) => {
+app.put('/api/admin/content/settings', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const content = req.body?.content;
   if (!content || typeof content !== 'object' || Array.isArray(content)) fail(400, 'CMS content must be a valid object');
@@ -2458,26 +2598,23 @@ app.put('/api/admin/content/settings', ...authenticate((req, res) => {
   }))) fail(400, 'Story Builder sections are invalid');
   const serialized = JSON.stringify(content);
   if (serialized.length > 200000) fail(400, 'CMS content exceeds the allowed size');
-  const previous = readStoreCmsRecord();
+  const previous = await readStoreCmsRecord();
   const publish = req.body?.publish === true;
   const nextRecord = { draft: content, published: publish ? content : previous.published, updatedAt: new Date().toISOString() };
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    writeCmsSettings('store_content', JSON.stringify(nextRecord));
-    database.prepare('INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)')
-      .run(randomUUID(), 'store_content', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id);
-    recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'store_content', 'store_content', { sections });
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  await database.transaction(async (tx) => {
+    await writeCmsSettings('store_content', JSON.stringify(nextRecord));
+    await tx.run(
+      'INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)',
+      randomUUID(), 'store_content', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id
+    );
+    await recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'store_content', 'store_content', { sections });
+  });
   res.json({ content, ...nextRecord });
 }));
 
-app.get('/api/admin/content/brand-story', ...authenticate((req, res) => {
+app.get('/api/admin/content/brand-story', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const row = readCmsSettings('brand_story');
+  const row = await readCmsSettings('brand_story');
   let record: { draft: typeof emptyBrandStory; published: typeof emptyBrandStory | null; updatedAt: string | null } = { draft: emptyBrandStory, published: null, updatedAt: null };
   if (row) {
     try { record = { ...record, ...JSON.parse(row.content_json) }; } catch { /* use safe empty content */ }
@@ -2485,8 +2622,8 @@ app.get('/api/admin/content/brand-story', ...authenticate((req, res) => {
   res.json(record);
 }));
 
-app.get('/api/content/brand-story', (_req, res) => {
-  const row = readCmsSettings('brand_story');
+app.get('/api/content/brand-story', asyncRoute(async (_req, res) => {
+  const row = await readCmsSettings('brand_story');
   if (!row) return res.json({ story: null });
   try {
     const record = JSON.parse(row.content_json) as { published?: typeof emptyBrandStory | null };
@@ -2494,9 +2631,9 @@ app.get('/api/content/brand-story', (_req, res) => {
   } catch {
     return res.json({ story: null });
   }
-});
+}));
 
-app.put('/api/admin/content/brand-story', ...authenticate((req, res) => {
+app.put('/api/admin/content/brand-story', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const story = req.body?.story as unknown;
   if (!validBrandStory(story)) return fail(400, 'Brand story content is invalid');
@@ -2510,27 +2647,24 @@ app.put('/api/admin/content/brand-story', ...authenticate((req, res) => {
       validStory.values.some((value) => value.trim().length > 0) || validStory.milestones.some((item) => item.title.trim().length > 0 && item.description.trim().length > 0);
     if (!hasTitle || !hasBody) fail(400, 'Add a story title and meaningful story content before publishing');
   }
-  const previous = readCmsSettings('brand_story');
+  const previous = await readCmsSettings('brand_story');
   let record: { draft: typeof emptyBrandStory; published: typeof emptyBrandStory | null; updatedAt: string | null } = { draft: emptyBrandStory, published: null, updatedAt: null };
   if (previous) {
     try { record = { ...record, ...JSON.parse(previous.content_json) }; } catch { /* replace malformed content with validated draft */ }
   }
   const nextRecord = { draft: validStory, published: publish ? validStory : record.published, updatedAt: new Date().toISOString() };
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    writeCmsSettings('brand_story', JSON.stringify(nextRecord));
-    database.prepare('INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)')
-      .run(randomUUID(), 'brand_story', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id);
-    recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'brand_story', 'brand_story');
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  await database.transaction(async (tx) => {
+    await writeCmsSettings('brand_story', JSON.stringify(nextRecord));
+    await tx.run(
+      'INSERT INTO cms_publication_history(id,content_key,action,snapshot_json,actor_id) VALUES(?,?,?,?,?)',
+      randomUUID(), 'brand_story', publish ? 'publish' : 'draft', JSON.stringify(nextRecord), req.user!.id
+    );
+    await recordAdminActivity(req, publish ? 'publish' : 'save_draft', 'brand_story', 'brand_story');
+  });
   res.json(nextRecord);
 }));
 
-app.post('/api/contact/inquiries', (req, res, next) => contactInquiryRateLimit(req, res, next), (req, res) => {
+app.post('/api/contact/inquiries', (req, res, next) => contactInquiryRateLimit(req, res, next), asyncRoute(async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
@@ -2540,25 +2674,25 @@ app.post('/api/contact/inquiries', (req, res, next) => contactInquiryRateLimit(r
   if (!subject || subject.length > 150) fail(400, 'Enter an inquiry subject');
   if (message.length < 10 || message.length > 5000) fail(400, 'Your message must be between 10 and 5000 characters');
   const id = randomUUID();
-  database.prepare('INSERT INTO contact_inquiries (id, name, email, subject, message) VALUES (?, ?, ?, ?, ?)').run(id, name, email, subject, message);
+  await database.run('INSERT INTO contact_inquiries (id, name, email, subject, message) VALUES (?, ?, ?, ?, ?)', id, name, email, subject, message);
   res.status(201).json({ success: true, inquiryId: id });
-});
+}));
 
-app.get('/api/admin/contact-inquiries', ...authenticate((req, res) => {
+app.get('/api/admin/contact-inquiries', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const inquiries = database.prepare('SELECT id, name, email, subject, message, status, created_at AS createdAt FROM contact_inquiries ORDER BY created_at DESC LIMIT 200').all();
+  const inquiries = await database.all('SELECT id, name, email, subject, message, status, created_at AS "createdAt" FROM contact_inquiries ORDER BY created_at DESC LIMIT 200');
   res.json({ inquiries });
 }));
 
-app.patch('/api/admin/contact-inquiries/:inquiryId', ...authenticate((req, res) => {
+app.patch('/api/admin/contact-inquiries/:inquiryId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const status = req.body?.status;
   if (!['new', 'in_progress', 'resolved'].includes(status)) fail(400, 'Choose a valid inquiry status');
-  const existing = database.prepare('SELECT id FROM contact_inquiries WHERE id = ?').get(req.params.inquiryId) as { id: string } | undefined;
+  const existing = await database.get<{ id: string }>('SELECT id FROM contact_inquiries WHERE id = ?', req.params.inquiryId);
   if (!existing) fail(404, 'Contact inquiry was not found');
-  database.prepare('UPDATE contact_inquiries SET status = ? WHERE id = ?').run(status, req.params.inquiryId);
-  recordAdminActivity(req, 'contact_inquiry.status_updated', 'contact_inquiry', req.params.inquiryId, { status });
-  const inquiry = database.prepare('SELECT id, name, email, subject, message, status, created_at AS createdAt FROM contact_inquiries WHERE id = ?').get(req.params.inquiryId);
+  await database.run('UPDATE contact_inquiries SET status = ? WHERE id = ?', status, req.params.inquiryId);
+  await recordAdminActivity(req, 'contact_inquiry.status_updated', 'contact_inquiry', req.params.inquiryId, { status });
+  const inquiry = await database.get('SELECT id, name, email, subject, message, status, created_at AS "createdAt" FROM contact_inquiries WHERE id = ?', req.params.inquiryId);
   res.json({ inquiry });
 }));
 
@@ -2576,16 +2710,19 @@ const staffMemberFromRow = (row: Record<string, unknown>) => {
     updatedAt: sqliteTimestampToIso(String(row.updated_at || '')) || undefined
   };
 };
-const staffRows = () => database.prepare(`
+const staffRows = async () => database.all<Record<string, unknown>>(`
   SELECT u.id, u.name, u.email, u.phone, u.role, u.staff_role, u.permissions_json, u.is_active,
          u.last_login_at, u.created_at, u.updated_at,
          COUNT(a.id) AS activity_count, MAX(a.created_at) AS last_activity_at
   FROM users u LEFT JOIN audit_logs a ON a.actor_id = u.id
-  WHERE ${sqlAdminRolePredicate.replace(/\brole\b/g, 'u.role')} GROUP BY u.id ORDER BY u.created_at ASC
-`).all() as Record<string, unknown>[];
-app.get('/api/admin/staff', ...authenticate((req, res) => {
+  WHERE ${sqlAdminRolePredicate.replace(/\brole\b/g, 'u.role')}
+  GROUP BY u.id, u.name, u.email, u.phone, u.role, u.staff_role, u.permissions_json, u.is_active, u.last_login_at, u.created_at, u.updated_at
+  ORDER BY u.created_at ASC
+`);
+app.get('/api/admin/staff', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_staff');
-  res.json({ staff: staffRows().map(staffMemberFromRow), roles: Object.keys(rolePermissionDefaults), permissions: allStaffPermissions, rolePermissions: rolePermissionDefaults });
+  const rows = await staffRows();
+  res.json({ staff: rows.map(staffMemberFromRow), roles: Object.keys(rolePermissionDefaults), permissions: allStaffPermissions, rolePermissions: rolePermissionDefaults });
 }));
 app.post('/api/admin/staff', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_staff');
@@ -2599,18 +2736,22 @@ app.post('/api/admin/staff', ...authenticate(async (req, res) => {
   if (phone && !/^\d{10,15}$/.test(phone)) fail(400, 'Enter a valid phone number');
   if (password.length < 12 || password.length > 1024) fail(400, 'Initial password must be at least 12 characters');
   if (!staffRoleSet.has(staffRole)) fail(400, 'Choose a valid staff role');
-  if (database.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email)) fail(409, 'An account already uses that email');
+  if (await database.get(`SELECT 1 FROM users WHERE ${eqNoCase('email')}`, email)) fail(409, 'An account already uses that email');
   const id = randomUUID();
   const hash = await passwordHash(password);
   const now = new Date().toISOString();
-  database.prepare(`INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, 'Silver', '[]', ?, ?)`)
-    .run(id, name, email, phone, hash, staffRole, JSON.stringify(rolePermissionDefaults[staffRole]), now, now);
-  recordAdminActivity(req, 'staff.created', 'admin_account', id, { staffRole });
-  res.status(201).json({ staff: staffMemberFromRow(staffRows().find((row) => row.id === id)!) });
+  await database.run(`INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, 'Silver', '[]', ?, ?)`,
+    id, name, email, phone, hash, staffRole, JSON.stringify(rolePermissionDefaults[staffRole]), now, now);
+  await recordAdminActivity(req, 'staff.created', 'admin_account', id, { staffRole });
+  const rows = await staffRows();
+  res.status(201).json({ staff: staffMemberFromRow(rows.find((row) => row.id === id)!) });
 }));
-app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
+app.patch('/api/admin/staff/:staffId', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_staff');
-  const target = database.prepare(`SELECT id, name, email, phone, role, staff_role, permissions_json, is_active FROM users WHERE id = ? AND ${sqlAdminRolePredicate}`).get(req.params.staffId) as { id:string;name:string;email:string;phone:string|null;role:string;staff_role:string|null;permissions_json:string|null;is_active:number|null } | undefined;
+  const target = await database.get<{ id:string;name:string;email:string;phone:string|null;role:string;staff_role:string|null;permissions_json:string|null;is_active:number|null }>(
+    `SELECT id, name, email, phone, role, staff_role, permissions_json, is_active FROM users WHERE id = ? AND ${sqlAdminRolePredicate}`,
+    req.params.staffId
+  );
   if (!target) return fail(404, 'Administrator account not found');
   const currentRole = normalizeStaffRole(target.staff_role, target.role);
   const nextRole = (req.body.staffRole ?? currentRole) as StaffRole;
@@ -2637,78 +2778,101 @@ app.patch('/api/admin/staff/:staffId', ...authenticate((req, res) => {
     fail(409, 'You cannot deactivate your own account');
   }
   if (target.id === req.user!.id && currentRole === 'super_admin' && nextRole !== 'super_admin') {
-    const otherRoot = database.prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`).get(String(target.id)) as { count: number };
-    if (!otherRoot.count) fail(409, 'You cannot remove your own access as the final active Super Admin');
+    const otherRoot = await database.get<{ count: number | string }>(
+      `SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`,
+      String(target.id)
+    );
+    if (Number(otherRoot?.count ?? 0) === 0) fail(409, 'You cannot remove your own access as the final active Super Admin');
   }
   if ((currentRole === 'super_admin' && currentActive) && (nextRole !== 'super_admin' || !isActive)) {
-    const roots = database.prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`).get(String(target.id)) as { count: number };
-    if (!roots.count) fail(409, 'At least one active Super Admin account must remain');
+    const roots = await database.get<{ count: number | string }>(
+      `SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(NULLIF(trim(staff_role),''),'super_admin')='super_admin' AND is_active=1 AND id<>?`,
+      String(target.id)
+    );
+    if (Number(roots?.count ?? 0) === 0) fail(409, 'At least one active Super Admin account must remain');
   }
-  const collision = database.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id <> ?').get(email, target.id);
+  const collision = await database.get(`SELECT id FROM users WHERE ${eqNoCase('email')} AND id <> ?`, email, target.id);
   if (collision) fail(409, 'Another account already uses that email');
-  database.prepare("UPDATE users SET name=?, email=?, phone=?, role='admin', staff_role=?, permissions_json=?, is_active=?, updated_at=? WHERE id=?")
-    .run(name, email, phone, nextRole, JSON.stringify(permissions), isActive ? 1 : 0, new Date().toISOString(), target.id);
-  if (!isActive) database.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
-  recordAdminActivity(req, 'staff.updated', 'admin_account', String(target.id), { staffRole: nextRole, isActive, permissionCount: permissions.length });
-  const row = staffRows().find((item) => item.id === target!.id)!;
+  await database.run(
+    "UPDATE users SET name=?, email=?, phone=?, role='admin', staff_role=?, permissions_json=?, is_active=?, updated_at=? WHERE id=?",
+    name, email, phone, nextRole, JSON.stringify(permissions), isActive ? 1 : 0, new Date().toISOString(), target.id
+  );
+  if (!isActive) await database.run('DELETE FROM sessions WHERE user_id = ?', target.id);
+  await recordAdminActivity(req, 'staff.updated', 'admin_account', String(target.id), { staffRole: nextRole, isActive, permissionCount: permissions.length });
+  const rows = await staffRows();
+  const row = rows.find((item) => item.id === target!.id)!;
   res.json({ staff: staffMemberFromRow(row) });
 }));
 
-const insertAdminNotification = (eventKey: string, type: string, severity: string, title: string, message: string, targetTab: string, entityId: string, createdAt?: string) => {
-  database.prepare(`INSERT OR IGNORE INTO admin_notifications (id,event_key,type,severity,title,message,target_tab,entity_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
-    .run(randomUUID(), eventKey, type, severity, title, message, targetTab, entityId, createdAt || new Date().toISOString());
+const insertAdminNotification = async (eventKey: string, type: string, severity: string, title: string, message: string, targetTab: string, entityId: string, createdAt?: string) => {
+  await database.run(
+    `INSERT INTO admin_notifications (id,event_key,type,severity,title,message,target_tab,entity_id,created_at)
+     VALUES (?,?,?,?,?,?,?,?,?)
+     ON CONFLICT (event_key) DO NOTHING`,
+    randomUUID(), eventKey, type, severity, title, message, targetTab, entityId, createdAt || new Date().toISOString()
+  );
 };
-const collectAdminNotifications = () => {
-  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
-  const orderRows = database.prepare("SELECT id, status, created_at FROM orders WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;status:string;created_at:string}[];
-  for (const row of orderRows) insertAdminNotification(`order:${row.id}`, 'new_order', 'info', 'New order received', `Order ${row.id} was placed.`, 'orders', row.id, row.created_at);
-  const customers = database.prepare("SELECT id, created_at FROM users WHERE role='customer' AND created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;created_at:string}[];
-  for (const row of customers) insertAdminNotification(`customer:${row.id}`, 'new_customer', 'info', 'New customer account', 'A new customer account was created.', 'customers', row.id, row.created_at);
-  const inquiries = database.prepare("SELECT id, subject, created_at FROM contact_inquiries WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;subject:string;created_at:string}[];
-  for (const row of inquiries) insertAdminNotification(`inquiry:${row.id}`, 'contact_inquiry', 'info', 'New contact inquiry', row.subject || 'A customer sent a message.', 'contact', row.id, row.created_at);
-  const products = database.prepare('SELECT id,name,stock,low_stock_threshold,updated_at FROM products WHERE COALESCE(is_active,1)=1').all() as {id:string;name:string;stock:number;low_stock_threshold:number;updated_at:string}[];
+const collectAdminNotifications = async () => {
+  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
+  const sinceExpr = thirtyDaysAgoExpr();
+  const orderRows = await database.all<{id:string;status:string;created_at:string}>(`SELECT id, status, created_at FROM orders WHERE created_at >= ${sinceExpr} ORDER BY created_at DESC LIMIT 100`);
+  for (const row of orderRows) await insertAdminNotification(`order:${row.id}`, 'new_order', 'info', 'New order received', `Order ${row.id} was placed.`, 'orders', row.id, row.created_at);
+  const customers = await database.all<{id:string;created_at:string}>(`SELECT id, created_at FROM users WHERE role='customer' AND created_at >= ${sinceExpr} ORDER BY created_at DESC LIMIT 100`);
+  for (const row of customers) await insertAdminNotification(`customer:${row.id}`, 'new_customer', 'info', 'New customer account', 'A new customer account was created.', 'customers', row.id, row.created_at);
+  const inquiries = await database.all<{id:string;subject:string;created_at:string}>(`SELECT id, subject, created_at FROM contact_inquiries WHERE created_at >= ${sinceExpr} ORDER BY created_at DESC LIMIT 100`);
+  for (const row of inquiries) await insertAdminNotification(`inquiry:${row.id}`, 'contact_inquiry', 'info', 'New contact inquiry', row.subject || 'A customer sent a message.', 'contact', row.id, row.created_at);
+  const products = await database.all<{id:string;name:string;stock:number;low_stock_threshold:number;updated_at:string}>('SELECT id,name,stock,low_stock_threshold,updated_at FROM products WHERE COALESCE(is_active,1)=1');
   for (const row of products) {
-    const out = row.stock <= 0;
-    const low = !out && row.stock <= (row.low_stock_threshold || defaultLowStockThreshold);
-    if (out || low) insertAdminNotification(`stock:${row.id}:${out?'out':'low'}:${row.updated_at}`, out?'out_of_stock':'low_stock', out?'critical':'warning', out?'Product out of stock':'Low stock alert', `${row.name}: ${row.stock} remaining.`, 'inventory', row.id, row.updated_at);
+    const stock = Number(row.stock);
+    const threshold = Number(row.low_stock_threshold) || defaultLowStockThreshold;
+    const out = stock <= 0;
+    const low = !out && stock <= threshold;
+    if (out || low) await insertAdminNotification(`stock:${row.id}:${out?'out':'low'}:${row.updated_at}`, out?'out_of_stock':'low_stock', out?'critical':'warning', out?'Product out of stock':'Low stock alert', `${row.name}: ${stock} remaining.`, 'inventory', row.id, row.updated_at);
   }
-  const returns = database.prepare("SELECT id,order_id,status,created_at FROM return_requests WHERE created_at >= datetime('now','-30 days') ORDER BY created_at DESC LIMIT 100").all() as {id:string;order_id:string;status:string;created_at:string}[];
-  for (const row of returns) insertAdminNotification(`return:${row.id}:${row.status}`, 'return_requested', 'warning', 'Return request updated', `Return ${row.id} for order ${row.order_id} is ${row.status}.`, 'returns', row.id, row.created_at);
-  const refundRows = database.prepare("SELECT id,order_id,status,updated_at FROM refund_records WHERE updated_at >= datetime('now','-30 days') ORDER BY updated_at DESC LIMIT 100").all() as {id:string;order_id:string;status:string;updated_at:string}[];
-  for (const row of refundRows) insertAdminNotification(`refund:${row.id}:${row.status}`, 'refund_status', row.status === 'failed'?'critical':'info', 'Refund status updated', `Refund for order ${row.order_id}: ${row.status}.`, 'refunds', row.id, row.updated_at);
-  const pendingReviews = database.prepare("SELECT id,product_id,user_name,created_at FROM product_reviews WHERE status='pending' ORDER BY created_at DESC LIMIT 50").all() as {id:string;product_id:string;user_name:string;created_at:string}[];
-  for (const row of pendingReviews) insertAdminNotification(`review:${row.id}:pending`, 'review_pending', 'info', 'Review awaiting moderation', `${row.user_name} reviewed ${row.product_id}.`, 'reviews', row.id, row.created_at);
+  const returns = await database.all<{id:string;order_id:string;status:string;created_at:string}>(`SELECT id,order_id,status,created_at FROM return_requests WHERE created_at >= ${sinceExpr} ORDER BY created_at DESC LIMIT 100`);
+  for (const row of returns) await insertAdminNotification(`return:${row.id}:${row.status}`, 'return_requested', 'warning', 'Return request updated', `Return ${row.id} for order ${row.order_id} is ${row.status}.`, 'returns', row.id, row.created_at);
+  const refundRows = await database.all<{id:string;order_id:string;status:string;updated_at:string}>(`SELECT id,order_id,status,updated_at FROM refund_records WHERE updated_at >= ${sinceExpr} ORDER BY updated_at DESC LIMIT 100`);
+  for (const row of refundRows) await insertAdminNotification(`refund:${row.id}:${row.status}`, 'refund_status', row.status === 'failed'?'critical':'info', 'Refund status updated', `Refund for order ${row.order_id}: ${row.status}.`, 'refunds', row.id, row.updated_at);
+  const pendingReviews = await database.all<{id:string;product_id:string;user_name:string;created_at:string}>("SELECT id,product_id,user_name,created_at FROM product_reviews WHERE status='pending' ORDER BY created_at DESC LIMIT 50");
+  for (const row of pendingReviews) await insertAdminNotification(`review:${row.id}:pending`, 'review_pending', 'info', 'Review awaiting moderation', `${row.user_name} reviewed ${row.product_id}.`, 'reviews', row.id, row.created_at);
 };
-app.get('/api/admin/notifications', ...authenticate((req, res) => {
-  collectAdminNotifications();
-  const rows = database.prepare(`SELECT n.*, CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS is_read FROM admin_notifications n LEFT JOIN admin_notification_reads r ON r.notification_id=n.id AND r.user_id=? ORDER BY n.created_at DESC LIMIT 100`).all(req.user!.id) as Record<string, unknown>[];
+app.get('/api/admin/notifications', ...authenticate(async (req, res) => {
+  await collectAdminNotifications();
+  const rows = await database.all<Record<string, unknown>>(`SELECT n.*, CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS is_read FROM admin_notifications n LEFT JOIN admin_notification_reads r ON r.notification_id=n.id AND r.user_id=? ORDER BY n.created_at DESC LIMIT 100`, req.user!.id);
   const permissions = new Set(effectiveStaffPermissions(req.user!));
   const targetPermission: Record<string,CmsPermission> = {orders:'manage_orders',customers:'manage_customers',contact:'manage_contact',inventory:'manage_inventory',returns:'manage_returns',refunds:'manage_refunds',reviews:'manage_reviews'};
   const visibleRows = rows.filter((row) => permissions.has(targetPermission[String(row.target_tab)]));
-  res.json({ notifications: visibleRows.map((row) => ({ id: row.id, eventKey: row.event_key, type: row.type, severity: row.severity, title: row.title, message: row.message, targetTab: row.target_tab, entityId: row.entity_id, isRead: Boolean(row.is_read), createdAt: row.created_at })), unreadCount: visibleRows.filter((row) => !row.is_read).length });
+  res.json({ notifications: visibleRows.map((row) => ({ id: row.id, eventKey: row.event_key, type: row.type, severity: row.severity, title: row.title, message: row.message, targetTab: row.target_tab, entityId: row.entity_id, isRead: Number(row.is_read) !== 0, createdAt: row.created_at })), unreadCount: visibleRows.filter((row) => Number(row.is_read) === 0).length });
 }));
-app.patch('/api/admin/notifications/:notificationId/read', ...authenticate((req, res) => {
-  const exists = database.prepare('SELECT id FROM admin_notifications WHERE id=?').get(req.params.notificationId);
+app.patch('/api/admin/notifications/:notificationId/read', ...authenticate(async (req, res) => {
+  const exists = await database.get('SELECT id FROM admin_notifications WHERE id=?', req.params.notificationId);
   if (!exists) fail(404, 'Notification not found');
-  database.prepare('INSERT OR IGNORE INTO admin_notification_reads (notification_id,user_id) VALUES (?,?)').run(req.params.notificationId, req.user!.id);
+  await database.run(
+    'INSERT INTO admin_notification_reads (notification_id,user_id) VALUES (?,?) ON CONFLICT (notification_id, user_id) DO NOTHING',
+    req.params.notificationId,
+    req.user!.id
+  );
   res.json({ success: true });
 }));
-app.post('/api/admin/notifications/read-all', ...authenticate((req, res) => {
-  collectAdminNotifications();
-  database.prepare('INSERT OR IGNORE INTO admin_notification_reads (notification_id,user_id) SELECT id, ? FROM admin_notifications').run(req.user!.id);
+app.post('/api/admin/notifications/read-all', ...authenticate(async (req, res) => {
+  await collectAdminNotifications();
+  await database.run(
+    'INSERT INTO admin_notification_reads (notification_id,user_id) SELECT id, ? FROM admin_notifications WHERE 1=1 ON CONFLICT (notification_id, user_id) DO NOTHING',
+    req.user!.id
+  );
   res.json({ success: true });
 }));
 
 const notificationPreferenceDefaults = { orders: true, inventory: true, customers: true, returns: true, refunds: true, inquiries: true };
-app.get('/api/admin/notification-preferences', ...authenticate((req, res) => {
-  const row = database.prepare('SELECT preferences_json, updated_at FROM admin_notification_preferences WHERE user_id=?').get(req.user!.id) as { preferences_json: string; updated_at: string } | undefined;
+app.get('/api/admin/notification-preferences', ...authenticate(async (req, res) => {
+  const row = await database.get<{ preferences_json: string; updated_at: string }>('SELECT preferences_json, updated_at FROM admin_notification_preferences WHERE user_id=?', req.user!.id);
   let preferences = notificationPreferenceDefaults;
   if (row) {
     try { preferences = { ...notificationPreferenceDefaults, ...JSON.parse(row.preferences_json) }; } catch { /* keep safe defaults */ }
   }
   res.json({ preferences, updatedAt: row?.updated_at ?? null });
 }));
-app.put('/api/admin/notification-preferences', ...authenticate((req, res) => {
+app.put('/api/admin/notification-preferences', ...authenticate(async (req, res) => {
   const input = req.body?.preferences;
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Notification preferences must be an object');
   const preferences = { ...notificationPreferenceDefaults };
@@ -2717,52 +2881,56 @@ app.put('/api/admin/notification-preferences', ...authenticate((req, res) => {
     preferences[key] = input[key];
   }
   const updatedAt = new Date().toISOString();
-  database.prepare(`INSERT INTO admin_notification_preferences(user_id,preferences_json,updated_at) VALUES(?,?,?)
-    ON CONFLICT(user_id) DO UPDATE SET preferences_json=excluded.preferences_json,updated_at=excluded.updated_at`)
-    .run(req.user!.id, JSON.stringify(preferences), updatedAt);
-  recordAdminActivity(req, 'update', 'notification_preferences', req.user!.id);
+  await database.run(`INSERT INTO admin_notification_preferences(user_id,preferences_json,updated_at) VALUES(?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET preferences_json=excluded.preferences_json,updated_at=excluded.updated_at`,
+    req.user!.id, JSON.stringify(preferences), updatedAt);
+  await recordAdminActivity(req, 'update', 'notification_preferences', req.user!.id);
   res.json({ preferences, updatedAt });
 }));
 
-app.get('/api/admin/loyalty', ...authenticate((req, res) => {
-  const customers = database.prepare(`SELECT id,name,email,phone,club_tier,club_points,created_at FROM users
-    WHERE role='customer' ORDER BY club_points DESC, created_at DESC LIMIT 500`).all() as {id:string;name:string;email:string;phone:string;club_tier:string;club_points:number;created_at:string}[];
-  const ledger = database.prepare(`SELECT l.id,l.user_id AS userId,u.name AS customerName,u.email AS customerEmail,l.delta,l.balance_after AS balanceAfter,l.reason,l.note,l.actor_id AS actorId,l.created_at AS createdAt
-    FROM loyalty_ledger l JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200`).all();
+app.get('/api/admin/loyalty', ...authenticate(async (req, res) => {
+  const customers = await database.all<{id:string;name:string;email:string;phone:string;club_tier:string;club_points:number;created_at:string}>(`SELECT id,name,email,phone,club_tier,club_points,created_at FROM users
+    WHERE role='customer' ORDER BY club_points DESC, created_at DESC LIMIT 500`);
+  const ledgerRows = await database.all<Record<string, unknown>>(`SELECT l.id,l.user_id AS "userId",u.name AS "customerName",u.email AS "customerEmail",l.delta,l.balance_after AS "balanceAfter",l.reason,l.note,l.actor_id AS "actorId",l.created_at AS "createdAt"
+    FROM loyalty_ledger l JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200`);
+  const ledger = ledgerRows.map((entry) => ({
+    ...entry,
+    delta: Number(entry.delta ?? 0),
+    balanceAfter: Number(entry.balanceAfter ?? 0)
+  }));
   res.json({ customers: customers.map((c) => ({ id:c.id,name:c.name,email:c.email.endsWith('@phone.vyora.invalid')?'':c.email,phone:c.phone,tier:c.club_tier,points:Number(c.club_points||0),joined:c.created_at })), ledger });
 }));
-app.post('/api/admin/loyalty/adjust', ...authenticate((req, res) => {
+app.post('/api/admin/loyalty/adjust', ...authenticate(async (req, res) => {
   const customerId = typeof req.body?.customerId === 'string' ? req.body.customerId : '';
   const delta = Number(req.body?.delta);
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
   const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
   if (!customerId || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000 || reason.length < 3 || reason.length > 120 || note.length > 500) fail(400, 'Enter a customer, a point change between -100,000 and 100,000, and a reason.');
-  const customer = database.prepare("SELECT id,club_points FROM users WHERE id=? AND role='customer'").get(customerId) as {id:string;club_points:number}|undefined;
+  const customer = await database.get<{id:string;club_points:number}>("SELECT id,club_points FROM users WHERE id=? AND role='customer'", customerId);
   if (!customer) return fail(404, 'Customer account not found');
   const balance = Math.max(0, Number(customer.club_points||0) + delta);
   if (balance - Number(customer.club_points||0) !== delta) fail(400, 'Points cannot be reduced below zero');
   const id = randomUUID();
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database.prepare('UPDATE users SET club_points=?,updated_at=? WHERE id=?').run(balance,new Date().toISOString(),customerId);
-    database.prepare('INSERT INTO loyalty_ledger(id,user_id,delta,balance_after,reason,note,actor_id) VALUES(?,?,?,?,?,?,?)').run(id,customerId,delta,balance,reason,note,req.user!.id);
-    recordAdminActivity(req, 'adjust_points', 'customer_loyalty', customerId, { delta, reason });
-    database.exec('COMMIT');
-  } catch (error) { database.exec('ROLLBACK'); throw error; }
-  res.status(201).json({ entry:{ id,userId:customerId,delta,balanceAfter:balance,reason,note,actorId:req.user!.id,createdAt:new Date().toISOString() } });
+  const nowIso = new Date().toISOString();
+  await database.transaction(async (tx) => {
+    await tx.run('UPDATE users SET club_points=?,updated_at=? WHERE id=?', balance, nowIso, customerId);
+    await tx.run('INSERT INTO loyalty_ledger(id,user_id,delta,balance_after,reason,note,actor_id) VALUES(?,?,?,?,?,?,?)', id, customerId, delta, balance, reason, note, req.user!.id);
+    await recordAdminActivity(req, 'adjust_points', 'customer_loyalty', customerId, { delta, reason });
+  });
+  res.status(201).json({ entry:{ id,userId:customerId,delta,balanceAfter:balance,reason,note,actorId:req.user!.id,createdAt:nowIso } });
 }));
-app.patch('/api/admin/loyalty/:customerId/tier', ...authenticate((req, res) => {
+app.patch('/api/admin/loyalty/:customerId/tier', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_customers');
   const tier = req.body?.tier;
   if (!['Silver', 'Gold', 'Platinum'].includes(tier)) fail(400, 'Choose Silver, Gold, or Platinum');
-  const result = database.prepare("UPDATE users SET club_tier=?,updated_at=? WHERE id=? AND role='customer'").run(tier, new Date().toISOString(), req.params.customerId);
+  const result = await database.run("UPDATE users SET club_tier=?,updated_at=? WHERE id=? AND role='customer'", tier, new Date().toISOString(), req.params.customerId);
   if (!result.changes) fail(404, 'Customer account not found');
-  recordAdminActivity(req, 'loyalty.tier_updated', 'customer_loyalty', req.params.customerId, { tier });
+  await recordAdminActivity(req, 'loyalty.tier_updated', 'customer_loyalty', req.params.customerId, { tier });
   res.json({ customerId: req.params.customerId, tier });
 }));
 
-const buildBusinessInsight = () => {
-  const rows = database.prepare('SELECT data_json,created_at FROM orders ORDER BY created_at DESC').all() as {data_json:string;created_at:string}[];
+const buildBusinessInsight = async () => {
+  const rows = await database.all<{data_json:string;created_at:string}>('SELECT data_json,created_at FROM orders ORDER BY created_at DESC');
   const orders = rows.map((row) => hydrateOrder(row.data_json,row.created_at));
   const monthly = new Map<string,{month:string;revenue:number;orders:number}>();
   const now = new Date();
@@ -2773,54 +2941,69 @@ const buildBusinessInsight = () => {
   const current=series[series.length-1]||{revenue:0,orders:0};const previous=series[series.length-2]||{revenue:0,orders:0};
   const recognizedOrders=orders.filter((order)=>order.status!=='cancelled');
   const allTimeRevenue=recognizedOrders.reduce((sum,order)=>sum+Number(order.total||0),0);
-  return {generatedAt:new Date().toISOString(),source:'SQLite order records; linear trend projection',metrics:{allTimeRevenue,allTimeOrders:orders.length,averageOrderValue:recognizedOrders.length?allTimeRevenue/recognizedOrders.length:0,latestMonthRevenue:current.revenue,previousMonthRevenue:previous.revenue,latestMonthOrders:current.orders},monthly:series,forecast,observations:orders.length?[]:['No order records are available yet; projections will appear after recorded sales.']};
+  return {generatedAt:new Date().toISOString(),source: isPostgres ? 'PostgreSQL order records; linear trend projection' : 'SQLite order records; linear trend projection',metrics:{allTimeRevenue,allTimeOrders:orders.length,averageOrderValue:recognizedOrders.length?allTimeRevenue/recognizedOrders.length:0,latestMonthRevenue:current.revenue,previousMonthRevenue:previous.revenue,latestMonthOrders:current.orders},monthly:series,forecast,observations:orders.length?[]:['No order records are available yet; projections will appear after recorded sales.']};
 };
-app.get('/api/admin/insights', ...authenticate((req, res) => {
-  const insights=buildBusinessInsight();
-  const snapshots=database.prepare('SELECT id,granularity,metrics_json AS metrics,created_by AS createdBy,created_at AS createdAt FROM insight_snapshots ORDER BY created_at DESC LIMIT 30').all() as {id:string;granularity:string;metrics:string;createdBy:string;createdAt:string}[];
+app.get('/api/admin/insights', ...authenticate(async (req, res) => {
+  const insights=await buildBusinessInsight();
+  const snapshots=await database.all<{id:string;granularity:string;metrics:string;createdBy:string;createdAt:string}>('SELECT id,granularity,metrics_json AS metrics,created_by AS "createdBy",created_at AS "createdAt" FROM insight_snapshots ORDER BY created_at DESC LIMIT 30');
   res.json({ insights, snapshots:snapshots.map((s)=>({...s,metrics:JSON.parse(s.metrics)})) });
 }));
-app.post('/api/admin/insights/snapshots', ...authenticate((req, res) => {
+app.post('/api/admin/insights/snapshots', ...authenticate(async (req, res) => {
   const granularity=req.body?.granularity;
   if(granularity!=='weekly'&&granularity!=='monthly') fail(400,'Snapshot cadence must be weekly or monthly');
-  const insights=buildBusinessInsight();const id=randomUUID();
-  database.prepare('INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)').run(id,granularity,JSON.stringify(insights),req.user!.id);
-  recordAdminActivity(req,'save_snapshot','business_insights',id,{granularity});
+  const insights=await buildBusinessInsight();const id=randomUUID();
+  await database.run('INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)', id, granularity, JSON.stringify(insights), req.user!.id);
+  await recordAdminActivity(req,'save_snapshot','business_insights',id,{granularity});
   res.status(201).json({snapshot:{id,granularity,metrics:insights,createdBy:req.user!.id,createdAt:new Date().toISOString()}});
 }));
 
-app.get('/api/admin/campaign-performance', ...authenticate((req, res) => {
-  const rows=database.prepare(`SELECT coupon_code AS code,COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS discountGiven,COALESCE(SUM(order_total),0) AS attributedOrderValue,COUNT(DISTINCT user_id) AS customers,MAX(used_at) AS lastUsedAt FROM coupon_usages GROUP BY coupon_code ORDER BY redemptions DESC`).all();
-  const summary=database.prepare('SELECT COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS discountGiven,COALESCE(SUM(order_total),0) AS attributedOrderValue,COUNT(DISTINCT user_id) AS customers FROM coupon_usages').get();
+app.get('/api/admin/campaign-performance', ...authenticate(async (req, res) => {
+  const rawRows=await database.all<Record<string, unknown>>(`SELECT coupon_code AS code,COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS "discountGiven",COALESCE(SUM(order_total),0) AS "attributedOrderValue",COUNT(DISTINCT user_id) AS customers,MAX(used_at) AS "lastUsedAt" FROM coupon_usages GROUP BY coupon_code ORDER BY redemptions DESC`);
+  const rows = rawRows.map((row) => ({
+    code: String(row.code),
+    redemptions: Number(row.redemptions ?? 0),
+    discountGiven: Number(row.discountGiven ?? 0),
+    attributedOrderValue: Number(row.attributedOrderValue ?? 0),
+    customers: Number(row.customers ?? 0),
+    lastUsedAt: row.lastUsedAt ?? null
+  }));
+  const rawSummary=await database.get<Record<string, unknown>>('SELECT COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS "discountGiven",COALESCE(SUM(order_total),0) AS "attributedOrderValue",COUNT(DISTINCT user_id) AS customers FROM coupon_usages');
+  const summary = {
+    redemptions: Number(rawSummary?.redemptions ?? 0),
+    discountGiven: Number(rawSummary?.discountGiven ?? 0),
+    attributedOrderValue: Number(rawSummary?.attributedOrderValue ?? 0),
+    customers: Number(rawSummary?.customers ?? 0)
+  };
   res.json({campaigns:rows,summary,attributionSource:'Coupon redemption records linked to orders'});
 }));
 
-app.get('/api/admin/content/publications', ...authenticate((req, res) => {
-  const history=database.prepare('SELECT id,content_key AS contentKey,action,actor_id AS actorId,created_at AS createdAt FROM cms_publication_history ORDER BY created_at DESC LIMIT 100').all();
-  const bannerRows=database.prepare('SELECT id,data_json FROM home_banners ORDER BY position').all() as {id:string;data_json:string}[];
+app.get('/api/admin/content/publications', ...authenticate(async (req, res) => {
+  const history=await database.all('SELECT id,content_key AS "contentKey",action,actor_id AS "actorId",created_at AS "createdAt" FROM cms_publication_history ORDER BY created_at DESC LIMIT 100');
+  const bannerRows=await database.all<{id:string;data_json:string}>('SELECT id,data_json FROM home_banners ORDER BY position');
   const now=Date.now();const schedules=bannerRows.map((row)=>{const banner=JSON.parse(row.data_json) as Record<string,unknown>;const starts=typeof banner.startsAt==='string'?Date.parse(banner.startsAt):NaN;const ends=typeof banner.endsAt==='string'?Date.parse(banner.endsAt):NaN;const state=banner.active===false?'paused':Number.isFinite(starts)&&starts>now?'scheduled':Number.isFinite(ends)&&ends<=now?'expired':'live';return {id:row.id,title:banner.title||row.id,state,startsAt:banner.startsAt||null,endsAt:banner.endsAt||null};});
   res.json({history,schedules});
 }));
 
-app.get('/api/admin/search', ...authenticate((req, res) => {
+app.get('/api/admin/search', ...authenticate(async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   if (query.length < 2) return res.json({ results: [] });
   const safeQuery = query.replace(/[\\%_]/g, '');
   if (safeQuery.length < 2) return res.json({ results: [] });
   const like = `%${safeQuery}%`;
+  const likeExpr = likeOp();
   const permissions = new Set(effectiveStaffPermissions(req.user!));
   const results: {type:string;id:string;label:string;detail?:string;targetTab:string}[] = [];
-  if (permissions.has('manage_products')) for (const row of database.prepare('SELECT id,name,sku FROM products WHERE name LIKE ? OR id LIKE ? OR sku LIKE ? LIMIT 8').all(like,like,like) as {id:string;name:string;sku:string|null}[]) results.push({type:'Product',id:row.id,label:row.name,detail:row.sku||row.id,targetTab:'products'});
-  if (permissions.has('manage_orders')) for (const row of database.prepare('SELECT id,status FROM orders WHERE id LIKE ? ORDER BY created_at DESC LIMIT 8').all(like) as {id:string;status:string}[]) results.push({type:'Order',id:row.id,label:`Order ${row.id}`,detail:row.status,targetTab:'orders'});
-  if (permissions.has('manage_customers')) for (const row of database.prepare("SELECT id,name FROM users WHERE role='customer' AND (name LIKE ? OR id LIKE ?) LIMIT 8").all(like,like) as {id:string;name:string}[]) results.push({type:'Customer',id:row.id,label:row.name,detail:row.id,targetTab:'customers'});
-  if (permissions.has('manage_coupons')) for (const row of database.prepare('SELECT code FROM coupons WHERE code LIKE ? LIMIT 8').all(like) as {code:string}[]) results.push({type:'Coupon',id:row.code,label:row.code,targetTab:'coupons'});
-  if (permissions.has('manage_contact')) for (const row of database.prepare('SELECT id,subject,status FROM contact_inquiries WHERE subject LIKE ? OR id LIKE ? LIMIT 8').all(like,like) as {id:string;subject:string;status:string}[]) results.push({type:'Inquiry',id:row.id,label:row.subject||'Contact inquiry',detail:row.status,targetTab:'contact'});
-  if (permissions.has('manage_reviews')) for (const row of database.prepare('SELECT id,user_name,title,status FROM product_reviews WHERE title LIKE ? OR user_name LIKE ? OR product_id LIKE ? LIMIT 8').all(like,like,like) as {id:string;user_name:string;title:string;status:string}[]) results.push({type:'Review',id:row.id,label:row.title||row.user_name,detail:row.status,targetTab:'reviews'});
-  if (permissions.has('manage_cms')) for (const row of searchCmsSettings(like)) results.push({type:'CMS content',id:row.key,label:row.key,targetTab:'siteContent'});
+  if (permissions.has('manage_products')) for (const row of await database.all<{id:string;name:string;sku:string|null}>(`SELECT id,name,sku FROM products WHERE name ${likeExpr} ? OR id ${likeExpr} ? OR sku ${likeExpr} ? LIMIT 8`, like, like, like)) results.push({type:'Product',id:row.id,label:row.name,detail:row.sku||row.id,targetTab:'products'});
+  if (permissions.has('manage_orders')) for (const row of await database.all<{id:string;status:string}>(`SELECT id,status FROM orders WHERE id ${likeExpr} ? ORDER BY created_at DESC LIMIT 8`, like)) results.push({type:'Order',id:row.id,label:`Order ${row.id}`,detail:row.status,targetTab:'orders'});
+  if (permissions.has('manage_customers')) for (const row of await database.all<{id:string;name:string}>(`SELECT id,name FROM users WHERE role='customer' AND (name ${likeExpr} ? OR id ${likeExpr} ?) LIMIT 8`, like, like)) results.push({type:'Customer',id:row.id,label:row.name,detail:row.id,targetTab:'customers'});
+  if (permissions.has('manage_coupons')) for (const row of await database.all<{code:string}>(`SELECT code FROM coupons WHERE code ${likeExpr} ? LIMIT 8`, like)) results.push({type:'Coupon',id:row.code,label:row.code,targetTab:'coupons'});
+  if (permissions.has('manage_contact')) for (const row of await database.all<{id:string;subject:string;status:string}>(`SELECT id,subject,status FROM contact_inquiries WHERE subject ${likeExpr} ? OR id ${likeExpr} ? LIMIT 8`, like, like)) results.push({type:'Inquiry',id:row.id,label:row.subject||'Contact inquiry',detail:row.status,targetTab:'contact'});
+  if (permissions.has('manage_reviews')) for (const row of await database.all<{id:string;user_name:string;title:string;status:string}>(`SELECT id,user_name,title,status FROM product_reviews WHERE title ${likeExpr} ? OR user_name ${likeExpr} ? OR product_id ${likeExpr} ? LIMIT 8`, like, like, like)) results.push({type:'Review',id:row.id,label:row.title||row.user_name,detail:row.status,targetTab:'reviews'});
+  if (permissions.has('manage_cms')) for (const row of await searchCmsSettings(like)) results.push({type:'CMS content',id:row.key,label:row.key,targetTab:'siteContent'});
   res.json({results:results.slice(0,30)});
 }));
 
-app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
+app.get('/api/admin/audit-logs', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') {
     fail(403, 'Administrator access is required');
   }
@@ -2855,31 +3038,35 @@ app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const totalRow = database
-    .prepare(`SELECT COUNT(*) AS total FROM audit_logs ${where}`)
-    .get(...params) as { total: number };
+  const totalRow = await database.get<{ total: number | string }>(
+    `SELECT COUNT(*) AS total FROM audit_logs ${where}`,
+    ...params
+  );
 
-  const rows = database
-    .prepare(`
+  const rows = await database.all<{
+    id: string;
+    actor_id: string;
+    actor_name: string;
+    actor_role: string;
+    action: string;
+    target_entity: string;
+    target_id: string;
+    metadata_json: string;
+    ip_address: string;
+    created_at: string;
+  }>(
+    `
       SELECT id, actor_id, actor_name, actor_role, action,
              target_entity, target_id, metadata_json, ip_address, created_at
       FROM audit_logs
       ${where}
       ORDER BY created_at DESC
       LIMIT ? OFFSET ?
-    `)
-    .all(...params, pageSize, (page - 1) * pageSize) as Array<{
-      id: string;
-      actor_id: string;
-      actor_name: string;
-      actor_role: string;
-      action: string;
-      target_entity: string;
-      target_id: string;
-      metadata_json: string;
-      ip_address: string;
-      created_at: string;
-    }>;
+    `,
+    ...params,
+    pageSize,
+    (page - 1) * pageSize
+  );
 
   const logs = rows.map((row) => {
     let metadata: Record<string, unknown> = {};
@@ -2908,27 +3095,27 @@ app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
     };
   });
 
-  const actors = database.prepare(`
+  const actors = await database.all<{ id: string; name: string }>(`
     SELECT DISTINCT actor_id AS id, actor_name AS name
     FROM audit_logs
     ORDER BY actor_name
-  `).all() as Array<{ id: string; name: string }>;
+  `);
 
   const actions = (
-    database.prepare(`
+    await database.all<{ action: string }>(`
       SELECT DISTINCT action FROM audit_logs ORDER BY action
-    `).all() as Array<{ action: string }>
+    `)
   ).map((row) => row.action);
 
   const entities = (
-    database.prepare(`
+    await database.all<{ target_entity: string }>(`
       SELECT DISTINCT target_entity FROM audit_logs ORDER BY target_entity
-    `).all() as Array<{ target_entity: string }>
+    `)
   ).map((row) => row.target_entity);
 
   res.json({
     logs,
-    total: Number(totalRow.total || 0),
+    total: Number(totalRow?.total || 0),
     page,
     pageSize,
     actors,
@@ -2936,12 +3123,6 @@ app.get('/api/admin/audit-logs', ...authenticate((req, res) => {
     entities
   });
 }));
-
-
-const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response, next: NextFunction) => {
-    handler(req, res).catch(next);
-  };
 
 const isHttpsRequest = (req: Request) =>
   req.secure ||
@@ -2969,15 +3150,18 @@ const clearSessionCookie = (req: Request, res: Response) => {
   res.setHeader('Set-Cookie', `${sessionCookie}=; HttpOnly; ${cookieAttributes(req)}; Path=/; Max-Age=0`);
 };
 
-const issueSession = (userId: string, req: Request, res: Response) => {
+const issueSession = async (userId: string, req: Request, res: Response): Promise<string> => {
   const previousToken = getSessionToken(req);
   if (previousToken) {
-    database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(previousToken));
+    await database.run('DELETE FROM sessions WHERE token_hash = ?', hashToken(previousToken));
   }
   const token = randomBytes(32).toString('hex');
-  database
-    .prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .run(hashToken(token), userId, Date.now() + sessionLifetimeMs);
+  await database.run(
+    'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+    hashToken(token),
+    userId,
+    Date.now() + sessionLifetimeMs
+  );
   setSessionCookie(req, res, token);
   return token;
 };
@@ -2995,46 +3179,50 @@ const createRateLimiter = ({
   windowMs: number;
   maxRequests: number;
   message: string;
-  keyGenerator?: (req: AuthenticatedRequest) => string;
+  keyGenerator?: (req: AuthenticatedRequest) => string | Promise<string>;
   maxBuckets?: number;
 }) => {
   const buckets = new Map<string, RateLimitBucket>();
   rateLimiterStores.push(buckets);
 
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    const now = Date.now();
-    if (buckets.size >= maxBuckets) {
-      for (const [bucketKey, entry] of buckets) {
-        if (entry.resetAt <= now) buckets.delete(bucketKey);
-      }
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const now = Date.now();
       if (buckets.size >= maxBuckets) {
-        const oldestKey = buckets.keys().next().value;
-        if (oldestKey !== undefined) buckets.delete(oldestKey);
+        for (const [bucketKey, entry] of buckets) {
+          if (entry.resetAt <= now) buckets.delete(bucketKey);
+        }
+        if (buckets.size >= maxBuckets) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey !== undefined) buckets.delete(oldestKey);
+        }
       }
-    }
 
-    const key = keyGenerator ? keyGenerator(req) : resolveClientIp(req);
-    const existing = buckets.get(key);
-    let bucket: RateLimitBucket;
-    if (!existing || existing.resetAt <= now) {
-      bucket = { count: 1, resetAt: now + windowMs };
-      buckets.set(key, bucket);
-    } else {
-      existing.count += 1;
-      bucket = existing;
-    }
+      const key = keyGenerator ? await keyGenerator(req) : resolveClientIp(req);
+      const existing = buckets.get(key);
+      let bucket: RateLimitBucket;
+      if (!existing || existing.resetAt <= now) {
+        bucket = { count: 1, resetAt: now + windowMs };
+        buckets.set(key, bucket);
+      } else {
+        existing.count += 1;
+        bucket = existing;
+      }
 
-    const remaining = Math.max(0, maxRequests - bucket.count);
-    res.setHeader('X-RateLimit-Limit', String(maxRequests));
-    res.setHeader('X-RateLimit-Remaining', String(remaining));
-    res.setHeader('X-RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+      const remaining = Math.max(0, maxRequests - bucket.count);
+      res.setHeader('X-RateLimit-Limit', String(maxRequests));
+      res.setHeader('X-RateLimit-Remaining', String(remaining));
+      res.setHeader('X-RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
 
-    if (bucket.count > maxRequests) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
-      res.setHeader('Retry-After', String(retryAfterSeconds));
-      return next(Object.assign(new Error(message), { status: 429 }));
+      if (bucket.count > maxRequests) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        return next(Object.assign(new Error(message), { status: 429 }));
+      }
+      return next();
+    } catch (error) {
+      return next(error);
     }
-    return next();
   };
 };
 
@@ -3063,9 +3251,9 @@ const couponValidateRateLimit = createRateLimiter({
   windowMs: 5 * 60 * 1000,
   maxRequests: 25,
   message: 'Too many coupon validation attempts. Please wait a few minutes and try again.',
-  keyGenerator: (req) => {
+  keyGenerator: async (req) => {
     const token = getSessionToken(req);
-    const user = token ? getSessionUser(req) : null;
+    const user = token ? await getSessionUser(req) : null;
     return user ? `user:${user.id}` : `ip:${resolveClientIp(req)}`;
   }
 });
@@ -3081,8 +3269,8 @@ const reviewSubmitRateLimit = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 10,
   message: 'Too many reviews submitted in a short period. Please wait a few minutes before submitting another review.',
-  keyGenerator: (req) => {
-    const user = getSessionUser(req);
+  keyGenerator: async (req) => {
+    const user = await getSessionUser(req);
     return user ? `user:${user.id}` : `ip:${resolveClientIp(req)}`;
   }
 });
@@ -3126,18 +3314,18 @@ const hydrateProductRow = (row: ProductDbRow): Product => {
   };
 };
 
-const generateUniqueSku = (category: string): string => {
+const generateUniqueSku = async (category: string): Promise<string> => {
   const prefix = category.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'ITEM';
   for (let i = 0; i < 20; i++) {
     const suffix = randomBytes(3).toString('hex').toUpperCase();
     const candidate = `VY-${prefix}-${suffix}`;
-    const exists = database.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE').get(candidate);
+    const exists = await database.get(`SELECT id FROM products WHERE ${eqNoCase('sku')}`, candidate);
     if (!exists) return candidate;
   }
   return `VY-${prefix}-${Date.now().toString(36).toUpperCase()}`;
 };
 
-const recordInventoryLog = (entry: {
+const recordInventoryLog = async (entry: {
   productId: string;
   sku: string;
   productName: string;
@@ -3149,15 +3337,14 @@ const recordInventoryLog = (entry: {
   adminId?: string;
   adminName?: string;
   createdAt?: string;
-}): InventoryLog => {
+}): Promise<InventoryLog> => {
   const id = `INV-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
   const createdAt = entry.createdAt || new Date().toISOString();
-  database.prepare(`
-    INSERT INTO inventory_logs (
+  await database.run(
+    `INSERT INTO inventory_logs (
       id, product_id, sku, product_name, previous_quantity, adjusted_quantity,
       new_quantity, reason, note, admin_id, admin_name, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     entry.productId,
     entry.sku,
@@ -3187,20 +3374,21 @@ const recordInventoryLog = (entry: {
   };
 };
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
   try {
-    const result = database.prepare('SELECT 1 AS connected').get() as { connected: number };
-    if (result.connected !== 1) throw new Error('database connectivity check failed');
-    const tables = database.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").get() as { count: number };
+    const health = await database.healthCheck();
+    if (health.status !== 'connected') throw new Error('database connectivity check failed');
     return res.json({
       status: 'ok',
       testMode: testDatabaseMode,
       database: {
-        provider: 'sqlite',
-        status: 'connected',
-        tableCount: tables.count,
-        databasePathConfigured: Boolean(requestedDatabasePath),
-        durability: requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified'
+        provider: health.provider,
+        status: health.status,
+        tableCount: health.tableCount,
+        databasePathConfigured: Boolean(requestedDatabaseUrl || requestedDatabasePath),
+        durability: isPostgres
+          ? 'external_postgres'
+          : (requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified')
       }
     });
   } catch {
@@ -3208,21 +3396,23 @@ app.get('/api/health', (_req, res) => {
       status: 'unhealthy',
       testMode: testDatabaseMode,
       database: {
-        provider: 'sqlite',
+        provider: database.dialect,
         status: 'unavailable',
-        databasePathConfigured: Boolean(requestedDatabasePath),
-        durability: requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified'
+        databasePathConfigured: Boolean(requestedDatabaseUrl || requestedDatabasePath),
+        durability: isPostgres
+          ? 'external_postgres'
+          : (requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified')
       }
     });
   }
 });
 
-app.get('/api/products', (_req, res) => {
-  const rows = database.prepare(
+app.get('/api/products', asyncRoute(async (_req, res) => {
+  const rows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE COALESCE(is_active, 1) = 1'
-  ).all() as ProductDbRow[];
+  );
   res.json(rows.map(hydrateProductRow));
-});
+}));
 
 type ReviewDbRow = {
   id: string;
@@ -3271,15 +3461,17 @@ const hydrateReviewRow = (row: ReviewDbRow) => ({
   updatedAt: row.updated_at
 });
 
-const syncProductReviewAggregates = (productId: string) => {
-  const prodRow = database
-    .prepare('SELECT data_json FROM products WHERE id = ?')
-    .get(productId) as { data_json: string } | undefined;
+const syncProductReviewAggregates = async (productId: string): Promise<void> => {
+  const prodRow = await database.get<{ data_json: string }>(
+    'SELECT data_json FROM products WHERE id = ?',
+    productId
+  );
   if (!prodRow) return;
   const parsed = JSON.parse(prodRow.data_json) as Product;
-  const dbRows = database
-    .prepare("SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'")
-    .all(productId) as { id: string; rating: number }[];
+  const dbRows = await database.all<{ id: string; rating: number }>(
+    "SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'",
+    productId
+  );
   if (dbRows.length === 0) {
     const initialProd = INITIAL_PRODUCTS.find((p) => p.id === productId);
     if (initialProd) {
@@ -3294,7 +3486,7 @@ const syncProductReviewAggregates = (productId: string) => {
       parsed.rating = 0;
       parsed.reviewCount = 0;
     }
-    database.prepare('UPDATE products SET data_json = ? WHERE id = ?').run(JSON.stringify(parsed), productId);
+    await database.run('UPDATE products SET data_json = ? WHERE id = ?', JSON.stringify(parsed), productId);
     return;
   }
   const dbIds = new Set(dbRows.map((item) => item.id));
@@ -3306,32 +3498,33 @@ const syncProductReviewAggregates = (productId: string) => {
   const avg = Number((combined.reduce((sum, val) => sum + val, 0) / combined.length).toFixed(1));
   parsed.rating = avg;
   parsed.reviewCount = combined.length;
-  database.prepare('UPDATE products SET data_json = ? WHERE id = ?').run(JSON.stringify(parsed), productId);
+  await database.run('UPDATE products SET data_json = ? WHERE id = ?', JSON.stringify(parsed), productId);
 };
 
-app.get('/api/reviews', (req, res) => {
+app.get('/api/reviews', asyncRoute(async (req, res) => {
   const productId = typeof req.query.productId === 'string' ? req.query.productId.trim().slice(0, 100) : '';
-  const rows = (productId
-    ? database.prepare(
+  const rows = productId
+    ? await database.all<ReviewDbRow>(
         `SELECT r.*, p.name AS product_name
          FROM product_reviews r
          LEFT JOIN products p ON p.id = r.product_id
          WHERE r.product_id = ? AND r.status = 'approved'
          ORDER BY r.created_at DESC
-         LIMIT 100`
-      ).all(productId)
-    : database.prepare(
+         LIMIT 100`,
+        productId
+      )
+    : await database.all<ReviewDbRow>(
         `SELECT r.*, p.name AS product_name
          FROM product_reviews r
          LEFT JOIN products p ON p.id = r.product_id
          WHERE r.status = 'approved'
          ORDER BY r.created_at DESC
          LIMIT 100`
-      ).all()) as ReviewDbRow[];
+      );
   res.json({ reviews: rows.map(hydrateReviewRow) });
-});
+}));
 
-app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
+app.post('/api/reviews', reviewSubmitRateLimit, asyncRoute(async (req, res) => {
   const productId = typeof req.body.productId === 'string' ? req.body.productId.trim().slice(0, 100) : '';
   const userName = typeof req.body.userName === 'string' ? req.body.userName.trim().slice(0, 80) : '';
   const userCity = typeof req.body.userCity === 'string' && req.body.userCity.trim()
@@ -3346,17 +3539,19 @@ app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return fail(400, 'Rating must be between 1 and 5 stars.');
   if (comment.length < 10) return fail(400, 'Please share at least 10 characters in your review.');
 
-  const prodRow = database
-    .prepare('SELECT id, name FROM products WHERE id = ? AND COALESCE(is_active, 1) = 1')
-    .get(productId) as { id: string; name: string } | undefined;
+  const prodRow = await database.get<{ id: string; name: string }>(
+    'SELECT id, name FROM products WHERE id = ? AND COALESCE(is_active, 1) = 1',
+    productId
+  );
   if (!prodRow) return fail(404, 'Product not found.');
 
-  const sessionUser = getSessionUser(req);
+  const sessionUser = await getSessionUser(req);
   let verifiedPurchase = false;
   if (sessionUser) {
-    const orderRows = database
-      .prepare("SELECT data_json FROM orders WHERE user_id = ? AND status <> 'cancelled'")
-      .all(sessionUser.id) as { data_json: string }[];
+    const orderRows = await database.all<{ data_json: string }>(
+      "SELECT data_json FROM orders WHERE user_id = ? AND status <> 'cancelled'",
+      sessionUser.id
+    );
     verifiedPurchase = orderRows.some((row) => {
       try {
         const parsedOrder = JSON.parse(row.data_json) as { items?: { productId?: string }[] };
@@ -3371,12 +3566,11 @@ app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
   const id = `rev-${randomUUID().slice(0, 12)}`;
   const now = new Date().toISOString();
 
-  database.prepare(`
-    INSERT INTO product_reviews (
+  await database.run(
+    `INSERT INTO product_reviews (
       id, product_id, user_id, user_name, user_city, rating, title, comment,
       verified_purchase, helpful_count, status, admin_note, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)
-  `).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)`,
     id,
     productId,
     sessionUser?.id ?? null,
@@ -3392,9 +3586,9 @@ app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
   );
 
   if (status === 'approved') {
-    syncProductReviewAggregates(productId);
+    await syncProductReviewAggregates(productId);
   } else {
-    insertAdminNotification(
+    await insertAdminNotification(
       `review:${id}:pending`,
       'review_pending',
       'info',
@@ -3406,9 +3600,10 @@ app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
     );
   }
 
-  const created = database.prepare(
-    'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?'
-  ).get(id) as ReviewDbRow;
+  const created = (await database.get<ReviewDbRow>(
+    'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?',
+    id
+  ))!;
 
   res.status(201).json({
     review: hydrateReviewRow(created),
@@ -3417,42 +3612,45 @@ app.post('/api/reviews', reviewSubmitRateLimit, (req, res) => {
         ? 'Thank you! Your verified review is now live on the product page.'
         : 'Thank you! Your review has been queued for concierge moderation and will publish shortly.'
   });
-});
+}));
 
-app.post('/api/reviews/:reviewId/helpful', reviewHelpfulRateLimit, (req, res) => {
+app.post('/api/reviews/:reviewId/helpful', reviewHelpfulRateLimit, asyncRoute(async (req, res) => {
   const reviewId = String(req.params.reviewId || '').trim();
   if (!reviewId) return res.status(400).json({ error: 'Review ID is required.' });
   const now = new Date().toISOString();
-  const updated = database
-    .prepare("UPDATE product_reviews SET helpful_count = helpful_count + 1, updated_at = ? WHERE id = ? AND status = 'approved'")
-    .run(now, reviewId);
+  const updated = await database.run(
+    "UPDATE product_reviews SET helpful_count = helpful_count + 1, updated_at = ? WHERE id = ? AND status = 'approved'",
+    now,
+    reviewId
+  );
   if (updated.changes === 0) {
     return res.status(404).json({ error: 'Approved review not found.' });
   }
-  const row = database
-    .prepare('SELECT helpful_count FROM product_reviews WHERE id = ?')
-    .get(reviewId) as { helpful_count: number };
+  const row = (await database.get<{ helpful_count: number }>(
+    'SELECT helpful_count FROM product_reviews WHERE id = ?',
+    reviewId
+  ))!;
   res.json({ reviewId, helpfulCount: Number(row.helpful_count) });
-});
+}));
 
-app.get('/api/categories', (_req, res) => {
-  const rows = database.prepare('SELECT id, label, description, image FROM categories ORDER BY rowid').all();
+app.get('/api/categories', asyncRoute(async (_req, res) => {
+  const rows = await database.all(`SELECT id, label, description, image FROM categories ORDER BY ${rowidCol()}`);
   res.json({ categories: rows });
-});
+}));
 
-app.get('/api/coupons', (_req, res) => {
-  const rows = database.prepare(`
-    SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-    FROM coupons ORDER BY created_at DESC, rowid ASC
-  `).all() as CouponDbRow[];
+app.get('/api/coupons', asyncRoute(async (_req, res) => {
+  const rows = await database.all<CouponDbRow>(
+    `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+     FROM coupons ORDER BY created_at DESC, ${rowidCol()} ASC`
+  );
   const nowMs = Date.now();
   const validOffers = rows
     .map(hydrateCouponRow)
     .filter((coupon) => isCouponCurrentlyOfferValid(coupon, nowMs));
   res.json({ coupons: validOffers });
-});
+}));
 
-app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
+app.post('/api/coupons/validate', couponValidateRateLimit, asyncRoute(async (req, res) => {
   try {
     const code = typeof req.body.code === 'string' ? req.body.code.trim().toUpperCase() : '';
     if (!code) fail(400, 'Enter a coupon code');
@@ -3463,10 +3661,11 @@ app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
       if (!item || typeof item.productId !== 'string') continue;
       const qty = Number(item.quantity);
       if (!Number.isInteger(qty) || qty < 1 || qty > 99) continue;
-      const prodRow = database.prepare(
-        'SELECT data_json, COALESCE(is_active, 1) AS is_active FROM products WHERE id = ?'
-      ).get(item.productId) as { data_json: string; is_active: number } | undefined;
-      if (!prodRow || prodRow.is_active === 0) continue;
+      const prodRow = await database.get<{ data_json: string; is_active: number }>(
+        'SELECT data_json, COALESCE(is_active, 1) AS is_active FROM products WHERE id = ?',
+        item.productId
+      );
+      if (!prodRow || Number(prodRow.is_active) === 0) continue;
       const product = JSON.parse(prodRow.data_json) as Product;
       cartLines.push({
         category: product.category,
@@ -3474,8 +3673,8 @@ app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
       });
     }
 
-    const sessionUser = getSessionUser(req);
-    const result = evaluateCouponForCart(code, cartLines, sessionUser?.id);
+    const sessionUser = await getSessionUser(req);
+    const result = await evaluateCouponForCart(code, cartLines, sessionUser?.id);
     res.json({
       valid: true,
       coupon: result.coupon,
@@ -3486,7 +3685,7 @@ app.post('/api/coupons/validate', couponValidateRateLimit, (req, res) => {
     const err = error as ApiError;
     res.status(err.status || 400).json({ error: err.message || 'This coupon could not be applied' });
   }
-});
+}));
 
 app.get('/api/payments/config', (_req, res) => {
   const { credentials, error } = getRazorpayCredentials();
@@ -3531,7 +3730,7 @@ app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
     couponCode: typeof req.body.couponCode === 'string' ? req.body.couponCode : undefined,
     giftWrap: req.body.giftWrap === true
   };
-  const amountPaise = calculateCheckoutAmountPaise(req.user!.id, checkout);
+  const amountPaise = await calculateCheckoutAmountPaise(req.user!.id, checkout);
   if (amountPaise < 100) fail(400, 'Online payment requires a minimum order total of ₹1');
 
   const gatewayOrder = await razorpayRequest('/orders', 'POST', {
@@ -3543,11 +3742,10 @@ app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
   const razorpayOrderId = String(gatewayOrder.id || '');
   if (!razorpayOrderId) fail(502, 'Razorpay did not return a payment order. Please try again.');
   const nowIso = new Date().toISOString();
-  database.prepare(`
-    INSERT INTO payment_intents (
+  await database.run(
+    `INSERT INTO payment_intents (
       razorpay_order_id, user_id, amount_paise, data_json, is_simulated, provider_mode, payment_method, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     razorpayOrderId,
     req.user!.id,
     amountPaise,
@@ -3568,7 +3766,7 @@ app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
   });
 }));
 
-const applyOrderLoyaltyPoints = ({
+const applyOrderLoyaltyPoints = async ({
   userId,
   delta,
   reason,
@@ -3582,21 +3780,30 @@ const applyOrderLoyaltyPoints = ({
   note: string;
   actorId: string;
   createdAt: string;
-}) => {
+}): Promise<void> => {
   const roundedDelta = Math.round(delta);
   if (!userId || roundedDelta === 0) return;
-  const row = database.prepare('SELECT club_points FROM users WHERE id = ?')
-    .get(userId) as { club_points: number | null } | undefined;
+  const row = await database.get<{ club_points: number | null }>(
+    'SELECT club_points FROM users WHERE id = ?',
+    userId
+  );
   if (!row) return;
   const prevPoints = Number(row.club_points || 0);
   const nextPoints = Math.max(0, prevPoints + roundedDelta);
   const appliedDelta = nextPoints - prevPoints;
   if (appliedDelta === 0) return;
-  database.prepare('UPDATE users SET club_points = ?, updated_at = ? WHERE id = ?')
-    .run(nextPoints, createdAt, userId);
-  database.prepare(
-    'INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(randomUUID(), userId, appliedDelta, nextPoints, reason, note, actorId, createdAt);
+  await database.run('UPDATE users SET club_points = ?, updated_at = ? WHERE id = ?', nextPoints, createdAt, userId);
+  await database.run(
+    'INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    randomUUID(),
+    userId,
+    appliedDelta,
+    nextPoints,
+    reason,
+    note,
+    actorId,
+    createdAt
+  );
 };
 
 app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) => {
@@ -3614,18 +3821,20 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
   if (!razorpayOrderId) return fail(400, 'Missing simulated payment order ID');
   if (!['success', 'failure', 'pending'].includes(outcome)) return fail(400, 'Choose a valid simulated payment outcome');
 
-  const intent = database.prepare(`
-    SELECT razorpay_order_id, user_id, amount_paise, data_json, status, payment_method
-    FROM payment_intents
-    WHERE razorpay_order_id = ? AND user_id = ?
-  `).get(razorpayOrderId, req.user!.id) as {
+  const intent = await database.get<{
     razorpay_order_id: string;
     user_id: string;
     amount_paise: number;
     data_json: string;
     status: string;
     payment_method: string;
-  } | undefined;
+  }>(
+    `SELECT razorpay_order_id, user_id, amount_paise, data_json, status, payment_method
+     FROM payment_intents
+     WHERE razorpay_order_id = ? AND user_id = ?`,
+    razorpayOrderId,
+    req.user!.id
+  );
   if (!intent) return fail(404, 'Simulated payment session not found');
 
   const nowIso = new Date().toISOString();
@@ -3643,11 +3852,16 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
   if (outcome === 'success') {
     if (intent.status !== 'pending') fail(409, 'This payment session is no longer pending');
     const paymentId = `pay_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
-    database.prepare(`
-      UPDATE payment_intents
-      SET payment_id = ?, payment_method = ?, is_simulated = 1, provider_mode = 'simulated_razorpay_test', updated_at = ?
-      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
-    `).run(paymentId, resolvedMethod, nowIso, razorpayOrderId, req.user!.id);
+    await database.run(
+      `UPDATE payment_intents
+       SET payment_id = ?, payment_method = ?, is_simulated = 1, provider_mode = 'simulated_razorpay_test', updated_at = ?
+       WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'`,
+      paymentId,
+      resolvedMethod,
+      nowIso,
+      razorpayOrderId,
+      req.user!.id
+    );
     const signature = createHmac('sha256', credentials.keySecret)
       .update(`${razorpayOrderId}|${paymentId}`)
       .digest('hex');
@@ -3663,15 +3877,21 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
   if (outcome === 'failure') {
     if (intent.status !== 'pending') fail(409, 'This payment session is no longer pending');
     const failedPaymentId = `pay_sim_fail_${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-    database.prepare(`
-      UPDATE payment_intents
-      SET status = 'failed', payment_id = ?, payment_method = ?, failure_reason = ?, updated_at = ?
-      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
-    `).run(failedPaymentId, resolvedMethod, failureReason, nowIso, razorpayOrderId, req.user!.id);
-    database.prepare(`
-      INSERT OR IGNORE INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
-      VALUES (?, ?, 'payment_failed', 'warning', 'Simulated online payment failed', ?, 'orders', ?, ?)
-    `).run(
+    await database.run(
+      `UPDATE payment_intents
+       SET status = 'failed', payment_id = ?, payment_method = ?, failure_reason = ?, updated_at = ?
+       WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'`,
+      failedPaymentId,
+      resolvedMethod,
+      failureReason,
+      nowIso,
+      razorpayOrderId,
+      req.user!.id
+    );
+    await database.run(
+      `INSERT INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+       VALUES (?, ?, 'payment_failed', 'warning', 'Simulated online payment failed', ?, 'orders', ?, ?)
+       ON CONFLICT (event_key) DO NOTHING`,
       randomUUID(),
       `payment-failed:${razorpayOrderId}`,
       `${req.user!.name || req.user!.email || 'Customer'} encountered a simulated ${resolvedMethod} payment failure (${failedPaymentId}).`,
@@ -3692,23 +3912,27 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
   if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     fail(400, 'A valid checkout request key is required');
   }
-  const previousOrder = database.prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?')
-    .get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+  const previousOrder = await database.get<{ data_json: string }>(
+    'SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?',
+    req.user!.id,
+    idempotencyKey
+  );
   if (previousOrder) {
     return res.json({ outcome: 'pending', simulated: true, order: JSON.parse(previousOrder.data_json) as Order });
   }
   if (intent.status !== 'pending') fail(409, 'This payment session is no longer pending');
 
-  const cartRows = database.prepare(`
-    SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
-    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
-  `).all(req.user!.id) as {
+  const cartRows = await database.all<{
     item_id: string; product_id: string; quantity: number; selected_size: string | null;
     selected_color: string | null; data_json: string; stock: number; is_active: number;
-  }[];
+  }>(
+    `SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
+     FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?`,
+    req.user!.id
+  );
   if (cartRows.length === 0) fail(400, 'Your cart is empty');
-  if (cartRows.some((row) => row.is_active === 0)) fail(409, 'A product in your bag is no longer available');
-  if (cartRows.some((row) => row.quantity > row.stock)) fail(409, 'A cart item no longer has enough stock');
+  if (cartRows.some((row) => Number(row.is_active) === 0)) fail(409, 'A product in your bag is no longer available');
+  if (cartRows.some((row) => Number(row.quantity) > Number(row.stock))) fail(409, 'A cart item no longer has enough stock');
 
   const products = cartRows.map((row) => JSON.parse(row.data_json) as Product);
   const cartLines = cartRows.map((row, index) => ({
@@ -3719,13 +3943,13 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
   const discount = cartRows.reduce((sum, row, index) =>
     sum + (products[index].originalPrice - products[index].discountPrice) * row.quantity, 0);
   const couponCode = typeof checkoutData.couponCode === 'string' ? checkoutData.couponCode.trim().toUpperCase() : '';
-  const couponEvaluation = couponCode ? evaluateCouponForCart(couponCode, cartLines, req.user!.id) : null;
+  const couponEvaluation = couponCode ? await evaluateCouponForCart(couponCode, cartLines, req.user!.id) : null;
   const coupon = couponEvaluation?.coupon;
   const couponDiscount = couponEvaluation?.couponDiscount ?? 0;
   const deliveryFee = checkoutData.deliverySpeed === 'express' ? 149 : subtotal > 999 ? 0 : 99;
   const giftWrap = checkoutData.giftWrap === true;
   const total = Math.max(0, subtotal - couponDiscount + deliveryFee + (giftWrap ? 99 : 0));
-  if (intent.amount_paise !== Math.round(total * 100)) {
+  if (Number(intent.amount_paise) !== Math.round(total * 100)) {
     fail(409, 'Your cart changed after payment started. Please refresh checkout and try again.');
   }
 
@@ -3784,46 +4008,60 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
     estimatedDeliveryDate
   };
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const duplicate = database.prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?')
-      .get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+  const txOutcome = await database.transaction(async (tx) => {
+    const duplicate = await tx.get<{ data_json: string }>(
+      'SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?',
+      req.user!.id,
+      idempotencyKey
+    );
     if (duplicate) {
-      database.exec('COMMIT');
-      return res.json({ outcome: 'pending', simulated: true, order: JSON.parse(duplicate.data_json) as Order });
+      return { duplicateOrder: JSON.parse(duplicate.data_json) as Order };
     }
-    const claimed = database.prepare(`
-      UPDATE payment_intents
-      SET status = 'pending_confirmation', order_id = ?, payment_id = ?, payment_method = ?, is_simulated = 1, provider_mode = 'simulated_razorpay_test', updated_at = ?
-      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
-    `).run(orderId, pendingPaymentId, resolvedMethod, nowIso, razorpayOrderId, req.user!.id);
+    const claimed = await tx.run(
+      `UPDATE payment_intents
+       SET status = 'pending_confirmation', order_id = ?, payment_id = ?, payment_method = ?, is_simulated = 1, provider_mode = 'simulated_razorpay_test', updated_at = ?
+       WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'`,
+      orderId,
+      pendingPaymentId,
+      resolvedMethod,
+      nowIso,
+      razorpayOrderId,
+      req.user!.id
+    );
     if (Number(claimed.changes) !== 1) fail(409, 'This payment session was already updated');
 
     if (coupon) {
       if (coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
-        const currentUserUsage = database.prepare(
-          'SELECT COUNT(*) AS count FROM coupon_usages WHERE coupon_code = ? COLLATE NOCASE AND user_id = ?'
-        ).get(coupon.code, req.user!.id) as { count: number };
-        if (Number(currentUserUsage.count) >= coupon.perUserLimit) {
+        const currentUserUsage = await tx.get<{ count: number | string }>(
+          `SELECT COUNT(*) AS count FROM coupon_usages WHERE ${eqNoCase('coupon_code')} AND user_id = ?`,
+          coupon.code,
+          req.user!.id
+        );
+        if (Number(currentUserUsage?.count || 0) >= coupon.perUserLimit) {
           fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
         }
       }
-      const couponClaim = database.prepare(`
-        UPDATE coupons
-        SET used_count = used_count + 1, updated_at = ?
-        WHERE code = ? COLLATE NOCASE AND COALESCE(is_active, 1) = 1 AND (usage_limit IS NULL OR used_count < usage_limit)
-      `).run(nowIso, coupon.code);
+      const couponClaim = await tx.run(
+        `UPDATE coupons
+         SET used_count = used_count + 1, updated_at = ?
+         WHERE ${eqNoCase('code')} AND COALESCE(is_active, 1) = 1 AND (usage_limit IS NULL OR used_count < usage_limit)`,
+        nowIso,
+        coupon.code
+      );
       if (Number(couponClaim.changes) !== 1) fail(409, 'This coupon is no longer available or has reached its usage limit');
-      const refreshedCouponRow = database.prepare(`
-        SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-        FROM coupons WHERE code = ? COLLATE NOCASE
-      `).get(coupon.code) as CouponDbRow;
-      database.prepare('UPDATE coupons SET data_json = ? WHERE code = ? COLLATE NOCASE')
-        .run(JSON.stringify(hydrateCouponRow(refreshedCouponRow)), coupon.code);
-      database.prepare(`
-        INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
+      const refreshedCouponRow = (await tx.get<CouponDbRow>(
+        `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+         FROM coupons WHERE ${eqNoCase('code')}`,
+        coupon.code
+      ))!;
+      await tx.run(
+        `UPDATE coupons SET data_json = ? WHERE ${eqNoCase('code')}`,
+        JSON.stringify(hydrateCouponRow(refreshedCouponRow)),
+        coupon.code
+      );
+      await tx.run(
+        `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         `CU-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`,
         coupon.code,
         orderId,
@@ -3836,22 +4074,30 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
       );
     }
 
-    const updateStock = database.prepare(
-      'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ? AND COALESCE(is_active, 1) = 1'
-    );
     for (const row of cartRows) {
-      const stockUpdate = updateStock.run(row.quantity, row.product_id, row.quantity);
+      const stockUpdate = await tx.run(
+        'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ? AND COALESCE(is_active, 1) = 1',
+        row.quantity,
+        row.product_id,
+        row.quantity
+      );
       if (Number(stockUpdate.changes) !== 1) fail(409, 'A cart item no longer has enough stock');
-      const current = database.prepare('SELECT stock, sku, data_json FROM products WHERE id = ?')
-        .get(row.product_id) as { stock: number; sku: string | null; data_json: string };
+      const current = (await tx.get<{ stock: number; sku: string | null; data_json: string }>(
+        'SELECT stock, sku, data_json FROM products WHERE id = ?',
+        row.product_id
+      ))!;
       const currentProduct = JSON.parse(current.data_json) as Product;
       const newStock = Number(current.stock);
       currentProduct.stockQuantity = Math.max(0, newStock);
       currentProduct.inStock = currentProduct.stockQuantity > 0;
       currentProduct.updatedAt = nowIso;
-      database.prepare('UPDATE products SET data_json = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(currentProduct), nowIso, row.product_id);
-      recordInventoryLog({
+      await tx.run(
+        'UPDATE products SET data_json = ?, updated_at = ? WHERE id = ?',
+        JSON.stringify(currentProduct),
+        nowIso,
+        row.product_id
+      );
+      await recordInventoryLog({
         productId: row.product_id,
         sku: current.sku || currentProduct.sku || '',
         productName: currentProduct.name,
@@ -3866,10 +4112,16 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
       });
     }
 
-    database.prepare('INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)')
-      .run(pendingOrder.id, req.user!.id, pendingOrder.status, JSON.stringify(pendingOrder), idempotencyKey);
-    database.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user!.id);
-    applyOrderLoyaltyPoints({
+    await tx.run(
+      'INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)',
+      pendingOrder.id,
+      req.user!.id,
+      pendingOrder.status,
+      JSON.stringify(pendingOrder),
+      idempotencyKey
+    );
+    await tx.run('DELETE FROM cart_items WHERE user_id = ?', req.user!.id);
+    await applyOrderLoyaltyPoints({
       userId: req.user!.id,
       delta: Math.round(total / 10),
       reason: 'Order reward points',
@@ -3877,10 +4129,11 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
       actorId: req.user!.id,
       createdAt: nowIso
     });
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
+    return { duplicateOrder: null };
+  });
+
+  if (txOutcome.duplicateOrder) {
+    return res.json({ outcome: 'pending', simulated: true, order: txOutcome.duplicateOrder });
   }
 
   return res.status(201).json({ outcome: 'pending', simulated: true, order: pendingOrder });
@@ -3898,40 +4151,53 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
   if (password.length < 8 || password.length > 1024) fail(400, 'Password must be between 8 and 1024 characters');
 
   const identity = email || phone;
-  const duplicate = database
-    .prepare('SELECT id FROM users WHERE (? <> \'\' AND email = ?) OR (? <> \'\' AND phone = ?)')
-    .get(email, email, phone, phone);
+  const duplicate = await database.get(
+    `SELECT id FROM users WHERE (? <> '' AND ${eqNoCase('email')}) OR (? <> '' AND phone = ?)`,
+    email,
+    email,
+    phone,
+    phone
+  );
   if (duplicate) fail(409, 'An account with that email or phone number already exists');
 
   const id = randomUUID();
   const adminEmail = environmentValue('ADMIN_EMAIL').toLowerCase();
   const role = testDatabaseMode && email && adminEmail && email === adminEmail ? 'admin' : 'customer';
   const hash = await passwordHash(password);
-  database.prepare(
-    'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(id, name, email || `${identity}@phone.vyora.invalid`, phone, hash, role, 'Silver', '[]');
-  const sessionToken = issueSession(id, req, res);
-  res.status(201).json({ user: publicUser(userById(id)!), sessionToken });
+  await database.run(
+    'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    id,
+    name,
+    email || `${identity}@phone.vyora.invalid`,
+    phone,
+    hash,
+    role,
+    'Silver',
+    '[]'
+  );
+  const sessionToken = await issueSession(id, req, res);
+  const createdUser = await userById(id);
+  res.status(201).json({ user: publicUser(createdUser!), sessionToken });
 }));
 
-const countConfiguredAdmins = () => {
-  const row = database
-    .prepare(`SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate}`)
-    .get() as { count: number };
+const countConfiguredAdmins = async (): Promise<number> => {
+  const row = await database.get<{ count: number | string }>(
+    `SELECT COUNT(*) AS count FROM users WHERE ${sqlAdminRolePredicate}`
+  );
   return Number(row?.count || 0);
 };
 
-app.get('/api/auth/admin-setup-status', (_req, res) => {
-  const adminCount = countConfiguredAdmins();
+app.get('/api/auth/admin-setup-status', asyncRoute(async (_req, res) => {
+  const adminCount = await countConfiguredAdmins();
   res.json({
     setupRequired: adminCount === 0,
     setupTokenRequired: Boolean(configuredAdminSetupToken),
     restrictedToConfiguredEmail: Boolean(configuredAdminEmail)
   });
-});
+}));
 
 app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => {
-  if (countConfiguredAdmins() > 0) {
+  if ((await countConfiguredAdmins()) > 0) {
     fail(409, 'A store administrator account already exists. Please sign in instead.');
   }
 
@@ -3958,9 +4224,10 @@ app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => 
     fail(403, 'Super Admin initialization is restricted to the configured ADMIN_EMAIL.');
   }
 
-  const preExistingUser = database
-    .prepare('SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE')
-    .get(email) as { id: string; password_hash: string } | undefined;
+  const preExistingUser = await database.get<{ id: string; password_hash: string }>(
+    `SELECT id, password_hash FROM users WHERE ${eqNoCase('email')}`,
+    email
+  );
 
   if (preExistingUser) {
     const matchesExistingPassword = await verifyPassword(password, String(preExistingUser.password_hash));
@@ -3974,61 +4241,76 @@ app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => 
   const permissionsJson = JSON.stringify(rolePermissionDefaults.super_admin);
   let targetUserId = preExistingUser?.id || '';
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    if (countConfiguredAdmins() > 0) {
+  await database.transaction(async (tx) => {
+    if ((await countConfiguredAdmins()) > 0) {
       fail(409, 'A store administrator account already exists. Please sign in instead.');
     }
 
-    const existingInsideTx = database
-      .prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE')
-      .get(email) as { id: string } | undefined;
+    const existingInsideTx = await tx.get<{ id: string }>(
+      `SELECT id FROM users WHERE ${eqNoCase('email')}`,
+      email
+    );
 
     if (preExistingUser) {
       if (!existingInsideTx || existingInsideTx.id !== preExistingUser.id) {
         fail(409, 'Account state changed during initialization. Please retry.');
       }
       if (phone) {
-        const phoneCollision = database
-          .prepare('SELECT id FROM users WHERE phone = ? AND id <> ?')
-          .get(phone, preExistingUser.id) as { id: string } | undefined;
+        const phoneCollision = await tx.get<{ id: string }>(
+          'SELECT id FROM users WHERE phone = ? AND id <> ?',
+          phone,
+          preExistingUser.id
+        );
         if (phoneCollision) fail(409, 'Another account already uses that phone number.');
       }
-      database.prepare(`
-        UPDATE users
-        SET role = 'admin',
-            staff_role = 'super_admin',
-            permissions_json = ?,
-            is_active = 1,
-            updated_at = ?,
-            last_login_at = ?
-        WHERE id = ?
-      `).run(permissionsJson, nowIso, nowIso, preExistingUser.id);
+      await tx.run(
+        `UPDATE users
+         SET role = 'admin',
+             staff_role = 'super_admin',
+             permissions_json = ?,
+             is_active = 1,
+             updated_at = ?,
+             last_login_at = ?
+         WHERE id = ?`,
+        permissionsJson,
+        nowIso,
+        nowIso,
+        preExistingUser.id
+      );
       targetUserId = preExistingUser.id;
     } else {
       if (existingInsideTx) {
         fail(409, 'An account with that email already exists. Please retry.');
       }
       if (phone) {
-        const phoneCollision = database
-          .prepare('SELECT id FROM users WHERE phone = ?')
-          .get(phone) as { id: string } | undefined;
+        const phoneCollision = await tx.get<{ id: string }>(
+          'SELECT id FROM users WHERE phone = ?',
+          phone
+        );
         if (phoneCollision) fail(409, 'An account with that phone number already exists.');
       }
       targetUserId = randomUUID();
-      database.prepare(`
-        INSERT INTO users (
+      await tx.run(
+        `INSERT INTO users (
           id, name, email, phone, password_hash, role, staff_role, permissions_json,
           club_tier, addresses_json, is_active, created_at, updated_at, last_login_at
-        ) VALUES (?, ?, ?, ?, ?, 'admin', 'super_admin', ?, 'Silver', '[]', 1, ?, ?, ?)
-      `).run(targetUserId, name, email, phone, newPasswordHash, permissionsJson, nowIso, nowIso, nowIso);
+        ) VALUES (?, ?, ?, ?, ?, 'admin', 'super_admin', ?, 'Silver', '[]', 1, ?, ?, ?)`,
+        targetUserId,
+        name,
+        email,
+        phone,
+        newPasswordHash,
+        permissionsJson,
+        nowIso,
+        nowIso,
+        nowIso
+      );
     }
 
-    database.prepare(`
-      INSERT INTO audit_logs (
+    await tx.run(
+      `INSERT INTO audit_logs (
         id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address
-      ) VALUES (?, ?, ?, 'super_admin', 'admin.initialized', 'admin_account', ?, ?, ?)
-    `).run(
+      ) VALUES (?, ?, ?, 'super_admin', 'admin.initialized', 'admin_account', ?, ?, ?)`,
       randomUUID(),
       targetUserId,
       name,
@@ -4036,15 +4318,11 @@ app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => 
       JSON.stringify({ promotedExisting: Boolean(preExistingUser) }),
       resolveClientIp(req)
     );
+  });
 
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-
-  const sessionToken = issueSession(targetUserId, req, res);
-  res.status(201).json({ user: publicUser(userById(targetUserId)!), sessionToken });
+  const sessionToken = await issueSession(targetUserId, req, res);
+  const setupUser = await userById(targetUserId);
+  res.status(201).json({ user: publicUser(setupUser!), sessionToken });
 }));
 
 app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
@@ -4053,27 +4331,53 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
   if (!identity || !password || password.length > 1024) fail(400, 'Enter your email/phone and password');
   const normalizedEmail = identity.toLowerCase();
   const normalizedPhone = identity.replace(/\D/g, '');
-  const row = database.prepare(
-    'SELECT * FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
-  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as Record<string, unknown> | undefined;
+  const row = await database.get<Record<string, unknown>>(
+    `SELECT * FROM users WHERE ${eqNoCase('email')} OR (? <> '' AND phone = ?)`,
+    normalizedEmail,
+    normalizedPhone,
+    normalizedPhone
+  );
   if (row === undefined) return fail(401, 'The email/phone or password is incorrect');
   const isAdminAccount = normalizeUserRole(row.role) === 'admin';
   const normalizedActorRole = isAdminAccount ? normalizeStaffRole(row.staff_role, row.role) : 'customer';
   if (!(await verifyPassword(password, String(row.password_hash)))) {
-    if (isAdminAccount) database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), String(row.id), String(row.name), normalizedActorRole, 'login.failed', 'admin_account', String(row.id), '{}', resolveClientIp(req));
+    if (isAdminAccount) {
+      await database.run(
+        `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        randomUUID(),
+        String(row.id),
+        String(row.name),
+        normalizedActorRole,
+        'login.failed',
+        'admin_account',
+        String(row.id),
+        '{}',
+        resolveClientIp(req)
+      );
+    }
     return fail(401, 'The email/phone or password is incorrect');
   }
   if (Number(row.is_active ?? 1) === 0) {
     return fail(403, 'Your account has been deactivated. Please contact VYORA support for assistance.');
   }
-  database.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(new Date().toISOString(), String(row.id));
+  await database.run('UPDATE users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), String(row.id));
   if (isAdminAccount) {
-    database.prepare(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), String(row.id), String(row.name), normalizedActorRole, 'login.success', 'admin_account', String(row.id), '{}', resolveClientIp(req));
+    await database.run(
+      `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      randomUUID(),
+      String(row.id),
+      String(row.name),
+      normalizedActorRole,
+      'login.success',
+      'admin_account',
+      String(row.id),
+      '{}',
+      resolveClientIp(req)
+    );
   }
-  const sessionToken = issueSession(String(row.id), req, res);
-  res.json({ user: publicUser(userById(String(row.id))!), sessionToken });
+  const sessionToken = await issueSession(String(row.id), req, res);
+  const loggedInUser = await userById(String(row.id));
+  res.json({ user: publicUser(loggedInUser!), sessionToken });
 }));
 
 app.get('/api/auth/me', ...authenticate((req, res) => res.json({ user: req.user })));
@@ -4082,24 +4386,24 @@ app.post('/api/auth/password', authRateLimit, ...authenticate(async (req, res) =
   const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
   const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
   if (!currentPassword || newPassword.length < 12 || newPassword.length > 1024) fail(400, 'Enter your current password and a new password of at least 12 characters');
-  const row = userById(req.user!.id);
+  const row = await userById(req.user!.id);
   if (!row) return fail(403, 'Current password is incorrect');
   if (!(await verifyPassword(currentPassword, String(row.password_hash)))) fail(403, 'Current password is incorrect');
   if (await verifyPassword(newPassword, String(row.password_hash))) fail(400, 'Choose a password different from your current password');
   const newHash = await passwordHash(newPassword);
-  database.prepare('UPDATE users SET password_hash=?, updated_at=? WHERE id=?').run(newHash, new Date().toISOString(), req.user!.id);
-  database.prepare('DELETE FROM sessions WHERE user_id=?').run(req.user!.id);
-  const sessionToken = issueSession(req.user!.id, req, res);
-  if (req.user!.role === 'admin') recordAdminActivity(req, 'password.changed', 'admin_account', req.user!.id);
+  await database.run('UPDATE users SET password_hash=?, updated_at=? WHERE id=?', newHash, new Date().toISOString(), req.user!.id);
+  await database.run('DELETE FROM sessions WHERE user_id=?', req.user!.id);
+  const sessionToken = await issueSession(req.user!.id, req, res);
+  if (req.user!.role === 'admin') await recordAdminActivity(req, 'password.changed', 'admin_account', req.user!.id);
   res.json({ success: true, sessionToken });
 }));
 
-app.post('/api/auth/logout', (req, res) => {
+app.post('/api/auth/logout', asyncRoute(async (req, res) => {
   const token = getSessionToken(req);
-  if (token) database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  if (token) await database.run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token));
   clearSessionCookie(req, res);
   res.json({ success: true });
-});
+}));
 
 app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res) => {
   const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
@@ -4113,15 +4417,18 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
 
   const normalizedEmail = identity.toLowerCase();
   const normalizedPhone = identity.replace(/\D/g, '');
-  const row = database.prepare(
-    'SELECT id, name, email, role, is_active FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
-  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as {
+  const row = await database.get<{
     id: string;
     name: string;
     email: string;
     role: string;
     is_active: number | null;
-  } | undefined;
+  }>(
+    `SELECT id, name, email, role, is_active FROM users WHERE ${eqNoCase('email')} OR (? <> '' AND phone = ?)`,
+    normalizedEmail,
+    normalizedPhone,
+    normalizedPhone
+  );
 
   if (!row || Number(row.is_active ?? 1) === 0 || normalizeUserRole(row.role) !== 'customer') {
     return res.json({
@@ -4144,17 +4451,17 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const expiresAt = nowMs + 15 * 60 * 1000;
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso, row.id);
-    database.prepare(
-      'INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(tokenId, row.id, hashToken(code), expiresAt, nowIso);
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  await database.transaction(async (tx) => {
+    await tx.run('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL', nowIso, row.id);
+    await tx.run(
+      'INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+      tokenId,
+      row.id,
+      hashToken(code),
+      expiresAt,
+      nowIso
+    );
+  });
 
   if (smtpConfigured && hasDeliverableEmail) {
     try {
@@ -4172,8 +4479,11 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
       ].join('\n');
       await deliverSmtpEmail(recipientEmail, subject, body, tokenId);
     } catch (deliveryError) {
-      database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL')
-        .run(new Date().toISOString(), tokenId);
+      await database.run(
+        'UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL',
+        new Date().toISOString(),
+        tokenId
+      );
       console.warn('[auth] Password reset email delivery failed:', redactNotificationError(deliveryError));
       return fail(502, 'Could not deliver the password reset verification email right now. Please try again shortly.');
     }
@@ -4199,22 +4509,26 @@ app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) 
 
   const normalizedEmail = identity.toLowerCase();
   const normalizedPhone = identity.replace(/\D/g, '');
-  const userRow = database.prepare(
-    'SELECT id, role, is_active FROM users WHERE email = ? COLLATE NOCASE OR (? <> \'\' AND phone = ?)'
-  ).get(normalizedEmail, normalizedPhone, normalizedPhone) as { id: string; role: string; is_active: number | null } | undefined;
+  const userRow = await database.get<{ id: string; role: string; is_active: number | null }>(
+    `SELECT id, role, is_active FROM users WHERE ${eqNoCase('email')} OR (? <> '' AND phone = ?)`,
+    normalizedEmail,
+    normalizedPhone,
+    normalizedPhone
+  );
 
   if (!userRow || Number(userRow.is_active ?? 1) === 0 || normalizeUserRole(userRow.role) !== 'customer') {
     return fail(400, 'Invalid or expired password reset verification code');
   }
 
   const nowMs = Date.now();
-  const tokenRow = database.prepare(`
-    SELECT id, token_hash, expires_at
-    FROM password_reset_tokens
-    WHERE user_id = ? AND used_at IS NULL
-    ORDER BY created_at DESC
-    LIMIT 1
-  `).get(userRow.id) as { id: string; token_hash: string; expires_at: number } | undefined;
+  const tokenRow = await database.get<{ id: string; token_hash: string; expires_at: number }>(
+    `SELECT id, token_hash, expires_at
+     FROM password_reset_tokens
+     WHERE user_id = ? AND used_at IS NULL
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    userRow.id
+  );
   if (!tokenRow || Number(tokenRow.expires_at) <= nowMs) {
     return fail(400, 'Verification code has expired or is invalid. Request a new code.');
   }
@@ -4227,22 +4541,18 @@ app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) 
 
   const nextHash = await passwordHash(newPassword);
   const nowIso = new Date(nowMs).toISOString();
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(nextHash, nowIso, userRow.id);
-    database.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso, userRow.id);
-    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userRow.id);
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  await database.transaction(async (tx) => {
+    await tx.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', nextHash, nowIso, userRow.id);
+    await tx.run('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL', nowIso, userRow.id);
+    await tx.run('DELETE FROM sessions WHERE user_id = ?', userRow.id);
+  });
 
-  const sessionToken = issueSession(userRow.id, req, res);
-  res.json({ success: true, user: publicUser(userById(userRow.id)!), sessionToken });
+  const sessionToken = await issueSession(userRow.id, req, res);
+  const updatedUser = await userById(userRow.id);
+  res.json({ success: true, user: publicUser(updatedUser!), sessionToken });
 }));
 
-app.patch('/api/auth/profile', ...authenticate((req, res) => {
+app.patch('/api/auth/profile', ...authenticate(async (req, res) => {
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : req.user!.name;
   const phone = typeof req.body.phone === 'string' ? req.body.phone.replace(/\D/g, '') : req.user!.phone;
   const addresses = req.body.addresses;
@@ -4256,99 +4566,124 @@ app.patch('/api/auth/profile', ...authenticate((req, res) => {
     typeof address.isDefault !== 'boolean'
   ))) fail(400, 'One or more delivery addresses are invalid');
 
-  const currentRow = userById(req.user!.id)!;
+  const currentRow = (await userById(req.user!.id))!;
   const savedAddresses = addresses === undefined
     ? String(currentRow.addresses_json)
     : JSON.stringify(addresses);
-  database.prepare('UPDATE users SET name = ?, phone = ?, addresses_json = ? WHERE id = ?')
-    .run(name, phone, savedAddresses, req.user!.id);
-  res.json({ user: publicUser(userById(req.user!.id)!) });
+  await database.run(
+    'UPDATE users SET name = ?, phone = ?, addresses_json = ? WHERE id = ?',
+    name,
+    phone,
+    savedAddresses,
+    req.user!.id
+  );
+  const updatedRow = (await userById(req.user!.id))!;
+  res.json({ user: publicUser(updatedRow) });
 }));
 
-app.get('/api/cart', ...authenticate((req, res) => {
-  const rows = database.prepare(`
-    SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color,
-           p.id, p.stock, p.sku, p.is_active, p.low_stock_threshold, p.updated_at, p.data_json
-    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
-  `).all(req.user!.id) as (ProductDbRow & {
+app.get('/api/cart', ...authenticate(async (req, res) => {
+  const rows = await database.all<ProductDbRow & {
     item_id: string; product_id: string; quantity: number; selected_size: string | null;
     selected_color: string | null;
-  })[];
+  }>(
+    `SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color,
+            p.id, p.stock, p.sku, p.is_active, p.low_stock_threshold, p.updated_at, p.data_json
+     FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?`,
+    req.user!.id
+  );
   const items: CartItem[] = rows.map((row) => ({
     id: row.item_id,
     productId: row.product_id,
     product: hydrateProductRow(row),
-    quantity: row.quantity,
+    quantity: Number(row.quantity),
     selectedSize: row.selected_size || undefined,
     selectedColor: row.selected_color || undefined
   }));
   res.json({ items });
 }));
 
-app.post('/api/cart/items', ...authenticate((req, res) => {
+app.post('/api/cart/items', ...authenticate(async (req, res) => {
   const productId = String(req.body.productId || '');
   const quantity = Number(req.body.quantity);
   const size = typeof req.body.size === 'string' ? req.body.size : undefined;
   const color = typeof req.body.color === 'string' ? req.body.color : undefined;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) fail(400, 'Quantity must be between 1 and 99');
-  const row = database.prepare('SELECT stock, COALESCE(is_active, 1) AS is_active FROM products WHERE id = ?')
-    .get(productId) as { stock: number; is_active: number } | undefined;
+  const row = await database.get<{ stock: number; is_active: number }>(
+    'SELECT stock, COALESCE(is_active, 1) AS is_active FROM products WHERE id = ?',
+    productId
+  );
   if (row === undefined) return fail(404, 'Product not found');
-  if (row.is_active === 0) fail(409, 'This product is currently unavailable');
+  if (Number(row.is_active) === 0) fail(409, 'This product is currently unavailable');
   const itemId = `${productId}-${size || 'nosize'}-${color || 'nocolor'}`;
-  const existing = database.prepare('SELECT quantity FROM cart_items WHERE user_id = ? AND item_id = ?')
-    .get(req.user!.id, itemId) as { quantity: number } | undefined;
-  const nextQuantity = (existing?.quantity || 0) + quantity;
-  if (nextQuantity > row.stock) fail(409, 'The requested quantity is not available');
-  database.prepare(`
-    INSERT INTO cart_items (user_id, item_id, product_id, quantity, selected_size, selected_color)
-    VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, item_id) DO UPDATE SET quantity = excluded.quantity
-  `).run(req.user!.id, itemId, productId, nextQuantity, size || null, color || null);
+  const existing = await database.get<{ quantity: number }>(
+    'SELECT quantity FROM cart_items WHERE user_id = ? AND item_id = ?',
+    req.user!.id,
+    itemId
+  );
+  const nextQuantity = (Number(existing?.quantity) || 0) + quantity;
+  if (nextQuantity > Number(row.stock)) fail(409, 'The requested quantity is not available');
+  await database.run(
+    `INSERT INTO cart_items (user_id, item_id, product_id, quantity, selected_size, selected_color)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, item_id) DO UPDATE SET quantity = excluded.quantity`,
+    req.user!.id,
+    itemId,
+    productId,
+    nextQuantity,
+    size || null,
+    color || null
+  );
   res.status(201).json({ success: true });
 }));
 
-app.patch('/api/cart/items/:itemId', ...authenticate((req, res) => {
+app.patch('/api/cart/items/:itemId', ...authenticate(async (req, res) => {
   const quantity = Number(req.body.quantity);
   const itemId = req.params.itemId;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) fail(400, 'Quantity must be between 1 and 99');
-  const row = database.prepare(`
-    SELECT c.product_id, p.stock FROM cart_items c JOIN products p ON p.id = c.product_id
-    WHERE c.user_id = ? AND c.item_id = ?
-  `).get(req.user!.id, itemId) as { product_id: string; stock: number } | undefined;
+  const row = await database.get<{ product_id: string; stock: number }>(
+    `SELECT c.product_id, p.stock FROM cart_items c JOIN products p ON p.id = c.product_id
+     WHERE c.user_id = ? AND c.item_id = ?`,
+    req.user!.id,
+    itemId
+  );
   if (row === undefined) return fail(404, 'Cart item not found');
-  if (quantity > row.stock) fail(409, 'The requested quantity is not available');
-  database.prepare('UPDATE cart_items SET quantity = ? WHERE user_id = ? AND item_id = ?')
-    .run(quantity, req.user!.id, itemId);
+  if (quantity > Number(row.stock)) fail(409, 'The requested quantity is not available');
+  await database.run(
+    'UPDATE cart_items SET quantity = ? WHERE user_id = ? AND item_id = ?',
+    quantity,
+    req.user!.id,
+    itemId
+  );
   res.json({ success: true });
 }));
 
-app.delete('/api/cart/items/:itemId', ...authenticate((req, res) => {
-  database.prepare('DELETE FROM cart_items WHERE user_id = ? AND item_id = ?').run(req.user!.id, req.params.itemId);
+app.delete('/api/cart/items/:itemId', ...authenticate(async (req, res) => {
+  await database.run('DELETE FROM cart_items WHERE user_id = ? AND item_id = ?', req.user!.id, req.params.itemId);
   res.json({ success: true });
 }));
 
-app.get('/api/wishlist', ...authenticate((req, res) => {
-  const rows = database.prepare('SELECT product_id FROM wishlists WHERE user_id = ?').all(req.user!.id) as { product_id: string }[];
+app.get('/api/wishlist', ...authenticate(async (req, res) => {
+  const rows = await database.all<{ product_id: string }>(
+    'SELECT product_id FROM wishlists WHERE user_id = ?',
+    req.user!.id
+  );
   res.json({ productIds: rows.map((row) => row.product_id) });
 }));
 
-app.put('/api/wishlist', ...authenticate((req, res) => {
+app.put('/api/wishlist', ...authenticate(async (req, res) => {
   const productIds: unknown = req.body.productIds;
   if (!Array.isArray(productIds) || productIds.some((id) => typeof id !== 'string')) fail(400, 'Wishlist is invalid');
-  const insert = database.prepare('INSERT OR IGNORE INTO wishlists (user_id, product_id) VALUES (?, ?)');
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database.prepare('DELETE FROM wishlists WHERE user_id = ?').run(req.user!.id);
+  await database.transaction(async (tx) => {
+    await tx.run('DELETE FROM wishlists WHERE user_id = ?', req.user!.id);
     for (const id of [...new Set(productIds as string[])]) {
-      if (!database.prepare('SELECT id FROM products WHERE id = ?').get(id)) fail(400, 'Wishlist includes an unknown product');
-      insert.run(req.user!.id, id);
+      if (!(await tx.get('SELECT id FROM products WHERE id = ?', id))) fail(400, 'Wishlist includes an unknown product');
+      await tx.run(
+        'INSERT INTO wishlists (user_id, product_id) VALUES (?, ?) ON CONFLICT (user_id, product_id) DO NOTHING',
+        req.user!.id,
+        id
+      );
     }
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  });
   res.json({ productIds });
 }));
 
@@ -4398,17 +4733,11 @@ const hydrateOrder = (
   };
 };
 
-const loadShipmentHistoryMap = (orderIds: string[]): Map<string, ShipmentHistoryEvent[]> => {
+const loadShipmentHistoryMap = async (orderIds: string[]): Promise<Map<string, ShipmentHistoryEvent[]>> => {
   const result = new Map<string, ShipmentHistoryEvent[]>();
   if (orderIds.length === 0) return result;
   const placeholders = orderIds.map(() => '?').join(', ');
-  const rows = database.prepare(`
-    SELECT id, order_id, shipment_status, courier_name, tracking_number, dispatch_date,
-           estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
-    FROM shipment_history
-    WHERE order_id IN (${placeholders})
-    ORDER BY created_at ASC, rowid ASC
-  `).all(...orderIds) as {
+  const rows = await database.all<{
     id: string;
     order_id: string;
     shipment_status: string;
@@ -4420,7 +4749,14 @@ const loadShipmentHistoryMap = (orderIds: string[]): Map<string, ShipmentHistory
     notes: string;
     updated_by: string;
     created_at: string;
-  }[];
+  }>(
+    `SELECT id, order_id, shipment_status, courier_name, tracking_number, dispatch_date,
+            estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
+     FROM shipment_history
+     WHERE order_id IN (${placeholders})
+     ORDER BY created_at ASC, ${rowidCol()} ASC`,
+    ...orderIds
+  );
 
   for (const row of rows) {
     const list = result.get(row.order_id) || [];
@@ -4442,9 +4778,9 @@ const loadShipmentHistoryMap = (orderIds: string[]): Map<string, ShipmentHistory
   return result;
 };
 
-const attachShipmentHistoryToOrders = (orders: Order[]): Order[] => {
+const attachShipmentHistoryToOrders = async (orders: Order[]): Promise<Order[]> => {
   if (orders.length === 0) return orders;
-  const historyMap = loadShipmentHistoryMap(orders.map((order) => order.id));
+  const historyMap = await loadShipmentHistoryMap(orders.map((order) => order.id));
   return orders.map((order) => {
     const history = historyMap.get(order.id);
     if (!history || history.length === 0) return order;
@@ -4460,7 +4796,7 @@ const attachShipmentHistoryToOrders = (orders: Order[]): Order[] => {
   });
 };
 
-const recordShipmentHistory = (entry: {
+const recordShipmentHistory = async (entry: {
   orderId: string;
   shipmentStatus: ShipmentStatus;
   courierName?: string;
@@ -4471,15 +4807,14 @@ const recordShipmentHistory = (entry: {
   notes?: string;
   updatedBy?: string;
   createdAt?: string;
-}) => {
+}): Promise<void> => {
   const id = `SH-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
   const createdAt = entry.createdAt || new Date().toISOString();
-  database.prepare(`
-    INSERT INTO shipment_history (
+  await database.run(
+    `INSERT INTO shipment_history (
       id, order_id, shipment_status, courier_name, tracking_number, dispatch_date,
       estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     entry.orderId,
     entry.shipmentStatus,
@@ -4494,44 +4829,59 @@ const recordShipmentHistory = (entry: {
   );
 };
 
-app.get('/api/orders/cancellation-requests', ...authenticate((req, res) => {
-  const rows = database.prepare('SELECT * FROM order_cancellation_requests WHERE user_id = ? ORDER BY created_at DESC')
-    .all(req.user!.id);
+app.get('/api/orders/cancellation-requests', ...authenticate(async (req, res) => {
+  const rows = await database.all(
+    'SELECT * FROM order_cancellation_requests WHERE user_id = ? ORDER BY created_at DESC',
+    req.user!.id
+  );
   res.json({ requests: rows });
 }));
 
-app.post('/api/orders/:orderId/cancellation-requests', ...authenticate((req, res) => {
+app.post('/api/orders/:orderId/cancellation-requests', ...authenticate(async (req, res) => {
   const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
   if (reason.length < 8) fail(400, 'Please provide a cancellation reason (at least 8 characters).');
-  const row = database.prepare('SELECT id, user_id, data_json, created_at FROM orders WHERE id = ?')
-    .get(req.params.orderId) as {id:string;user_id:string;data_json:string;created_at:string}|undefined;
+  const row = await database.get<{ id: string; user_id: string; data_json: string; created_at: string }>(
+    'SELECT id, user_id, data_json, created_at FROM orders WHERE id = ?',
+    req.params.orderId
+  );
   if (!row || row.user_id !== req.user!.id) return fail(404, 'Order not found.');
   const order = hydrateOrder(row.data_json, row.created_at);
   if (!['placed', 'confirmed', 'processing', 'packed'].includes(order.status)) {
     fail(409, 'This order can no longer be cancelled online. Contact support if you need help.');
   }
-  const existing = database.prepare("SELECT id FROM order_cancellation_requests WHERE order_id = ? AND status = 'pending'").get(order.id);
+  const existing = await database.get(
+    "SELECT id FROM order_cancellation_requests WHERE order_id = ? AND status = 'pending'",
+    order.id
+  );
   if (existing) fail(409, 'A cancellation request is already awaiting review.');
   const id = `CAN-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
   const now = new Date().toISOString();
-  database.prepare('INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(id, order.id, req.user!.id, reason, 'pending', now, now);
+  await database.run(
+    'INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    id,
+    order.id,
+    req.user!.id,
+    reason,
+    'pending',
+    now,
+    now
+  );
   res.status(201).json({ request: { id, orderId: order.id, reason, status: 'pending', createdAt: now } });
 }));
 
-app.get('/api/orders', ...authenticate((req, res) => {
+app.get('/api/orders', ...authenticate(async (req, res) => {
   if (req.user!.role === 'admin') {
     assertStaffPermission(req, 'manage_orders');
-    const rows = database.prepare(`
-      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
-      FROM orders o
-      LEFT JOIN users u ON u.id = o.user_id
-      ORDER BY o.created_at DESC
-    `).all() as {
+    const rows = await database.all<{
       data_json: string; created_at: string;
       user_name: string | null; user_email: string | null; user_phone: string | null;
-    }[];
-    const orders = attachShipmentHistoryToOrders(
+    }>(
+      `SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+       FROM orders o
+       LEFT JOIN users u ON u.id = o.user_id
+       ORDER BY o.created_at DESC`
+    );
+    const orders = await attachShipmentHistoryToOrders(
       rows.map((row) => hydrateOrder(row.data_json, row.created_at, {
         name: row.user_name,
         email: row.user_email,
@@ -4540,25 +4890,28 @@ app.get('/api/orders', ...authenticate((req, res) => {
     );
     return res.json({ orders });
   }
-  const rows = database.prepare('SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC')
-    .all(req.user!.id) as { data_json: string; created_at: string }[];
-  const orders = attachShipmentHistoryToOrders(
+  const rows = await database.all<{ data_json: string; created_at: string }>(
+    'SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC',
+    req.user!.id
+  );
+  const orders = await attachShipmentHistoryToOrders(
     rows.map((row) => hydrateOrder(row.data_json, row.created_at))
   );
   res.json({ orders });
 }));
 
-app.get('/api/orders/:orderId', ...authenticate((req, res) => {
+app.get('/api/orders/:orderId', ...authenticate(async (req, res) => {
   if (req.user!.role === 'admin') assertStaffPermission(req, 'manage_orders');
-  const row = database.prepare(`
-    SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
-    FROM orders o
-    LEFT JOIN users u ON u.id = o.user_id
-    WHERE o.id = ?
-  `).get(req.params.orderId) as {
+  const row = await database.get<{
     user_id: string; data_json: string; created_at: string;
     user_name: string | null; user_email: string | null; user_phone: string | null;
-  } | undefined;
+  }>(
+    `SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+     FROM orders o
+     LEFT JOIN users u ON u.id = o.user_id
+     WHERE o.id = ?`,
+    req.params.orderId
+  );
   if (!row || (req.user!.role !== 'admin' && row.user_id !== req.user!.id)) {
     return fail(404, 'Order not found');
   }
@@ -4567,7 +4920,7 @@ app.get('/api/orders/:orderId', ...authenticate((req, res) => {
     email: row.user_email,
     phone: row.user_phone
   } : undefined);
-  const [order] = attachShipmentHistoryToOrders([hydrated]);
+  const [order] = await attachShipmentHistoryToOrders([hydrated]);
   res.json({ order });
 }));
 
@@ -4576,8 +4929,11 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     fail(400, 'A valid checkout request key is required');
   }
-  const previousOrder = database.prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?')
-    .get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
+  const previousOrder = await database.get<{ data_json: string }>(
+    'SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?',
+    req.user!.id,
+    idempotencyKey
+  );
   if (previousOrder) {
     return res.json({ order: JSON.parse(previousOrder.data_json) as Order });
   }
@@ -4591,13 +4947,15 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     if (!credentials) {
       return fail(503, `Online payment verification is unavailable. ${error}${isProductionEnv ? '' : ' Restart the API after updating .env.'}`);
     }
-    const intent = database.prepare(`
-      SELECT razorpay_order_id, amount_paise, data_json, COALESCE(is_simulated, 0) AS is_simulated
-      FROM payment_intents
-      WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
-    `).get(razorpayOrderId, req.user!.id) as {
+    const intent = await database.get<{
       razorpay_order_id: string; amount_paise: number; data_json: string; is_simulated: number;
-    } | undefined;
+    }>(
+      `SELECT razorpay_order_id, amount_paise, data_json, COALESCE(is_simulated, 0) AS is_simulated
+       FROM payment_intents
+       WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'`,
+      razorpayOrderId,
+      req.user!.id
+    );
     if (!intent || !razorpayPaymentId || !razorpaySignature) {
       return fail(400, 'A valid pending Razorpay payment is required');
     }
@@ -4635,16 +4993,17 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   if (!['UPI', 'Card', 'Netbanking', 'Wallet', 'COD'].includes(paymentMethod)) fail(400, 'Choose a valid payment method');
   if (!['standard', 'express'].includes(deliverySpeed)) fail(400, 'Choose a valid delivery speed');
 
-  const cartRows = database.prepare(`
-    SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
-    FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?
-  `).all(req.user!.id) as {
+  const cartRows = await database.all<{
     item_id: string; product_id: string; quantity: number; selected_size: string | null;
     selected_color: string | null; data_json: string; stock: number; is_active: number;
-  }[];
+  }>(
+    `SELECT c.item_id, c.product_id, c.quantity, c.selected_size, c.selected_color, p.data_json, p.stock, COALESCE(p.is_active, 1) AS is_active
+     FROM cart_items c JOIN products p ON p.id = c.product_id WHERE c.user_id = ?`,
+    req.user!.id
+  );
   if (cartRows.length === 0) fail(400, 'Your cart is empty');
-  if (cartRows.some((row) => row.is_active === 0)) fail(409, 'A product in your bag is no longer available');
-  if (cartRows.some((row) => row.quantity > row.stock)) fail(409, 'A cart item no longer has enough stock');
+  if (cartRows.some((row) => Number(row.is_active) === 0)) fail(409, 'A product in your bag is no longer available');
+  if (cartRows.some((row) => Number(row.quantity) > Number(row.stock))) fail(409, 'A cart item no longer has enough stock');
 
   const products = cartRows.map((row) => JSON.parse(row.data_json) as Product);
   const cartLines = cartRows.map((row, index) => ({
@@ -4656,7 +5015,7 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     sum + (products[index].originalPrice - products[index].discountPrice) * row.quantity, 0);
   const couponCode = typeof req.body.couponCode === 'string' ? req.body.couponCode.trim().toUpperCase() : '';
   const couponEvaluation = couponCode
-    ? evaluateCouponForCart(couponCode, cartLines, req.user!.id)
+    ? await evaluateCouponForCart(couponCode, cartLines, req.user!.id)
     : null;
   const coupon = couponEvaluation?.coupon;
   const couponDiscount = couponEvaluation?.couponDiscount ?? 0;
@@ -4665,14 +5024,14 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   const total = Math.max(0, subtotal - couponDiscount + deliveryFee + (giftWrap ? 99 : 0));
   if (paymentIntent) {
     const verifiedIntent = paymentIntent;
-    if (verifiedIntent.amount_paise !== Math.round(total * 100)) {
+    if (Number(verifiedIntent.amount_paise) !== Math.round(total * 100)) {
       fail(409, 'Your cart changed after payment started. Please contact support before retrying.');
     }
     let payment = await razorpayRequest(`/payments/${encodeURIComponent(String(req.body.razorpay_payment_id))}`, 'GET') as {
       order_id?: string; amount?: number; status?: string; id?: string; method?: string;
     };
     if (payment.order_id !== verifiedIntent.razorpay_order_id ||
-        payment.amount !== verifiedIntent.amount_paise) {
+        Number(payment.amount) !== Number(verifiedIntent.amount_paise)) {
       fail(400, 'Razorpay payment details do not match this order');
     }
     if (payment.status === 'authorized') {
@@ -4763,146 +5122,173 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     estimatedDeliveryDate,
   };
 
-  database.exec('BEGIN IMMEDIATE');
   let paymentClaimed = false;
+  let txOutcome: { duplicateOrder: Order | null };
   try {
-    const duplicateOrder = database.prepare(
-      'SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?'
-    ).get(req.user!.id, idempotencyKey) as { data_json: string } | undefined;
-    if (duplicateOrder) {
-      database.exec('COMMIT');
-      return res.json({ order: JSON.parse(duplicateOrder.data_json) as Order });
-    }
-    if (paymentIntent) {
-      const claimedIntent = database.prepare(`
-        UPDATE payment_intents SET status = 'processing'
-        WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'
-      `).run(paymentIntent.razorpay_order_id, req.user!.id);
-      if (Number(claimedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
-      paymentClaimed = true;
-    }
-    const activeUserRow = database.prepare('SELECT is_active FROM users WHERE id = ?')
-      .get(req.user!.id) as { is_active: number | null } | undefined;
-    if (!activeUserRow || Number(activeUserRow.is_active ?? 1) === 0) {
-      fail(403, 'Your account has been deactivated and cannot place orders.');
-    }
-    const orderStamp = new Date().toISOString();
-    if (coupon) {
-      if (coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
-        const currentUserUsage = database.prepare(
-          'SELECT COUNT(*) AS count FROM coupon_usages WHERE coupon_code = ? COLLATE NOCASE AND user_id = ?'
-        ).get(coupon.code, req.user!.id) as { count: number };
-        if (Number(currentUserUsage.count) >= coupon.perUserLimit) {
-          fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
+    txOutcome = await database.transaction(async (tx) => {
+      const duplicateOrder = await tx.get<{ data_json: string }>(
+        'SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ?',
+        req.user!.id,
+        idempotencyKey
+      );
+      if (duplicateOrder) {
+        return { duplicateOrder: JSON.parse(duplicateOrder.data_json) as Order };
+      }
+      if (paymentIntent) {
+        const claimedIntent = await tx.run(
+          `UPDATE payment_intents SET status = 'processing'
+           WHERE razorpay_order_id = ? AND user_id = ? AND status = 'pending'`,
+          paymentIntent.razorpay_order_id,
+          req.user!.id
+        );
+        if (Number(claimedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
+        paymentClaimed = true;
+      }
+      const activeUserRow = await tx.get<{ is_active: number | null }>(
+        'SELECT is_active FROM users WHERE id = ?',
+        req.user!.id
+      );
+      if (!activeUserRow || Number(activeUserRow.is_active ?? 1) === 0) {
+        fail(403, 'Your account has been deactivated and cannot place orders.');
+      }
+      const orderStamp = new Date().toISOString();
+      if (coupon) {
+        if (coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
+          const currentUserUsage = await tx.get<{ count: number | string }>(
+            `SELECT COUNT(*) AS count FROM coupon_usages WHERE ${eqNoCase('coupon_code')} AND user_id = ?`,
+            coupon.code,
+            req.user!.id
+          );
+          if (Number(currentUserUsage?.count || 0) >= coupon.perUserLimit) {
+            fail(409, `You have already reached the per-customer usage limit (${coupon.perUserLimit}) for this coupon`);
+          }
         }
-      }
-      const couponClaim = database.prepare(`
-        UPDATE coupons
-        SET used_count = used_count + 1, updated_at = ?
-        WHERE code = ? COLLATE NOCASE
-          AND COALESCE(is_active, 1) = 1
-          AND (usage_limit IS NULL OR used_count < usage_limit)
-      `).run(orderStamp, coupon.code);
-      if (Number(couponClaim.changes) !== 1) {
-        fail(409, 'This coupon is no longer available or has reached its usage limit');
-      }
-      const refreshedCouponRow = database.prepare(`
-        SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-        FROM coupons WHERE code = ? COLLATE NOCASE
-      `).get(coupon.code) as CouponDbRow;
-      const updatedCouponJson = hydrateCouponRow(refreshedCouponRow);
-      database.prepare('UPDATE coupons SET data_json = ? WHERE code = ? COLLATE NOCASE')
-        .run(JSON.stringify(updatedCouponJson), coupon.code);
+        const couponClaim = await tx.run(
+          `UPDATE coupons
+           SET used_count = used_count + 1, updated_at = ?
+           WHERE ${eqNoCase('code')}
+             AND COALESCE(is_active, 1) = 1
+             AND (usage_limit IS NULL OR used_count < usage_limit)`,
+          orderStamp,
+          coupon.code
+        );
+        if (Number(couponClaim.changes) !== 1) {
+          fail(409, 'This coupon is no longer available or has reached its usage limit');
+        }
+        const refreshedCouponRow = (await tx.get<CouponDbRow>(
+          `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+           FROM coupons WHERE ${eqNoCase('code')}`,
+          coupon.code
+        ))!;
+        const updatedCouponJson = hydrateCouponRow(refreshedCouponRow);
+        await tx.run(
+          `UPDATE coupons SET data_json = ? WHERE ${eqNoCase('code')}`,
+          JSON.stringify(updatedCouponJson),
+          coupon.code
+        );
 
-      const usageId = `CU-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-      database.prepare(`
-        INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        usageId,
-        coupon.code,
+        const usageId = `CU-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+        await tx.run(
+          `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          usageId,
+          coupon.code,
+          order.id,
+          req.user!.id,
+          req.user!.name || address.fullName,
+          req.user!.email || '',
+          couponDiscount,
+          total,
+          orderStamp
+        );
+      }
+
+      for (const row of cartRows) {
+        const stockUpdate = await tx.run(
+          'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ? AND COALESCE(is_active, 1) = 1',
+          row.quantity,
+          row.product_id,
+          row.quantity
+        );
+        if (Number(stockUpdate.changes) !== 1) fail(409, 'A cart item no longer has enough stock');
+        const current = (await tx.get<{ stock: number; sku: string | null; data_json: string }>(
+          'SELECT stock, sku, data_json FROM products WHERE id = ?',
+          row.product_id
+        ))!;
+        const currentProduct = JSON.parse(current.data_json) as Product;
+        const newStock = Number(current.stock);
+        const prevStock = newStock + row.quantity;
+        currentProduct.stockQuantity = Math.max(0, newStock);
+        currentProduct.inStock = currentProduct.stockQuantity > 0;
+        currentProduct.updatedAt = orderStamp;
+        await tx.run(
+          'UPDATE products SET data_json = ?, updated_at = ? WHERE id = ?',
+          JSON.stringify(currentProduct),
+          orderStamp,
+          row.product_id
+        );
+        await recordInventoryLog({
+          productId: row.product_id,
+          sku: current.sku || currentProduct.sku || '',
+          productName: currentProduct.name,
+          previousQuantity: prevStock,
+          adjustedQuantity: -row.quantity,
+          newQuantity: currentProduct.stockQuantity,
+          reason: 'order_sale',
+          note: `Order #${order.id}`,
+          adminId: req.user!.id,
+          adminName: req.user!.name || 'Customer',
+          createdAt: orderStamp
+        });
+      }
+      await tx.run(
+        'INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)',
         order.id,
         req.user!.id,
-        req.user!.name || address.fullName,
-        req.user!.email || '',
-        couponDiscount,
-        total,
-        orderStamp
+        order.status,
+        JSON.stringify(order),
+        idempotencyKey
       );
-    }
-
-    const insertOrder = database.prepare(
-      'INSERT INTO orders (id, user_id, status, data_json, idempotency_key) VALUES (?, ?, ?, ?, ?)'
-    );
-    const updateStock = database.prepare(
-      'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ? AND COALESCE(is_active, 1) = 1'
-    );
-    for (const row of cartRows) {
-      const stockUpdate = updateStock.run(row.quantity, row.product_id, row.quantity);
-      if (Number(stockUpdate.changes) !== 1) fail(409, 'A cart item no longer has enough stock');
-      const current = database.prepare('SELECT stock, sku, data_json FROM products WHERE id = ?').get(row.product_id) as {
-        stock: number; sku: string | null; data_json: string;
-      };
-      const currentProduct = JSON.parse(current.data_json) as Product;
-      const newStock = Number(current.stock);
-      const prevStock = newStock + row.quantity;
-      currentProduct.stockQuantity = Math.max(0, newStock);
-      currentProduct.inStock = currentProduct.stockQuantity > 0;
-      currentProduct.updatedAt = orderStamp;
-      database.prepare('UPDATE products SET data_json = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(currentProduct), orderStamp, row.product_id);
-      recordInventoryLog({
-        productId: row.product_id,
-        sku: current.sku || currentProduct.sku || '',
-        productName: currentProduct.name,
-        previousQuantity: prevStock,
-        adjustedQuantity: -row.quantity,
-        newQuantity: currentProduct.stockQuantity,
-        reason: 'order_sale',
+      if (paymentIntent) {
+        const completedIntent = await tx.run(
+          `UPDATE payment_intents SET status = 'completed', order_id = ?, payment_id = ?
+           WHERE razorpay_order_id = ? AND status = 'processing'`,
+          order.id,
+          String(req.body.razorpay_payment_id),
+          paymentIntent.razorpay_order_id
+        );
+        if (Number(completedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
+      }
+      await tx.run('DELETE FROM cart_items WHERE user_id = ?', req.user!.id);
+      await applyOrderLoyaltyPoints({
+        userId: req.user!.id,
+        delta: Math.round(total / 10),
+        reason: 'Order reward points',
         note: `Order #${order.id}`,
-        adminId: req.user!.id,
-        adminName: req.user!.name || 'Customer',
+        actorId: req.user!.id,
         createdAt: orderStamp
       });
-    }
-    insertOrder.run(order.id, req.user!.id, order.status, JSON.stringify(order), idempotencyKey);
-    if (paymentIntent) {
-      const completedIntent = database.prepare(`
-        UPDATE payment_intents SET status = 'completed', order_id = ?, payment_id = ?
-        WHERE razorpay_order_id = ? AND status = 'processing'
-      `).run(order.id, String(req.body.razorpay_payment_id), paymentIntent.razorpay_order_id);
-      if (Number(completedIntent.changes) !== 1) fail(409, 'This payment has already been used for an order');
-    }
-    database.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user!.id);
-    applyOrderLoyaltyPoints({
-      userId: req.user!.id,
-      delta: Math.round(total / 10),
-      reason: 'Order reward points',
-      note: `Order #${order.id}`,
-      actorId: req.user!.id,
-      createdAt: orderStamp
+      return { duplicateOrder: null };
     });
-    database.exec('COMMIT');
   } catch (error) {
-    database.exec('ROLLBACK');
     if (paymentIntent && paymentClaimed) {
       const rollbackPaymentId = String(req.body.razorpay_payment_id || '');
       const rollbackIdempotencyKey = `order-rollback-${paymentIntent.razorpay_order_id}`;
       const rollbackNow = new Date().toISOString();
-      const existingRollback = database.prepare(
-        'SELECT status FROM payment_rollback_refunds WHERE razorpay_order_id = ?'
-      ).get(paymentIntent.razorpay_order_id) as { status: string } | undefined;
+      const existingRollback = await database.get<{ status: string }>(
+        'SELECT status FROM payment_rollback_refunds WHERE razorpay_order_id = ?',
+        paymentIntent.razorpay_order_id
+      );
 
       if (existingRollback?.status !== 'refunded') {
-        database.prepare(`
-          INSERT INTO payment_rollback_refunds (
+        await database.run(
+          `INSERT INTO payment_rollback_refunds (
             id, razorpay_order_id, payment_id, user_id, amount_paise,
             idempotency_key, status, gateway_refund_id, last_error, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, 'processing', '', '', ?, ?)
           ON CONFLICT(razorpay_order_id) DO UPDATE SET
             status = CASE WHEN payment_rollback_refunds.status = 'refunded' THEN 'refunded' ELSE 'processing' END,
-            updated_at = excluded.updated_at
-        `).run(
+            updated_at = excluded.updated_at`,
           `RBR-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`,
           paymentIntent.razorpay_order_id,
           rollbackPaymentId,
@@ -4928,31 +5314,41 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
           ) as { id?: unknown };
           const gatewayRefundId = typeof rollbackResult?.id === 'string' ? rollbackResult.id : '';
           const finishedAt = new Date().toISOString();
-          database.prepare(`
-            UPDATE payment_rollback_refunds
-            SET status = 'refunded', gateway_refund_id = ?, last_error = '', updated_at = ?
-            WHERE razorpay_order_id = ?
-          `).run(gatewayRefundId, finishedAt, paymentIntent.razorpay_order_id);
-          database.prepare(`
-            UPDATE payment_intents SET status = 'refunded', payment_id = ?
-            WHERE razorpay_order_id = ?
-          `).run(rollbackPaymentId, paymentIntent.razorpay_order_id);
+          await database.run(
+            `UPDATE payment_rollback_refunds
+             SET status = 'refunded', gateway_refund_id = ?, last_error = '', updated_at = ?
+             WHERE razorpay_order_id = ?`,
+            gatewayRefundId,
+            finishedAt,
+            paymentIntent.razorpay_order_id
+          );
+          await database.run(
+            `UPDATE payment_intents SET status = 'refunded', payment_id = ?
+             WHERE razorpay_order_id = ?`,
+            rollbackPaymentId,
+            paymentIntent.razorpay_order_id
+          );
         } catch (refundError) {
           const failedAt = new Date().toISOString();
           const redactedError = redactNotificationError(refundError);
-          database.prepare(`
-            UPDATE payment_rollback_refunds
-            SET status = 'failed', last_error = ?, updated_at = ?
-            WHERE razorpay_order_id = ?
-          `).run(redactedError, failedAt, paymentIntent.razorpay_order_id);
-          database.prepare(`
-            UPDATE payment_intents SET status = 'refund_failed', payment_id = ?
-            WHERE razorpay_order_id = ?
-          `).run(rollbackPaymentId, paymentIntent.razorpay_order_id);
-          database.prepare(`
-            INSERT OR IGNORE INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
-            VALUES (?, ?, 'refund_failed', 'critical', 'Automatic rollback refund failed', ?, 'refunds', ?, ?)
-          `).run(
+          await database.run(
+            `UPDATE payment_rollback_refunds
+             SET status = 'failed', last_error = ?, updated_at = ?
+             WHERE razorpay_order_id = ?`,
+            redactedError,
+            failedAt,
+            paymentIntent.razorpay_order_id
+          );
+          await database.run(
+            `UPDATE payment_intents SET status = 'refund_failed', payment_id = ?
+             WHERE razorpay_order_id = ?`,
+            rollbackPaymentId,
+            paymentIntent.razorpay_order_id
+          );
+          await database.run(
+            `INSERT INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+             VALUES (?, ?, 'refund_failed', 'critical', 'Automatic rollback refund failed', ?, 'refunds', ?, ?)
+             ON CONFLICT (event_key) DO NOTHING`,
             randomUUID(),
             `rollback-refund-failed:${paymentIntent.razorpay_order_id}`,
             `Order creation failed after payment ${rollbackPaymentId}; automatic rollback refund requires manual reconciliation.`,
@@ -4964,6 +5360,9 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
       }
     }
     throw error;
+  }
+  if (txOutcome.duplicateOrder) {
+    return res.json({ order: txOutcome.duplicateOrder });
   }
   res.status(201).json({ order });
 }));
@@ -4983,48 +5382,57 @@ const allowedOrderTransitions: Record<OrderStatus, OrderStatus[]> = {
   cancelled: []
 };
 
-app.get('/api/admin/cancellation-requests', ...authenticate((req, res) => {
+app.get('/api/admin/cancellation-requests', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_orders');
-  const requests = database.prepare(`SELECT cr.*, u.name AS customer_name, u.email AS customer_email
+  const requests = await database.all(`SELECT cr.*, u.name AS customer_name, u.email AS customer_email
     FROM order_cancellation_requests cr LEFT JOIN users u ON u.id = cr.user_id
-    ORDER BY CASE cr.status WHEN 'pending' THEN 0 ELSE 1 END, cr.created_at DESC`).all();
+    ORDER BY CASE cr.status WHEN 'pending' THEN 0 ELSE 1 END, cr.created_at DESC`);
   res.json({ requests });
 }));
 
-app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, res) => {
+app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_orders');
   const decision = req.body.decision === 'approve' ? 'approved' : req.body.decision === 'reject' ? 'rejected' : '';
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
   if (!decision) fail(400, 'Choose approve or reject.');
   if (decision === 'rejected' && note.length < 3) fail(400, 'A reason is required when rejecting a cancellation.');
   const now = new Date().toISOString();
-  let result: { requestId: string; order: Order | null };
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const request = database.prepare("SELECT * FROM order_cancellation_requests WHERE id = ? AND status = 'pending'")
-      .get(req.params.requestId) as {id:string;order_id:string;reason:string}|undefined;
+  const result = await database.transaction(async (): Promise<{ requestId: string; order: Order | null }> => {
+    const request = await database.get<{ id: string; order_id: string; reason: string }>(
+      "SELECT * FROM order_cancellation_requests WHERE id = ? AND status = 'pending'",
+      req.params.requestId
+    );
     if (!request) return fail(404, 'Pending cancellation request not found.');
     let updatedOrder: Order | null = null;
     if (decision === 'approved') {
-      const orderRow = database.prepare('SELECT user_id, data_json, created_at FROM orders WHERE id = ?').get(request.order_id) as {user_id:string;data_json:string;created_at:string}|undefined;
+      const orderRow = await database.get<{ user_id: string; data_json: string; created_at: string }>(
+        'SELECT user_id, data_json, created_at FROM orders WHERE id = ?',
+        request.order_id
+      );
       if (!orderRow) return fail(404, 'Order no longer exists.');
       const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
       if (!(allowedOrderTransitions[order.status] || []).includes('cancelled')) fail(409, 'Order has moved beyond the cancellation window.');
       const shouldReversePoints = !order.stockRestored;
       if (!order.stockRestored) {
         for (const item of order.items) {
-          const productRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?').get(item.productId) as {data_json:string;stock:number;sku:string|null}|undefined;
+          const productRow = await database.get<{ data_json: string; stock: number; sku: string | null }>(
+            'SELECT data_json, stock, sku FROM products WHERE id = ?',
+            item.productId
+          );
           if (!productRow) continue;
           const product = JSON.parse(productRow.data_json) as Product;
           const nextStock = Number(productRow.stock) + item.quantity;
           product.stockQuantity = nextStock; product.inStock = nextStock > 0; product.updatedAt = now;
-          database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(product), nextStock, now, item.productId);
-          recordInventoryLog({ productId:item.productId, sku:productRow.sku || product.sku || '', productName:product.name, previousQuantity:Number(productRow.stock), adjustedQuantity:item.quantity, newQuantity:nextStock, reason:'order_cancel_restock', note:`Order #${order.id} cancellation approved`, adminId:req.user!.id, adminName:req.user!.name || req.user!.email || 'Administrator', createdAt:now });
+          await database.run(
+            'UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?',
+            JSON.stringify(product), nextStock, now, item.productId
+          );
+          await recordInventoryLog({ productId: item.productId, sku: productRow.sku || product.sku || '', productName: product.name, previousQuantity: Number(productRow.stock), adjustedQuantity: item.quantity, newQuantity: nextStock, reason: 'order_cancel_restock', note: `Order #${order.id} cancellation approved`, adminId: req.user!.id, adminName: req.user!.name || req.user!.email || 'Administrator', createdAt: now });
         }
         order.stockRestored = true;
       }
       if (shouldReversePoints) {
-        applyOrderLoyaltyPoints({
+        await applyOrderLoyaltyPoints({
           userId: orderRow.user_id,
           delta: -Math.round(Number(order.total || 0) / 10),
           reason: 'Order cancellation points reversal',
@@ -5034,28 +5442,27 @@ app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate((req, r
         });
       }
       order.status = 'cancelled'; order.cancelledAt = now; order.cancellationReason = request.reason;
-      order.shipment = { ...order.shipment, shipmentStatus:'cancelled' };
-      order.statusHistory = [...(order.statusHistory || []), { status:'cancelled', timestamp:now, note:`Customer cancellation approved: ${request.reason}`, updatedBy:req.user!.name || req.user!.email || 'Administrator' }];
-      database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?').run(order.status, JSON.stringify(order), request.order_id);
+      order.shipment = { ...order.shipment, shipmentStatus: 'cancelled' };
+      order.statusHistory = [...(order.statusHistory || []), { status: 'cancelled', timestamp: now, note: `Customer cancellation approved: ${request.reason}`, updatedBy: req.user!.name || req.user!.email || 'Administrator' }];
+      await database.run('UPDATE orders SET status = ?, data_json = ? WHERE id = ?', order.status, JSON.stringify(order), request.order_id);
       updatedOrder = order;
     }
-    database.prepare('UPDATE order_cancellation_requests SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?').run(decision, note, now, request.id);
-    database.exec('COMMIT');
-    result = { requestId: request.id, order: updatedOrder };
-  } catch (error) { database.exec('ROLLBACK'); throw error; }
-  recordAdminActivity(req, `order_cancellation.${decision}`, 'order', result.requestId, { note });
+    await database.run('UPDATE order_cancellation_requests SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?', decision, note, now, request.id);
+    return { requestId: request.id, order: updatedOrder };
+  });
+  await recordAdminActivity(req, `order_cancellation.${decision}`, 'order', result.requestId, { note });
   res.json({ ...result, status: decision });
 }));
 
-app.get('/api/admin/reviews', ...authenticate((req, res) => {
+app.get('/api/admin/reviews', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_reviews');
-  const rows = database.prepare(`
+  const rows = await database.all<ReviewDbRow>(`
     SELECT r.*, p.name AS product_name
     FROM product_reviews r
     LEFT JOIN products p ON p.id = r.product_id
     ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'hidden' THEN 2 ELSE 3 END, r.created_at DESC
     LIMIT 300
-  `).all() as ReviewDbRow[];
+  `);
   const reviews = rows.map(hydrateReviewRow);
   const totalReviews = reviews.length;
   const pendingReviews = reviews.filter((r) => r.status === 'pending').length;
@@ -5105,7 +5512,7 @@ app.get('/api/admin/reviews', ...authenticate((req, res) => {
   });
 }));
 
-app.patch('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
+app.patch('/api/admin/reviews/:reviewId', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_reviews');
   const reviewId = String(req.params.reviewId || '').trim();
   const status = typeof req.body.status === 'string' ? req.body.status.trim() : '';
@@ -5113,36 +5520,40 @@ app.patch('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
   if (!['pending', 'approved', 'rejected', 'hidden'].includes(status)) {
     fail(400, 'Select a valid moderation status (pending, approved, rejected, or hidden).');
   }
-  const existing = database
-    .prepare('SELECT id, product_id FROM product_reviews WHERE id = ?')
-    .get(reviewId) as { id: string; product_id: string } | undefined;
+  const existing = await database.get<{ id: string; product_id: string }>(
+    'SELECT id, product_id FROM product_reviews WHERE id = ?',
+    reviewId
+  );
   if (!existing) return fail(404, 'Review record not found.');
 
   const now = new Date().toISOString();
-  database
-    .prepare('UPDATE product_reviews SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?')
-    .run(status, adminNote, now, reviewId);
+  await database.run(
+    'UPDATE product_reviews SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?',
+    status, adminNote, now, reviewId
+  );
 
-  syncProductReviewAggregates(existing.product_id);
-  recordAdminActivity(req, 'review.moderated', 'product_review', reviewId, { status, adminNote });
+  await syncProductReviewAggregates(existing.product_id);
+  await recordAdminActivity(req, 'review.moderated', 'product_review', reviewId, { status, adminNote });
 
-  const updated = database.prepare(
-    'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?'
-  ).get(reviewId) as ReviewDbRow;
+  const updated = (await database.get<ReviewDbRow>(
+    'SELECT r.*, p.name AS product_name FROM product_reviews r LEFT JOIN products p ON p.id = r.product_id WHERE r.id = ?',
+    reviewId
+  ))!;
   res.json({ review: hydrateReviewRow(updated) });
 }));
 
-app.delete('/api/admin/reviews/:reviewId', ...authenticate((req, res) => {
+app.delete('/api/admin/reviews/:reviewId', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_reviews');
   const reviewId = String(req.params.reviewId || '').trim();
-  const existing = database
-    .prepare('SELECT id, product_id, user_name, rating, status FROM product_reviews WHERE id = ?')
-    .get(reviewId) as { id: string; product_id: string; user_name: string; rating: number; status: string } | undefined;
+  const existing = await database.get<{ id: string; product_id: string; user_name: string; rating: number; status: string }>(
+    'SELECT id, product_id, user_name, rating, status FROM product_reviews WHERE id = ?',
+    reviewId
+  );
   if (!existing) return fail(404, 'Review record not found.');
 
-  database.prepare('DELETE FROM product_reviews WHERE id = ?').run(reviewId);
-  syncProductReviewAggregates(existing.product_id);
-  recordAdminActivity(req, 'review.deleted', 'product_review', reviewId, {
+  await database.run('DELETE FROM product_reviews WHERE id = ?', reviewId);
+  await syncProductReviewAggregates(existing.product_id);
+  await recordAdminActivity(req, 'review.deleted', 'product_review', reviewId, {
     productId: existing.product_id,
     reviewer: existing.user_name,
     previousStatus: existing.status,
@@ -5175,27 +5586,25 @@ const resolveCategoryLabel = (id: string, storedLabel?: string | null) => {
   return trimmed || DEFAULT_CATEGORY_LABELS[id] || humanizeOrderStatus(id);
 };
 
-app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
+app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_orders');
   const nextStatus = req.body.status as OrderStatus;
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
   if (!orderStatuses.includes(nextStatus)) fail(400, 'Invalid order status');
 
   const nowIso = new Date().toISOString();
-  let updatedOrder: Order | null = null;
   let previousStatusForAudit: OrderStatus | null = null;
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare(`
+  const txOutcome = await database.transaction(async (): Promise<{ noopOrder?: Order; updatedOrder?: Order }> => {
+    const row = await database.get<{
+      user_id: string; data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    }>(`
       SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
       FROM orders o
       LEFT JOIN users u ON u.id = o.user_id
       WHERE o.id = ?
-    `).get(req.params.orderId) as {
-      user_id: string; data_json: string; created_at: string;
-      user_name: string | null; user_email: string | null; user_phone: string | null;
-    } | undefined;
+    `, req.params.orderId);
     if (row === undefined) return fail(404, 'Order not found');
 
     const order = hydrateOrder(row.data_json, row.created_at, {
@@ -5205,8 +5614,7 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
     });
 
     if (order.status === nextStatus) {
-      database.exec('COMMIT');
-      return res.json({ order });
+      return { noopOrder: order };
     }
 
     const allowed = allowedOrderTransitions[order.status] || [];
@@ -5219,20 +5627,23 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
     if (nextStatus === 'cancelled') {
       const shouldReversePoints = !order.stockRestored;
       if (!order.stockRestored) {
-        const restoreStock = database.prepare('UPDATE products SET stock = stock + ? WHERE id = ?');
         for (const item of order.items) {
-          const prodRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?')
-            .get(item.productId) as { data_json: string; stock: number; sku: string | null } | undefined;
+          const prodRow = await database.get<{ data_json: string; stock: number; sku: string | null }>(
+            'SELECT data_json, stock, sku FROM products WHERE id = ?',
+            item.productId
+          );
           if (prodRow) {
             const prevStock = Number(prodRow.stock);
-            restoreStock.run(item.quantity, item.productId);
+            await database.run('UPDATE products SET stock = stock + ? WHERE id = ?', item.quantity, item.productId);
             const product = JSON.parse(prodRow.data_json) as Product;
             product.stockQuantity = Math.max(0, prevStock + item.quantity);
             product.inStock = product.stockQuantity > 0;
             product.updatedAt = nowIso;
-            database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?')
-              .run(JSON.stringify(product), product.stockQuantity, nowIso, item.productId);
-            recordInventoryLog({
+            await database.run(
+              'UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?',
+              JSON.stringify(product), product.stockQuantity, nowIso, item.productId
+            );
+            await recordInventoryLog({
               productId: item.productId,
               sku: prodRow.sku || product.sku || '',
               productName: product.name,
@@ -5250,7 +5661,7 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
         order.stockRestored = true;
       }
       if (shouldReversePoints) {
-        applyOrderLoyaltyPoints({
+        await applyOrderLoyaltyPoints({
           userId: row.user_id,
           delta: -Math.round(Number(order.total || 0) / 10),
           reason: 'Order cancellation points reversal',
@@ -5304,13 +5715,15 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
       }
     ];
 
-    const result = database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ? AND status = ?')
-      .run(nextStatus, JSON.stringify(order), req.params.orderId, previousStatus);
+    const result = await database.run(
+      'UPDATE orders SET status = ?, data_json = ? WHERE id = ? AND status = ?',
+      nextStatus, JSON.stringify(order), req.params.orderId, previousStatus
+    );
     if (Number(result.changes) !== 1) {
       fail(409, 'Order status was updated concurrently. Please refresh and try again.');
     }
     if (['packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'].includes(nextStatus) && order.shipment?.shipmentStatus) {
-      recordShipmentHistory({
+      await recordShipmentHistory({
         orderId: order.id,
         shipmentStatus: order.shipment.shipmentStatus,
         courierName: order.shipment.courierName || order.courierName,
@@ -5323,20 +5736,20 @@ app.patch('/api/orders/:orderId/status', ...authenticate((req, res) => {
         createdAt: nowIso
       });
     }
-    const [enriched] = attachShipmentHistoryToOrders([order]);
-    updatedOrder = enriched;
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+    const [enriched] = await attachShipmentHistoryToOrders([order]);
+    return { updatedOrder: enriched };
+  });
 
-  recordAdminActivity(req, 'order.status_updated', 'order', req.params.orderId, { previousStatus: previousStatusForAudit, status: nextStatus });
-  recordAdminActivity(req, 'shipment.updated', 'order', req.params.orderId, { status: updatedOrder?.shipment?.shipmentStatus || '' });
+  if (txOutcome.noopOrder) {
+    return res.json({ order: txOutcome.noopOrder });
+  }
+  const updatedOrder = txOutcome.updatedOrder!;
+  await recordAdminActivity(req, 'order.status_updated', 'order', req.params.orderId, { previousStatus: previousStatusForAudit, status: nextStatus });
+  await recordAdminActivity(req, 'shipment.updated', 'order', req.params.orderId, { status: updatedOrder?.shipment?.shipmentStatus || '' });
   res.json({ order: updatedOrder });
 }));
 
-app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => {
+app.post('/api/orders/:orderId/payment/simulate', ...authenticate(async (req, res) => {
   const { credentials } = getRazorpayCredentials();
   if (isProductionEnv || razorpayMode === 'live' || !credentials?.simulated) {
     fail(403, 'Simulated payment completion is disabled in production and live payment mode.');
@@ -5345,16 +5758,14 @@ app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => 
   if (!outcome) fail(400, 'Choose success or failure');
 
   const nowIso = new Date().toISOString();
-  let updatedOrder: Order | null = null;
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare(`
-      SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?
-    `).get(req.params.orderId) as {
+  const updatedOrder = await database.transaction(async (): Promise<Order> => {
+    const row = await database.get<{
       user_id: string; data_json: string; created_at: string;
       user_name: string | null; user_email: string | null; user_phone: string | null;
-    } | undefined;
+    }>(`
+      SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?
+    `, req.params.orderId);
     if (!row) return fail(404, 'Order not found');
     if (row.user_id !== req.user!.id && req.user!.role !== 'admin') {
       return fail(403, 'You do not have permission to update this order payment');
@@ -5382,27 +5793,31 @@ app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => 
           updatedBy: req.user!.name || 'Customer'
         }
       ];
-      database.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(JSON.stringify(order), order.id);
+      await database.run('UPDATE orders SET data_json = ? WHERE id = ?', JSON.stringify(order), order.id);
       if (order.paymentOrderId) {
-        database.prepare(`
+        await database.run(`
           UPDATE payment_intents SET status = 'completed', payment_id = ?, updated_at = ?
           WHERE razorpay_order_id = ?
-        `).run(settledPaymentId, nowIso, order.paymentOrderId);
+        `, settledPaymentId, nowIso, order.paymentOrderId);
       }
     } else {
       if (!order.stockRestored) {
         for (const item of order.items) {
-          const prodRow = database.prepare('SELECT data_json, stock, sku FROM products WHERE id = ?')
-            .get(item.productId) as { data_json: string; stock: number; sku: string | null } | undefined;
+          const prodRow = await database.get<{ data_json: string; stock: number; sku: string | null }>(
+            'SELECT data_json, stock, sku FROM products WHERE id = ?',
+            item.productId
+          );
           if (!prodRow) continue;
           const prevStock = Number(prodRow.stock);
           const product = JSON.parse(prodRow.data_json) as Product;
           product.stockQuantity = Math.max(0, prevStock + item.quantity);
           product.inStock = product.stockQuantity > 0;
           product.updatedAt = nowIso;
-          database.prepare('UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?')
-            .run(JSON.stringify(product), product.stockQuantity, nowIso, item.productId);
-          recordInventoryLog({
+          await database.run(
+            'UPDATE products SET data_json = ?, stock = ?, updated_at = ? WHERE id = ?',
+            JSON.stringify(product), product.stockQuantity, nowIso, item.productId
+          );
+          await recordInventoryLog({
             productId: item.productId,
             sku: prodRow.sku || product.sku || '',
             productName: product.name,
@@ -5417,7 +5832,7 @@ app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => 
           });
         }
         order.stockRestored = true;
-        applyOrderLoyaltyPoints({
+        await applyOrderLoyaltyPoints({
           userId: row.user_id,
           delta: -Math.round(Number(order.total || 0) / 10),
           reason: 'Order cancellation points reversal',
@@ -5439,28 +5854,23 @@ app.post('/api/orders/:orderId/payment/simulate', ...authenticate((req, res) => 
           updatedBy: req.user!.name || 'Customer'
         }
       ];
-      database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?')
-        .run('cancelled', JSON.stringify(order), order.id);
+      await database.run('UPDATE orders SET status = ?, data_json = ? WHERE id = ?', 'cancelled', JSON.stringify(order), order.id);
       if (order.paymentOrderId) {
-        database.prepare(`
+        await database.run(`
           UPDATE payment_intents SET status = 'failed', failure_reason = ?, updated_at = ?
           WHERE razorpay_order_id = ?
-        `).run('Simulated payment failed while pending', nowIso, order.paymentOrderId);
+        `, 'Simulated payment failed while pending', nowIso, order.paymentOrderId);
       }
     }
 
-    const [enriched] = attachShipmentHistoryToOrders([order]);
-    updatedOrder = enriched;
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+    const [enriched] = await attachShipmentHistoryToOrders([order]);
+    return enriched;
+  });
 
   res.json({ order: updatedOrder });
 }));
 
-app.patch('/api/orders/:orderId/payment-status', ...authenticate((req, res) => {
+app.patch('/api/orders/:orderId/payment-status', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_orders');
   const nextPaymentStatus = req.body.paymentStatus as Order['paymentStatus'];
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
@@ -5469,17 +5879,15 @@ app.patch('/api/orders/:orderId/payment-status', ...authenticate((req, res) => {
   }
 
   const nowIso = new Date().toISOString();
-  let updatedOrder: Order | null = null;
   let previousPaymentStatus = '';
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare(`
-      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
-      FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?
-    `).get(req.params.orderId) as {
+  const updatedOrder = await database.transaction(async (): Promise<Order> => {
+    const row = await database.get<{
       data_json: string; created_at: string;
       user_name: string | null; user_email: string | null; user_phone: string | null;
-    } | undefined;
+    }>(`
+      SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?
+    `, req.params.orderId);
     if (!row) return fail(404, 'Order not found');
 
     const order = hydrateOrder(row.data_json, row.created_at, {
@@ -5509,24 +5917,20 @@ app.patch('/api/orders/:orderId/payment-status', ...authenticate((req, res) => {
           updatedBy: req.user!.name || req.user!.email || 'Administrator'
         }
       ];
-      database.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(JSON.stringify(order), order.id);
+      await database.run('UPDATE orders SET data_json = ? WHERE id = ?', JSON.stringify(order), order.id);
       if (order.paymentOrderId && nextPaymentStatus === 'Paid') {
-        database.prepare(`
+        await database.run(`
           UPDATE payment_intents SET status = 'completed', payment_id = COALESCE(NULLIF(?, ''), payment_id), updated_at = ?
           WHERE razorpay_order_id = ?
-        `).run(order.paymentId || '', nowIso, order.paymentOrderId);
+        `, order.paymentId || '', nowIso, order.paymentOrderId);
       }
     }
 
-    const [enriched] = attachShipmentHistoryToOrders([order]);
-    updatedOrder = enriched;
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+    const [enriched] = await attachShipmentHistoryToOrders([order]);
+    return enriched;
+  });
 
-  recordAdminActivity(req, 'order.payment_status_updated', 'order', req.params.orderId, {
+  await recordAdminActivity(req, 'order.payment_status_updated', 'order', req.params.orderId, {
     previousPaymentStatus,
     paymentStatus: nextPaymentStatus
   });
@@ -5549,23 +5953,21 @@ const allowedShipmentTransitions: Record<ShipmentStatus, ShipmentStatus[]> = {
   cancelled: []
 };
 
-app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
+app.patch('/api/orders/:orderId/shipment', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_shipping');
   const body = req.body as OrderShipmentInfo;
   const nowIso = new Date().toISOString();
-  let updatedOrder: Order | null = null;
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare(`
+  const updatedOrder = await database.transaction(async (): Promise<Order> => {
+    const row = await database.get<{
+      data_json: string; created_at: string;
+      user_name: string | null; user_email: string | null; user_phone: string | null;
+    }>(`
       SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
       FROM orders o
       LEFT JOIN users u ON u.id = o.user_id
       WHERE o.id = ?
-    `).get(req.params.orderId) as {
-      data_json: string; created_at: string;
-      user_name: string | null; user_email: string | null; user_phone: string | null;
-    } | undefined;
+    `, req.params.orderId);
     if (row === undefined) return fail(404, 'Order not found');
 
     const order = hydrateOrder(row.data_json, row.created_at, {
@@ -5694,31 +6096,29 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate((req, res) => {
       ];
     }
 
-    database.prepare('UPDATE orders SET status = ?, data_json = ? WHERE id = ?')
-      .run(order.status, JSON.stringify(order), req.params.orderId);
+    await database.run(
+      'UPDATE orders SET status = ?, data_json = ? WHERE id = ?',
+      order.status, JSON.stringify(order), req.params.orderId
+    );
 
     if (shouldRecordShipmentHistory) {
-      recordShipmentHistory({
-      orderId: order.id,
-      shipmentStatus: nextShipmentStatus,
-      courierName: courierName || undefined,
-      trackingNumber: trackingNumber || undefined,
-      dispatchDate: dispatchDate || undefined,
-      estimatedDeliveryDate,
-      actualDeliveryDate: actualDeliveryDate || undefined,
-      notes: notes || `Shipment ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` · ${courierName}` : ''}${trackingNumber ? ` (${trackingNumber})` : ''}`,
-      updatedBy: adminActor,
-      createdAt: nowIso
+      await recordShipmentHistory({
+        orderId: order.id,
+        shipmentStatus: nextShipmentStatus,
+        courierName: courierName || undefined,
+        trackingNumber: trackingNumber || undefined,
+        dispatchDate: dispatchDate || undefined,
+        estimatedDeliveryDate,
+        actualDeliveryDate: actualDeliveryDate || undefined,
+        notes: notes || `Shipment ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` · ${courierName}` : ''}${trackingNumber ? ` (${trackingNumber})` : ''}`,
+        updatedBy: adminActor,
+        createdAt: nowIso
       });
     }
 
-    const [enriched] = attachShipmentHistoryToOrders([order]);
-    updatedOrder = enriched;
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+    const [enriched] = await attachShipmentHistoryToOrders([order]);
+    return enriched;
+  });
 
   res.json({ order: updatedOrder });
 }));
@@ -5744,20 +6144,22 @@ const getIsoWeekKey = (date: Date) => {
   };
 };
 
-app.get('/api/admin/summary', ...authenticate((req, res) => {
+app.get('/api/admin/summary', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const orderRows = database.prepare('SELECT data_json, created_at FROM orders ORDER BY created_at DESC')
-    .all() as { data_json: string; created_at: string }[];
+  const orderRows = await database.all<{ data_json: string; created_at: string }>(
+    'SELECT data_json, created_at FROM orders ORDER BY created_at DESC'
+  );
   const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
-  const productRows = database.prepare(
+  const productRows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
-  ).all() as ProductDbRow[];
+  );
   const products = productRows.map(hydrateProductRow);
-  const customers = database.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'customer'")
-    .get() as { count: number };
+  const customers = await database.get<{ count: number | string }>(
+    "SELECT COUNT(*) AS count FROM users WHERE role = 'customer'"
+  );
   const recordedRevenue = orders.reduce((total, order) => total + Number(order.total || 0), 0);
   res.json({
-    customers: customers.count,
+    customers: Number(customers?.count || 0),
     products: products.length,
     orders: orders.length,
     revenue: recordedRevenue,
@@ -5769,7 +6171,7 @@ app.get('/api/admin/summary', ...authenticate((req, res) => {
   });
 }));
 
-app.get('/api/admin/analytics', ...authenticate((req, res) => {
+app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
 
   const rawRange = String(req.query.range || '30d');
@@ -5822,15 +6224,15 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     startMs = now.getTime() - 365 * 86400000;
   }
 
-  const orderRows = database.prepare(`
+  const orderRows = await database.all<{
+    user_id: string; data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  }>(`
     SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
     ORDER BY o.created_at DESC
-  `).all() as {
-    user_id: string; data_json: string; created_at: string;
-    user_name: string | null; user_email: string | null; user_phone: string | null;
-  }[];
+  `);
 
   const allOrders = orderRows.map((row) => ({
     userId: row.user_id,
@@ -5841,24 +6243,24 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     })
   }));
 
-  const productRows = database.prepare(
+  const productRows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
-  ).all() as ProductDbRow[];
+  );
   const products = productRows.map(hydrateProductRow);
   const productById = new Map(products.map((product) => [product.id, product]));
 
-  const categoryRows = database.prepare('SELECT id, label FROM categories').all() as { id: string; label: string }[];
+  const categoryRows = await database.all<{ id: string; label: string }>('SELECT id, label FROM categories');
   const categoryLabelMap = new Map(categoryRows.map((row) => [row.id, resolveCategoryLabel(row.id, row.label)]));
 
-  const customerRows = database.prepare(`
+  const customerRows = await database.all<{
+    id: string; name: string; email: string; phone: string;
+    club_tier: string; created_at: string;
+  }>(`
     SELECT id, name, email, phone, club_tier, created_at
     FROM users
     WHERE role = 'customer'
     ORDER BY created_at DESC
-  `).all() as {
-    id: string; name: string; email: string; phone: string;
-    club_tier: string; created_at: string;
-  }[];
+  `);
 
   const inRange = (ms: number) => (startMs === null ? true : ms >= startMs && ms <= endMs);
 
@@ -5876,12 +6278,12 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
     .filter(({ order }) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
     .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
 
-  const completedRefundRows = database.prepare(`
+  const completedRefundRows = await database.all<{ amount: number; completed_at: string | null }>(`
     SELECT amount, completed_at
     FROM refund_records
     WHERE status IN ('successful', 'manually_completed')
       AND completed_at IS NOT NULL
-  `).all() as { amount: number; completed_at: string | null }[];
+  `);
 
   const completedRefunds = completedRefundRows.reduce((sum, refund) => {
     const iso = sqliteTimestampToIso(refund.completed_at);
@@ -5906,7 +6308,7 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
   const deliveredOrders = periodOrders.filter(({ order }) => order.status === 'delivered').length;
   const cancelledOrders = cancelledInPeriod.length;
 
-  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
+  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
   const lowStockList = products
     .filter((product) => {
       const threshold = Number.isInteger(product.lowStockThreshold)
@@ -6194,23 +6596,24 @@ app.get('/api/admin/analytics', ...authenticate((req, res) => {
 }));
 
 // The current Inner dashboard consumes this stable, unfiltered overview contract.
-// Every metric comes from the same live SQLite tables used by the other admin APIs.
-app.get('/api/admin/overview', ...authenticate((req, res) => {
+// Every metric comes from the same live database tables used by the other admin APIs.
+app.get('/api/admin/overview', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'view_overview');
-  const orderRows = database.prepare('SELECT data_json, created_at FROM orders ORDER BY created_at DESC')
-    .all() as { data_json: string; created_at: string }[];
+  const orderRows = await database.all<{ data_json: string; created_at: string }>(
+    'SELECT data_json, created_at FROM orders ORDER BY created_at DESC'
+  );
   const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
-  const productRows = database.prepare(
+  const productRows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
-  ).all() as ProductDbRow[];
+  );
   const products = productRows.map(hydrateProductRow);
-  const customerRows = database.prepare(`
+  const customerRows = await database.all<{ id: string; name: string; email: string; phone: string; club_tier: string; created_at: string }>(`
     SELECT id, name, email, phone, club_tier, created_at
     FROM users WHERE role = 'customer' ORDER BY created_at DESC
-  `).all() as { id: string; name: string; email: string; phone: string; club_tier: string; created_at: string }[];
-  const customerOrderRows = database.prepare(`
+  `);
+  const customerOrderRows = await database.all<{ user_id: string; data_json: string; created_at: string }>(`
     SELECT user_id, data_json, created_at FROM orders WHERE user_id IS NOT NULL
-  `).all() as { user_id: string; data_json: string; created_at: string }[];
+  `);
   const customerSpend = new Map<string, { orders: number; spend: number; lastOrder: string | null }>();
   for (const row of customerOrderRows) {
     const order = hydrateOrder(row.data_json, row.created_at);
@@ -6221,8 +6624,9 @@ app.get('/api/admin/overview', ...authenticate((req, res) => {
     if (!current.lastOrder || time > Date.parse(current.lastOrder)) current.lastOrder = order.createdAt || order.date;
     customerSpend.set(row.user_id, current);
   }
-  const categories = database.prepare('SELECT id, label FROM categories ORDER BY label COLLATE NOCASE')
-    .all() as { id: string; label: string }[];
+  const categories = await database.all<{ id: string; label: string }>(
+    `SELECT id, label FROM categories ORDER BY ${orderNoCase('label')}`
+  );
   const categoryCounts = new Map<string, number>();
   for (const product of products) categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1);
   const monthMap = new Map<string, { month: string; orders: number; revenue: number }>();
@@ -6277,22 +6681,22 @@ app.get('/api/admin/overview', ...authenticate((req, res) => {
   });
 }));
 
-const normalizeAndValidateSku = (rawSku: unknown, category: string, excludeProductId?: string): string => {
+const normalizeAndValidateSku = async (rawSku: unknown, category: string, excludeProductId?: string): Promise<string> => {
   const cleaned = typeof rawSku === 'string' ? rawSku.trim().toUpperCase() : '';
-  const sku = cleaned || generateUniqueSku(category);
+  const sku = cleaned || await generateUniqueSku(category);
   if (!/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(sku)) {
     fail(400, 'SKU must be 2–40 characters using letters, numbers, hyphens, or underscores.');
   }
   const conflict = excludeProductId
-    ? database.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE AND id <> ?').get(sku, excludeProductId)
-    : database.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE').get(sku);
+    ? await database.get(`SELECT id FROM products WHERE ${eqNoCase('sku')} AND id <> ?`, sku, excludeProductId)
+    : await database.get(`SELECT id FROM products WHERE ${eqNoCase('sku')}`, sku);
   if (conflict) {
     fail(409, `SKU "${sku}" is already assigned to another product.`);
   }
   return sku;
 };
 
-const saveProduct = (product: Product, isNew: boolean) => {
+const saveProduct = async (product: Product, isNew: boolean) => {
   const isActiveInt = product.isActive === false ? 0 : 1;
   const threshold = Number.isInteger(product.lowStockThreshold) ? Number(product.lowStockThreshold) : 10;
   const updatedAt = product.updatedAt || new Date().toISOString();
@@ -6302,18 +6706,11 @@ const saveProduct = (product: Product, isNew: boolean) => {
     lowStockThreshold: threshold,
     updatedAt
   };
-  const statement = isNew
-    ? database.prepare(`
-        INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-    : database.prepare(`
-        UPDATE products
-        SET category = ?, name = ?, price = ?, stock = ?, sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ?
-        WHERE id = ?
-      `);
   if (isNew) {
-    statement.run(
+    await database.run(`
+      INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
       payload.id,
       payload.category,
       payload.name,
@@ -6326,7 +6723,11 @@ const saveProduct = (product: Product, isNew: boolean) => {
       JSON.stringify(payload)
     );
   } else {
-    statement.run(
+    await database.run(`
+      UPDATE products
+      SET category = ?, name = ?, price = ?, stock = ?, sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ?
+      WHERE id = ?
+    `,
       payload.category,
       payload.name,
       payload.discountPrice,
@@ -6341,20 +6742,23 @@ const saveProduct = (product: Product, isNew: boolean) => {
   }
 };
 
-app.get('/api/admin/products', ...authenticate((req, res) => {
+app.get('/api/admin/products', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const rows = database.prepare(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY updated_at DESC, rowid ASC'
-  ).all() as ProductDbRow[];
+  const rows = await database.all<ProductDbRow>(
+    `SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY updated_at DESC, ${rowidCol()} ASC`
+  );
   res.json({ products: rows.map(hydrateProductRow) });
 }));
 
-app.post('/api/admin/products', ...authenticate((req, res) => {
+app.post('/api/admin/products', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const product = req.body as Product;
+  const categoryExists = typeof product?.category === 'string'
+    ? await database.get(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
+    : undefined;
   if (!product || typeof product.name !== 'string' || !product.name.trim() ||
       product.name.length > 200 || typeof product.category !== 'string' ||
-      !database.prepare('SELECT id FROM categories WHERE id = ?').get(product.category) ||
+      !categoryExists ||
       !Number.isFinite(product.originalPrice) || product.originalPrice < 0 ||
       !Number.isFinite(product.discountPrice) || product.discountPrice < 0 ||
       product.discountPrice > product.originalPrice ||
@@ -6370,7 +6774,7 @@ app.post('/api/admin/products', ...authenticate((req, res) => {
   }
 
   const nowIso = new Date().toISOString();
-  const sku = normalizeAndValidateSku(product.sku, product.category);
+  const sku = await normalizeAndValidateSku(product.sku, product.category);
   const saved: Product = {
     ...product,
     id: `vyo-${randomUUID()}`,
@@ -6381,11 +6785,10 @@ app.post('/api/admin/products', ...authenticate((req, res) => {
     updatedAt: nowIso
   };
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    saveProduct(saved, true);
+  await database.transaction(async () => {
+    await saveProduct(saved, true);
     if (saved.stockQuantity > 0) {
-      recordInventoryLog({
+      await recordInventoryLog({
         productId: saved.id,
         sku,
         productName: saved.name,
@@ -6399,22 +6802,21 @@ app.post('/api/admin/products', ...authenticate((req, res) => {
         createdAt: nowIso
       });
     }
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-  recordAdminActivity(req, 'product.created', 'product', saved.id, { productName: saved.name, category: saved.category, sku: saved.sku });
+  });
+  await recordAdminActivity(req, 'product.created', 'product', saved.id, { productName: saved.name, category: saved.category, sku: saved.sku });
   res.status(201).json({ product: saved });
 }));
 
-app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
+app.put('/api/admin/products/:productId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const product = req.body as Product;
+  const categoryExists = typeof product?.category === 'string'
+    ? await database.get(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
+    : undefined;
   if (!product || product.id !== req.params.productId || typeof product.name !== 'string' ||
       !product.name.trim() || product.name.length > 200 ||
       typeof product.category !== 'string' ||
-      !database.prepare('SELECT id FROM categories WHERE id = ?').get(product.category) ||
+      !categoryExists ||
       !Number.isFinite(product.originalPrice) || product.originalPrice < 0 ||
       !Number.isFinite(product.discountPrice) || product.discountPrice < 0 ||
       product.discountPrice > product.originalPrice ||
@@ -6424,11 +6826,12 @@ app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
       )) {
     fail(400, 'Product update is invalid');
   }
-  const existingRow = database.prepare(
-    'SELECT id, stock, sku, is_active, low_stock_threshold FROM products WHERE id = ?'
-  ).get(product.id) as {
+  const existingRow = await database.get<{
     id: string; stock: number; sku: string | null; is_active: number; low_stock_threshold: number;
-  } | undefined;
+  }>(
+    'SELECT id, stock, sku, is_active, low_stock_threshold FROM products WHERE id = ?',
+    product.id
+  );
   if (!existingRow) return fail(404, 'Product not found');
 
   const threshold = product.lowStockThreshold === undefined
@@ -6439,7 +6842,7 @@ app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
   }
 
   const nowIso = new Date().toISOString();
-  const sku = normalizeAndValidateSku(product.sku ?? existingRow.sku, product.category, product.id);
+  const sku = await normalizeAndValidateSku(product.sku ?? existingRow.sku, product.category, product.id);
   const updated: Product = {
     ...product,
     sku,
@@ -6449,22 +6852,21 @@ app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
     updatedAt: nowIso
   };
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    saveProduct(updated, false);
-    recordAdminActivity(
-  req,
-  'product.updated',
-  'product',
-  updated.id,
-  {
-    productName: updated.name,
-    category: updated.category
-  }
-);
+  await database.transaction(async () => {
+    await saveProduct(updated, false);
+    await recordAdminActivity(
+      req,
+      'product.updated',
+      'product',
+      updated.id,
+      {
+        productName: updated.name,
+        category: updated.category
+      }
+    );
     const delta = updated.stockQuantity - Number(existingRow.stock);
     if (delta !== 0) {
-      recordInventoryLog({
+      await recordInventoryLog({
         productId: updated.id,
         sku,
         productName: updated.name,
@@ -6478,82 +6880,90 @@ app.put('/api/admin/products/:productId', ...authenticate((req, res) => {
         createdAt: nowIso
       });
     }
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  });
   res.json({ product: updated });
 }));
 
-app.patch('/api/admin/products/:productId/visibility', ...authenticate((req, res) => {
+app.patch('/api/admin/products/:productId/visibility', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the product is active');
-  const row = database.prepare(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
-  ).get(req.params.productId) as ProductDbRow | undefined;
+  const row = await database.get<ProductDbRow>(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?',
+    req.params.productId
+  );
   if (!row) return fail(404, 'Product not found');
 
   const nowIso = new Date().toISOString();
   const product = hydrateProductRow(row);
   product.isActive = req.body.isActive;
   product.updatedAt = nowIso;
-  database.prepare('UPDATE products SET is_active = ?, updated_at = ?, data_json = ? WHERE id = ?')
-    .run(req.body.isActive ? 1 : 0, nowIso, JSON.stringify(product), req.params.productId);
-    recordAdminActivity(req, 'product.visibility_changed', 'product', product.id, {
-  productName: product.name,
-  isActive: product.isActive
-});
+  await database.run(
+    'UPDATE products SET is_active = ?, updated_at = ?, data_json = ? WHERE id = ?',
+    req.body.isActive ? 1 : 0, nowIso, JSON.stringify(product), req.params.productId
+  );
+  await recordAdminActivity(req, 'product.visibility_changed', 'product', product.id, {
+    productName: product.name,
+    isActive: product.isActive
+  });
   res.json({ product });
 }));
 
-app.patch('/api/admin/products/:productId/sku', ...authenticate((req, res) => {
+app.patch('/api/admin/products/:productId/sku', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const rawSku = typeof req.body.sku === 'string' ? req.body.sku.trim().toUpperCase() : '';
   if (!rawSku) fail(400, 'Enter a valid SKU');
-  const row = database.prepare(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
-  ).get(req.params.productId) as ProductDbRow | undefined;
+  const row = await database.get<ProductDbRow>(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?',
+    req.params.productId
+  );
   if (!row) return fail(404, 'Product not found');
 
   const product = hydrateProductRow(row);
-  const sku = normalizeAndValidateSku(rawSku, product.category, product.id);
+  const sku = await normalizeAndValidateSku(rawSku, product.category, product.id);
   const nowIso = new Date().toISOString();
   product.sku = sku;
   product.updatedAt = nowIso;
-  database.prepare('UPDATE products SET sku = ?, updated_at = ?, data_json = ? WHERE id = ?')
-    .run(sku, nowIso, JSON.stringify(product), req.params.productId);
+  await database.run(
+    'UPDATE products SET sku = ?, updated_at = ?, data_json = ? WHERE id = ?',
+    sku, nowIso, JSON.stringify(product), req.params.productId
+  );
   res.json({ product });
 }));
 
-app.patch('/api/admin/products/:productId/threshold', ...authenticate((req, res) => {
+app.patch('/api/admin/products/:productId/threshold', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const threshold = Number(req.body.lowStockThreshold);
   if (!Number.isInteger(threshold) || threshold < 0 || threshold > 10_000) {
     fail(400, 'Low stock threshold must be a whole number between 0 and 10,000');
   }
-  const row = database.prepare(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
-  ).get(req.params.productId) as ProductDbRow | undefined;
+  const row = await database.get<ProductDbRow>(
+    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?',
+    req.params.productId
+  );
   if (!row) return fail(404, 'Product not found');
 
   const nowIso = new Date().toISOString();
   const product = hydrateProductRow(row);
   product.lowStockThreshold = threshold;
   product.updatedAt = nowIso;
-  database.prepare('UPDATE products SET low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?')
-    .run(threshold, nowIso, JSON.stringify(product), req.params.productId);
+  await database.run(
+    'UPDATE products SET low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?',
+    threshold, nowIso, JSON.stringify(product), req.params.productId
+  );
   res.json({ product });
 }));
 
-app.delete('/api/admin/products/:productId', ...authenticate((req, res) => {
+app.delete('/api/admin/products/:productId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const product = database.prepare('SELECT name,sku FROM products WHERE id=?').get(req.params.productId) as {name:string;sku:string|null}|undefined;
-  database.prepare('DELETE FROM cart_items WHERE product_id = ?').run(req.params.productId);
-  database.prepare('DELETE FROM wishlists WHERE product_id = ?').run(req.params.productId);
-  const result = database.prepare('DELETE FROM products WHERE id = ?').run(req.params.productId);
+  const product = await database.get<{ name: string; sku: string | null }>(
+    'SELECT name,sku FROM products WHERE id=?',
+    req.params.productId
+  );
+  await database.run('DELETE FROM cart_items WHERE product_id = ?', req.params.productId);
+  await database.run('DELETE FROM wishlists WHERE product_id = ?', req.params.productId);
+  const result = await database.run('DELETE FROM products WHERE id = ?', req.params.productId);
   if (Number(result.changes) === 0) fail(404, 'Product not found');
-  recordAdminActivity(req, 'product.deleted', 'product', req.params.productId, { productName: product?.name || '', sku: product?.sku || '' });
+  await recordAdminActivity(req, 'product.deleted', 'product', req.params.productId, { productName: product?.name || '', sku: product?.sku || '' });
   res.json({ success: true });
 }));
 
@@ -6585,19 +6995,19 @@ const mapInventoryLogRow = (row: {
   createdAt: sqliteTimestampToIso(row.created_at) || row.created_at
 });
 
-app.get('/api/admin/inventory', ...authenticate((req, res) => {
+app.get('/api/admin/inventory', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const rows = database.prepare(
+  const rows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY stock ASC, name ASC'
-  ).all() as ProductDbRow[];
+  );
   const products = rows.map(hydrateProductRow);
-  const logRows = database.prepare(
-    'SELECT * FROM inventory_logs ORDER BY created_at DESC, rowid DESC LIMIT 100'
-  ).all() as Parameters<typeof mapInventoryLogRow>[0][];
+  const logRows = await database.all<Parameters<typeof mapInventoryLogRow>[0]>(
+    `SELECT * FROM inventory_logs ORDER BY created_at DESC, ${rowidCol()} DESC LIMIT 100`
+  );
 
   const totalUnits = products.reduce((sum, item) => sum + item.stockQuantity, 0);
   const activeSkus = products.filter((item) => item.isActive !== false).length;
-  const defaultLowStockThreshold = readAdminSettings().lowStockThreshold;
+  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
   const lowStockCount = products.filter(
     (item) => item.stockQuantity > 0 && item.stockQuantity <= (item.lowStockThreshold || defaultLowStockThreshold)
   ).length;
@@ -6624,7 +7034,7 @@ const adminAdjustmentReasons = new Set<InventoryAdjustmentReason>([
   'manual'
 ]);
 
-app.post('/api/admin/inventory/adjust', ...authenticate((req, res) => {
+app.post('/api/admin/inventory/adjust', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const productId = typeof req.body.productId === 'string' ? req.body.productId.trim() : '';
   const adjustment = Number(req.body.adjustment);
@@ -6640,14 +7050,12 @@ app.post('/api/admin/inventory/adjust', ...authenticate((req, res) => {
   }
 
   const nowIso = new Date().toISOString();
-  let updatedProduct: Product | null = null;
-  let logEntry: InventoryLog | null = null;
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare(
-      'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
-    ).get(productId) as ProductDbRow | undefined;
+  const { updatedProduct, logEntry } = await database.transaction(async (): Promise<{ updatedProduct: Product; logEntry: InventoryLog }> => {
+    const row = await database.get<ProductDbRow>(
+      'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?',
+      productId
+    );
     if (!row) return fail(404, 'Product not found');
 
     const previousQuantity = Number(row.stock);
@@ -6661,10 +7069,12 @@ app.post('/api/admin/inventory/adjust', ...authenticate((req, res) => {
     product.inStock = newQuantity > 0;
     product.updatedAt = nowIso;
 
-    database.prepare('UPDATE products SET stock = ?, updated_at = ?, data_json = ? WHERE id = ?')
-      .run(newQuantity, nowIso, JSON.stringify(product), productId);
+    await database.run(
+      'UPDATE products SET stock = ?, updated_at = ?, data_json = ? WHERE id = ?',
+      newQuantity, nowIso, JSON.stringify(product), productId
+    );
 
-    logEntry = recordInventoryLog({
+    const createdLog = await recordInventoryLog({
       productId,
       sku: product.sku || '',
       productName: product.name,
@@ -6677,18 +7087,14 @@ app.post('/api/admin/inventory/adjust', ...authenticate((req, res) => {
       adminName: req.user!.name || req.user!.email || 'Administrator',
       createdAt: nowIso
     });
-    updatedProduct = product;
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-  recordAdminActivity(req, 'inventory.adjusted', 'product', productId, { productName: logEntry?.productName, adjustment, reason, newQuantity: logEntry?.newQuantity });
+    return { updatedProduct: product, logEntry: createdLog };
+  });
+  await recordAdminActivity(req, 'inventory.adjusted', 'product', productId, { productName: logEntry?.productName, adjustment, reason, newQuantity: logEntry?.newQuantity });
 
   res.json({ product: updatedProduct, log: logEntry });
 }));
 
-app.get('/api/admin/inventory/logs', ...authenticate((req, res) => {
+app.get('/api/admin/inventory/logs', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const productId = typeof req.query.productId === 'string' ? req.query.productId.trim() : '';
   const reason = typeof req.query.reason === 'string' ? req.query.reason.trim() : '';
@@ -6696,9 +7102,10 @@ app.get('/api/admin/inventory/logs', ...authenticate((req, res) => {
   const rawLimit = Number(req.query.limit || 200);
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 200;
 
-  let rows = database.prepare(
-    'SELECT * FROM inventory_logs ORDER BY created_at DESC, rowid DESC LIMIT ?'
-  ).all(limit) as Parameters<typeof mapInventoryLogRow>[0][];
+  let rows = await database.all<Parameters<typeof mapInventoryLogRow>[0]>(
+    `SELECT * FROM inventory_logs ORDER BY created_at DESC, ${rowidCol()} DESC LIMIT ?`,
+    limit
+  );
 
   if (productId) rows = rows.filter((r) => r.product_id === productId);
   if (reason && reason !== 'all') rows = rows.filter((r) => r.reason === reason);
@@ -6713,12 +7120,12 @@ app.get('/api/admin/inventory/logs', ...authenticate((req, res) => {
   res.json({ logs: rows.map(mapInventoryLogRow) });
 }));
 
-app.get('/api/admin/settings', ...authenticate((req, res) => {
+app.get('/api/admin/settings', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_settings');
-  res.json(readAdminSettings());
+  res.json(await readAdminSettings());
 }));
 
-app.put('/api/admin/settings', ...authenticate((req, res) => {
+app.put('/api/admin/settings', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_settings');
   const threshold = Number(req.body?.lowStockThreshold);
   if (!Number.isInteger(threshold) || threshold < 1 || threshold > 500) fail(400, 'Low-stock threshold must be a whole number from 1 to 500');
@@ -6731,12 +7138,12 @@ app.put('/api/admin/settings', ...authenticate((req, res) => {
   if (storeName.length < 2 || storeName.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail) || supportEmail.length > 254 || supportPhone.length > 30 || city.length > 100 || state.length > 100 || timezone.length > 80) fail(400, 'Check the store name and contact details');
   const updatedAt = new Date().toISOString();
   const settings = { lowStockThreshold: threshold, storeName, supportEmail, supportPhone, city, state, timezone, currency: 'INR' as const, updatedAt };
-  writeCmsSettings('admin_settings', JSON.stringify(settings));
-  recordAdminActivity(req, 'settings.updated', 'admin_settings', 'low_stock_threshold', { lowStockThreshold: threshold });
+  await writeCmsSettings('admin_settings', JSON.stringify(settings));
+  await recordAdminActivity(req, 'settings.updated', 'admin_settings', 'low_stock_threshold', { lowStockThreshold: threshold });
   res.json(settings);
 }));
 
-app.post('/api/admin/categories', ...authenticate((req, res) => {
+app.post('/api/admin/categories', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const id = typeof req.body.id === 'string' ? req.body.id.trim().toLowerCase() : '';
   const label = typeof req.body.label === 'string' ? req.body.label.trim() : '';
@@ -6747,17 +7154,19 @@ app.post('/api/admin/categories', ...authenticate((req, res) => {
     fail(400, 'Category name, identifier, or description is invalid');
   }
   try {
-    database.prepare('INSERT INTO categories (id, label, description, image) VALUES (?, ?, ?, ?)')
-      .run(id, label, description, image);
+    await database.run(
+      'INSERT INTO categories (id, label, description, image) VALUES (?, ?, ?, ?)',
+      id, label, description, image
+    );
   } catch (error) {
-    if ((error as Error).message.includes('UNIQUE')) fail(409, 'A category with that identifier already exists');
+    if (isUniqueViolationError(error)) fail(409, 'A category with that identifier already exists');
     throw error;
   }
-  recordAdminActivity(req, 'category.created', 'category', id, { label });
+  await recordAdminActivity(req, 'category.created', 'category', id, { label });
   res.status(201).json({ category: { id, label, description, image } });
 }));
 
-app.put('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
+app.put('/api/admin/categories/:categoryId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const label = typeof req.body.label === 'string' ? req.body.label.trim() : '';
   const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
@@ -6765,32 +7174,35 @@ app.put('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
   if (label.length < 2 || label.length > 100 || description.length > 1000 || image.length > 2000) {
     fail(400, 'Category name, description, or image is invalid');
   }
-  const result = database.prepare(
-    'UPDATE categories SET label = ?, description = ?, image = ? WHERE id = ?'
-  ).run(label, description, image, req.params.categoryId);
+  const result = await database.run(
+    `UPDATE categories SET label = ?, description = ?, image = ? WHERE ${eqNoCase('id')}`,
+    label, description, image, req.params.categoryId
+  );
   if (Number(result.changes) === 0) fail(404, 'Category not found');
-  recordAdminActivity(req, 'category.updated', 'category', req.params.categoryId, { label });
+  await recordAdminActivity(req, 'category.updated', 'category', req.params.categoryId, { label });
   res.json({ category: { id: req.params.categoryId, label, description, image } });
 }));
 
-app.delete('/api/admin/categories/:categoryId', ...authenticate((req, res) => {
+app.delete('/api/admin/categories/:categoryId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const productCount = database.prepare('SELECT COUNT(*) AS count FROM products WHERE category = ?')
-    .get(req.params.categoryId) as { count: number };
-  if (productCount.count > 0) fail(409, 'Move or delete this category’s products before removing it');
-  const referencedCoupon = (database.prepare('SELECT code, data_json FROM coupons').all() as { code: string; data_json: string }[]).find((row) => {
+  const productCount = await database.get<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM products WHERE category = ?',
+    req.params.categoryId
+  );
+  if (Number(productCount?.count || 0) > 0) fail(409, 'Move or delete this category’s products before removing it');
+  const referencedCoupon = (await database.all<{ code: string; data_json: string }>('SELECT code, data_json FROM coupons')).find((row) => {
     try { const coupon = JSON.parse(row.data_json) as { applicableCategories?: unknown }; return Array.isArray(coupon.applicableCategories) && coupon.applicableCategories.includes(req.params.categoryId); }
     catch { return false; }
   });
   if (referencedCoupon) fail(409, `Remove this category from coupon ${referencedCoupon.code} before deleting it`);
-  const referencedBanner = (database.prepare('SELECT id, data_json FROM home_banners').all() as { id: string; data_json: string }[]).find((row) => {
+  const referencedBanner = (await database.all<{ id: string; data_json: string }>('SELECT id, data_json FROM home_banners')).find((row) => {
     try { const banner = JSON.parse(row.data_json) as { category?: unknown; secondaryCategory?: unknown }; return banner.category === req.params.categoryId || banner.secondaryCategory === req.params.categoryId; }
     catch { return false; }
   });
   if (referencedBanner) fail(409, `Remove this category from homepage campaign ${referencedBanner.id} before deleting it`);
-  const result = database.prepare('DELETE FROM categories WHERE id = ?').run(req.params.categoryId);
+  const result = await database.run(`DELETE FROM categories WHERE ${eqNoCase('id')}`, req.params.categoryId);
   if (Number(result.changes) === 0) fail(404, 'Category not found');
-  recordAdminActivity(req, 'category.deleted', 'category', req.params.categoryId);
+  await recordAdminActivity(req, 'category.deleted', 'category', req.params.categoryId);
   res.json({ success: true });
 }));
 
@@ -6843,21 +7255,21 @@ const buildAdminCustomer = (row: UserDbSummaryRow, userOrders: Order[]): AdminCu
   };
 };
 
-app.get('/api/admin/customers', ...authenticate((req, res) => {
+app.get('/api/admin/customers', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
 
-  const userRows = database.prepare(`
+  const userRows = await database.all<UserDbSummaryRow>(`
     SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
     FROM users
     WHERE NOT ${sqlAdminRolePredicate}
     ORDER BY created_at DESC
-  `).all() as UserDbSummaryRow[];
+  `);
 
-  const orderRows = database.prepare('SELECT user_id, data_json, created_at FROM orders ORDER BY created_at DESC').all() as {
+  const orderRows = await database.all<{
     user_id: string;
     data_json: string;
     created_at: string;
-  }[];
+  }>('SELECT user_id, data_json, created_at FROM orders ORDER BY created_at DESC');
 
   const ordersByUser = new Map<string, Order[]>();
   for (const r of orderRows) {
@@ -6877,27 +7289,28 @@ app.get('/api/admin/customers', ...authenticate((req, res) => {
   res.json({ customers, stats });
 }));
 
-app.get('/api/admin/customers/:customerId', ...authenticate((req, res) => {
+app.get('/api/admin/customers/:customerId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
 
-  const row = database.prepare(`
+  const row = await database.get<UserDbSummaryRow>(`
     SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
     FROM users WHERE id = ?
-  `).get(req.params.customerId) as UserDbSummaryRow | undefined;
+  `, req.params.customerId);
   if (!row) return fail(404, 'Customer not found');
 
-  const orderRows = database.prepare(
-    'SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC'
-  ).all(row.id) as { data_json: string; created_at: string }[];
+  const orderRows = await database.all<{ data_json: string; created_at: string }>(
+    'SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC',
+    row.id
+  );
   const customerOrders = orderRows.map((o) => hydrateOrder(o.data_json, o.created_at, {
     name: row.name,
     email: row.email,
     phone: row.phone
   }));
 
-  const categoryRows = database.prepare('SELECT id, label FROM categories').all() as { id: string; label: string }[];
+  const categoryRows = await database.all<{ id: string; label: string }>('SELECT id, label FROM categories');
   const categoryLabelMap = new Map(categoryRows.map((c) => [c.id, resolveCategoryLabel(c.id, c.label)]));
-  const productRows = database.prepare('SELECT id, category FROM products').all() as { id: string; category: string }[];
+  const productRows = await database.all<{ id: string; category: string }>('SELECT id, category FROM products');
   const productCategoryMap = new Map(productRows.map((p) => [p.id, p.category]));
 
   const catTotals = new Map<string, { categoryId: string; label: string; ordersCount: number; totalSpent: number }>();
@@ -6949,7 +7362,7 @@ app.get('/api/admin/customers/:customerId', ...authenticate((req, res) => {
   res.json(detail);
 }));
 
-app.patch('/api/admin/customers/:customerId/status', ...authenticate((req, res) => {
+app.patch('/api/admin/customers/:customerId/status', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the customer account is active');
 
@@ -6957,36 +7370,34 @@ app.patch('/api/admin/customers/:customerId/status', ...authenticate((req, res) 
     fail(400, 'You cannot deactivate your own administrator account.');
   }
 
-  const row = database.prepare(`
+  const row = await database.get<UserDbSummaryRow>(`
     SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
     FROM users WHERE id = ?
-  `).get(req.params.customerId) as UserDbSummaryRow | undefined;
+  `, req.params.customerId);
   if (!row) return fail(404, 'Customer not found');
   if (normalizeUserRole(row.role) === 'admin') {
     fail(403, 'Administrator accounts cannot be modified from Customer Management.');
   }
 
   const nowIso = new Date().toISOString();
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    database.prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?')
-      .run(req.body.isActive ? 1 : 0, nowIso, row.id);
+  await database.transaction(async () => {
+    await database.run(
+      'UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?',
+      req.body.isActive ? 1 : 0, nowIso, row.id
+    );
     if (!req.body.isActive) {
-      database.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
+      await database.run('DELETE FROM sessions WHERE user_id = ?', row.id);
     }
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  });
 
-  const refreshed = database.prepare(`
+  const refreshed = (await database.get<UserDbSummaryRow>(`
     SELECT id, name, email, phone, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at
     FROM users WHERE id = ?
-  `).get(row.id) as UserDbSummaryRow;
-  const orderRows = database.prepare('SELECT data_json, created_at FROM orders WHERE user_id = ?').all(row.id) as {
-    data_json: string; created_at: string;
-  }[];
+  `, row.id))!;
+  const orderRows = await database.all<{ data_json: string; created_at: string }>(
+    'SELECT data_json, created_at FROM orders WHERE user_id = ?',
+    row.id
+  );
   const customerOrders = orderRows.map((o) => hydrateOrder(o.data_json, o.created_at));
   res.json({ customer: buildAdminCustomer(refreshed, customerOrders) });
 }));
@@ -6994,7 +7405,7 @@ app.patch('/api/admin/customers/:customerId/status', ...authenticate((req, res) 
 // ==========================================
 // Phase 4: Admin Advanced Coupon Management
 // ==========================================
-const parseAndValidateCouponBody = (body: Record<string, unknown>, existingCode?: string): Coupon => {
+const parseAndValidateCouponBody = async (body: Record<string, unknown>, existingCode?: string): Promise<Coupon> => {
   const code = (existingCode || (typeof body.code === 'string' ? body.code : '')).trim().toUpperCase();
   const description = typeof body.description === 'string' ? body.description.trim() : '';
   const discountType = body.discountType === 'fixed' ? 'fixed' : body.discountType === 'percentage' ? 'percentage' : null;
@@ -7033,7 +7444,7 @@ const parseAndValidateCouponBody = (body: Record<string, unknown>, existingCode?
     ? [...new Set(body.applicableCategories.filter((c): c is string => typeof c === 'string' && c.trim().length > 0))]
     : [];
   for (const catId of applicableCategories) {
-    if (!database.prepare('SELECT id FROM categories WHERE id = ?').get(catId)) {
+    if (!(await database.get(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, catId))) {
       fail(400, `Unknown category restriction: ${catId}`);
     }
   }
@@ -7069,21 +7480,16 @@ const parseAndValidateCouponBody = (body: Record<string, unknown>, existingCode?
   };
 };
 
-app.get('/api/admin/coupons', ...authenticate((req, res) => {
+app.get('/api/admin/coupons', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
 
-  const couponRows = database.prepare(`
+  const couponRows = await database.all<CouponDbRow>(`
     SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-    FROM coupons ORDER BY created_at DESC, rowid ASC
-  `).all() as CouponDbRow[];
+    FROM coupons ORDER BY created_at DESC, ${rowidCol()} ASC
+  `);
   const coupons = couponRows.map(hydrateCouponRow);
 
-  const usageRows = database.prepare(`
-    SELECT id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at
-    FROM coupon_usages
-    ORDER BY used_at DESC, rowid DESC
-    LIMIT 200
-  `).all() as {
+  const usageRows = await database.all<{
     id: string;
     coupon_code: string;
     order_id: string;
@@ -7093,7 +7499,12 @@ app.get('/api/admin/coupons', ...authenticate((req, res) => {
     discount_amount: number;
     order_total: number;
     used_at: string;
-  }[];
+  }>(`
+    SELECT id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at
+    FROM coupon_usages
+    ORDER BY used_at DESC, ${rowidCol()} DESC
+    LIMIT 200
+  `);
 
   const usages: CouponUsageRecord[] = usageRows.map((u) => ({
     id: u.id,
@@ -7107,9 +7518,9 @@ app.get('/api/admin/coupons', ...authenticate((req, res) => {
     usedAt: sqliteTimestampToIso(u.used_at) || u.used_at
   }));
 
-  const statsAgg = database.prepare(
+  const statsAgg = (await database.get<{ count: number | string; total_discount: number | string }>(
     'SELECT COUNT(*) AS count, COALESCE(SUM(discount_amount), 0) AS total_discount FROM coupon_usages'
-  ).get() as { count: number; total_discount: number };
+  ))!;
 
   const nowMs = Date.now();
   const payload: AdminCouponSummary = {
@@ -7129,9 +7540,9 @@ app.get('/api/admin/coupons', ...authenticate((req, res) => {
   res.json(payload);
 }));
 
-app.post('/api/admin/coupons', ...authenticate((req, res) => {
+app.post('/api/admin/coupons', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const validated = parseAndValidateCouponBody(req.body as Record<string, unknown>);
+  const validated = await parseAndValidateCouponBody(req.body as Record<string, unknown>);
   const nowIso = new Date().toISOString();
   const coupon: Coupon = {
     ...validated,
@@ -7140,10 +7551,10 @@ app.post('/api/admin/coupons', ...authenticate((req, res) => {
     updatedAt: nowIso
   };
   try {
-    database.prepare(`
+    await database.run(`
       INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `,
       coupon.code,
       JSON.stringify(coupon),
       coupon.isActive === false ? 0 : 1,
@@ -7156,25 +7567,25 @@ app.post('/api/admin/coupons', ...authenticate((req, res) => {
       nowIso
     );
   } catch (error) {
-    if ((error as Error).message.includes('UNIQUE') || (error as Error).message.includes('PRIMARY KEY')) {
+    if (isUniqueViolationError(error)) {
       fail(409, `Coupon code "${coupon.code}" already exists`);
     }
     throw error;
   }
-  recordAdminActivity(req, 'coupon.created', 'coupon', coupon.code, { isActive: coupon.isActive !== false });
+  await recordAdminActivity(req, 'coupon.created', 'coupon', coupon.code, { isActive: coupon.isActive !== false });
   res.status(201).json({ coupon });
 }));
 
-app.put('/api/admin/coupons/:code', ...authenticate((req, res) => {
+app.put('/api/admin/coupons/:code', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const existing = database.prepare(`
+  const existing = await database.get<CouponDbRow>(`
     SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-    FROM coupons WHERE code = ? COLLATE NOCASE
-  `).get(req.params.code) as CouponDbRow | undefined;
+    FROM coupons WHERE ${eqNoCase('code')}
+  `, req.params.code);
   if (!existing) return fail(404, 'Coupon not found');
 
   const existingHydrated = hydrateCouponRow(existing);
-  const validated = parseAndValidateCouponBody(req.body as Record<string, unknown>, existing.code);
+  const validated = await parseAndValidateCouponBody(req.body as Record<string, unknown>, existing.code);
   const nowIso = new Date().toISOString();
   const updated: Coupon = {
     ...validated,
@@ -7183,11 +7594,11 @@ app.put('/api/admin/coupons/:code', ...authenticate((req, res) => {
     updatedAt: nowIso
   };
 
-  database.prepare(`
+  await database.run(`
     UPDATE coupons
     SET data_json = ?, is_active = ?, starts_at = ?, expires_at = ?, usage_limit = ?, per_user_limit = ?, updated_at = ?
-    WHERE code = ? COLLATE NOCASE
-  `).run(
+    WHERE ${eqNoCase('code')}
+  `,
     JSON.stringify(updated),
     updated.isActive === false ? 0 : 1,
     updated.startsAt ?? null,
@@ -7197,33 +7608,35 @@ app.put('/api/admin/coupons/:code', ...authenticate((req, res) => {
     nowIso,
     existing.code
   );
-  recordAdminActivity(req, 'coupon.updated', 'coupon', existing.code, { isActive: updated.isActive !== false });
+  await recordAdminActivity(req, 'coupon.updated', 'coupon', existing.code, { isActive: updated.isActive !== false });
   res.json({ coupon: updated });
 }));
 
-app.patch('/api/admin/coupons/:code/status', ...authenticate((req, res) => {
+app.patch('/api/admin/coupons/:code/status', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the coupon is active');
-  const existing = database.prepare(`
+  const existing = await database.get<CouponDbRow>(`
     SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
-    FROM coupons WHERE code = ? COLLATE NOCASE
-  `).get(req.params.code) as CouponDbRow | undefined;
+    FROM coupons WHERE ${eqNoCase('code')}
+  `, req.params.code);
   if (!existing) return fail(404, 'Coupon not found');
 
   const nowIso = new Date().toISOString();
   const hydrated = hydrateCouponRow(existing);
   const updated: Coupon = { ...hydrated, isActive: req.body.isActive, updatedAt: nowIso };
-  database.prepare('UPDATE coupons SET is_active = ?, updated_at = ?, data_json = ? WHERE code = ? COLLATE NOCASE')
-    .run(req.body.isActive ? 1 : 0, nowIso, JSON.stringify(updated), existing.code);
-  recordAdminActivity(req, 'coupon.status_updated', 'coupon', existing.code, { isActive: req.body.isActive });
+  await database.run(
+    `UPDATE coupons SET is_active = ?, updated_at = ?, data_json = ? WHERE ${eqNoCase('code')}`,
+    req.body.isActive ? 1 : 0, nowIso, JSON.stringify(updated), existing.code
+  );
+  await recordAdminActivity(req, 'coupon.status_updated', 'coupon', existing.code, { isActive: req.body.isActive });
   res.json({ coupon: updated });
 }));
 
-app.delete('/api/admin/coupons/:code', ...authenticate((req, res) => {
+app.delete('/api/admin/coupons/:code', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const result = database.prepare('DELETE FROM coupons WHERE code = ? COLLATE NOCASE').run(req.params.code);
+  const result = await database.run(`DELETE FROM coupons WHERE ${eqNoCase('code')}`, req.params.code);
   if (Number(result.changes) === 0) fail(404, 'Coupon not found');
-  recordAdminActivity(req, 'coupon.deleted', 'coupon', req.params.code);
+  await recordAdminActivity(req, 'coupon.deleted', 'coupon', req.params.code);
   res.json({ success: true });
 }));
 
@@ -7313,7 +7726,7 @@ type RefundRecordDbRow = {
   customer_email?: string | null;
 };
 
-const getOrderDeliveredTimestampIso = (order: Order): string | undefined => {
+const getOrderDeliveredTimestampIso = async (order: Order): Promise<string | undefined> => {
   const shipmentDelivered = order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate;
   if (shipmentDelivered) {
     const parsed = Date.parse(shipmentDelivered.includes('T') ? shipmentDelivered : `${shipmentDelivered}T12:00:00.000Z`);
@@ -7324,9 +7737,10 @@ const getOrderDeliveredTimestampIso = (order: Order): string | undefined => {
     const parsed = Date.parse(deliveredEvent.timestamp);
     if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
   }
-  const historyRow = database.prepare(
-    "SELECT created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered' ORDER BY created_at DESC LIMIT 1"
-  ).get(order.id) as { created_at: string } | undefined;
+  const historyRow = await database.get<{ created_at: string }>(
+    "SELECT created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered' ORDER BY created_at DESC LIMIT 1",
+    order.id
+  );
   if (historyRow?.created_at) {
     return sqliteTimestampToIso(historyRow.created_at) || undefined;
   }
@@ -7352,21 +7766,23 @@ const mapReturnItemRow = (row: ReturnItemDbRow): ReturnItem => ({
   inspectedBy: row.inspected_by || undefined
 });
 
-const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
+const hydrateReturnRequests = async (rows: ReturnRequestDbRow[]): Promise<ReturnRequest[]> => {
   if (rows.length === 0) return [];
   const placeholders = rows.map(() => '?').join(', ');
-  const itemRows = database.prepare(
-    `SELECT * FROM return_items WHERE return_id IN (${placeholders}) ORDER BY rowid ASC`
-  ).all(...rows.map((r) => r.id)) as ReturnItemDbRow[];
-  const refundRows = database.prepare(`
+  const returnIds = rows.map((r) => r.id);
+  const itemRows = await database.all<ReturnItemDbRow>(
+    `SELECT * FROM return_items WHERE return_id IN (${placeholders}) ORDER BY ${rowidCol()} ASC`,
+    ...returnIds
+  );
+  const refundRows = await database.all<{
+    return_id: string; status: string; method: string; amount: number;
+    created_at: string; updated_at: string; completed_at: string | null;
+  }>(`
     SELECT return_id, status, method, amount, created_at, updated_at, completed_at
     FROM refund_records
     WHERE return_id IN (${placeholders})
-    ORDER BY created_at DESC, rowid DESC
-  `).all(...rows.map((r) => r.id)) as {
-    return_id: string; status: string; method: string; amount: number;
-    created_at: string; updated_at: string; completed_at: string | null;
-  }[];
+    ORDER BY created_at DESC, ${rowidCol()} DESC
+  `, ...returnIds);
 
   const itemsByReturn = new Map<string, ReturnItem[]>();
   for (const itemRow of itemRows) {
@@ -7448,16 +7864,16 @@ const hydrateReturnRequests = (rows: ReturnRequestDbRow[]): ReturnRequest[] => {
   });
 };
 
-const loadSingleReturnRequest = (returnId: string): ReturnRequest | null => {
-  const row = database.prepare(`
+const loadSingleReturnRequest = async (returnId: string): Promise<ReturnRequest | null> => {
+  const row = await database.get<ReturnRequestDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
     FROM return_requests rr
     LEFT JOIN users u ON u.id = rr.user_id
     LEFT JOIN orders o ON o.id = rr.order_id
     WHERE rr.id = ?
-  `).get(returnId) as ReturnRequestDbRow | undefined;
+  `, returnId);
   if (!row) return null;
-  return hydrateReturnRequests([row])[0] || null;
+  return (await hydrateReturnRequests([row]))[0] || null;
 };
 
 const mapRefundRecordRow = (row: RefundRecordDbRow): RefundRecord => ({
@@ -7486,10 +7902,11 @@ const mapRefundRecordRow = (row: RefundRecordDbRow): RefundRecord => ({
   completedAt: sqliteTimestampToIso(row.completed_at)
 });
 
-const getCommittedOrderRefundTotals = (orderId: string) => {
-  const rows = database.prepare(
-    "SELECT status, amount FROM refund_records WHERE order_id = ? AND status IN ('successful', 'manually_completed', 'processing', 'pending')"
-  ).all(orderId) as { status: string; amount: number }[];
+const getCommittedOrderRefundTotals = async (orderId: string) => {
+  const rows = await database.all<{ status: string; amount: number }>(
+    "SELECT status, amount FROM refund_records WHERE order_id = ? AND status IN ('successful', 'manually_completed', 'processing', 'pending')",
+    orderId
+  );
 
   let settled = 0;
   let pendingOrProcessing = 0;
@@ -7509,28 +7926,28 @@ const getCommittedOrderRefundTotals = (orderId: string) => {
 };
 
 // Customer Return Endpoints
-app.get('/api/returns', ...authenticate((req, res) => {
-  const rows = database.prepare(`
+app.get('/api/returns', ...authenticate(async (req, res) => {
+  const rows = await database.all<ReturnRequestDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
     FROM return_requests rr
     LEFT JOIN users u ON u.id = rr.user_id
     LEFT JOIN orders o ON o.id = rr.order_id
     WHERE rr.user_id = ?
-    ORDER BY rr.created_at DESC, rr.rowid DESC
-  `).all(req.user!.id) as ReturnRequestDbRow[];
-  res.json({ returns: hydrateReturnRequests(rows) });
+    ORDER BY rr.created_at DESC, ${rowidCol('rr')} DESC
+  `, req.user!.id);
+  res.json({ returns: await hydrateReturnRequests(rows) });
 }));
 
-app.get('/api/returns/:returnId', ...authenticate((req, res) => {
+app.get('/api/returns/:returnId', ...authenticate(async (req, res) => {
   if (req.user!.role === 'admin') assertStaffPermission(req, 'manage_returns');
-  const rr = loadSingleReturnRequest(req.params.returnId);
+  const rr = await loadSingleReturnRequest(req.params.returnId);
   if (!rr || (req.user!.role !== 'admin' && rr.userId !== req.user!.id)) {
     return fail(404, 'Return request not found');
   }
   res.json({ returnRequest: rr });
 }));
 
-app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((req, res) => {
+app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate(async (req, res) => {
   const orderId = typeof req.body.orderId === 'string' ? req.body.orderId.trim() : '';
   const reason = req.body.reason as ReturnReason;
   const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 600) : '';
@@ -7548,11 +7965,11 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
   const nowIso = now.toISOString();
   const returnId = `RET-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const orderRow = database.prepare(
-      'SELECT id, user_id, status, data_json, created_at FROM orders WHERE id = ?'
-    ).get(orderId) as { id: string; user_id: string; status: string; data_json: string; created_at: string } | undefined;
+  await database.transaction(async () => {
+    const orderRow = await database.get<{ id: string; user_id: string; status: string; data_json: string; created_at: string }>(
+      'SELECT id, user_id, status, data_json, created_at FROM orders WHERE id = ?',
+      orderId
+    );
     if (!orderRow || orderRow.user_id !== req.user!.id) {
       return fail(404, 'Order not found');
     }
@@ -7562,7 +7979,7 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
       fail(400, 'Return requests can only be submitted for delivered orders.');
     }
 
-    const deliveredIso = getOrderDeliveredTimestampIso(order);
+    const deliveredIso = await getOrderDeliveredTimestampIso(order);
     if (!deliveredIso) {
       return fail(400, 'We cannot verify the delivery date for this order. Please contact support before requesting a return.');
     }
@@ -7574,12 +7991,12 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
     }
 
     // Aggregate quantities already requested for this order across non-rejected returns
-    const existingItemRows = database.prepare(`
+    const existingItemRows = await database.all<{ product_id: string; requested_quantity: number }>(`
       SELECT ri.product_id, ri.requested_quantity
       FROM return_items ri
       JOIN return_requests rr ON rr.id = ri.return_id
       WHERE rr.order_id = ? AND rr.status <> 'rejected'
-    `).all(order.id) as { product_id: string; requested_quantity: number }[];
+    `, order.id);
     const alreadyRequestedMap = new Map<string, number>();
     for (const r of existingItemRows) {
       alreadyRequestedMap.set(r.product_id, (alreadyRequestedMap.get(r.product_id) || 0) + Number(r.requested_quantity));
@@ -7637,8 +8054,10 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
         );
       }
 
-      const prodRow = database.prepare('SELECT sku FROM products WHERE id = ?')
-        .get(productId) as { sku: string | null } | undefined;
+      const prodRow = await database.get<{ sku: string | null }>(
+        'SELECT sku FROM products WHERE id = ?',
+        productId
+      );
 
       validatedLines.push({
         productId,
@@ -7656,7 +8075,7 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
       ? Math.max(0, orderItemsSubtotal - (order.couponDiscount || 0)) / orderItemsSubtotal
       : 1;
     const requestedGross = validatedLines.reduce((sum, line) => sum + line.unitPrice * line.requestedQuantity, 0);
-    const { committed } = getCommittedOrderRefundTotals(order.id);
+    const { committed } = await getCommittedOrderRefundTotals(order.id);
     const remainingOrderRefundCap = Math.max(0, Math.round((order.total - committed) * 100) / 100);
     const estimatedRefundAmount = Math.min(
       remainingOrderRefundCap,
@@ -7670,13 +8089,13 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
       updatedBy: req.user!.name || req.user!.email || 'Customer'
     }];
 
-    database.prepare(`
+    await database.run(`
       INSERT INTO return_requests (
         id, order_id, user_id, status, reason, description, admin_notes,
         return_window_days, delivered_at, eligible_until, estimated_refund_amount,
         refunded_amount, timeline_json, created_at, updated_at
       ) VALUES (?, ?, ?, 'pending', ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?)
-    `).run(
+    `,
       returnId,
       order.id,
       req.user!.id,
@@ -7691,16 +8110,17 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
       nowIso
     );
 
-    const insertReturnItem = database.prepare(`
+    const insertReturnItemSql = `
       INSERT INTO return_items (
         id, return_id, order_id, product_id, product_name, sku, unit_price,
         ordered_quantity, requested_quantity, received_quantity, restockable_quantity,
         damaged_quantity, inspection_status, restocked, inspected_by
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 'pending_inspection', 0, '')
-    `);
+    `;
     for (const line of validatedLines) {
       const itemRowId = `RI-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-      insertReturnItem.run(
+      await database.run(
+        insertReturnItemSql,
         itemRowId,
         returnId,
         order.id,
@@ -7712,31 +8132,26 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate((r
         line.requestedQuantity
       );
     }
+  });
 
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-
-  const returnRequest = loadSingleReturnRequest(returnId);
-  enqueueNotificationEvent(`return:${returnId}:requested`, 'return_requested', 'return', returnId, orderId, returnId, null);
-  enqueueNotificationEvent(`return:${returnId}:admin-new`, 'admin_new_return', 'return', returnId, orderId, returnId, null);
+  const returnRequest = await loadSingleReturnRequest(returnId);
+  await enqueueNotificationEvent(`return:${returnId}:requested`, 'return_requested', 'return', returnId, orderId, returnId, null);
+  await enqueueNotificationEvent(`return:${returnId}:admin-new`, 'admin_new_return', 'return', returnId, orderId, returnId, null);
   res.status(201).json({ returnRequest });
 }));
 
 // Admin Return Management & Inspection Endpoints
-app.get('/api/admin/returns', ...authenticate((req, res) => {
+app.get('/api/admin/returns', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const rows = database.prepare(`
+  const rows = await database.all<ReturnRequestDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
     FROM return_requests rr
     LEFT JOIN users u ON u.id = rr.user_id
     LEFT JOIN orders o ON o.id = rr.order_id
-    ORDER BY rr.created_at DESC, rr.rowid DESC
-  `).all() as ReturnRequestDbRow[];
+    ORDER BY rr.created_at DESC, ${rowidCol('rr')} DESC
+  `);
 
-  const returns = hydrateReturnRequests(rows);
+  const returns = await hydrateReturnRequests(rows);
   const stats = {
     totalReturns: returns.length,
     pendingReturns: returns.filter((r) => r.status === 'pending').length,
@@ -7757,7 +8172,7 @@ app.get('/api/admin/returns', ...authenticate((req, res) => {
   res.json({ returns, stats });
 }));
 
-app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
+app.patch('/api/admin/returns/:returnId/status', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const nextStatus = req.body.status as ReturnStatus;
   const adminNotes = typeof req.body.adminNotes === 'string' ? req.body.adminNotes.trim().slice(0, 500) : '';
@@ -7768,10 +8183,11 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
   const nowIso = new Date().toISOString();
   const actor = req.user!.name || req.user!.email || 'Administrator';
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare('SELECT * FROM return_requests WHERE id = ?')
-      .get(req.params.returnId) as ReturnRequestDbRow | undefined;
+  await database.transaction(async () => {
+    const row = await database.get<ReturnRequestDbRow>(
+      'SELECT * FROM return_requests WHERE id = ?',
+      req.params.returnId
+    );
     if (!row) return fail(404, 'Return request not found');
 
     const currentStatus = row.status as ReturnStatus;
@@ -7800,7 +8216,7 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
       updatedBy: actor
     });
 
-    database.prepare(`
+    await database.run(`
       UPDATE return_requests
       SET status = ?,
           admin_notes = COALESCE(NULLIF(?, ''), admin_notes),
@@ -7811,7 +8227,7 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
           received_at = CASE WHEN ? = 'received' THEN COALESCE(received_at, ?) ELSE received_at END,
           inspected_at = CASE WHEN ? = 'inspected' THEN COALESCE(inspected_at, ?) ELSE inspected_at END
       WHERE id = ? AND status = ?
-    `).run(
+    `,
       nextStatus,
       adminNotes,
       JSON.stringify(timeline),
@@ -7823,22 +8239,18 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate((req, res) => {
       req.params.returnId,
       currentStatus
     );
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  });
 
   if (nextStatus === 'approved' || nextStatus === 'rejected' || nextStatus === 'received') {
     const eventType: NotificationEvent = nextStatus === 'approved' ? 'return_approved' : nextStatus === 'rejected' ? 'return_rejected' : 'return_received';
-    const eventRow = database.prepare('SELECT order_id FROM return_requests WHERE id=?').get(req.params.returnId) as { order_id: string };
-    enqueueNotificationEvent(`return:${req.params.returnId}:${nextStatus}`, eventType, 'return', req.params.returnId, eventRow.order_id, req.params.returnId, null);
+    const eventRow = (await database.get<{ order_id: string }>('SELECT order_id FROM return_requests WHERE id=?', req.params.returnId))!;
+    await enqueueNotificationEvent(`return:${req.params.returnId}:${nextStatus}`, eventType, 'return', req.params.returnId, eventRow.order_id, req.params.returnId, null);
   }
-  recordAdminActivity(req, 'return.status_updated', 'return_request', req.params.returnId, { status: nextStatus });
-  res.json({ returnRequest: loadSingleReturnRequest(req.params.returnId) });
+  await recordAdminActivity(req, 'return.status_updated', 'return_request', req.params.returnId, { status: nextStatus });
+  res.json({ returnRequest: await loadSingleReturnRequest(req.params.returnId) });
 }));
 
-app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
+app.post('/api/admin/returns/:returnId/inspect', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const submittedItems = Array.isArray(req.body.items)
     ? req.body.items as {
@@ -7856,18 +8268,21 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
   const nowIso = new Date().toISOString();
   const actor = req.user!.name || req.user!.email || 'Administrator';
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const rrRow = database.prepare('SELECT * FROM return_requests WHERE id = ?')
-      .get(req.params.returnId) as ReturnRequestDbRow | undefined;
+  await database.transaction(async () => {
+    const rrRow = await database.get<ReturnRequestDbRow>(
+      'SELECT * FROM return_requests WHERE id = ?',
+      req.params.returnId
+    );
     if (!rrRow) return fail(404, 'Return request not found');
 
     if (!['approved', 'in_transit', 'received', 'inspected'].includes(rrRow.status)) {
       fail(400, `Cannot inspect items while return request is in ${humanizeOrderStatus(rrRow.status)} state.`);
     }
 
-    const dbItems = database.prepare('SELECT * FROM return_items WHERE return_id = ?')
-      .all(req.params.returnId) as ReturnItemDbRow[];
+    const dbItems = await database.all<ReturnItemDbRow>(
+      'SELECT * FROM return_items WHERE return_id = ?',
+      req.params.returnId
+    );
     const itemByProduct = new Map<string, ReturnItemDbRow>(dbItems.map((it) => [it.product_id, it]));
 
     // An inspection is a whole-return operation. Requiring an exact, unique line
@@ -7915,9 +8330,10 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
       }
 
       if (restockableQty > 0) {
-        const prodRow = database.prepare(
-          'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?'
-        ).get(productId) as ProductDbRow | undefined;
+        const prodRow = await database.get<ProductDbRow>(
+          'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?',
+          productId
+        );
         if (!prodRow) return fail(404, `Catalog product "${existingItem.product_name}" no longer exists`);
 
         const prevStock = Number(prodRow.stock);
@@ -7927,10 +8343,15 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
         product.inStock = newStock > 0;
         product.updatedAt = nowIso;
 
-        database.prepare('UPDATE products SET stock = ?, updated_at = ?, data_json = ? WHERE id = ?')
-          .run(newStock, nowIso, JSON.stringify(product), productId);
+        await database.run(
+          'UPDATE products SET stock = ?, updated_at = ?, data_json = ? WHERE id = ?',
+          newStock,
+          nowIso,
+          JSON.stringify(product),
+          productId
+        );
 
-        recordInventoryLog({
+        await recordInventoryLog({
           productId,
           sku: product.sku || existingItem.sku || '',
           productName: product.name,
@@ -7945,7 +8366,7 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
         });
       }
 
-      database.prepare(`
+      await database.run(`
         UPDATE return_items
         SET received_quantity = ?,
             restockable_quantity = ?,
@@ -7955,7 +8376,7 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
             restocked_at = CASE WHEN ? > 0 THEN ? ELSE restocked_at END,
             inspected_by = ?
         WHERE id = ?
-      `).run(
+      `,
         receivedQty,
         restockableQty,
         damagedQty,
@@ -7983,7 +8404,7 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
       updatedBy: actor
     });
 
-    database.prepare(`
+    await database.run(`
       UPDATE return_requests
       SET status = CASE WHEN status = 'refunded' THEN status ELSE 'inspected' END,
           admin_notes = COALESCE(NULLIF(?, ''), admin_notes),
@@ -7992,42 +8413,37 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate((req, res) => {
           inspected_at = COALESCE(inspected_at, ?),
           updated_at = ?
       WHERE id = ?
-    `).run(adminNotes, JSON.stringify(timeline), nowIso, nowIso, nowIso, req.params.returnId);
+    `, adminNotes, JSON.stringify(timeline), nowIso, nowIso, nowIso, req.params.returnId);
+  });
 
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-
-  recordAdminActivity(req, 'return.inspected', 'return_request', req.params.returnId, { itemCount: submittedItems.length });
-  const inspectedRow = database.prepare('SELECT order_id FROM return_requests WHERE id=?').get(req.params.returnId) as { order_id: string };
-  enqueueNotificationEvent(`return:${req.params.returnId}:inspected`, 'return_inspected', 'return', req.params.returnId, inspectedRow.order_id, req.params.returnId, null);
-  enqueueNotificationEvent(`return:${req.params.returnId}:admin-inspected`, 'admin_inspection_completed', 'return', req.params.returnId, inspectedRow.order_id, req.params.returnId, null);
-  res.json({ returnRequest: loadSingleReturnRequest(req.params.returnId) });
+  await recordAdminActivity(req, 'return.inspected', 'return_request', req.params.returnId, { itemCount: submittedItems.length });
+  const inspectedRow = (await database.get<{ order_id: string }>('SELECT order_id FROM return_requests WHERE id=?', req.params.returnId))!;
+  await enqueueNotificationEvent(`return:${req.params.returnId}:inspected`, 'return_inspected', 'return', req.params.returnId, inspectedRow.order_id, req.params.returnId, null);
+  await enqueueNotificationEvent(`return:${req.params.returnId}:admin-inspected`, 'admin_inspection_completed', 'return', req.params.returnId, inspectedRow.order_id, req.params.returnId, null);
+  res.json({ returnRequest: await loadSingleReturnRequest(req.params.returnId) });
 }));
 
 // Admin Refund Management Endpoints
-app.get('/api/admin/refunds', ...authenticate((req, res) => {
+app.get('/api/admin/refunds', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
 
-  const refundRows = database.prepare(`
+  const refundRows = await database.all<RefundRecordDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr
     LEFT JOIN users u ON u.id = rr.user_id
-    ORDER BY rr.created_at DESC, rr.rowid DESC
-  `).all() as RefundRecordDbRow[];
+    ORDER BY rr.created_at DESC, ${rowidCol('rr')} DESC
+  `);
   const refunds = refundRows.map(mapRefundRecordRow);
 
-  const orderRows = database.prepare(`
+  const orderRows = await database.all<{
+    data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  }>(`
     SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
     ORDER BY o.created_at DESC
-  `).all() as {
-    data_json: string; created_at: string;
-    user_name: string | null; user_email: string | null; user_phone: string | null;
-  }[];
+  `);
 
   const refundedByOrder = new Map<string, { settled: number; pending: number }>();
   for (const r of refunds) {
@@ -8097,7 +8513,7 @@ const computeOrderNetItemsRatio = (order: Order | null | undefined): number => {
   return Math.max(0, orderItemsSubtotal - Number(order.couponDiscount || 0)) / orderItemsSubtotal;
 };
 
-const syncReturnRefundCompletion = (
+const syncReturnRefundCompletion = async (
   returnId: string | null | undefined,
   refundAmount: number,
   refundId: string,
@@ -8105,17 +8521,23 @@ const syncReturnRefundCompletion = (
   nowIso: string
 ) => {
   if (!returnId) return;
-  const rrRow = database.prepare('SELECT * FROM return_requests WHERE id = ?')
-    .get(returnId) as ReturnRequestDbRow | undefined;
+  const rrRow = await database.get<ReturnRequestDbRow>(
+    'SELECT * FROM return_requests WHERE id = ?',
+    returnId
+  );
   if (!rrRow) return;
 
-  const orderRow = database.prepare('SELECT data_json, created_at FROM orders WHERE id = ?')
-    .get(rrRow.order_id) as { data_json: string; created_at: string } | undefined;
+  const orderRow = await database.get<{ data_json: string; created_at: string }>(
+    'SELECT data_json, created_at FROM orders WHERE id = ?',
+    rrRow.order_id
+  );
   const order = orderRow ? hydrateOrder(orderRow.data_json, orderRow.created_at) : null;
   const netItemsRatio = computeOrderNetItemsRatio(order);
 
-  const itemRows = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
-    .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
+  const itemRows = await database.all<{ unit_price: number; requested_quantity: number; received_quantity: number }>(
+    'SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?',
+    returnId
+  );
   const quantityKey = rrRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
   const grossVerifiedAmount = itemRows.reduce(
     (sum, item) => sum + Number(item.unit_price || 0) * Number(item[quantityKey] || 0),
@@ -8145,7 +8567,7 @@ const syncReturnRefundCompletion = (
     updatedBy: actor
   });
 
-  database.prepare(`
+  await database.run(`
     UPDATE return_requests
     SET status = ?,
         refunded_amount = ?,
@@ -8153,22 +8575,24 @@ const syncReturnRefundCompletion = (
         timeline_json = ?,
         updated_at = ?
     WHERE id = ?
-  `).run(nextStatus, newRefundedTotal, nowIso, JSON.stringify(timeline), nowIso, returnId);
+  `, nextStatus, newRefundedTotal, nowIso, JSON.stringify(timeline), nowIso, returnId);
 };
 
 // Call only inside a write transaction. Refunds can be confirmed by the create
 // response, a webhook, and a later status poll, so settlement must use the
 // current database status rather than a row captured before a network request.
-const applyGatewayRefundStatus = (
+const applyGatewayRefundStatus = async (
   refundId: string,
   reportedStatus: RefundStatus,
   gatewayStatus: string,
   gatewayRefundId: string,
   actor: string,
   nowIso: string
-): RefundStatus | null => {
-  const current = database.prepare('SELECT status, return_id, amount FROM refund_records WHERE id = ?')
-    .get(refundId) as { status: RefundStatus; return_id: string | null; amount: number } | undefined;
+): Promise<RefundStatus | null> => {
+  const current = await database.get<{ status: RefundStatus; return_id: string | null; amount: number }>(
+    'SELECT status, return_id, amount FROM refund_records WHERE id = ?',
+    refundId
+  );
   if (!current) return null;
 
   const settled = current.status === 'successful' || current.status === 'manually_completed';
@@ -8176,15 +8600,15 @@ const applyGatewayRefundStatus = (
   const nextStatus = settled || preserveFailureAgainstStalePending ? current.status : reportedStatus;
   const shouldSettleReturn = current.status !== 'successful' && nextStatus === 'successful';
 
-  database.prepare(`
+  await database.run(`
     UPDATE refund_records
     SET status = ?,
         gateway_refund_id = COALESCE(NULLIF(?, ''), gateway_refund_id),
-        gateway_status = CASE WHEN ? THEN gateway_status ELSE ? END,
+        gateway_status = CASE WHEN ? = 1 THEN gateway_status ELSE ? END,
         updated_at = ?,
         completed_at = CASE WHEN ? = 'successful' THEN COALESCE(completed_at, ?) ELSE completed_at END
     WHERE id = ?
-  `).run(
+  `,
     nextStatus,
     gatewayRefundId,
     settled || preserveFailureAgainstStalePending ? 1 : 0,
@@ -8196,20 +8620,20 @@ const applyGatewayRefundStatus = (
   );
 
   if (shouldSettleReturn) {
-    syncReturnRefundCompletion(current.return_id, Number(current.amount), refundId, actor, nowIso);
+    await syncReturnRefundCompletion(current.return_id, Number(current.amount), refundId, actor, nowIso);
   }
   if (nextStatus === 'successful' && current.status !== 'successful') {
-    const row = database.prepare('SELECT order_id,return_id,amount FROM refund_records WHERE id=?').get(refundId) as { order_id: string; return_id: string | null; amount: number };
-    enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    const row = (await database.get<{ order_id: string; return_id: string | null; amount: number }>('SELECT order_id,return_id,amount FROM refund_records WHERE id=?', refundId))!;
+    await enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
   } else if (nextStatus === 'failed' && current.status !== 'failed') {
-    const row = database.prepare('SELECT order_id,return_id,amount FROM refund_records WHERE id=?').get(refundId) as { order_id: string; return_id: string | null; amount: number };
-    enqueueNotificationEvent(`refund:${refundId}:failed`, 'refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
-    enqueueNotificationEvent(`refund:${refundId}:admin-failed`, 'admin_refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    const row = (await database.get<{ order_id: string; return_id: string | null; amount: number }>('SELECT order_id,return_id,amount FROM refund_records WHERE id=?', refundId))!;
+    await enqueueNotificationEvent(`refund:${refundId}:failed`, 'refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:admin-failed`, 'admin_refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
   }
   if (reportedStatus === 'processing' && gatewayStatus === 'unconfirmed') {
-    const row = database.prepare('SELECT order_id,return_id,amount FROM refund_records WHERE id=?').get(refundId) as { order_id: string; return_id: string | null; amount: number };
-    enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
-    enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    const row = (await database.get<{ order_id: string; return_id: string | null; amount: number }>('SELECT order_id,return_id,amount FROM refund_records WHERE id=?', refundId))!;
+    await enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
   }
   return nextStatus;
 };
@@ -8261,12 +8685,12 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     }
   };
 
-  const existingIdem = database.prepare(`
+  const existingIdem = await database.get<RefundRecordDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr
     LEFT JOIN users u ON u.id = rr.user_id
     WHERE rr.idempotency_key = ?
-  `).get(idempotencyKey) as RefundRecordDbRow | undefined;
+  `, idempotencyKey);
   if (existingIdem) {
     rejectMismatchedIdempotencyKey(existingIdem);
     return res.json({ refund: mapRefundRecordRow(existingIdem), idempotent: true });
@@ -8286,23 +8710,25 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
 
   let reservedOrderPaymentId = '';
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
+  const txOutcome = await database.transaction(async (): Promise<{ duplicateRefund?: RefundRecord }> => {
     // Re-check idempotency inside transaction
-    const txExisting = database.prepare('SELECT * FROM refund_records WHERE idempotency_key = ?')
-      .get(idempotencyKey) as RefundRecordDbRow | undefined;
+    const txExisting = await database.get<RefundRecordDbRow>(
+      'SELECT * FROM refund_records WHERE idempotency_key = ?',
+      idempotencyKey
+    );
     if (txExisting) {
       rejectMismatchedIdempotencyKey(txExisting);
-      database.exec('COMMIT');
-      const fullExisting = database.prepare(`
+      const fullExisting = (await database.get<RefundRecordDbRow>(`
         SELECT rr.*, u.name AS customer_name, u.email AS customer_email
         FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
-      `).get(txExisting.id) as RefundRecordDbRow;
-      return res.json({ refund: mapRefundRecordRow(fullExisting), idempotent: true });
+      `, txExisting.id))!;
+      return { duplicateRefund: mapRefundRecordRow(fullExisting) };
     }
 
-    const orderRow = database.prepare('SELECT id, user_id, status, data_json, created_at FROM orders WHERE id = ?')
-      .get(orderId) as { id: string; user_id: string; status: string; data_json: string; created_at: string } | undefined;
+    const orderRow = await database.get<{ id: string; user_id: string; status: string; data_json: string; created_at: string }>(
+      'SELECT id, user_id, status, data_json, created_at FROM orders WHERE id = ?',
+      orderId
+    );
     if (!orderRow) return fail(404, 'Order not found');
     const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
 
@@ -8318,8 +8744,10 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     }
 
     if (returnId) {
-      const retRow = database.prepare('SELECT id, order_id, status, reason, estimated_refund_amount FROM return_requests WHERE id = ?')
-        .get(returnId) as { id: string; order_id: string; status: string; reason: string; estimated_refund_amount: number } | undefined;
+      const retRow = await database.get<{ id: string; order_id: string; status: string; reason: string; estimated_refund_amount: number }>(
+        'SELECT id, order_id, status, reason, estimated_refund_amount FROM return_requests WHERE id = ?',
+        returnId
+      );
       if (!retRow || retRow.order_id !== order.id) {
         return fail(400, 'Selected return request does not match this order');
       }
@@ -8330,8 +8758,10 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
       if (!approvedMissingItem && retRow.status !== 'inspected') {
         fail(400, `Cannot process refund while return #${returnId} is ${retRow.status}. Approve and complete inspection first.`);
       }
-      const returnItems = database.prepare('SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?')
-        .all(returnId) as { unit_price: number; requested_quantity: number; received_quantity: number }[];
+      const returnItems = await database.all<{ unit_price: number; requested_quantity: number; received_quantity: number }>(
+        'SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?',
+        returnId
+      );
       const returnQuantityKey = retRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
       const netItemsRatio = computeOrderNetItemsRatio(order);
       const grossReturnValue = returnItems.reduce(
@@ -8343,14 +8773,18 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
         Number(retRow.estimated_refund_amount || 0),
         netReturnCap
       );
-      const committedForReturn = Number((database.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'").get(returnId) as { total: number }).total || 0);
+      const committedRow = await database.get<{ total: number | string }>(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'",
+        returnId
+      );
+      const committedForReturn = Number(committedRow?.total || 0);
       const remainingForReturn = Math.max(0, Math.round((returnRefundCap - committedForReturn) * 100) / 100);
       if (remainingForReturn <= 0 || amount > remainingForReturn) {
         fail(409, `Refund amount exceeds the verified remaining return balance of ₹${remainingForReturn.toLocaleString('en-IN')}.`);
       }
     }
 
-    const { committed } = getCommittedOrderRefundTotals(order.id);
+    const { committed } = await getCommittedOrderRefundTotals(order.id);
     const remainingCap = Math.max(0, Math.round((order.total - committed) * 100) / 100);
     if (remainingCap <= 0) {
       fail(409, `Order #${order.id} has already been fully refunded (₹${order.total.toLocaleString('en-IN')}).`);
@@ -8368,13 +8802,13 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
         ? 'manually_completed'
         : 'pending';
 
-    database.prepare(`
+    await database.run(`
       INSERT INTO refund_records (
         id, order_id, return_id, user_id, method, status, amount, currency,
         payment_id, gateway_refund_id, gateway_status, reference_id,
         idempotency_key, notes, processed_by, created_at, updated_at, completed_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'INR', ?, '', '', ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `,
       refundId,
       order.id,
       returnId,
@@ -8393,17 +8827,20 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     );
 
     if (initialStatus === 'manually_completed') {
-      syncReturnRefundCompletion(returnId, amount, refundId, actor, nowIso);
+      await syncReturnRefundCompletion(returnId, amount, refundId, actor, nowIso);
     }
 
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
+    return {};
+  });
+
+  if (txOutcome.duplicateRefund) {
+    return res.json({ refund: txOutcome.duplicateRefund, idempotent: true });
   }
 
-  enqueueNotificationEvent(`refund:${refundId}:initiated`, 'refund_initiated', 'refund', refundId, orderId, returnId || '', amount);
-  if (mode === 'manual' && markCompleted) enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, orderId, returnId || '', amount);
+  await enqueueNotificationEvent(`refund:${refundId}:initiated`, 'refund_initiated', 'refund', refundId, orderId, returnId || '', amount);
+  if (mode === 'manual' && markCompleted) {
+    await enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, orderId, returnId || '', amount);
+  }
 
   if (mode === 'razorpay') {
     try {
@@ -8434,43 +8871,42 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
           : 'processing';
       const finishIso = new Date().toISOString();
 
-      database.exec('BEGIN IMMEDIATE');
-      try {
-        applyGatewayRefundStatus(refundId, mappedStatus, gwStatusRaw || 'unknown', gwRefundId, actor, finishIso);
-        database.prepare("UPDATE refund_records SET reference_id = COALESCE(NULLIF(reference_id, ''), ?), updated_at = ? WHERE id = ?")
-          .run(gwRefundId, finishIso, refundId);
-        database.exec('COMMIT');
-      } catch (dbErr) {
-        database.exec('ROLLBACK');
-        throw dbErr;
-      }
+      await database.transaction(async () => {
+        await applyGatewayRefundStatus(refundId, mappedStatus, gwStatusRaw || 'unknown', gwRefundId, actor, finishIso);
+        await database.run(
+          "UPDATE refund_records SET reference_id = COALESCE(NULLIF(reference_id, ''), ?), updated_at = ? WHERE id = ?",
+          gwRefundId,
+          finishIso,
+          refundId
+        );
+      });
     } catch (gwError) {
       const failIso = new Date().toISOString();
       const errMessage = gwError instanceof Error ? gwError.message : String(gwError);
       console.error('[refund] Razorpay response is unconfirmed; reconciliation is required.', { refundId, message: errMessage });
-      database.prepare(`
+      await database.run(`
         UPDATE refund_records
         SET status = CASE WHEN status = 'successful' THEN status ELSE 'processing' END,
             gateway_status = CASE WHEN status = 'successful' THEN gateway_status ELSE 'unconfirmed' END,
             updated_at = ?
         WHERE id = ?
-      `).run(failIso, refundId);
-      enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, orderId, returnId || '', amount);
-      enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, orderId, returnId || '', amount);
+      `, failIso, refundId);
+      await enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, orderId, returnId || '', amount);
+      await enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, orderId, returnId || '', amount);
       throw gwError;
     }
   }
 
-  const savedRow = database.prepare(`
+  const savedRow = (await database.get<RefundRecordDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
-  `).get(refundId) as RefundRecordDbRow;
+  `, refundId))!;
 
-  recordAdminActivity(req, 'refund.created', 'refund', refundId, { status: savedRow.status, amount, method });
+  await recordAdminActivity(req, 'refund.created', 'refund', refundId, { status: savedRow.status, amount, method });
   res.status(201).json({ refund: mapRefundRecordRow(savedRow), idempotent: false });
 }));
 
-app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
+app.patch('/api/admin/refunds/:refundId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const nextStatus = req.body.status as Extract<RefundStatus, 'manually_completed' | 'failed'>;
   const referenceId = typeof req.body.referenceId === 'string' ? req.body.referenceId.trim().slice(0, 120) : '';
@@ -8485,10 +8921,11 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
   const nowIso = new Date().toISOString();
   const actor = req.user!.name || req.user!.email || 'Administrator';
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const row = database.prepare('SELECT * FROM refund_records WHERE id = ?')
-      .get(req.params.refundId) as RefundRecordDbRow | undefined;
+  await database.transaction(async () => {
+    const row = await database.get<RefundRecordDbRow>(
+      'SELECT * FROM refund_records WHERE id = ?',
+      req.params.refundId
+    );
     if (!row) return fail(404, 'Refund record not found');
     if (row.method === 'razorpay') {
       fail(400, 'Razorpay refund status must be confirmed through Razorpay status sync. Manual payout completion is not available for gateway refunds.');
@@ -8497,7 +8934,7 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
       fail(409, 'This refund has already been completed and cannot be modified');
     }
 
-    database.prepare(`
+    await database.run(`
       UPDATE refund_records
       SET status = ?,
           reference_id = COALESCE(NULLIF(?, ''), reference_id),
@@ -8506,7 +8943,7 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
           updated_at = ?,
           completed_at = ?
       WHERE id = ?
-    `).run(
+    `,
       nextStatus,
       referenceId,
       notes,
@@ -8517,31 +8954,28 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate((req, res) => {
     );
 
     if (nextStatus === 'manually_completed') {
-      syncReturnRefundCompletion(row.return_id, Number(row.amount), row.id, actor, nowIso);
+      await syncReturnRefundCompletion(row.return_id, Number(row.amount), row.id, actor, nowIso);
     }
+  });
 
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-
-  const updatedRow = database.prepare(`
+  const updatedRow = (await database.get<RefundRecordDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
-  `).get(req.params.refundId) as RefundRecordDbRow;
+  `, req.params.refundId))!;
   if (nextStatus === 'manually_completed' || nextStatus === 'failed') {
-    enqueueNotificationEvent(`refund:${updatedRow.id}:${nextStatus === 'failed' ? 'failed' : 'successful'}`, nextStatus === 'failed' ? 'refund_failed' : 'refund_successful', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
-    if (nextStatus === 'failed') enqueueNotificationEvent(`refund:${updatedRow.id}:admin-failed`, 'admin_refund_failed', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
+    await enqueueNotificationEvent(`refund:${updatedRow.id}:${nextStatus === 'failed' ? 'failed' : 'successful'}`, nextStatus === 'failed' ? 'refund_failed' : 'refund_successful', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
+    if (nextStatus === 'failed') await enqueueNotificationEvent(`refund:${updatedRow.id}:admin-failed`, 'admin_refund_failed', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
   }
-  recordAdminActivity(req, 'refund.status_updated', 'refund', req.params.refundId, { status: nextStatus });
+  await recordAdminActivity(req, 'refund.status_updated', 'refund', req.params.refundId, { status: nextStatus });
   res.json({ refund: mapRefundRecordRow(updatedRow) });
 }));
 
 app.post('/api/admin/refunds/:refundId/sync', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const row = database.prepare('SELECT * FROM refund_records WHERE id = ?')
-    .get(req.params.refundId) as RefundRecordDbRow | undefined;
+  const row = await database.get<RefundRecordDbRow>(
+    'SELECT * FROM refund_records WHERE id = ?',
+    req.params.refundId
+  );
   if (!row) return fail(404, 'Refund record not found');
   if (row.method !== 'razorpay' || !row.payment_id) fail(400, 'Only gateway refunds with a payment reference can be synchronized.');
 
@@ -8587,36 +9021,31 @@ app.post('/api/admin/refunds/:refundId/sync', ...authenticate(async (req, res) =
   const nowIso = new Date().toISOString();
   const actor = req.user!.name || req.user!.email || 'Administrator';
 
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    applyGatewayRefundStatus(row.id, mappedStatus, gwStatusRaw || 'unknown', gatewayRefundId, actor, nowIso);
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+  await database.transaction(async () => {
+    await applyGatewayRefundStatus(row.id, mappedStatus, gwStatusRaw || 'unknown', gatewayRefundId, actor, nowIso);
+  });
 
-  const updatedRow = database.prepare(`
+  const updatedRow = (await database.get<RefundRecordDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
-  `).get(req.params.refundId) as RefundRecordDbRow;
+  `, req.params.refundId))!;
   res.json({ refund: mapRefundRecordRow(updatedRow) });
 }));
 
 // Admin Shipping Management Endpoint
-app.get('/api/admin/shipments', ...authenticate((req, res) => {
+app.get('/api/admin/shipments', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const rows = database.prepare(`
+  const rows = await database.all<{
+    data_json: string; created_at: string;
+    user_name: string | null; user_email: string | null; user_phone: string | null;
+  }>(`
     SELECT o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
     ORDER BY o.created_at DESC
-  `).all() as {
-    data_json: string; created_at: string;
-    user_name: string | null; user_email: string | null; user_phone: string | null;
-  }[];
+  `);
 
-  const shipments = attachShipmentHistoryToOrders(
+  const shipments = await attachShipmentHistoryToOrders(
     rows.map((row) => hydrateOrder(row.data_json, row.created_at, {
       name: row.user_name,
       email: row.user_email,
@@ -8654,6 +9083,7 @@ app.use((error: ApiError, _req: Request, res: Response, _next: NextFunction) => 
 });
 
 async function startServer() {
+  await initializeDatabase();
   if (testDatabaseMode) await seedDemoAdmin();
   const httpServer = createServer(app);
   let viteServer: { close: () => Promise<void> } | null = null;
@@ -8687,7 +9117,7 @@ async function startServer() {
     }
   }
 
-  database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+  await database.run('DELETE FROM sessions WHERE expires_at <= ?', Date.now());
 
   const listenWithRetry = (attempt = 0): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -8720,19 +9150,14 @@ async function startServer() {
     Promise.allSettled([
       new Promise<void>((resolve) => httpServer.close(() => resolve())),
       viteServer ? viteServer.close() : Promise.resolve()
-    ]).finally(() => {
-      try {
-        database.exec('PRAGMA wal_checkpoint(PASSIVE);');
-      } catch {
-        // Best-effort WAL checkpoint during shutdown
-      }
-      try {
-        database.close();
-      } catch (closeError) {
-        console.error('[shutdown] Failed to close SQLite database cleanly:', closeError);
-      }
-      process.exit(0);
-    });
+    ])
+      .then(() => database.close())
+      .catch((closeError) => {
+        console.error('[shutdown] Failed to close database cleanly:', closeError);
+      })
+      .finally(() => {
+        process.exit(0);
+      });
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
