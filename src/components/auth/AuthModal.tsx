@@ -39,7 +39,7 @@ export const AuthModal: React.FC = () => {
   const autoSelectedSetupRef = useRef(false);
   const isAdminPath =
     typeof window !== 'undefined' &&
-    window.location.pathname.replace(/\/+$/, '') === '/admin';
+    window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin';
   const isAdminContext = authReturnPage === 'admin' || activePage === 'admin' || isAdminPath;
 
   useEffect(() => {
@@ -179,7 +179,10 @@ export const AuthModal: React.FC = () => {
         const result = await api.resetPassword(cleanIdentity, resetCode.trim(), password);
         setCurrentUser(result.user);
         setIsAuthModalOpen(false);
-        const nextPage = authReturnPage || 'home';
+        const nextPage =
+          result.user.role === 'admin'
+            ? 'admin'
+            : authReturnPage || 'home';
         setActivePage(nextPage);
         setAuthReturnPage(null);
         setMode('signin');

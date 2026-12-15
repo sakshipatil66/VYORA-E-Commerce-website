@@ -64,6 +64,63 @@ const ContactPage = lazy(() => import('./components/info/ContactPage').then((mod
 const FAQPage = lazy(() => import('./components/info/FAQPage').then((module) => ({ default: module.FAQPage })));
 const PolicyPage = lazy(() => import('./components/info/PolicyPage').then((module) => ({ default: module.PolicyPage })));
 
+interface PageErrorBoundaryProps {
+  resetKey: string;
+  onReturnHome: () => void;
+  children: React.ReactNode;
+}
+
+interface PageErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+class PageErrorBoundary extends React.Component<PageErrorBoundaryProps, PageErrorBoundaryState> {
+  state: PageErrorBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error): PageErrorBoundaryState {
+    return { hasError: true, message: error?.message || 'An unexpected rendering error occurred.' };
+  }
+
+  componentDidUpdate(prevProps: PageErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('VYORA page render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
+          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Unable to display this view</h1>
+          <p className="text-sm text-neutral-600">{this.state.message}</p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F] cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={this.props.onReturnHome}
+              className="rounded-full border border-[#D8C7B8] bg-white px-5 py-2.5 text-xs font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+            >
+              Return to storefront
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 type TrendingTabId = 'all' | 'fashion' | 'jewellery' | 'beauty' | 'electronics' | 'lifestyle';
 
 const TRENDING_TABS: { id: TrendingTabId; label: string; targetCat: CategoryId }[] = [
@@ -548,10 +605,10 @@ const MainLayout: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = () => {
-      setActivePage(window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
+      setActivePage(window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin' ? 'admin' : 'home');
     };
     window.addEventListener('popstate', handlePopState);
-    const isAdminPath = window.location.pathname.replace(/\/+$/, '') === '/admin';
+    const isAdminPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin';
     if (!routeInitialized.current) {
       routeInitialized.current = true;
       if (isAdminPath) {
@@ -707,9 +764,17 @@ const MainLayout: React.FC = () => {
 
       {/* Main Dynamic Viewport */}
       {isAdminPage && currentUser?.role === 'admin' ? (
-        <div className="flex-1"><Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense></div>
+        <div className="flex-1">
+          <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || ''}`} onReturnHome={() => setActivePage('home')}>
+            <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
+          </PageErrorBoundary>
+        </div>
       ) : (
-        <main className="flex-1"><Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense></main>
+        <main className="flex-1">
+          <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || ''}`} onReturnHome={() => setActivePage('home')}>
+            <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
+          </PageErrorBoundary>
+        </main>
       )}
 
       {/* Luxury Multi-Column Footer */}

@@ -332,6 +332,88 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       assert.equal(await page.locator('button:has-text("Open Admin Dashboard")').count(), 0);
       await ctx.close();
     }
+
+    // 5. Delayed /api/auth/me 401 race condition must NOT clobber freshly acquired Admin session token
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      let releaseDelayedMe;
+      const meIntercepted = new Promise((resolveIntercept) => {
+        page.route('**/api/auth/me', async (route) => {
+          const authHeader = route.request().headers()['authorization'] || '';
+          if (!authHeader) {
+            await new Promise((res) => { releaseDelayedMe = res; });
+            resolveIntercept();
+          }
+          await route.continue();
+        }, { times: 1 });
+      });
+
+      await page.goto(`${server.origin}/`, { waitUntil: 'domcontentloaded' });
+      const signInBtn = page.locator('button:has-text("Sign In")').first();
+      await signInBtn.waitFor({ timeout: 8000 });
+      await signInBtn.click();
+      await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 8000 });
+      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', 'demo.admin@vyora.local');
+      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'VyoraDemo@2026');
+      await page.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await page.waitForSelector('.vyora-admin-shell', { timeout: 8000 });
+      releaseDelayedMe?.();
+      await Promise.race([meIntercepted, delay(1500)]);
+      await page.waitForTimeout(800);
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible(), true, 'Delayed 401 /api/auth/me must not evict AdminDashboard');
+      await ctx.close();
+    }
+
+    // 6. Cross-site iframe embed (where SameSite=Lax cookies are blocked) preserves AdminDashboard across reload for Super Admin & Admin
+    {
+      const http = await import('node:http');
+      const hostServer = http.createServer((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(`<!doctype html><html><body><iframe id="app" src="${server.origin}/admin" style="width:1280px;height:800px"></iframe></body></html>`);
+      });
+      await new Promise((resolveListen) => hostServer.listen(0, 'localhost', resolveListen));
+      const { port: hostPort } = hostServer.address();
+      try {
+        for (const [email, pass] of [
+          ['demo.admin@vyora.local', 'VyoraDemo@2026'],
+          ['sample.admin.qa@vyora.invalid', 'SampleAdmin#2026']
+        ]) {
+          const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+          const page = await ctx.newPage();
+          await page.goto(`http://localhost:${hostPort}/`, { waitUntil: 'networkidle' });
+          const frame = page.frameLocator('#app');
+          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]').waitFor({ timeout: 8000 });
+          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]').fill(email);
+          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]').fill(pass);
+          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]').click();
+          await frame.locator('.vyora-admin-shell').waitFor({ timeout: 8000 });
+          assert.equal(await frame.locator('.vyora-admin-shell').isVisible(), true);
+          // Reload the embedded iframe directly at /admin without cookies
+          const childFrame = page.frames().find((f) => f.url().startsWith(server.origin));
+          assert.ok(childFrame, 'Expected embedded VYORA frame');
+          await childFrame.evaluate(() => window.location.reload());
+          await frame.locator('.vyora-admin-shell .admin-sidebar nav button').first().waitFor({ timeout: 8000 });
+          assert.equal(await frame.locator('.vyora-admin-shell').isVisible(), true, `Cross-site iframe reload must keep AdminDashboard visible for ${email}`);
+          await ctx.close();
+        }
+      } finally {
+        await new Promise((resolveClose) => hostServer.close(resolveClose));
+      }
+    }
+
+    // 7. Mobile viewport & direct /admin navigation after storefront login
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      await signInViaUi(page, 'sample.admin.qa@vyora.invalid', 'SampleAdmin#2026', { startPath: '/' });
+      await page.waitForSelector('.vyora-admin-shell', { timeout: 8000 });
+      await page.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
+      await page.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.vyora-admin-shell', { timeout: 8000 });
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible(), true);
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     await server.stop();

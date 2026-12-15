@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Product, CartItem, Order, OrderItem, User, Coupon, CategoryId, Address, OrderStatus, OrderShipmentInfo, StoreCategory, ReturnReason, ReturnRequest, RollbackRefundRecord } from '../types';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { CATEGORY_METADATA, ORDERED_CATEGORIES } from '../data/categories';
@@ -212,7 +212,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const [activePage, setActivePage] = useState<string>(() =>
-    typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin'
+    typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin'
       ? 'admin'
       : 'home'
   );
@@ -300,6 +300,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [rollbackRefunds, setRollbackRefunds] = useState<RollbackRefundRecord[]>([]);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [authReturnPage, setAuthReturnPage] = useState<string | null>(null);
+  const authMutationSeqRef = useRef(0);
 
   // Toasts
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -403,13 +404,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     let active = true;
+    const initialAuthSeq = authMutationSeqRef.current;
     api.me().then(({ user }) => {
-      if (active) {
+      if (active && authMutationSeqRef.current === initialAuthSeq) {
         setCurrentUser(user);
         setIsAuthModalOpen(false);
       }
     }).catch((error: Error) => {
-      if (active && error.message !== 'Please sign in to continue') {
+      if (active && authMutationSeqRef.current === initialAuthSeq && error.message !== 'Please sign in to continue') {
         addToast(`Could not restore your sign-in session: ${error.message}`, 'warning');
       }
     }).finally(() => {
@@ -923,6 +925,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     mode: 'signin' | 'signup' | 'admin_setup',
     values: { name?: string; identity: string; email?: string; phone?: string; password: string; setupToken?: string }
   ) => {
+    authMutationSeqRef.current += 1;
     const guestCart = currentUser ? [] : cart;
     const result = mode === 'admin_setup'
       ? await api.adminSetup({
@@ -958,6 +961,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const logout = async () => {
+    authMutationSeqRef.current += 1;
     try {
       await api.logout();
       addToast('Signed out successfully', 'info');

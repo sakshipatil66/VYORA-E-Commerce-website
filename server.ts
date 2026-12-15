@@ -6172,10 +6172,9 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
     .reduce((sum, { order }) => sum + Number(order.total || 0), 0) * 100) / 100;
 
   const completedRefundRows = await database.all<{ user_id: string; order_id: string; amount: number; completed_at: string | null }>(`
-    SELECT user_id, order_id, amount, completed_at
+    SELECT user_id, order_id, amount, COALESCE(completed_at, updated_at, created_at) AS completed_at
     FROM refund_records
     WHERE status IN ('successful', 'manually_completed')
-      AND completed_at IS NOT NULL
   `);
 
   const completedRefunds = Math.round(completedRefundRows.reduce((sum, refund) => {

@@ -75,6 +75,12 @@ async function main() {
   const forceMerge = args.has('--force-demo-merge');
 
   const { db, dialect, targetDescription, readEnv } = openConfiguredDatabase();
+  const singleAdminMode =
+    !withStaffRequested &&
+    (args.has('--no-staff') ||
+      args.has('--single-admin') ||
+      readEnv('VYORA_SINGLE_ADMIN') === '1' ||
+      readEnv('VYORA_NO_STAFF') === '1');
   const projectRoot = resolve(import.meta.dirname, '..');
 
   try {
@@ -139,11 +145,19 @@ async function main() {
     const customerPassHash = await hashPassword(customerPassword);
     const staffPassHash = await hashPassword(staffPassword);
 
-    const existingAdminCountRow = await db.get<{ count: number | string }>(
-      "SELECT COUNT(*) AS count FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff') AND id NOT LIKE 'staff-vy-%' AND id NOT LIKE 'qa-staff-%'"
+    const existingPrimaryAdmins = await db.all<{ id: string; name: string; email: string }>(
+      "SELECT id, name, email FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff') AND COALESCE(is_active, 1) = 1 AND id NOT LIKE 'staff-vy-%' AND id NOT LIKE 'qa-staff-%' ORDER BY created_at ASC"
     );
-    const hasConfiguredPrimaryAdmin = Number(existingAdminCountRow?.count ?? 0) > 0;
-    const shouldSeedStaff = withStaffRequested || hasConfiguredPrimaryAdmin;
+    const primaryAdmin = existingPrimaryAdmins[0] || null;
+    const hasConfiguredPrimaryAdmin = existingPrimaryAdmins.length > 0;
+    const shouldSeedStaff = withStaffRequested || (!singleAdminMode && hasConfiguredPrimaryAdmin);
+    const defaultActorId = shouldSeedStaff ? 'staff-vy-01' : (primaryAdmin?.id || 'system-atelier');
+    const defaultActorName = shouldSeedStaff ? 'Priya Sharma' : (primaryAdmin?.name || 'VYORA Atelier');
+    const defaultActorEmail = shouldSeedStaff ? 'devika.menon@vyora-staff.example.in' : (primaryAdmin?.email || 'atelier@vyora.local');
+    const defaultActorRole = shouldSeedStaff ? 'order_manager' : 'super_admin';
+    const invActorId = shouldSeedStaff ? 'staff-vy-02' : defaultActorId;
+    const invActorName = shouldSeedStaff ? 'Arjun Mehta' : defaultActorName;
+    const cmsActorId = shouldSeedStaff ? 'staff-vy-04' : defaultActorId;
 
     const customers = [
       {
@@ -1404,10 +1418,11 @@ async function main() {
         await tx.run(
           `INSERT INTO inventory_logs (
             id, product_id, sku, product_name, previous_quantity, adjusted_quantity, new_quantity, reason, note, admin_id, admin_name, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'staff-vy-02', 'Arjun Mehta', ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (id) DO UPDATE SET
-            previous_quantity = excluded.previous_quantity, adjusted_quantity = excluded.adjusted_quantity, new_quantity = excluded.new_quantity`,
-          entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, isoDaysAgo(entry.days)
+            previous_quantity = excluded.previous_quantity, adjusted_quantity = excluded.adjusted_quantity, new_quantity = excluded.new_quantity,
+            admin_id = excluded.admin_id, admin_name = excluded.admin_name`,
+          entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, invActorId, invActorName, isoDaysAgo(entry.days)
         );
       }
 
@@ -1422,9 +1437,9 @@ async function main() {
       for (const loy of loyaltyEntries) {
         await tx.run(
           `INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'staff-vy-01', ?)
-           ON CONFLICT (id) DO UPDATE SET delta = excluded.delta, balance_after = excluded.balance_after`,
-          loy.id, loy.userId, loy.delta, loy.balance, loy.reason, loy.note, isoDaysAgo(loy.days)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET delta = excluded.delta, balance_after = excluded.balance_after, actor_id = excluded.actor_id`,
+          loy.id, loy.userId, loy.delta, loy.balance, loy.reason, loy.note, defaultActorId, isoDaysAgo(loy.days)
         );
       }
 
@@ -1453,8 +1468,8 @@ async function main() {
       const abandonedCartTotal = prodMeta(p1).unitPrice + prodMeta(p2).unitPrice * 2 + prodMeta(p0).unitPrice;
       await tx.run(
         `INSERT INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
-         VALUES (?, 'weekly', ?, 'devika.menon@vyora-staff.example.in', ?)
-         ON CONFLICT (id) DO UPDATE SET metrics_json = excluded.metrics_json`,
+         VALUES (?, 'weekly', ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET metrics_json = excluded.metrics_json, created_by = excluded.created_by`,
         'snap-vy-weekly-1',
         JSON.stringify({
           ...DEMO_MARKER,
@@ -1463,24 +1478,36 @@ async function main() {
           abandonedCartValue: abandonedCartTotal,
           topCategory: p1.category || 'jewellery'
         }),
+        defaultActorEmail,
         isoDaysAgo(1)
       );
 
       // Audit Logs
-      const auditSeed = [
-        { id: 'aud-vy-1', actorId: 'staff-vy-01', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'shipment.updated', entity: 'order', targetId: 'VY-2026-9001', days: 2 },
-        { id: 'aud-vy-2', actorId: 'staff-vy-02', actorName: 'Arjun Mehta', actorRole: 'inventory_manager', action: 'inventory.adjusted', entity: 'product', targetId: p3.id, days: 2 },
-        { id: 'aud-vy-3', actorId: 'staff-vy-03', actorName: 'Neha Joshi', actorRole: 'customer_support', action: 'review.moderated', entity: 'product_review', targetId: 'rev-vy-10', days: 1 },
-        { id: 'aud-vy-4', actorId: 'staff-vy-04', actorName: 'Kabir Verma', actorRole: 'content_manager', action: 'publish', entity: 'store_content', targetId: 'store_content', days: 1 },
-        { id: 'aud-vy-5', actorId: 'staff-vy-05', actorName: 'Devika Menon', actorRole: 'analyst', action: 'insights.snapshot_saved', entity: 'insight_snapshot', targetId: 'snap-vy-weekly-1', days: 1 },
-        { id: 'aud-vy-6', actorId: 'staff-vy-01', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'return.status_updated', entity: 'return_request', targetId: 'RET-2026-0104', days: 1 },
-        { id: 'aud-vy-7', actorId: 'staff-vy-01', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'refund.updated', entity: 'refund_record', targetId: 'REF-2026-0103', days: 33 }
-      ];
+      const auditSeed = shouldSeedStaff
+        ? [
+            { id: 'aud-vy-1', actorId: 'staff-vy-01', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'shipment.updated', entity: 'order', targetId: 'VY-2026-9001', days: 2 },
+            { id: 'aud-vy-2', actorId: 'staff-vy-02', actorName: 'Arjun Mehta', actorRole: 'inventory_manager', action: 'inventory.adjusted', entity: 'product', targetId: p3.id, days: 2 },
+            { id: 'aud-vy-3', actorId: 'staff-vy-03', actorName: 'Neha Joshi', actorRole: 'customer_support', action: 'review.moderated', entity: 'product_review', targetId: 'rev-vy-10', days: 1 },
+            { id: 'aud-vy-4', actorId: 'staff-vy-04', actorName: 'Kabir Verma', actorRole: 'content_manager', action: 'publish', entity: 'store_content', targetId: 'store_content', days: 1 },
+            { id: 'aud-vy-5', actorId: 'staff-vy-05', actorName: 'Devika Menon', actorRole: 'analyst', action: 'insights.snapshot_saved', entity: 'insight_snapshot', targetId: 'snap-vy-weekly-1', days: 1 },
+            { id: 'aud-vy-6', actorId: 'staff-vy-01', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'return.status_updated', entity: 'return_request', targetId: 'RET-2026-0104', days: 1 },
+            { id: 'aud-vy-7', actorId: 'staff-vy-01', actorName: 'Priya Sharma', actorRole: 'order_manager', action: 'refund.updated', entity: 'refund_record', targetId: 'REF-2026-0103', days: 33 }
+          ]
+        : [
+            { id: 'aud-vy-1', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'shipment.updated', entity: 'order', targetId: 'VY-2026-9001', days: 2 },
+            { id: 'aud-vy-2', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'inventory.adjusted', entity: 'product', targetId: p3.id, days: 2 },
+            { id: 'aud-vy-3', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'review.moderated', entity: 'product_review', targetId: 'rev-vy-10', days: 1 },
+            { id: 'aud-vy-4', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'publish', entity: 'store_content', targetId: 'store_content', days: 1 },
+            { id: 'aud-vy-5', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'insights.snapshot_saved', entity: 'insight_snapshot', targetId: 'snap-vy-weekly-1', days: 1 },
+            { id: 'aud-vy-6', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'return.status_updated', entity: 'return_request', targetId: 'RET-2026-0104', days: 1 },
+            { id: 'aud-vy-7', actorId: defaultActorId, actorName: defaultActorName, actorRole: defaultActorRole, action: 'refund.updated', entity: 'refund_record', targetId: 'REF-2026-0103', days: 33 }
+          ];
       for (const log of auditSeed) {
         await tx.run(
           `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
-           ON CONFLICT (id) DO UPDATE SET action = excluded.action, metadata_json = excluded.metadata_json`,
+           ON CONFLICT (id) DO UPDATE SET action = excluded.action, metadata_json = excluded.metadata_json,
+             actor_id = excluded.actor_id, actor_name = excluded.actor_name, actor_role = excluded.actor_role`,
           log.id, log.actorId, log.actorName, log.actorRole, log.action, log.entity, log.targetId,
           JSON.stringify({ source: 'admin_console', ...DEMO_MARKER }), isoDaysAgo(log.days)
         );
@@ -1505,18 +1532,20 @@ async function main() {
       // CMS Publication History
       await tx.run(
         `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
-         VALUES (?, 'store_content', 'publish', ?, 'staff-vy-04', ?)
-         ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
+         VALUES (?, 'store_content', 'publish', ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
         'pub-vy-1',
         JSON.stringify({ ...DEMO_MARKER, heroEdition: 'Festive Atelier Edit', published: true }),
+        cmsActorId,
         isoDaysAgo(2)
       );
       await tx.run(
         `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
-         VALUES (?, 'brand_story', 'draft', ?, 'staff-vy-04', ?)
-         ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json`,
+         VALUES (?, 'brand_story', 'draft', ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
         'pub-vy-2',
         JSON.stringify({ ...DEMO_MARKER, chapterCount: 4, status: 'draft' }),
+        cmsActorId,
         isoDaysAgo(1)
       );
 
@@ -1544,9 +1573,10 @@ async function main() {
 
       await tx.run(
         `INSERT INTO notification_channel_settings (id, settings_json, updated_by, updated_at)
-         VALUES ('global', ?, 'staff-vy-01', ?)
+         VALUES ('global', ?, ?, ?)
          ON CONFLICT (id) DO NOTHING`,
         JSON.stringify({ emailEnabled: true, whatsappEnabled: true, events: { return_requested: true, return_approved: true, refund_initiated: true } }),
+        defaultActorId,
         isoDaysAgo(1)
       );
 

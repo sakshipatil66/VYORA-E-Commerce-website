@@ -185,14 +185,54 @@ export interface AdminSetupStatus {
   restrictedToConfiguredEmail: boolean;
 }
 
+const SESSION_TOKEN_STORAGE_KEY = 'vyora_session_token';
 let memorySessionToken: string | null = null;
 
+const getSessionToken = (): string | null => {
+  if (memorySessionToken) return memorySessionToken;
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.sessionStorage.getItem(SESSION_TOKEN_STORAGE_KEY);
+    if (stored) {
+      memorySessionToken = stored;
+      return stored;
+    }
+  } catch {
+    // Ignore storage access failures in restricted contexts
+  }
+  return null;
+};
+
+const setSessionToken = (token: string) => {
+  memorySessionToken = token;
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage access failures in restricted contexts
+  }
+};
+
+const clearSessionToken = (onlyIfMatching?: string | null) => {
+  if (onlyIfMatching !== undefined && getSessionToken() !== onlyIfMatching) {
+    return;
+  }
+  memorySessionToken = null;
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage access failures in restricted contexts
+  }
+};
+
 const uploadMediaFile = (path: string, file: File, onProgress?: (progress: number) => void): Promise<{ asset: AdminMediaAsset }> => new Promise((resolve, reject) => {
+  const requestToken = getSessionToken();
   const xhr = new XMLHttpRequest();
   xhr.open(path.endsWith('/replace') ? 'PUT' : 'POST', path);
   xhr.withCredentials = true;
-  if (memorySessionToken) {
-    xhr.setRequestHeader('Authorization', `Bearer ${memorySessionToken}`);
+  if (requestToken) {
+    xhr.setRequestHeader('Authorization', `Bearer ${requestToken}`);
   }
   const extension = file.name.split('.').pop()?.toLowerCase() || '';
   const fallbackTypes: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif' };
@@ -205,6 +245,9 @@ const uploadMediaFile = (path: string, file: File, onProgress?: (progress: numbe
   xhr.onload = () => {
     let payload: { asset?: AdminMediaAsset; error?: string } = {};
     try { payload = JSON.parse(xhr.responseText) as typeof payload; } catch { /* handled below */ }
+    if (xhr.status === 401) {
+      clearSessionToken(requestToken);
+    }
     if (xhr.status < 200 || xhr.status >= 300 || !payload.asset) reject(new Error(payload.error || `Upload failed (${xhr.status})`));
     else resolve({ asset: payload.asset });
   };
@@ -212,22 +255,25 @@ const uploadMediaFile = (path: string, file: File, onProgress?: (progress: numbe
 });
 
 const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const requestToken = getSessionToken();
   const response = await fetch(`/api${path}`, {
     ...init,
     credentials: 'same-origin',
     headers: {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(memorySessionToken ? { Authorization: `Bearer ${memorySessionToken}` } : {}),
+      ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {}),
       ...init.headers
     }
   });
   const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
   if (!response.ok) {
-    if (response.status === 401) memorySessionToken = null;
+    if (response.status === 401) {
+      clearSessionToken(requestToken);
+    }
     throw new Error(payload.error || `Request failed (${response.status})`);
   }
   if (typeof payload.sessionToken === 'string' && payload.sessionToken) {
-    memorySessionToken = payload.sessionToken;
+    setSessionToken(payload.sessionToken);
   }
   return payload;
 };
@@ -293,7 +339,7 @@ export const api = {
     try {
       return await request<{ success: boolean }>('/auth/logout', json({}));
     } finally {
-      memorySessionToken = null;
+      clearSessionToken();
     }
   },
   forgotPassword: (identity: string) =>

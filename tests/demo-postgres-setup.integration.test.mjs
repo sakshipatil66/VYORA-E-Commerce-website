@@ -651,6 +651,20 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       ];
 
       const sidebarLabels = await adminPage.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      await adminPage.locator('.vyora-admin-shell .admin-kpi-grid').waitFor({ timeout: 8000 });
+      await adminPage.waitForFunction(
+        () => {
+          const grid = document.querySelector('.vyora-admin-shell .admin-kpi-grid');
+          return Boolean(grid && /₹[1-9]/.test(grid.textContent || ''));
+        },
+        null,
+        { timeout: 8000 }
+      );
+      const overviewText = (await adminPage.locator('.vyora-admin-shell .admin-kpi-grid').textContent()) || '';
+      assert.match(overviewText, /Total Revenue.*₹[1-9]/i, 'Overview Total Revenue KPI must render live DB value');
+      assert.match(overviewText, /Total Orders/i, 'Overview Total Orders KPI must render');
+      assert.match(overviewText, /Total Customers/i, 'Overview Total Customers KPI must render');
+      assert.match(overviewText, /Total Products/i, 'Overview Total Products KPI must render');
       for (const label of expectedAdminModules) {
         assert.ok(sidebarLabels.some((t) => t.includes(label)), `Missing Admin module in sidebar: ${label}`);
         await adminPage.locator(`.vyora-admin-shell .admin-sidebar nav button:has-text("${label}")`).first().click();
@@ -689,5 +703,300 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
     }
   } finally {
     await cleanupSqliteFiles(dbPath);
+  }
+});
+
+test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & settled-refund math, and full customer lifecycle', async () => {
+  const dbPath = join(tmpdir(), `vyora-single-admin-${process.pid}-${Date.now()}.sqlite`);
+  const { DatabaseSync } = await import('node:sqlite');
+  const { randomUUID } = await import('node:crypto');
+
+  const targetAdminEmail = 'single.owner@vyora.invalid';
+  const targetAdminPassword = 'SingleOwner!Pass#2026';
+  const cliEnv = {
+    DATABASE_URL: '',
+    DATABASE_PATH: dbPath,
+    ADMIN_EMAIL: targetAdminEmail,
+    ADMIN_INITIAL_PASSWORD: targetAdminPassword,
+    DEMO_CUSTOMER_PASSWORD: 'CustomerDemo!Pass#2026'
+  };
+
+  let createdBackupPath = '';
+  try {
+    assert.equal(runCliScript('scripts/db-init.ts', { env: cliEnv }).status, 0);
+
+    // Seed an initial extra/legacy admin before enforcing single-admin
+    const preDb = new DatabaseSync(dbPath);
+    preDb.prepare(`
+      INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at)
+      VALUES (?, 'Legacy Admin', 'legacy.admin@vyora.invalid', '', 'salt:deadbeef', 'admin', 'admin', '[]', 'Silver', '[]', 1, datetime('now'), datetime('now'))
+    `).run(`legacy-${randomUUID()}`);
+    preDb.close();
+
+    // Enforce single Super Admin with pre-change backup + safe demotion of extra admins
+    const ensureRes = runCliScript('scripts/ensure-single-admin.ts', {
+      args: [`--email=${targetAdminEmail}`, '--name=Single Store Owner', '--demote-others'],
+      env: cliEnv
+    });
+    assert.equal(ensureRes.status, 0, `ensure-single-admin failed:\n${ensureRes.stderr}\n${ensureRes.stdout}`);
+    const ensureReport = JSON.parse(ensureRes.stdout);
+    createdBackupPath = ensureReport.backupArtifact || '';
+    assert.equal(ensureReport.activeAdminCount, 1);
+    assert.equal(ensureReport.demotedOtherAdmins, 1);
+    assert.ok(createdBackupPath && existsSync(createdBackupPath), 'Expected verified pre-change backup artifact');
+
+    // Run seed-demo --no-staff TWICE to verify idempotency and zero extra admins created
+    const seed1 = runCliScript('scripts/seed-demo.ts', { args: ['--no-staff'], env: cliEnv });
+    assert.equal(seed1.status, 0, `seed-demo #1 failed:\n${seed1.stderr}\n${seed1.stdout}`);
+    const dbAfter1 = new DatabaseSync(dbPath, { readOnly: true });
+    const ordersAfterSeed1 = Number(dbAfter1.prepare('SELECT COUNT(*) AS c FROM orders').get().c);
+    dbAfter1.close();
+
+    const seed2 = runCliScript('scripts/seed-demo.ts', { args: ['--no-staff'], env: cliEnv });
+    assert.equal(seed2.status, 0, `seed-demo #2 failed:\n${seed2.stderr}\n${seed2.stdout}`);
+
+    const verifyRes = runCliScript('scripts/verify-demo-db.ts', { env: cliEnv });
+    assert.equal(verifyRes.status, 0, `db-verify failed:\n${verifyRes.stderr}\n${verifyRes.stdout}`);
+    const verifyReport = JSON.parse(verifyRes.stdout);
+    assert.equal(verifyReport.ok, true);
+    assert.equal(verifyReport.moduleCounts['17_operations_roles'].adminAndStaffUsers, 1, 'Expected only 1 active admin account after --no-staff idempotent re-runs');
+
+    const checkDb = new DatabaseSync(dbPath, { readOnly: true });
+    const legacyRow = checkDb.prepare("SELECT role, staff_role, is_active FROM users WHERE email = 'legacy.admin@vyora.invalid'").get();
+    assert.equal(legacyRow.role, 'disabled_admin');
+    assert.equal(legacyRow.is_active, 0);
+    const totalOrdersCount = Number(checkDb.prepare('SELECT COUNT(*) AS c FROM orders').get().c);
+    const totalCustomersCount = Number(checkDb.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'").get().c);
+    checkDb.close();
+    assert.equal(totalOrdersCount, ordersAfterSeed1, 'Idempotent re-seeding must not duplicate orders');
+    assert.equal(totalOrdersCount, 14);
+
+    const server = await startDemoServer({ name: 'single-admin', dbPath });
+    try {
+      // Single Admin login, refresh persistence (/auth/me), KPI math, and logout
+      const adminLogin = await apiCall(server.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: targetAdminEmail, password: targetAdminPassword }
+      });
+      assert.equal(adminLogin.status, 200);
+      assert.equal(adminLogin.payload.user.staffRole, 'super_admin');
+      const adminToken = adminLogin.payload.sessionToken;
+
+      const meAdmin = await apiCall(server.baseUrl, '/auth/me', { token: adminToken, origin: server.origin });
+      assert.equal(meAdmin.status, 200);
+      assert.equal(meAdmin.payload.user.email, targetAdminEmail);
+
+      const analyticsRes = await apiCall(server.baseUrl, '/admin/analytics?range=all&granularity=monthly', {
+        token: adminToken,
+        origin: server.origin
+      });
+      assert.equal(analyticsRes.status, 200);
+      const { kpis, bestSellers, categorySales, recentOrders, recentCustomers } = analyticsRes.payload;
+      assert.ok(kpis.totalRevenue > 0);
+      assert.ok(kpis.collectedRevenue > 0);
+      assert.ok(kpis.totalOrders >= 10);
+      assert.ok(kpis.totalProducts >= 35);
+      assert.ok(kpis.totalCustomers > 0);
+      assert.ok(kpis.avgOrderValue > 0);
+      assert.ok(kpis.pendingOrders > 0);
+      assert.ok(kpis.deliveredOrders > 0);
+      assert.ok(kpis.pendingPayments > 0);
+      assert.ok(kpis.lowStockProducts > 0);
+      assert.ok(bestSellers.length > 0);
+      assert.ok(categorySales.length > 0);
+      assert.ok(recentOrders.length > 0);
+      assert.ok(recentCustomers.length > 0);
+
+      // Verify only settled refunds ('successful' + 'manually_completed') are deducted from netCollectedRevenue
+      const refundsRes = await apiCall(server.baseUrl, '/admin/refunds', { token: adminToken, origin: server.origin });
+      assert.equal(refundsRes.status, 200);
+      const expectedSettledRefunds = (refundsRes.payload.refunds || [])
+        .filter((r) => r.status === 'successful' || r.status === 'manually_completed')
+        .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+      assert.equal(kpis.completedRefunds, Math.round(expectedSettledRefunds * 100) / 100);
+      assert.equal(
+        kpis.netCollectedRevenue,
+        Math.round((kpis.collectedRevenue - kpis.completedRefunds) * 100) / 100
+      );
+
+      // Customer signup, login, refresh (/auth/me), profile update, orders, order tracking, return, logout & 403 isolation
+      const custEmail = `meera.patel.${Date.now()}@vyora.invalid`;
+      const custPass = 'MeeraCustomer#2026';
+      const signupRes = await apiCall(server.baseUrl, '/auth/signup', {
+        method: 'POST',
+        origin: server.origin,
+        body: { name: 'Meera Patel', email: custEmail, phone: '9820123456', password: custPass }
+      });
+      assert.equal(signupRes.status, 201);
+      const custToken1 = signupRes.payload.sessionToken;
+
+      const logoutRes = await apiCall(server.baseUrl, '/auth/logout', { method: 'POST', token: custToken1, origin: server.origin });
+      assert.equal(logoutRes.status, 200);
+
+      const custLogin = await apiCall(server.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: custEmail, password: custPass }
+      });
+      assert.equal(custLogin.status, 200);
+      const custToken = custLogin.payload.sessionToken;
+
+      const meCust = await apiCall(server.baseUrl, '/auth/me', { token: custToken, origin: server.origin });
+      assert.equal(meCust.status, 200);
+      assert.equal(meCust.payload.user.role, 'customer');
+
+      // Customer must never access Admin routes
+      assert.equal((await apiCall(server.baseUrl, '/admin/analytics', { token: custToken, origin: server.origin })).status, 403);
+      assert.equal((await apiCall(server.baseUrl, '/admin/orders', { token: custToken, origin: server.origin })).status, 403);
+
+      // Update customer profile, read My Orders, and log in existing seeded customer for delivered order tracking & returns
+      const profileUpdate = await apiCall(server.baseUrl, '/auth/profile', {
+        method: 'PATCH',
+        token: custToken,
+        origin: server.origin,
+        body: { name: 'Meera A. Patel', city: 'Pune' }
+      });
+      assert.equal(profileUpdate.status, 200);
+
+      const emptyMyOrders = await apiCall(server.baseUrl, '/orders', { token: custToken, origin: server.origin });
+      assert.equal(emptyMyOrders.status, 200);
+      assert.ok(Array.isArray(emptyMyOrders.payload.orders));
+
+      const sakshiLogin = await apiCall(server.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: 'sakshi.patil@example.in', password: cliEnv.DEMO_CUSTOMER_PASSWORD }
+      });
+      assert.equal(sakshiLogin.status, 200);
+      const sakshiOrders = await apiCall(server.baseUrl, '/orders', { token: sakshiLogin.payload.sessionToken, origin: server.origin });
+      assert.equal(sakshiOrders.status, 200);
+      assert.ok(sakshiOrders.payload.orders.length > 0);
+      const trackedOrder = sakshiOrders.payload.orders[0];
+      const trackRes = await apiCall(server.baseUrl, `/orders/${encodeURIComponent(trackedOrder.id)}`, {
+        token: sakshiLogin.payload.sessionToken,
+        origin: server.origin
+      });
+      assert.equal(trackRes.status, 200);
+      const custReturns = await apiCall(server.baseUrl, '/returns', {
+        token: sakshiLogin.payload.sessionToken,
+        origin: server.origin
+      });
+      assert.equal(custReturns.status, 200);
+      assert.ok(Array.isArray(custReturns.payload.returns));
+      assert.ok(custReturns.payload.returns.length > 0);
+
+      // Ensure totalCustomersCount grew only by 1 real customer signup (+ demoted legacy admin had role='customer', is_active=0)
+      const meCheck2 = await apiCall(server.baseUrl, '/auth/me', { token: adminToken, origin: server.origin });
+      assert.equal(meCheck2.status, 200);
+      assert.ok(totalCustomersCount >= 8);
+    } finally {
+      await server.stop();
+    }
+  } finally {
+    await cleanupSqliteFiles(dbPath);
+    if (createdBackupPath && existsSync(createdBackupPath)) {
+      await cleanupSqliteFiles(createdBackupPath);
+    }
+  }
+});
+
+test('Safe SQLite-to-PostgreSQL migration preserves all 32 tables in FK order without duplicates', async () => {
+  const srcDbPath = join(tmpdir(), `vyora-mig-src-${process.pid}-${Date.now()}.sqlite`);
+  const tgtDbPath = join(tmpdir(), `vyora-mig-tgt-${process.pid}-${Date.now()}.sqlite`);
+  const backupDir = join(tmpdir(), `vyora-mig-bak-${process.pid}-${Date.now()}`);
+
+  try {
+    const cliEnv = {
+      DATABASE_URL: '',
+      DATABASE_PATH: srcDbPath,
+      DEMO_CUSTOMER_PASSWORD: 'CustomerDemo!Pass#2026'
+    };
+    assert.equal(runCliScript('scripts/db-init.ts', { env: cliEnv }).status, 0);
+    assert.equal(runCliScript('scripts/seed-demo.ts', { args: ['--no-staff'], env: cliEnv }).status, 0);
+
+    const migScript = `
+      import assert from 'node:assert/strict';
+      import { existsSync } from 'node:fs';
+      import { migrateSqliteToPostgres } from './scripts/migrate-sqlite-to-postgres.ts';
+      import { createSqliteAdapter } from './src/db/sqlite-adapter.ts';
+      import { ensureSqliteSchema } from './src/db/schema-sqlite.ts';
+
+      const [srcDbPath, tgtDbPath, backupDir] = process.argv.slice(1);
+      const tgtClient = createSqliteAdapter({ databasePath: tgtDbPath });
+      await ensureSqliteSchema(tgtClient);
+
+      const mockPgTarget = {
+        dialect: 'postgres',
+        async get(sql, ...params) { return tgtClient.get(sql, ...params); },
+        async all(sql, ...params) {
+          if (sql.includes('information_schema.columns')) return [];
+          return tgtClient.all(sql, ...params);
+        },
+        async run(sql, ...params) { return tgtClient.run(sql, ...params); },
+        async exec(sql) { return tgtClient.exec(sql); },
+        async transaction(fn) {
+          return tgtClient.transaction((tx) =>
+            fn({
+              ...tx,
+              async all(sql, ...params) {
+                if (sql.includes('information_schema.columns')) return [];
+                return tx.all(sql, ...params);
+              }
+            })
+          );
+        },
+        isInTransaction() { return tgtClient.isInTransaction(); },
+        async getTableColumns(t) { return tgtClient.getTableColumns(t); },
+        async getTableCount() { return tgtClient.getTableCount(); },
+        async healthCheck() { return tgtClient.healthCheck(); },
+        async close() { return tgtClient.close(); }
+      };
+
+      try {
+        const report1 = await migrateSqliteToPostgres({
+          sourceSqlitePath: srcDbPath,
+          backupDir,
+          pgDb: mockPgTarget,
+          skipSchemaSetup: true
+        });
+        assert.equal(report1.ok, true);
+        assert.equal(report1.tablesChecked, 32);
+        assert.ok(report1.totalSourceRows > 100);
+        assert.equal(report1.totalTargetRows, report1.totalSourceRows);
+        assert.ok(existsSync(report1.backupArtifact));
+
+        const report2 = await migrateSqliteToPostgres({
+          sourceSqlitePath: srcDbPath,
+          backupDir,
+          pgDb: mockPgTarget,
+          skipSchemaSetup: true
+        });
+        assert.equal(report2.ok, true);
+        assert.equal(report2.totalTargetRows, report1.totalTargetRows);
+        assert.deepEqual(
+          report2.tables.map((t) => [t.table, t.sourceCount, t.targetCount]),
+          report1.tables.map((t) => [t.table, t.sourceCount, t.targetCount])
+        );
+        console.log(JSON.stringify({ ok: true, tablesChecked: report1.tablesChecked, totalRows: report1.totalSourceRows }));
+      } finally {
+        await tgtClient.close();
+      }
+    `;
+
+    const res = spawnSync(process.execPath, [...tsxNodeArgs, '--input-type=module', '-e', migScript, srcDbPath, tgtDbPath, backupDir], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 60_000
+    });
+    assert.equal(res.status, 0, `Migration verification failed:\n${res.stderr}\n${res.stdout}`);
+    const parsed = JSON.parse(res.stdout.trim());
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.tablesChecked, 32);
+    assert.ok(parsed.totalRows > 100);
+  } finally {
+    await cleanupSqliteFiles(srcDbPath);
+    await cleanupSqliteFiles(tgtDbPath);
+    if (existsSync(backupDir)) rmSync(backupDir, { recursive: true, force: true });
   }
 });

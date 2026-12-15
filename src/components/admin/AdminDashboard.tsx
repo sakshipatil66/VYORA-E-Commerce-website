@@ -543,6 +543,53 @@ const Modal: React.FC<{ children: React.ReactNode; onClose: () => void; wide?: b
   </div>
 );
 
+interface AdminModuleErrorBoundaryProps {
+  resetKey: string;
+  children: React.ReactNode;
+}
+
+interface AdminModuleErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+class AdminModuleErrorBoundary extends React.Component<AdminModuleErrorBoundaryProps, AdminModuleErrorBoundaryState> {
+  state: AdminModuleErrorBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error): AdminModuleErrorBoundaryState {
+    return { hasError: true, message: error?.message || 'Unable to load this workspace module.' };
+  }
+
+  componentDidUpdate(prevProps: AdminModuleErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('VYORA admin module render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center space-y-3">
+          <p className="font-serif text-lg font-semibold text-[#32101E]">Workspace module failed to load</p>
+          <p className="text-xs text-[#7f6d65]">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E]"
+          >
+            Retry module
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export const AdminDashboard: React.FC = () => {
   const {
     products, categories, saveCategory, removeCategory, orders, refreshOrders, refreshProducts,
@@ -1459,6 +1506,7 @@ export const AdminDashboard: React.FC = () => {
         </header>
 
         <main className="mx-auto max-w-[1480px] space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
+          <AdminModuleErrorBoundary resetKey={tab}>
           <Suspense fallback={<div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center text-sm text-[#806f65]">Loading workspace module...</div>}>
           {!canAccessTab(tab) ? (
             <div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center space-y-2">
@@ -1738,6 +1786,7 @@ export const AdminDashboard: React.FC = () => {
             </>
           )}
           </Suspense>
+          </AdminModuleErrorBoundary>
         </main>
       </div>
 
