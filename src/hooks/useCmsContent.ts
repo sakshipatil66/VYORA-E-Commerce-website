@@ -1,13 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { api, StoreCmsContent } from '../lib/api';
+import { useStore } from '../context/StoreContext';
 
 export const useCmsContent = () => {
+  const { currentUser } = useStore();
   const [content, setContent] = useState<StoreCmsContent | null>(null);
   useEffect(() => {
+    if (!currentUser) {
+      setContent(null);
+      return;
+    }
     let active = true;
     api.cmsContent().then(({ content: saved }) => { if (active) setContent(saved); }).catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.id]);
   return content;
 };
 

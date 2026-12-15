@@ -440,7 +440,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       }));
 
       // 3. RBAC enforcement & Admin/Customer separation
-      const analystLogin = await apiCall(server.baseUrl, '/auth/login', {
+      const analystLogin = await apiCall(server.baseUrl, '/auth/admin/login', {
         method: 'POST',
         origin: server.origin,
         body: { identity: 'devika.menon@vyora-staff.example.in', password: demoStaffPassword }
@@ -452,7 +452,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       const analystStaffRes = await apiCall(server.baseUrl, '/admin/staff', { token: analystToken, origin: server.origin });
       assert.equal(analystStaffRes.status, 403, 'Analyst must not manage staff accounts');
 
-      const orderMgrLogin = await apiCall(server.baseUrl, '/auth/login', {
+      const orderMgrLogin = await apiCall(server.baseUrl, '/auth/admin/login', {
         method: 'POST',
         origin: server.origin,
         body: { identity: 'priya.sharma@vyora-staff.example.in', password: demoStaffPassword }
@@ -461,6 +461,21 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       assert.equal(orderMgrLogin.payload.user.staffRole, 'order_manager');
       const orderMgrOrders = await apiCall(server.baseUrl, '/orders', { token: orderMgrLogin.payload.sessionToken, origin: server.origin });
       assert.equal(orderMgrOrders.status, 200);
+
+      // Verify mandatory authentication (401) before login on catalog, CMS, review, category, coupon & payment config APIs
+      for (const unauthPath of [
+        '/products',
+        '/categories',
+        '/coupons',
+        '/content/settings',
+        '/content/home-banners',
+        '/content/brand-story',
+        '/reviews',
+        '/payments/config'
+      ]) {
+        const res = await apiCall(server.baseUrl, unauthPath, { origin: server.origin });
+        assert.equal(res.status, 401, `${unauthPath} must require authentication (401)`);
+      }
 
       // Customer login + simulated checkout + forgot/reset password + admin blocked from customer cart/checkout
       const adminCartAttempt = await apiCall(server.baseUrl, '/cart/items', {
@@ -481,7 +496,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       const custToken = custLogin.payload.sessionToken;
 
       // Simulated payment order -> simulated completion -> order creation in production demo mode
-      const productsListRes = await apiCall(server.baseUrl, '/products', { origin: server.origin });
+      const productsListRes = await apiCall(server.baseUrl, '/products', { token: custToken, origin: server.origin });
       assert.equal(productsListRes.status, 200);
       const catalogProducts = Array.isArray(productsListRes.payload) ? productsListRes.payload : productsListRes.payload.products;
       const buyProduct = catalogProducts.find((p) => p.inStock && p.stockQuantity >= 2);
@@ -557,7 +572,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       });
       assert.equal(resetRes.status, 200);
 
-      // 4. Playwright Desktop (1280x800): Storefront purity (zero DEMO/TEST/QA pills) + Checkout + All 25 Admin Modules
+      // 4. Playwright Desktop (1280x800): Mandatory Customer Login + Storefront purity (zero DEMO/TEST/QA pills) + Checkout + All 25 Admin Modules
       desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await desktopCtx.newPage();
       const consoleErrors = [];
@@ -583,20 +598,27 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('response', recordBadApi);
 
-      await page.goto(server.origin, { waitUntil: 'networkidle' });
+      // Logged-out visitor on / or /products must see ONLY CustomerAuthGate (no homepage, no catalog, no admin links)
+      await page.goto(`${server.origin}/products`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 8000 });
+      assert.equal(new URL(page.url()).pathname, '/');
+      assert.equal(await page.locator('article').count(), 0, 'Logged-out visitor must see zero product cards');
+      const gateText = await page.locator('body').innerText();
+      assert.equal(/\b(DEMO|TEST MODE|QA BUILD|Admin Login)\b/i.test(gateText), false, 'Customer login gate must not display demo pills or admin links');
+      assert.equal(/₹/.test(gateText), false, 'Logged-out visitor must not see product prices');
+
+      // Log in via CustomerAuthGate UI and confirm homepage loads cleanly
+      await page.fill('#customer-auth-identity-signin', 'sakshi.patil@example.in');
+      await page.fill('#customer-auth-password-signin', demoCustomerPassword);
+      await page.locator('[data-testid="customer-auth-submit-signin"]').click();
+      await page.locator('article h3').first().waitFor({ timeout: 8000 });
       const homeText = await page.locator('body').innerText();
       assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/.test(homeText), false, 'Public storefront must not display DEMO/TEST/QA badge pills');
 
-      await page.evaluate(async ({ email, password }) => {
-        await fetch('/api/auth/login', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ identity: email, password })
-        });
-      }, { email: 'sakshi.patil@example.in', password: demoCustomerPassword });
+      // Refresh keeps customer logged in
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('article h3').first().waitFor({ timeout: 8000 });
 
-      await page.goto(server.origin, { waitUntil: 'networkidle' });
       await page.locator('article h3').first().click();
       await page.waitForTimeout(400);
       await page.getByRole('button', { name: /add to cart|add to bag/i }).first().click();
@@ -608,7 +630,13 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       const checkoutBody = await page.locator('body').innerText();
       assert.ok(checkoutBody.includes('Checkout') || checkoutBody.includes('Delivery'), 'Checkout view should render');
 
-      // Sign in as Super Admin to test all 25 Admin modules
+      // Logout returns to CustomerAuthGate
+      await page.locator('button[aria-label="My account profile"]').click();
+      await page.getByRole('button', { name: 'Sign Out' }).click();
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 8000 });
+      assert.equal(await page.locator('article').count(), 0, 'Logged-out customer after sign out must see zero products');
+
+      // Sign in as Super Admin on /admin -> redirects to /admin/login -> test all 25 Admin modules
       adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const adminPage = await adminCtx.newPage();
       adminPage.on('console', (msg) => recordConsoleError('[admin] ', msg));
@@ -616,11 +644,13 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       adminPage.on('response', recordBadApi);
 
       await adminPage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
-      await adminPage.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 8000 });
-      await adminPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', adminEmail);
-      await adminPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', adminPassword);
-      await adminPage.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await adminPage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
+      assert.equal(new URL(adminPage.url()).pathname, '/admin/login');
+      await adminPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', adminEmail);
+      await adminPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', adminPassword);
+      await adminPage.click('section[aria-labelledby="auth-title"] button[type="submit"]');
       await adminPage.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 12_000 });
+      assert.equal(new URL(adminPage.url()).pathname, '/admin');
 
       const expectedAdminModules = [
         'Overview',
@@ -671,7 +701,12 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
         await adminPage.waitForTimeout(250);
       }
 
-      // 5. Playwright Mobile (390x844) layout check for storefront & admin
+      // Admin logout redirects to /admin/login
+      await adminPage.locator('.vyora-admin-shell button[aria-label="Sign out"]').click();
+      await adminPage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
+      assert.equal(new URL(adminPage.url()).pathname, '/admin/login');
+
+      // 5. Playwright Mobile (390x844) layout check for mandatory customer login & admin login
       mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const mobilePage = await mobileCtx.newPage();
       mobilePage.on('console', (msg) => recordConsoleError('[mobile] ', msg));
@@ -679,10 +714,12 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       mobilePage.on('response', recordBadApi);
 
       await mobilePage.goto(server.origin, { waitUntil: 'networkidle' });
+      await mobilePage.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
       const mobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      assert.ok(mobileOverflow <= 2, `Mobile storefront horizontal overflow detected: ${mobileOverflow}px`);
+      assert.ok(mobileOverflow <= 2, `Mobile storefront login horizontal overflow detected: ${mobileOverflow}px`);
 
       await mobilePage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
+      await mobilePage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
       const mobileAdminOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(mobileAdminOverflow <= 2, `Mobile admin login horizontal overflow detected: ${mobileAdminOverflow}px`);
 
@@ -771,10 +808,13 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
     assert.equal(totalOrdersCount, ordersAfterSeed1, 'Idempotent re-seeding must not duplicate orders');
     assert.equal(totalOrdersCount, 14);
 
+    const custEmail = `meera.patel.${Date.now()}@vyora.invalid`;
+    const custPass = 'MeeraCustomer#2026';
+
     const server = await startDemoServer({ name: 'single-admin', dbPath });
     try {
-      // Single Admin login, refresh persistence (/auth/me), KPI math, and logout
-      const adminLogin = await apiCall(server.baseUrl, '/auth/login', {
+      // Single Admin login via /auth/admin/login, refresh persistence (/auth/me), KPI math, and logout
+      const adminLogin = await apiCall(server.baseUrl, '/auth/admin/login', {
         method: 'POST',
         origin: server.origin,
         body: { identity: targetAdminEmail, password: targetAdminPassword }
@@ -821,14 +861,13 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
       );
 
       // Customer signup, login, refresh (/auth/me), profile update, orders, order tracking, return, logout & 403 isolation
-      const custEmail = `meera.patel.${Date.now()}@vyora.invalid`;
-      const custPass = 'MeeraCustomer#2026';
       const signupRes = await apiCall(server.baseUrl, '/auth/signup', {
         method: 'POST',
         origin: server.origin,
         body: { name: 'Meera Patel', email: custEmail, phone: '9820123456', password: custPass }
       });
       assert.equal(signupRes.status, 201);
+      assert.equal(signupRes.payload.user.role, 'customer');
       const custToken1 = signupRes.payload.sessionToken;
 
       const logoutRes = await apiCall(server.baseUrl, '/auth/logout', { method: 'POST', token: custToken1, origin: server.origin });
@@ -886,12 +925,34 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
       assert.ok(Array.isArray(custReturns.payload.returns));
       assert.ok(custReturns.payload.returns.length > 0);
 
-      // Ensure totalCustomersCount grew only by 1 real customer signup (+ demoted legacy admin had role='customer', is_active=0)
+      // Ensure totalCustomersCount grew only by 1 real customer signup (+ demoted legacy admin had role='disabled_admin', is_active=0)
       const meCheck2 = await apiCall(server.baseUrl, '/auth/me', { token: adminToken, origin: server.origin });
       assert.equal(meCheck2.status, 200);
       assert.ok(totalCustomersCount >= 8);
     } finally {
       await server.stop();
+    }
+
+    // Restart persistence verification against the same database file
+    const restartedServer = await startDemoServer({ name: 'single-admin-restart', dbPath });
+    try {
+      const restartedCustomerLogin = await apiCall(restartedServer.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: restartedServer.origin,
+        body: { identity: custEmail, password: custPass }
+      });
+      assert.equal(restartedCustomerLogin.status, 200);
+      assert.equal(restartedCustomerLogin.payload.user.name, 'Meera A. Patel');
+
+      const restartedAdminLogin = await apiCall(restartedServer.baseUrl, '/auth/admin/login', {
+        method: 'POST',
+        origin: restartedServer.origin,
+        body: { identity: targetAdminEmail, password: targetAdminPassword }
+      });
+      assert.equal(restartedAdminLogin.status, 200);
+      assert.equal(restartedAdminLogin.payload.user.staffRole, 'super_admin');
+    } finally {
+      await restartedServer.stop();
     }
   } finally {
     await cleanupSqliteFiles(dbPath);

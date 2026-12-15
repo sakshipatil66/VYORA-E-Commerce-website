@@ -6,7 +6,8 @@ import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { SearchModal } from './components/common/SearchModal';
 import { CartDrawer } from './components/cart/CartDrawer';
-import { AuthModal } from './components/auth/AuthModal';
+import { CustomerAuthGate } from './components/auth/CustomerAuthGate';
+import { AdminLoginPage } from './components/auth/AdminLoginPage';
 import { QuickViewModal } from './components/common/QuickViewModal';
 import { CompareDrawer } from './components/common/CompareDrawer';
 import { ShoppingAssistant } from './components/common/ShoppingAssistant';
@@ -584,6 +585,14 @@ const HomePageContent: React.FC = () => {
   );
 };
 
+const resolvePageFromPath = (pathname: string): string => {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalized === '/admin/login') return 'admin_login';
+  if (normalized === '/admin') return 'admin';
+  if (normalized === '/products' || normalized === '/shop') return 'shop';
+  return 'home';
+};
+
 const MainLayout: React.FC = () => {
   const {
     activePage,
@@ -591,78 +600,122 @@ const MainLayout: React.FC = () => {
     removeToast,
     currentUser,
     isAuthLoading,
-    authReturnPage,
     setAuthReturnPage,
     setActivePage,
     setIsAuthModalOpen,
     addToast
   } = useStore();
-  const protectedPages = ['checkout', 'order_confirmation', 'order_tracking', 'my_orders', 'wishlist', 'profile', 'admin'];
-  const needsAuthentication = protectedPages.includes(activePage);
-  const isAdminPage = activePage === 'admin';
-  const isPendingAdminLogin = activePage === 'login' && authReturnPage === 'admin';
+  const isAdminRoute = activePage === 'admin';
+  const isAdminLoginRoute = activePage === 'admin_login';
   const routeInitialized = useRef(false);
 
   useEffect(() => {
     const handlePopState = () => {
-      setActivePage(window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin' ? 'admin' : 'home');
+      setActivePage(resolvePageFromPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
-    const isAdminPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin';
+    const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+
     if (!routeInitialized.current) {
       routeInitialized.current = true;
-      if (isAdminPath) {
-        if (!isAdminPage) setActivePage('admin');
-        return () => window.removeEventListener('popstate', handlePopState);
+      const initialPage = resolvePageFromPath(currentPath);
+      if (initialPage !== activePage) {
+        setActivePage(initialPage);
       }
+      return () => window.removeEventListener('popstate', handlePopState);
     }
-    if ((isAdminPage || isPendingAdminLogin) && !isAdminPath) {
-      window.history.pushState({}, '', '/admin');
-    } else if (!isAdminPage && !isPendingAdminLogin && isAdminPath) {
+
+    if (isAuthLoading) {
+      return () => window.removeEventListener('popstate', handlePopState);
+    }
+
+    if (!currentUser) {
+      if (isAdminRoute || isAdminLoginRoute) {
+        if (currentPath !== '/admin/login') {
+          window.history.replaceState({}, '', '/admin/login');
+        }
+      } else if (currentPath !== '/') {
+        window.history.replaceState({}, '', '/');
+      }
+      return () => window.removeEventListener('popstate', handlePopState);
+    }
+
+    if (currentUser.role === 'admin' && isAdminRoute) {
+      if (currentPath !== '/admin') {
+        window.history.pushState({}, '', '/admin');
+      }
+    } else if (currentPath.startsWith('/admin')) {
       window.history.replaceState({}, '', '/');
     }
+
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isAdminPage, isPendingAdminLogin, setActivePage]);
+  }, [activePage, currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute, setActivePage]);
 
   useEffect(() => {
-    if (needsAuthentication && !currentUser && !isAuthLoading) {
-      setAuthReturnPage(activePage);
-      setActivePage('login');
-      setIsAuthModalOpen(true);
-    } else if (activePage === 'admin' && !isAuthLoading && currentUser?.role !== 'admin') {
+    if (isAuthLoading) return;
+
+    if (!currentUser) {
+      setIsAuthModalOpen(false);
+      setAuthReturnPage(null);
+      if (activePage === 'admin') {
+        setActivePage('admin_login');
+      }
+      return;
+    }
+
+    if (currentUser.role !== 'admin' && (activePage === 'admin' || activePage === 'admin_login')) {
       setActivePage('home');
       addToast(
-        `Administrator access is required (signed in as ${currentUser?.email || 'customer'} — sign out from your profile to switch accounts).`,
+        `Administrator access is required (signed in as ${currentUser.email} — sign out from your profile to switch accounts).`,
         'warning'
       );
+    } else if (currentUser.role === 'admin' && activePage === 'admin_login') {
+      setActivePage('admin');
+    } else if (activePage === 'login') {
+      setActivePage('home');
     }
-  }, [activePage, currentUser, isAuthLoading, needsAuthentication, setAuthReturnPage, setActivePage, setIsAuthModalOpen, addToast]);
+  }, [activePage, currentUser, isAuthLoading, setAuthReturnPage, setActivePage, setIsAuthModalOpen, addToast]);
 
-  const renderCurrentPage = () => {
-    if (needsAuthentication && !currentUser) {
-      if (isAuthLoading) {
-        return (
-          <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7A1438] border-t-transparent" />
-            <p className="text-sm text-neutral-500">Verifying your VYORA session…</p>
-          </div>
-        );
-      }
-      return (
-        <div className="mx-auto max-w-xl px-4 py-24 text-center">
-          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Sign in to continue</h1>
-          <p className="mt-2 text-sm text-neutral-600">Your account is required to access this page.</p>
+  const renderToastStack = () => (
+    <div className="fixed bottom-4 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 bg-[#380811] text-white text-xs rounded-xl shadow-2xl border border-[#D4AF37]/40 animate-in slide-in-from-bottom duration-200"
+        >
+          <span>{t.message}</span>
           <button
-            type="button"
-            onClick={() => setIsAuthModalOpen(true)}
-            className="mt-6 rounded-full bg-[#5B112B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#430C1F]"
+            onClick={() => removeToast(t.id)}
+            className="text-rose-300 hover:text-white p-0.5 cursor-pointer"
           >
-            Sign in or create an account
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
-      );
-    }
-    if (activePage === 'admin' && currentUser?.role !== 'admin') {
+      ))}
+    </div>
+  );
+
+  if (isAuthLoading && !currentUser && !isAdminLoginRoute) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F5] text-neutral-900 flex flex-col items-center justify-center gap-3 text-center px-4">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7A1438] border-t-transparent" />
+        <p className="text-sm text-neutral-500">Verifying your VYORA session…</p>
+        {renderToastStack()}
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen text-neutral-900">
+        {isAdminRoute || isAdminLoginRoute ? <AdminLoginPage /> : <CustomerAuthGate />}
+        {renderToastStack()}
+      </div>
+    );
+  }
+
+  const renderCurrentPage = () => {
+    if (activePage === 'admin' && currentUser.role !== 'admin') {
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
           <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Administrator access required</h1>
@@ -671,27 +724,27 @@ const MainLayout: React.FC = () => {
       );
     }
     if (
-      currentUser?.role === 'admin' &&
+      currentUser.role === 'admin' &&
       ['checkout', 'order_confirmation', 'order_tracking', 'my_orders', 'wishlist'].includes(activePage)
     ) {
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center space-y-4">
           <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Customer account required</h1>
           <p className="text-sm text-neutral-600">
-            You are currently signed in as an administrator. Switch to a customer account from your profile to shop, manage a wishlist, or place orders.
+            You are currently signed in as an administrator. Sign out and sign in with a customer account to shop, manage a wishlist, or place orders.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => setActivePage('admin')}
-              className="rounded-full bg-[#5B112B] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F]"
+              className="rounded-full bg-[#5B112B] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F] cursor-pointer"
             >
               Open Admin Console
             </button>
             <button
               type="button"
               onClick={() => setActivePage('profile')}
-              className="rounded-full border border-[#D8C7B8] bg-white px-6 py-2.5 text-xs font-semibold text-[#4A0E17] hover:bg-[#FAF7F5]"
+              className="rounded-full border border-[#D8C7B8] bg-white px-6 py-2.5 text-xs font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
             >
               View Profile &amp; Sign Out
             </button>
@@ -701,21 +754,8 @@ const MainLayout: React.FC = () => {
     }
     switch (activePage) {
       case 'home':
-        return <HomePageContent />;
       case 'login':
-        return (
-          <div className="mx-auto max-w-xl px-4 py-24 text-center">
-            <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Sign in to continue</h1>
-            <p className="mt-2 text-sm text-neutral-600">Your account is required to access this page.</p>
-            <button
-              type="button"
-              onClick={() => setIsAuthModalOpen(true)}
-              className="mt-6 rounded-full bg-[#5B112B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#430C1F]"
-            >
-              Sign in or create an account
-            </button>
-          </div>
-        );
+        return <HomePageContent />;
       case 'shop':
         return <ShopPage />;
       case 'search':
@@ -735,7 +775,7 @@ const MainLayout: React.FC = () => {
       case 'profile':
         return <UserProfilePage />;
       case 'admin':
-        return <AdminDashboard key={currentUser?.id || 'admin'} />;
+        return <AdminDashboard key={currentUser.id} />;
       case 'offers':
         return <OffersPage />;
       case 'about':
@@ -758,31 +798,30 @@ const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className={`min-h-screen flex flex-col text-neutral-900 ${isAdminPage ? 'bg-[#f8f4ef]' : 'bg-[#FAF7F5]'}`}>
-      {!isAdminPage && <AnnouncementBar />}
-      {!isAdminPage && <Header />}
+    <div className={`min-h-screen flex flex-col text-neutral-900 ${isAdminRoute ? 'bg-[#f8f4ef]' : 'bg-[#FAF7F5]'}`}>
+      {!isAdminRoute && <AnnouncementBar />}
+      {!isAdminRoute && <Header />}
 
       {/* Main Dynamic Viewport */}
-      {isAdminPage && currentUser?.role === 'admin' ? (
+      {isAdminRoute && currentUser.role === 'admin' ? (
         <div className="flex-1">
-          <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || ''}`} onReturnHome={() => setActivePage('home')}>
+          <PageErrorBoundary resetKey={`${activePage}:${currentUser.id}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
           </PageErrorBoundary>
         </div>
       ) : (
         <main className="flex-1">
-          <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || ''}`} onReturnHome={() => setActivePage('home')}>
+          <PageErrorBoundary resetKey={`${activePage}:${currentUser.id}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
           </PageErrorBoundary>
         </main>
       )}
 
       {/* Luxury Multi-Column Footer */}
-      {!isAdminPage && <Footer />}
+      {!isAdminRoute && <Footer />}
 
-      {/* Global Interactive Overlays */}
-      <AuthModal />
-      {!isAdminPage && (
+      {/* Authenticated Interactive Overlays */}
+      {!isAdminRoute && (
         <>
           <SearchModal />
           <CartDrawer />
@@ -793,22 +832,7 @@ const MainLayout: React.FC = () => {
       )}
 
       {/* Toast Notification Stack */}
-      <div className="fixed bottom-4 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 bg-[#380811] text-white text-xs rounded-xl shadow-2xl border border-[#D4AF37]/40 animate-in slide-in-from-bottom duration-200"
-          >
-            <span>{t.message}</span>
-            <button
-              onClick={() => removeToast(t.id)}
-              className="text-rose-300 hover:text-white p-0.5 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ))}
-      </div>
+      {renderToastStack()}
     </div>
   );
 };

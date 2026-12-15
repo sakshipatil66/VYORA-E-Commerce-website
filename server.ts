@@ -324,6 +324,7 @@ const resolveClientIp = (req: Request): string => {
 
 const credentialAuthCsrfExemptPaths = new Set([
   '/auth/login',
+  '/auth/admin/login',
   '/auth/signup',
   '/auth/admin-setup',
   '/auth/forgot-password',
@@ -1938,12 +1939,12 @@ const uploadNameFromRequest = (req: Request) => {
   catch { return fail(400, 'The uploaded filename is invalid'); }
 };
 
-app.get('/api/media/:id', asyncRoute(async (req, res) => {
+app.get('/api/media/:id', requireAuth, asyncRoute(async (req, res) => {
   const row = await database.get<{ mime_type: string; content: Uint8Array }>('SELECT mime_type, content FROM media_assets WHERE id = ?', req.params.id);
   if (!row) return res.status(404).json({ error: 'Image not found' });
   res.setHeader('Content-Type', row.mime_type);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+  res.setHeader('Cache-Control', 'private, max-age=300, must-revalidate');
   return res.status(200).send(Buffer.from(row.content));
 }));
 
@@ -2094,7 +2095,7 @@ const validBrandStory = (value: unknown): value is typeof emptyBrandStory => {
   });
 };
 
-app.get('/api/content/home-banners', asyncRoute(async (_req, res) => {
+app.get('/api/content/home-banners', requireAuth, asyncRoute(async (_req, res) => {
   const rows = await database.all<{ data_json: string }>(`SELECT data_json FROM home_banners ORDER BY position ASC, ${rowidCol()} ASC`);
   const now = Date.now();
   const banners = rows.map((row) => JSON.parse(row.data_json) as Record<string, unknown>)
@@ -2107,7 +2108,7 @@ app.get('/api/content/home-banners', asyncRoute(async (_req, res) => {
   res.json({ banners });
 }));
 
-app.get('/api/content/settings', asyncRoute(async (_req, res) => {
+app.get('/api/content/settings', requireAuth, asyncRoute(async (_req, res) => {
   const record = await readStoreCmsRecord();
   res.json({ content: record.published || defaultStoreCmsContent });
 }));
@@ -2229,7 +2230,7 @@ app.get('/api/admin/content/brand-story', ...authenticate(async (req, res) => {
   res.json(record);
 }));
 
-app.get('/api/content/brand-story', asyncRoute(async (_req, res) => {
+app.get('/api/content/brand-story', requireAuth, asyncRoute(async (_req, res) => {
   const row = await readCmsSettings('brand_story');
   if (!row) return res.json({ story: null });
   try {
@@ -2271,7 +2272,7 @@ app.put('/api/admin/content/brand-story', ...authenticate(async (req, res) => {
   res.json(nextRecord);
 }));
 
-app.post('/api/contact/inquiries', (req, res, next) => contactInquiryRateLimit(req, res, next), asyncRoute(async (req, res) => {
+app.post('/api/contact/inquiries', requireAuth, (req, res, next) => contactInquiryRateLimit(req, res, next), asyncRoute(async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
@@ -3095,7 +3096,7 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.get('/api/products', asyncRoute(async (_req, res) => {
+app.get('/api/products', requireAuth, asyncRoute(async (_req, res) => {
   const rows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE COALESCE(is_active, 1) = 1'
   );
@@ -3189,7 +3190,7 @@ const syncProductReviewAggregates = async (productId: string): Promise<void> => 
   await database.run('UPDATE products SET data_json = ? WHERE id = ?', JSON.stringify(parsed), productId);
 };
 
-app.get('/api/reviews', asyncRoute(async (req, res) => {
+app.get('/api/reviews', requireAuth, asyncRoute(async (req, res) => {
   const productId = typeof req.query.productId === 'string' ? req.query.productId.trim().slice(0, 100) : '';
   const rows = productId
     ? await database.all<ReviewDbRow>(
@@ -3212,7 +3213,7 @@ app.get('/api/reviews', asyncRoute(async (req, res) => {
   res.json({ reviews: rows.map(hydrateReviewRow) });
 }));
 
-app.post('/api/reviews', reviewSubmitRateLimit, asyncRoute(async (req, res) => {
+app.post('/api/reviews', requireAuth, reviewSubmitRateLimit, asyncRoute(async (req, res) => {
   const productId = typeof req.body.productId === 'string' ? req.body.productId.trim().slice(0, 100) : '';
   const userName = typeof req.body.userName === 'string' ? req.body.userName.trim().slice(0, 80) : '';
   const userCity = typeof req.body.userCity === 'string' && req.body.userCity.trim()
@@ -3233,7 +3234,7 @@ app.post('/api/reviews', reviewSubmitRateLimit, asyncRoute(async (req, res) => {
   );
   if (!prodRow) return fail(404, 'Product not found.');
 
-  const sessionUser = await getSessionUser(req);
+  const sessionUser = (req as AuthenticatedRequest).user || await getSessionUser(req);
   let verifiedPurchase = false;
   if (sessionUser) {
     const orderRows = await database.all<{ data_json: string }>(
@@ -3302,7 +3303,7 @@ app.post('/api/reviews', reviewSubmitRateLimit, asyncRoute(async (req, res) => {
   });
 }));
 
-app.post('/api/reviews/:reviewId/helpful', reviewHelpfulRateLimit, asyncRoute(async (req, res) => {
+app.post('/api/reviews/:reviewId/helpful', requireAuth, reviewHelpfulRateLimit, asyncRoute(async (req, res) => {
   const reviewId = String(req.params.reviewId || '').trim();
   if (!reviewId) return res.status(400).json({ error: 'Review ID is required.' });
   const now = new Date().toISOString();
@@ -3321,12 +3322,12 @@ app.post('/api/reviews/:reviewId/helpful', reviewHelpfulRateLimit, asyncRoute(as
   res.json({ reviewId, helpfulCount: Number(row.helpful_count) });
 }));
 
-app.get('/api/categories', asyncRoute(async (_req, res) => {
+app.get('/api/categories', requireAuth, asyncRoute(async (_req, res) => {
   const rows = await database.all(`SELECT id, label, description, image FROM categories ORDER BY ${rowidCol()}`);
   res.json({ categories: rows });
 }));
 
-app.get('/api/coupons', asyncRoute(async (_req, res) => {
+app.get('/api/coupons', requireAuth, asyncRoute(async (_req, res) => {
   const rows = await database.all<CouponDbRow>(
     `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
      FROM coupons ORDER BY created_at DESC, ${rowidCol()} ASC`
@@ -3338,7 +3339,7 @@ app.get('/api/coupons', asyncRoute(async (_req, res) => {
   res.json({ coupons: validOffers });
 }));
 
-app.post('/api/coupons/validate', couponValidateRateLimit, asyncRoute(async (req, res) => {
+app.post('/api/coupons/validate', requireAuth, couponValidateRateLimit, asyncRoute(async (req, res) => {
   try {
     const code = typeof req.body.code === 'string' ? req.body.code.trim().toUpperCase() : '';
     if (!code) fail(400, 'Enter a coupon code');
@@ -3361,7 +3362,7 @@ app.post('/api/coupons/validate', couponValidateRateLimit, asyncRoute(async (req
       });
     }
 
-    const sessionUser = await getSessionUser(req);
+    const sessionUser = (req as AuthenticatedRequest).user || await getSessionUser(req);
     const result = await evaluateCouponForCart(code, cartLines, sessionUser?.id);
     res.json({
       valid: true,
@@ -3375,7 +3376,7 @@ app.post('/api/coupons/validate', couponValidateRateLimit, asyncRoute(async (req
   }
 }));
 
-app.get('/api/payments/config', (_req, res) => {
+app.get('/api/payments/config', requireAuth, (_req, res) => {
   const { credentials, error } = getRazorpayCredentials();
   const simulationMode = credentials?.simulated
     ? 'internal_simulated_test'
@@ -4020,7 +4021,7 @@ app.post('/api/auth/admin-setup', authRateLimit, asyncRoute(async (req, res) => 
   res.status(201).json({ user: publicUser(setupUser!), sessionToken });
 }));
 
-app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
+const performPortalLogin = async (req: Request, res: Response, expectedPortal: 'customer' | 'admin') => {
   const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   if (!identity || !password || password.length > 1024) fail(400, 'Enter your email/phone and password');
@@ -4063,6 +4064,12 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
   if (Number(row.is_active ?? 1) === 0) {
     return fail(403, 'Your account has been deactivated. Please contact VYORA support for assistance.');
   }
+  if (expectedPortal === 'customer' && isAdminAccount) {
+    return fail(403, 'Administrator accounts must sign in through the Admin Portal at /admin/login.');
+  }
+  if (expectedPortal === 'admin' && !isAdminAccount) {
+    return fail(403, 'Administrator access is required. Please sign in at the customer portal.');
+  }
   await database.run('UPDATE users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), userId);
   if (isAdminAccount) {
     await database.run(
@@ -4080,7 +4087,15 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
   }
   const sessionToken = await issueSession(userId, req, res);
   const loggedInUser = await userById(userId);
-  res.json({ user: publicUser(loggedInUser!), sessionToken });
+  return res.json({ user: publicUser(loggedInUser!), sessionToken });
+};
+
+app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
+  await performPortalLogin(req, res, 'customer');
+}));
+
+app.post('/api/auth/admin/login', authRateLimit, asyncRoute(async (req, res) => {
+  await performPortalLogin(req, res, 'admin');
 }));
 
 app.get('/api/auth/me', ...authenticate((req, res) => res.json({ user: req.user })));
@@ -9983,8 +9998,17 @@ async function startServer() {
     const distPath = join(serverDirectory, 'dist');
     const indexHtmlPath = join(distPath, 'index.html');
     if (existsSync(indexHtmlPath)) {
-      app.use(express.static(distPath));
+      app.use(express.static(distPath, {
+        index: false,
+        maxAge: '7d',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        }
+      }));
       app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(indexHtmlPath);
       });
     } else {

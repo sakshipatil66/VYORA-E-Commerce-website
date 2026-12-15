@@ -96,9 +96,13 @@ export const HeroCarousel: React.FC = () => {
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [campaigns, setCampaigns] = useState<HomeBanner[]>([]);
-  const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
+  const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
 
   useEffect(() => {
+    if (!currentUser) {
+      setCampaigns([]);
+      return;
+    }
     let active = true;
     api.publicHomeBanners().then(({ banners }) => {
       if (active && banners.length) setCampaigns(banners);
@@ -106,7 +110,7 @@ export const HeroCarousel: React.FC = () => {
       // Keep the curated built-in slides available if the CMS service is unavailable.
     });
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.id]);
 
   const slides: Slide[] = campaigns.length
     ? campaigns.map((banner) => ({ ...banner, category: banner.category as CategoryId, secondaryCategory: banner.secondaryCategory as CategoryId }))

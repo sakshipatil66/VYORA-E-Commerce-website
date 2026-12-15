@@ -358,6 +358,8 @@ export const api = {
     request<{ user: User }>('/auth/admin-setup', json(data)),
   login: (identity: string, password: string) =>
     request<{ user: User }>('/auth/login', json({ identity, password })),
+  adminLogin: (identity: string, password: string) =>
+    request<{ user: User }>('/auth/admin/login', json({ identity, password })),
   signup: (name: string, email: string, phone: string, password: string) =>
     request<{ user: User }>('/auth/signup', json({ name, email, phone, password })),
   logout: async () => {

@@ -97,11 +97,33 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
       return { status: response.status, headers: response.headers, payload };
     };
 
-    // 1. Contact inquiries rate limit (5 / 15 min per IP)
+    // 0. Mandatory authentication rejects unauthenticated calls to contact, coupon, and catalog routes
+    assert.equal((await apiCall('/contact/inquiries', {
+      method: 'POST',
+      ip: '203.0.113.10',
+      body: { name: 'Unauth', email: 'unauth@vyora.invalid', subject: 'Test', message: 'Blocked unauthenticated' }
+    })).status, 401);
+    assert.equal((await apiCall('/coupons/validate', {
+      method: 'POST',
+      ip: '203.0.113.11',
+      body: { code: 'UNKNOWN_0', items: [] }
+    })).status, 401);
+    assert.equal((await apiCall('/products', { ip: '203.0.113.11' })).status, 401);
+
+    // 1. Contact inquiries rate limit (5 / 15 min per IP, authenticated)
+    const contactSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: '203.0.113.9',
+      body: { name: 'Contact QA', email: 'contact-qa@vyora.invalid', password: 'StrongPassword123!' }
+    });
+    assert.equal(contactSignup.status, 201);
+    const contactToken = contactSignup.payload.sessionToken;
+
     const contactIp = '203.0.113.10';
     for (let i = 1; i <= 5; i += 1) {
       const res = await apiCall('/contact/inquiries', {
         method: 'POST',
+        token: contactToken,
         ip: contactIp,
         body: {
           name: 'QA Shopper',
@@ -116,6 +138,7 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
     }
     const contactBlocked = await apiCall('/contact/inquiries', {
       method: 'POST',
+      token: contactToken,
       ip: contactIp,
       body: {
         name: 'QA Shopper',
@@ -127,25 +150,35 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
     assert.equal(contactBlocked.status, 429);
     assert.ok(Number(contactBlocked.headers.get('retry-after')) >= 1, '429 response must include Retry-After');
 
-    // 2. Coupon validation rate limits: anonymous (IP-keyed) vs authenticated (user-keyed)
+    // 2. Coupon validation rate limits: per-user buckets across authenticated customers on the same IP
     const sharedCouponIp = '203.0.113.11';
+    const couponSignup1 = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: '203.0.113.12',
+      body: { name: 'Coupon User 1', email: 'coupon-user-1@vyora.invalid', password: 'StrongPassword123!' }
+    });
+    assert.equal(couponSignup1.status, 201);
+    const couponToken1 = couponSignup1.payload.sessionToken;
+
     for (let i = 1; i <= 25; i += 1) {
       const res = await apiCall('/coupons/validate', {
         method: 'POST',
+        token: couponToken1,
         ip: sharedCouponIp,
         body: { code: `UNKNOWN_${i}`, items: [] }
       });
-      assert.notEqual(res.status, 429, `Anonymous coupon check #${i} should not be throttled`);
+      assert.notEqual(res.status, 429, `Coupon check #${i} should not be throttled`);
     }
-    const anonCouponBlocked = await apiCall('/coupons/validate', {
+    const coupon1Blocked = await apiCall('/coupons/validate', {
       method: 'POST',
+      token: couponToken1,
       ip: sharedCouponIp,
       body: { code: 'UNKNOWN_26', items: [] }
     });
-    assert.equal(anonCouponBlocked.status, 429);
-    assert.ok(Number(anonCouponBlocked.headers.get('retry-after')) >= 1);
+    assert.equal(coupon1Blocked.status, 429);
+    assert.ok(Number(coupon1Blocked.headers.get('retry-after')) >= 1);
 
-    // Authenticated customer on the same IP gets an independent user bucket
+    // Second authenticated customer on the same IP gets an independent user bucket
     const couponSignup = await apiCall('/auth/signup', {
       method: 'POST',
       ip: '203.0.113.12',
@@ -270,7 +303,7 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
     const cookieHeader = sessionPairMatch[0];
 
     // 5b. Cookie-authenticated same-origin POST passes CSRF check using forwarded Origin + derived X-Forwarded-Host
-    const catalogRes = await apiCall('/products');
+    const catalogRes = await apiCall('/products', { token: couponToken });
     const activeProduct = catalogRes.payload.find((product) => product.isActive && product.stockQuantity > 0);
     assert.ok(activeProduct);
 
@@ -314,6 +347,8 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
           method: 'POST',
           headers: {
             'content-type': 'application/json',
+            cookie: cookieHeader,
+            origin: proxySiteOrigin,
             'x-forwarded-for': `192.0.2.${i}`,
             'x-real-ip': `192.0.2.${i}`
           },
@@ -333,6 +368,8 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          cookie: cookieHeader,
+          origin: proxySiteOrigin,
           'x-forwarded-for': '192.0.2.250',
           'x-real-ip': '192.0.2.250'
         },
@@ -427,7 +464,18 @@ test('RAZORPAY_MODE guards and production DATABASE_PATH fail-closed startup chec
     }
   });
   try {
-    const res = await fetch(`${testModeServer.baseUrl}/payments/config`);
+    assert.equal((await fetch(`${testModeServer.baseUrl}/payments/config`)).status, 401);
+    const signupRes = await fetch(`${testModeServer.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Rzp Test Guard', email: 'rzp-test-guard@vyora.invalid', password: 'StrongPassword#2026' })
+    });
+    assert.equal(signupRes.status, 201);
+    const { sessionToken } = await signupRes.json();
+
+    const res = await fetch(`${testModeServer.baseUrl}/payments/config`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
     assert.equal(res.status, 200);
     const payload = await res.json();
     assert.equal(payload.configured, false);
@@ -451,7 +499,17 @@ test('RAZORPAY_MODE guards and production DATABASE_PATH fail-closed startup chec
     }
   });
   try {
-    const res = await fetch(`${liveModeServer.baseUrl}/payments/config`);
+    const signupRes = await fetch(`${liveModeServer.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Rzp Live Guard', email: 'rzp-live-guard@vyora.invalid', password: 'StrongPassword#2026' })
+    });
+    assert.equal(signupRes.status, 201);
+    const { sessionToken } = await signupRes.json();
+
+    const res = await fetch(`${liveModeServer.baseUrl}/payments/config`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
     assert.equal(res.status, 200);
     const payload = await res.json();
     assert.equal(payload.configured, false);
@@ -536,10 +594,40 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
     );
     assert.equal(evilOriginViaProxy.status, 403);
 
-    const allowedGetViaProxy = await netlifyApiHandler(
+    const signupViaProxy = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/auth/signup`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: allowedSiteOrigin
+        },
+        body: JSON.stringify({
+          name: 'Proxy Customer',
+          email: 'proxy-customer@vyora.invalid',
+          password: 'StrongPassword#2026'
+        })
+      }),
+      { ip: '198.51.100.88' }
+    );
+    assert.equal(signupViaProxy.status, 201);
+    const proxySession = await signupViaProxy.json();
+
+    const unauthGetViaProxy = await netlifyApiHandler(
       new Request(`${allowedSiteOrigin}/api/products`, {
         method: 'GET',
         headers: { origin: allowedSiteOrigin }
+      }),
+      { ip: '198.51.100.88' }
+    );
+    assert.equal(unauthGetViaProxy.status, 401);
+
+    const allowedGetViaProxy = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/products`, {
+        method: 'GET',
+        headers: {
+          origin: allowedSiteOrigin,
+          authorization: `Bearer ${proxySession.sessionToken}`
+        }
       }),
       { ip: '198.51.100.88' }
     );
@@ -553,6 +641,7 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
           method: 'POST',
           headers: {
             'content-type': 'application/json',
+            authorization: `Bearer ${proxySession.sessionToken}`,
             origin: allowedSiteOrigin,
             referer: `${allowedSiteOrigin}/contact`,
             'x-vyora-proxy-secret': 'spoofed',
@@ -575,6 +664,7 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          authorization: `Bearer ${proxySession.sessionToken}`,
           origin: allowedSiteOrigin,
           'x-forwarded-for': '203.0.113.200'
         },
@@ -595,6 +685,7 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          authorization: `Bearer ${proxySession.sessionToken}`,
           origin: allowedSiteOrigin
         },
         body: JSON.stringify({
@@ -634,12 +725,7 @@ test('Production mode fails closed for simulated payments, missing Razorpay live
   });
 
   try {
-    const payCfgRes = await fetch(`${server.baseUrl}/payments/config`);
-    assert.equal(payCfgRes.status, 200);
-    const payCfg = await payCfgRes.json();
-    assert.equal(payCfg.configured, false);
-    assert.equal(payCfg.simulated, false);
-    assert.match(payCfg.error, /RAZORPAY_MODE is not set to "live"/i);
+    assert.equal((await fetch(`${server.baseUrl}/payments/config`)).status, 401);
 
     const signupRes = await fetch(`${server.baseUrl}/auth/signup`, {
       method: 'POST',
@@ -654,7 +740,18 @@ test('Production mode fails closed for simulated payments, missing Razorpay live
     const { sessionToken } = await signupRes.json();
     assert.ok(sessionToken);
 
-    const products = await fetch(`${server.baseUrl}/products`).then((r) => r.json());
+    const payCfgRes = await fetch(`${server.baseUrl}/payments/config`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
+    assert.equal(payCfgRes.status, 200);
+    const payCfg = await payCfgRes.json();
+    assert.equal(payCfg.configured, false);
+    assert.equal(payCfg.simulated, false);
+    assert.match(payCfg.error, /RAZORPAY_MODE is not set to "live"/i);
+
+    const products = await fetch(`${server.baseUrl}/products`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    }).then((r) => r.json());
     const inStockProduct = (Array.isArray(products) ? products : products.products).find((p) => p.inStock && p.stockQuantity >= 2);
     assert.ok(inStockProduct);
 
@@ -995,7 +1092,9 @@ test('Stale vyora_session cookies do not block credential-authentication routes 
     const resetCookiePair = (resetRes.headers.get('set-cookie') || '').match(/vyora_session=[^;]+/)?.[0] || loginCookiePair;
 
     // 6. Authenticated state-changing routes remain strictly CSRF-protected when using cookie auth
-    const products = await fetch(`${server.baseUrl}/products`).then((r) => r.json());
+    const products = await fetch(`${server.baseUrl}/products`, {
+      headers: { Cookie: resetCookiePair }
+    }).then((r) => r.json());
     const activeProduct = products.find((p) => p.inStock && p.stockQuantity > 0);
     assert.ok(activeProduct);
 
@@ -1077,15 +1176,6 @@ test('Production mode allows Razorpay Test Mode credentials without enabling sim
   });
 
   try {
-    const payCfgRes = await fetch(`${server.baseUrl}/payments/config`);
-    assert.equal(payCfgRes.status, 200);
-    const payCfg = await payCfgRes.json();
-    assert.equal(payCfg.configured, true);
-    assert.equal(payCfg.mode, 'test');
-    assert.equal(payCfg.simulated, false);
-    assert.equal(payCfg.simulationMode, 'gateway');
-    assert.equal(payCfg.keyId, 'rzp_test_DummyProdTestKey123');
-
     const signupRes = await fetch(`${server.baseUrl}/auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1097,6 +1187,17 @@ test('Production mode allows Razorpay Test Mode credentials without enabling sim
     });
     assert.equal(signupRes.status, 201);
     const { sessionToken } = await signupRes.json();
+
+    const payCfgRes = await fetch(`${server.baseUrl}/payments/config`, {
+      headers: { Authorization: `Bearer ${sessionToken}` }
+    });
+    assert.equal(payCfgRes.status, 200);
+    const payCfg = await payCfgRes.json();
+    assert.equal(payCfg.configured, true);
+    assert.equal(payCfg.mode, 'test');
+    assert.equal(payCfg.simulated, false);
+    assert.equal(payCfg.simulationMode, 'gateway');
+    assert.equal(payCfg.keyId, 'rzp_test_DummyProdTestKey123');
 
     // Simulated payments remain strictly blocked in production even when RAZORPAY_MODE=test
     const simComplete = await fetch(`${server.baseUrl}/payments/simulated/complete`, {
@@ -1205,9 +1306,18 @@ test('Netlify proxy forwards x-upload-filename for admin media uploads and prese
     assert.equal(uploaded.asset.originalName, 'silk-swatch.png');
     assert.equal(uploaded.asset.mimeType, 'image/png');
 
-    // 4. Fetching uploaded media through Netlify proxy returns image bytes and security headers
-    const fetchMediaRes = await netlifyApiHandler(
+    // 4. Fetching uploaded media through Netlify proxy requires authentication, then returns image bytes and security headers
+    const unauthMediaRes = await netlifyApiHandler(
       new Request(`${siteOrigin}${uploaded.asset.url}`, { method: 'GET' }),
+      { ip: '198.51.100.55' }
+    );
+    assert.equal(unauthMediaRes.status, 401);
+
+    const fetchMediaRes = await netlifyApiHandler(
+      new Request(`${siteOrigin}${uploaded.asset.url}`, {
+        method: 'GET',
+        headers: { cookie: cookiePair }
+      }),
       { ip: '198.51.100.55' }
     );
     assert.equal(fetchMediaRes.status, 200);
@@ -1304,8 +1414,15 @@ test('Per-account login lockout blocks brute-force attempts across rotating IPs 
     });
     assert.equal(duplicatePhoneUpdate.status, 409);
 
-    // 2. Strict Admin vs Customer separation on shopping/checkout/returns routes
-    const adminLogin = await apiCall('/auth/login', {
+    // 2. Strict Admin vs Customer separation on login portals and shopping/checkout/returns routes
+    const adminBlockedOnCustomerLogin = await apiCall('/auth/login', {
+      method: 'POST',
+      ip: '198.51.100.222',
+      body: { identity: 'demo.admin@vyora.local', password: process.env.VYORA_QA_ADMIN_PASSWORD || 'VyoraDemo@2026' }
+    });
+    assert.equal(adminBlockedOnCustomerLogin.status, 403);
+
+    const adminLogin = await apiCall('/auth/admin/login', {
       method: 'POST',
       ip: '198.51.100.222',
       body: { identity: 'demo.admin@vyora.local', password: process.env.VYORA_QA_ADMIN_PASSWORD || 'VyoraDemo@2026' }

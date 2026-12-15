@@ -111,13 +111,20 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       return { status: response.status, payload };
     };
 
-    // Log in as seeded isolated Super Admin
-    const superLogin = await apiCall('/auth/login', {
+    // Log in as seeded isolated Super Admin via dedicated /auth/admin/login route
+    const superLogin = await apiCall('/auth/admin/login', {
       method: 'POST',
       body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' }
     });
     assert.equal(superLogin.status, 200);
     const superToken = superLogin.payload.sessionToken;
+
+    // Admin credentials must be rejected on customer /auth/login route (403)
+    const adminOnCustLogin = await apiCall('/auth/login', {
+      method: 'POST',
+      body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' }
+    });
+    assert.equal(adminOnCustLogin.status, 403);
 
     // Create sample Admin, Staff (analyst & order_manager), and Customer accounts in isolated DB
     const sampleAdminRes = await apiCall('/admin/staff', {
@@ -167,7 +174,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     });
     assert.equal(emptyPatch.status, 400);
 
-    // Sign up isolated Customer
+    // Sign up isolated Customer & confirm Customer cannot log in on /auth/admin/login (403)
     const customerSignup = await apiCall('/auth/signup', {
       method: 'POST',
       body: {
@@ -179,8 +186,14 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     assert.equal(customerSignup.status, 201);
     const customerToken = customerSignup.payload.sessionToken;
 
+    const custOnAdminLogin = await apiCall('/auth/admin/login', {
+      method: 'POST',
+      body: { identity: 'sample.customer.qa@vyora.invalid', password: 'CustomerPass#2026' }
+    });
+    assert.equal(custOnAdminLogin.status, 403);
+
     // Verify API-level RBAC boundaries: admin and super_admin share all 23 permissions
-    const adminLoginRes = await apiCall('/auth/login', {
+    const adminLoginRes = await apiCall('/auth/admin/login', {
       method: 'POST',
       body: { identity: 'sample.admin.qa@vyora.invalid', password: 'SampleAdmin#2026' }
     });
@@ -194,7 +207,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     assert.equal((await apiCall('/admin/settings', { token: adminLoginRes.payload.sessionToken })).status, 200);
     assert.equal((await apiCall('/admin/analytics?range=30d&granularity=daily', { token: adminLoginRes.payload.sessionToken })).status, 200);
 
-    const analystLoginRes = await apiCall('/auth/login', {
+    const analystLoginRes = await apiCall('/auth/admin/login', {
       method: 'POST',
       body: { identity: 'sample.analyst.qa@vyora.invalid', password: 'SampleStaff#2026' }
     });
@@ -205,8 +218,8 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     assert.equal((await apiCall('/admin/summary', { token: customerToken })).status, 403);
     assert.equal((await apiCall('/admin/staff', { token: customerToken })).status, 403);
 
-    // Helper to sign in via the real UI AuthModal and verify rendered DOM state
-    const signInViaUi = async (page, email, password, { startPath = '/', preClickWishlistThenClose = false } = {}) => {
+    // Helper to sign in via dedicated /admin/login portal or / customer portal
+    const signInAdminViaUi = async (page, email, password, { startPath = '/admin/login' } = {}) => {
       const apiFailures = [];
       page.on('response', (res) => {
         if (res.url().includes('/api/') && res.status() >= 400 && !res.url().includes('/api/auth/me')) {
@@ -215,37 +228,39 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       });
 
       await page.goto(`${server.origin}${startPath}`, { waitUntil: 'networkidle' });
-
-      if (preClickWishlistThenClose) {
-        await page.locator('button[aria-label="Saved wishlist"]').click();
-        await page.waitForSelector('button[aria-label="Close sign in"]', { timeout: 5000 });
-        await page.locator('button[aria-label="Close sign in"]').click();
-        await page.waitForTimeout(150);
-      }
-
-      const authDialog = page.locator('[role="dialog"][aria-labelledby="auth-title"]');
-      const modalAlreadyOpen = await authDialog.isVisible().catch(() => false);
-      if (!modalAlreadyOpen) {
-        const signInBtn = page.locator('button:has-text("Sign In")').first();
-        if (await signInBtn.isVisible().catch(() => false)) {
-          await signInBtn.click();
-        }
-      }
-      await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 5000 });
-      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', email);
-      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
-      await page.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 6000 });
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', email);
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
+      await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
       await page.waitForTimeout(1200);
 
       return { apiFailures };
     };
 
-    // 1. Super Admin login (including stale authReturnPage guard) -> Complete Super Admin Dashboard visible
+    const signInCustomerViaUi = async (page, email, password, { startPath = '/' } = {}) => {
+      const apiFailures = [];
+      page.on('response', (res) => {
+        if (res.url().includes('/api/') && res.status() >= 400 && !res.url().includes('/api/auth/me')) {
+          apiFailures.push(`${res.status()} ${new URL(res.url()).pathname}`);
+        }
+      });
+
+      await page.goto(`${server.origin}${startPath}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', { timeout: 6000 });
+      await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', email);
+      await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="current-password"]', password);
+      await page.click('section[aria-labelledby="customer-auth-title"] button[type="submit"]');
+      await page.waitForTimeout(1200);
+
+      return { apiFailures };
+    };
+
+    // 1. Super Admin login via /admin -> redirects to /admin/login -> opens Complete Super Admin Dashboard
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
-      const { apiFailures } = await signInViaUi(page, 'demo.admin@vyora.local', 'VyoraDemo@2026', {
-        preClickWishlistThenClose: true
+      const { apiFailures } = await signInAdminViaUi(page, 'demo.admin@vyora.local', 'VyoraDemo@2026', {
+        startPath: '/admin'
       });
       assert.deepEqual(apiFailures, [], `Super Admin login should have no failing API requests: ${apiFailures.join(', ')}`);
       assert.equal(new URL(page.url()).pathname, '/admin');
@@ -267,7 +282,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
-      const { apiFailures } = await signInViaUi(page, 'direct.super.qa@vyora.invalid', 'VyoraDemo@2026');
+      const { apiFailures } = await signInAdminViaUi(page, 'direct.super.qa@vyora.invalid', 'VyoraDemo@2026');
       assert.deepEqual(apiFailures, []);
       assert.equal(new URL(page.url()).pathname, '/admin');
       await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
@@ -281,7 +296,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       const pass = adminEmail.startsWith('legacy.') ? 'VyoraDemo@2026' : 'SampleAdmin#2026';
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
-      const { apiFailures } = await signInViaUi(page, adminEmail, pass);
+      const { apiFailures } = await signInAdminViaUi(page, adminEmail, pass);
       assert.deepEqual(apiFailures, [], `Admin (${adminEmail}) login should not emit 403/500 errors`);
       assert.equal(new URL(page.url()).pathname, '/admin');
       await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
@@ -299,7 +314,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
-      const { apiFailures } = await signInViaUi(page, 'sample.analyst.qa@vyora.invalid', 'SampleStaff#2026');
+      const { apiFailures } = await signInAdminViaUi(page, 'sample.analyst.qa@vyora.invalid', 'SampleStaff#2026');
       assert.deepEqual(apiFailures, [], `Analyst login must not trigger 403 /api/orders error: ${apiFailures.join(', ')}`);
       assert.equal(new URL(page.url()).pathname, '/admin');
       await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
@@ -313,23 +328,46 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       await ctx.close();
     }
 
-    // 4. Customer login -> Customer Dashboard visible, Admin Dashboard blocked
+    // 4. Customer login via CustomerAuthGate -> Storefront visible, AdminDashboard & /admin/login strictly blocked
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
-      await signInViaUi(page, 'sample.customer.qa@vyora.invalid', 'CustomerPass#2026', {
-        startPath: '/admin'
+      await signInCustomerViaUi(page, 'sample.customer.qa@vyora.invalid', 'CustomerPass#2026', {
+        startPath: '/'
       });
+      await page.locator('header button[aria-label="My account profile"]').waitFor({ timeout: 8000 });
+
+      // Logged-in customer attempting to open /admin or /admin/login is blocked and redirected to /
+      await page.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(500);
       assert.equal(await page.locator('.vyora-admin-shell').isVisible().catch(() => false), false, 'Customer must never see AdminDashboard');
-      assert.notEqual(new URL(page.url()).pathname, '/admin');
+      assert.equal(new URL(page.url()).pathname, '/');
       const toasts = await page.locator('.fixed.bottom-4 span').allTextContents();
       assert.ok(toasts.some((text) => text.includes('Administrator access is required')), 'Customer visiting /admin must see access warning');
-      // Customer Dashboard (Profile page) visibly renders
+
+      await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(400);
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible().catch(() => false), false);
+      assert.equal(new URL(page.url()).pathname, '/');
+
+      // Customer Dashboard (Profile page) visibly renders without any Admin Dashboard button
       await page.locator('header button[aria-label="My account profile"]').click();
       await page.waitForSelector('h1:has-text("Sample Customer")', { timeout: 5000 });
       assert.equal(await page.locator('h1:has-text("Sample Customer")').isVisible(), true);
       assert.equal(await page.locator('button:has-text("Open Admin Dashboard")').count(), 0);
+
+      // Customer credentials entered on /admin/login must be rejected with 403
+      await page.locator('header button[aria-label="My account profile"]').click();
+      await page.getByRole('button', { name: 'Sign Out' }).click();
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
+      await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 6000 });
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', 'sample.customer.qa@vyora.invalid');
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'CustomerPass#2026');
+      await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
+      await page.waitForSelector('section[aria-labelledby="auth-title"] [role="alert"]', { timeout: 5000 });
+      assert.equal(await page.locator('.vyora-admin-shell').isVisible().catch(() => false), false);
+
       await ctx.close();
     }
 
@@ -349,14 +387,11 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
         }, { times: 1 });
       });
 
-      await page.goto(`${server.origin}/`, { waitUntil: 'domcontentloaded' });
-      const signInBtn = page.locator('button:has-text("Sign In")').first();
-      await signInBtn.waitFor({ timeout: 8000 });
-      await signInBtn.click();
-      await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 8000 });
-      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', 'demo.admin@vyora.local');
-      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'VyoraDemo@2026');
-      await page.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await page.goto(`${server.origin}/admin/login`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 8000 });
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', 'demo.admin@vyora.local');
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'VyoraDemo@2026');
+      await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
       await page.waitForSelector('.vyora-admin-shell', { timeout: 8000 });
       releaseDelayedMe?.();
       await Promise.race([meIntercepted, delay(1500)]);
@@ -383,10 +418,10 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
           const page = await ctx.newPage();
           await page.goto(`http://localhost:${hostPort}/`, { waitUntil: 'networkidle' });
           const frame = page.frameLocator('#app');
-          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]').waitFor({ timeout: 8000 });
-          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]').fill(email);
-          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]').fill(pass);
-          await frame.locator('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]').click();
+          await frame.locator('section[aria-labelledby="auth-title"] input[autocomplete="username"]').waitFor({ timeout: 8000 });
+          await frame.locator('section[aria-labelledby="auth-title"] input[autocomplete="username"]').fill(email);
+          await frame.locator('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]').fill(pass);
+          await frame.locator('section[aria-labelledby="auth-title"] button[type="submit"]').click();
           await frame.locator('.vyora-admin-shell').waitFor({ timeout: 8000 });
           assert.equal(await frame.locator('.vyora-admin-shell').isVisible(), true);
           // Reload the embedded iframe directly at /admin without cookies
@@ -402,11 +437,11 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       }
     }
 
-    // 7. Mobile viewport & direct /admin navigation after storefront login
+    // 7. Mobile viewport & direct /admin navigation after /admin/login
     {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const page = await ctx.newPage();
-      await signInViaUi(page, 'sample.admin.qa@vyora.invalid', 'SampleAdmin#2026', { startPath: '/' });
+      await signInAdminViaUi(page, 'sample.admin.qa@vyora.invalid', 'SampleAdmin#2026', { startPath: '/admin/login' });
       await page.waitForSelector('.vyora-admin-shell', { timeout: 8000 });
       await page.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
       await page.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });

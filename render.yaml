@@ -30,9 +30,9 @@ services:
       - key: ADMIN_SETUP_TOKEN
         sync: false
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://vyora-api-b2xc.onrender.com
       - key: APP_URL
-        sync: false
+        value: https://vyora-api-b2xc.onrender.com
       - key: VYORA_PROXY_SECRET
         sync: false
       - key: RAZORPAY_MODE

@@ -6,15 +6,19 @@ import { useCmsContent } from '../../hooks/useCmsContent';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 
 export const AboutPage: React.FC = () => {
-  const { setActivePage, setSelectedCategory } = useStore();
+  const { setActivePage, setSelectedCategory, currentUser } = useStore();
   const cmsContent = useCmsContent();
   const [brandStory, setBrandStory] = useState<BrandStoryContent | null>(null);
 
   useEffect(() => {
+    if (!currentUser) {
+      setBrandStory(null);
+      return;
+    }
     let active = true;
     api.publicBrandStory().then(({ story }) => { if (active) setBrandStory(story); }).catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.id]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">

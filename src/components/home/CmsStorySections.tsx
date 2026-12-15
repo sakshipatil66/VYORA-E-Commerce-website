@@ -6,15 +6,19 @@ import { CategoryId } from '../../types';
 
 export const CmsStorySections: React.FC = () => {
   const [sections, setSections] = useState<StorefrontStorySection[]>([]);
-  const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
+  const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
 
   useEffect(() => {
+    if (!currentUser) {
+      setSections([]);
+      return;
+    }
     let active = true;
     api.cmsContent().then(({ content }) => {
       if (active) setSections((content.storySections || []).filter((section) => section.active));
     }).catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.id]);
 
   const visitCategory = (category: string) => {
     setSelectedCategory(category as CategoryId);

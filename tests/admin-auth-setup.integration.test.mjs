@@ -134,7 +134,7 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     });
     assert.equal(weakSetup.status, 400);
 
-    // 2. UI flow on /admin opens Initialize Super Admin, creates Super Admin, and opens Admin Dashboard
+    // 2. UI flow on /admin redirects to /admin/login, opens Initialize Super Admin, creates Super Admin, and opens /admin
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     const unexpectedApiFailures = [];
@@ -145,8 +145,9 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     });
 
     await page.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 6000 });
+    await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
     await page.waitForSelector('h2#auth-title:has-text("Initialize Super Admin")', { timeout: 6000 });
+    assert.equal(new URL(page.url()).pathname, '/admin/login');
 
     const pageErrors = [];
     const seenApiCalls = [];
@@ -157,17 +158,17 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
       }
     });
 
-    const dialog = page.locator('[role="dialog"][aria-labelledby="auth-title"]');
-    await dialog.locator('input[autocomplete="name"]').fill('Vyora Store Owner');
-    await dialog.locator('input[type="email"]').fill(ownerEmail);
-    await dialog.locator('input[placeholder="At least 10 characters"]').fill(ownerPassword);
-    await dialog.locator('input[placeholder="Re-enter your Super Admin password"]').fill('MismatchPass1');
-    await dialog.locator('button[type="submit"]').click();
-    await dialog.locator('[role="alert"]').waitFor({ timeout: 4000 });
-    assert.match(await dialog.locator('[role="alert"]').textContent(), /do not match/i);
+    const portal = page.locator('section[aria-labelledby="auth-title"]');
+    await portal.locator('input[autocomplete="name"]').fill('Vyora Store Owner');
+    await portal.locator('input[type="email"]').fill(ownerEmail);
+    await portal.locator('input[placeholder="At least 10 characters"]').fill(ownerPassword);
+    await portal.locator('input[placeholder="Re-enter your Super Admin password"]').fill('MismatchPass1');
+    await portal.locator('button[type="submit"]').click();
+    await portal.locator('[role="alert"]').waitFor({ timeout: 4000 });
+    assert.match(await portal.locator('[role="alert"]').textContent(), /do not match/i);
 
-    await dialog.locator('input[placeholder="Re-enter your Super Admin password"]').fill(ownerPassword);
-    await dialog.locator('button[type="submit"]').click();
+    await portal.locator('input[placeholder="Re-enter your Super Admin password"]').fill(ownerPassword);
+    await portal.locator('button[type="submit"]').click();
 
     try {
       await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 15000 });
@@ -207,14 +208,19 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     });
     assert.equal(secondSetup.status, 409);
 
-    // 4. Logout works and invalidates session
-    await page.locator('.vyora-admin-shell button:has-text("Sign Out"), .vyora-admin-shell button:has-text("Log Out")').first().click().catch(async () => {
-      await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
-    });
-    await page.waitForTimeout(300);
+    // 4. Logout from AdminDashboard redirects back to /admin/login and invalidates session
+    await page.locator('.vyora-admin-shell button[aria-label="Sign out"]').click();
+    await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
+    assert.equal(new URL(page.url()).pathname, '/admin/login');
 
-    // Sign out explicitly via API with a logged-in token and confirm invalidation
-    const loginRes = await apiCall(server.baseUrl, '/auth/login', {
+    // Verify separate portal routes: Admin blocked on /auth/login (403), allowed on /auth/admin/login (200)
+    const adminOnCustomerRoute = await apiCall(server.baseUrl, '/auth/login', {
+      method: 'POST',
+      body: { identity: ownerEmail, password: ownerPassword }
+    });
+    assert.equal(adminOnCustomerRoute.status, 403);
+
+    const loginRes = await apiCall(server.baseUrl, '/auth/admin/login', {
       method: 'POST',
       body: { identity: ownerEmail, password: ownerPassword }
     });
@@ -233,8 +239,20 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     assert.equal((await apiCall(server.baseUrl, '/auth/me', { token: adminToken })).status, 401);
     assert.equal((await apiCall(server.baseUrl, '/admin/staff', { token: adminToken })).status, 401);
 
-    // 5. Wrong password is rejected in UI and API; valid password logs back into /admin
-    const badLogin = await apiCall(server.baseUrl, '/auth/login', {
+    // Customer cannot log in via /auth/admin/login (403)
+    const custSignup = await apiCall(server.baseUrl, '/auth/signup', {
+      method: 'POST',
+      body: { name: 'Portal Check Customer', email: 'portal.cust@vyora.invalid', password: 'CustomerPass#2026' }
+    });
+    assert.equal(custSignup.status, 201);
+    const custOnAdminRoute = await apiCall(server.baseUrl, '/auth/admin/login', {
+      method: 'POST',
+      body: { identity: 'portal.cust@vyora.invalid', password: 'CustomerPass#2026' }
+    });
+    assert.equal(custOnAdminRoute.status, 403);
+
+    // 5. Wrong password is rejected in UI and API; valid password on /admin/login opens /admin
+    const badLogin = await apiCall(server.baseUrl, '/auth/admin/login', {
       method: 'POST',
       body: { identity: ownerEmail, password: 'WrongPassword#2026' }
     });
@@ -243,17 +261,19 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     const freshCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const loginPage = await freshCtx.newPage();
     await loginPage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
-    await loginPage.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 6000 });
-    assert.equal(await loginPage.locator('button:has-text("Initialize Super Admin")').count(), 0);
+    await loginPage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
+    assert.equal(new URL(loginPage.url()).pathname, '/admin/login');
+    assert.equal(await loginPage.locator('h2#auth-title:has-text("Initialize Super Admin")').count(), 0);
+    assert.equal(await loginPage.locator('h2#auth-title:has-text("Administrator Sign In")').count(), 1);
 
-    await loginPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', ownerEmail);
-    await loginPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'WrongPassword#2026');
-    await loginPage.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
-    await loginPage.waitForSelector('[role="dialog"] [role="alert"]', { timeout: 5000 });
-    assert.match(await loginPage.locator('[role="dialog"] [role="alert"]').textContent(), /incorrect/i);
+    await loginPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', ownerEmail);
+    await loginPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'WrongPassword#2026');
+    await loginPage.click('section[aria-labelledby="auth-title"] button[type="submit"]');
+    await loginPage.waitForSelector('section[aria-labelledby="auth-title"] [role="alert"]', { timeout: 5000 });
+    assert.match(await loginPage.locator('section[aria-labelledby="auth-title"] [role="alert"]').textContent(), /incorrect/i);
 
-    await loginPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', ownerPassword);
-    await loginPage.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+    await loginPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', ownerPassword);
+    await loginPage.click('section[aria-labelledby="auth-title"] button[type="submit"]');
     await loginPage.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
     assert.equal(new URL(loginPage.url()).pathname, '/admin');
 
@@ -282,6 +302,9 @@ test('ADMIN_SETUP_TOKEN, ADMIN_EMAIL restriction, and password-verified existing
       restrictedToConfiguredEmail: true
     });
 
+    // Unauthenticated catalog reads must return 401
+    assert.equal((await apiCall(server.baseUrl, '/products')).status, 401);
+
     // Create an existing customer record and check products count before promotion
     const existingPassword = 'CustomerExisting#2026';
     const customerSignup = await apiCall(server.baseUrl, '/auth/signup', {
@@ -296,7 +319,7 @@ test('ADMIN_SETUP_TOKEN, ADMIN_EMAIL restriction, and password-verified existing
     assert.equal(customerSignup.status, 201);
     assert.equal(customerSignup.payload.user.role, 'customer');
 
-    const productsBefore = await apiCall(server.baseUrl, '/products');
+    const productsBefore = await apiCall(server.baseUrl, '/products', { token: customerSignup.payload.sessionToken });
     assert.equal(productsBefore.status, 200);
     const productCountBefore = productsBefore.payload.length;
 
@@ -351,7 +374,8 @@ test('ADMIN_SETUP_TOKEN, ADMIN_EMAIL restriction, and password-verified existing
     assert.equal(promoted.payload.user.role, 'admin');
     assert.equal(promoted.payload.user.staffRole, 'super_admin');
 
-    const productsAfter = await apiCall(server.baseUrl, '/products');
+    const productsAfter = await apiCall(server.baseUrl, '/products', { token: promoted.payload.sessionToken });
+    assert.equal(productsAfter.status, 200);
     assert.equal(productsAfter.payload.length, productCountBefore);
   } finally {
     await server.stop();

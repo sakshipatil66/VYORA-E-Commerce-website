@@ -166,7 +166,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     const customerToken = await signup('QA Customer', 'qa-customer@vyora.invalid', '9876543210');
     const otherCustomerToken = await signup('Other Customer', 'qa-other@vyora.invalid');
     const onlineCustomerToken = await signup('Online QA Customer', 'qa-online@vyora.invalid', '9876543211');
-    const demoLogin = await call('/auth/login', { method: 'POST', body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' } });
+    const demoLogin = await call('/auth/admin/login', { method: 'POST', body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' } });
     assert.equal(demoLogin.status, 200, JSON.stringify(demoLogin.payload));
     assert.equal(demoLogin.payload.user.role, 'admin');
     assert.equal(demoLogin.payload.user.staffRole, 'super_admin');
@@ -185,7 +185,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     assert.equal((await call('/admin/notification-settings', { token: adminToken })).payload.settings.events.return_requested, false, 'event preferences should persist');
     const disabledRequestEvent = { ...eventPreferenceOff, whatsappEnabled: false, events: { ...eventPreferenceOff.events, return_requested: true } };
     assert.equal((await call('/admin/notification-settings', { token: adminToken, method: 'PUT', body: { settings: disabledRequestEvent } })).status, 200);
-    const catalog = await call('/products');
+    const catalog = await call('/products', { token: customerToken });
     assert.equal(catalog.status, 200);
     const products = catalog.payload.filter((product) => product.isActive && product.stockQuantity > 2);
     assert.ok(products.length >= 2, 'QA database should seed at least two available products');
@@ -320,14 +320,14 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     assert.equal(inspected.payload.returnRequest.items[0].restocked, true);
     await waitForDelivery('return_inspected', 'customer', 'email', 'sent');
     await waitForDelivery('admin_inspection_completed', 'admin', 'email', 'sent');
-    const inventoryAfterInspection = await call('/products');
+    const inventoryAfterInspection = await call('/products', { token: customerToken });
     assert.equal(inventoryAfterInspection.payload.find((product) => product.id === returnedProducts[0].id).stockQuantity, returnedProducts[0].stockQuantity, 'restock must restore exactly one sold unit');
     assert.equal(inventoryAfterInspection.payload.find((product) => product.id === returnedProducts[1].id).stockQuantity, returnedProducts[1].stockQuantity - 1, 'non-restockable return units must not increase inventory');
     const duplicateStockInspection = await call(`/admin/returns/${encodeURIComponent(returnRequest.id)}/inspect`, {
       token: adminToken, method: 'POST', body: { items: inspectionLines }
     });
     assert.equal(duplicateStockInspection.status, 409, 're-inspection must not restock units twice');
-    const inventoryAfterRetry = await call('/products');
+    const inventoryAfterRetry = await call('/products', { token: customerToken });
     assert.equal(inventoryAfterRetry.payload.find((product) => product.id === returnedProducts[0].id).stockQuantity, returnedProducts[0].stockQuantity, 'rejected re-inspection must leave stock unchanged');
 
     const rejectedCustomerToken = await signup('Rejected QA Customer', 'qa-rejected@vyora.invalid', '9876543212');
@@ -998,7 +998,7 @@ test('simulated razorpay refund lifecycle and rollback reconciliation', async ()
     const adminToken = adminRes.payload.sessionToken;
     const custToken = custRes.payload.sessionToken;
 
-    const prods = (await call('/products')).payload.filter((p) => p.isActive && p.stockQuantity > 2);
+    const prods = (await call('/products', { token: custToken })).payload.filter((p) => p.isActive && p.stockQuantity > 2);
     await call('/cart/items', { token: custToken, method: 'POST', body: { productId: prods[0].id, quantity: 1 } });
     const ordRes = await call('/orders', {
       token: custToken, method: 'POST',

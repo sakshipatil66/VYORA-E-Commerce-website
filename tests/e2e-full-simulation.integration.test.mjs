@@ -119,11 +119,11 @@ test('Development preview mode enables safe internal simulated payments & forgot
   });
 
   try {
-    const cfgRes = await apiCall(server.baseUrl, '/payments/config', { origin: server.origin });
-    assert.equal(cfgRes.status, 200);
-    assert.equal(cfgRes.payload.configured, true);
-    assert.equal(cfgRes.payload.simulated, true);
-    assert.equal(cfgRes.payload.simulationMode, 'internal_simulated_test');
+    // Unauthenticated /payments/config & /products return 401
+    const unauthCfg = await apiCall(server.baseUrl, '/payments/config', { origin: server.origin });
+    assert.equal(unauthCfg.status, 401);
+    const unauthProducts = await apiCall(server.baseUrl, '/products', { origin: server.origin });
+    assert.equal(unauthProducts.status, 401);
 
     // Sign up a customer and verify forgot-password returns simulatedVerificationCode in dev preview
     const signup = await apiCall(server.baseUrl, '/auth/signup', {
@@ -138,6 +138,12 @@ test('Development preview mode enables safe internal simulated payments & forgot
     assert.equal(signup.status, 201);
     const token = signup.payload.sessionToken;
 
+    const cfgRes = await apiCall(server.baseUrl, '/payments/config', { origin: server.origin, token });
+    assert.equal(cfgRes.status, 200);
+    assert.equal(cfgRes.payload.configured, true);
+    assert.equal(cfgRes.payload.simulated, true);
+    assert.equal(cfgRes.payload.simulationMode, 'internal_simulated_test');
+
     const forgotRes = await apiCall(server.baseUrl, '/auth/forgot-password', {
       method: 'POST',
       origin: server.origin,
@@ -147,7 +153,7 @@ test('Development preview mode enables safe internal simulated payments & forgot
     assert.match(String(forgotRes.payload.simulatedVerificationCode || ''), /^\d{6}$/);
 
     // Verify simulated payment order creation & completion in dev preview
-    const productsRes = await apiCall(server.baseUrl, '/products', { origin: server.origin });
+    const productsRes = await apiCall(server.baseUrl, '/products', { origin: server.origin, token });
     assert.equal(productsRes.status, 200);
     const devProducts = Array.isArray(productsRes.payload) ? productsRes.payload : productsRes.payload.products;
     const targetProduct = devProducts.find((p) => p.inStock && p.stockQuantity >= 5);
@@ -246,7 +252,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
 
   try {
     // Prepare Super Admin & Admin accounts in isolated QA DB preserving exact RBAC role structure
-    const demoLogin = await apiCall(server.baseUrl, '/auth/login', {
+    const demoLogin = await apiCall(server.baseUrl, '/auth/admin/login', {
       method: 'POST',
       origin: server.origin,
       body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' }
@@ -281,7 +287,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     assert.equal(storeAdminRes.status, 201);
 
     // Pick a target product with stock >= 10 and multiple colors/images for PDP variant & return restock testing
-    const productsPayload = await apiCall(server.baseUrl, '/products', { origin: server.origin });
+    const productsPayload = await apiCall(server.baseUrl, '/products', { origin: server.origin, token: demoToken });
     assert.equal(productsPayload.status, 200);
     const allProducts = Array.isArray(productsPayload.payload) ? productsPayload.payload : productsPayload.payload.products;
     const primaryProduct =
@@ -335,42 +341,45 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     const signOutFromStorefront = async () => {
       await page.locator('button[aria-label="My account profile"]').click();
       await page.getByRole('button', { name: 'Sign Out' }).click();
-      await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 8000 });
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 8000 });
     };
 
     const signOutFromAdmin = async () => {
       await page.locator('button[aria-label="Sign out"]').click();
-      await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 8000 });
+      await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
+      assert.equal(new URL(page.url()).pathname, '/admin/login');
     };
 
-    const openAuthModalIfClosed = async () => {
-      const modalVisible = await page.locator('[role="dialog"][aria-labelledby="auth-title"]').isVisible();
-      if (!modalVisible) {
-        await page.locator('button:has-text("Sign In")').first().click();
-        await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 5000 });
+    const openCustomerGateIfNeeded = async () => {
+      const gateVisible = await page.locator('section[aria-labelledby="customer-auth-title"]').isVisible();
+      if (!gateVisible) {
+        await page.goto(server.origin, { waitUntil: 'networkidle' });
+        await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 5000 });
       }
     };
 
     const openAdminLogin = async (email, password) => {
-      await page.goto(server.origin, { waitUntil: 'networkidle' });
-      await openAuthModalIfClosed();
-      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', email);
-      await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
-      await page.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', email);
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
+      await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
       await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 10000 });
     };
 
     // =========================================================================
-    // SCENARIO 1: New Customer Registration via AuthModal
+    // SCENARIO 1: Mandatory Gate Check + New Customer Registration via CustomerAuthGate
     // =========================================================================
-    await page.goto(server.origin, { waitUntil: 'networkidle' });
-    await page.locator('button:has-text("Sign In")').first().click();
-    await page.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 5000 });
+    await page.goto(`${server.origin}/products`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
+    assert.equal(new URL(page.url()).pathname, '/');
+    assert.equal(await page.locator('article').count(), 0, 'Logged-out /products must expose zero product cards');
+
     await page.getByRole('button', { name: 'Create an account' }).click();
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="name"]', 'Aarav Deshmukh');
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="email"]', customerEmail);
-    await page.fill('#auth-password-input', customerInitialPass);
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.fill('#customer-auth-name', 'Aarav Deshmukh');
+    await page.fill('#customer-auth-identity-signup', customerEmail);
+    await page.fill('#customer-auth-password-signup', customerInitialPass);
+    await page.locator('[data-testid="customer-auth-submit-signup"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
     assert.ok((await page.locator('button[aria-label="My account profile"]').textContent())?.includes('Aarav'));
 
@@ -378,27 +387,27 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // SCENARIO 2: Customer Logout, Forgot Password Recovery & Login
     // =========================================================================
     await signOutFromStorefront();
-    await openAuthModalIfClosed();
+    await openCustomerGateIfNeeded();
     await page.getByRole('button', { name: 'Forgot password?' }).click();
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', customerEmail);
+    await page.fill('#customer-auth-identity-forgot_password', customerEmail);
     await page.getByRole('button', { name: 'Send Verification Code' }).click();
-    const resetBox = page.locator('[role="dialog"][aria-labelledby="auth-title"]');
+    const resetBox = page.locator('section[aria-labelledby="customer-auth-title"]');
     await resetBox.locator('input[inputmode="numeric"]').waitFor({ timeout: 5000 });
     const simCodeText = await resetBox.locator('strong').last().textContent();
     const simCode = (simCodeText || '').trim();
     assert.match(simCode, /^\d{6}$/, `Expected 6-digit simulated verification code, got "${simCode}"`);
     await resetBox.locator('input[inputmode="numeric"]').fill(simCode);
-    await page.fill('#auth-password-input', customerUpdatedPass);
-    await resetBox.locator('input[autocomplete="new-password"]').last().fill(customerUpdatedPass);
+    await page.fill('#customer-auth-password-forgot_password', customerUpdatedPass);
+    await page.fill('#customer-auth-confirm-password', customerUpdatedPass);
     await page.getByRole('button', { name: 'Reset Password & Sign In' }).click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
 
     // Confirm manual login with updated password works cleanly
     await signOutFromStorefront();
-    await openAuthModalIfClosed();
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', customerEmail);
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', customerUpdatedPass);
-    await page.getByRole('button', { name: 'Sign in securely' }).click();
+    await openCustomerGateIfNeeded();
+    await page.fill('#customer-auth-identity-signin', customerEmail);
+    await page.fill('#customer-auth-password-signin', customerUpdatedPass);
+    await page.locator('[data-testid="customer-auth-submit-signin"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
 
     // =========================================================================
@@ -688,10 +697,10 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // SCENARIO 11 (Customer View) & SCENARIO 13 PART A:
     // Customer checks live tracking with AWB & submits Return Request on delivered paidOrderId
     // =========================================================================
-    await openAuthModalIfClosed();
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', customerEmail);
-    await page.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', customerUpdatedPass);
-    await page.getByRole('button', { name: 'Sign in securely' }).click();
+    await openCustomerGateIfNeeded();
+    await page.fill('#customer-auth-identity-signin', customerEmail);
+    await page.fill('#customer-auth-password-signin', customerUpdatedPass);
+    await page.locator('[data-testid="customer-auth-submit-signin"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
 
     await page.locator('button[aria-label="My account profile"]').click();

@@ -172,7 +172,7 @@ interface StoreContextType {
   setCurrentUser: (user: User | null) => void;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
-  authenticateUser: (mode: 'signin' | 'signup' | 'admin_setup', values: {
+  authenticateUser: (mode: 'signin' | 'signup' | 'admin_signin' | 'admin_setup', values: {
     name?: string; identity: string; email?: string; phone?: string; password: string; setupToken?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
@@ -200,22 +200,20 @@ interface StoreContextType {
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
-export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
-  const [categories, setCategories] = useState<StoreCategory[]>(
-    ORDERED_CATEGORIES.map(({ id, label, description, bannerImage }) => ({
-      id,
-      label,
-      description,
-      image: bannerImage
-    }))
-  );
+const resolveInitialPageFromPath = (): string => {
+  if (typeof window === 'undefined') return 'home';
+  const normalized = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalized === '/admin/login') return 'admin_login';
+  if (normalized === '/admin') return 'admin';
+  if (normalized === '/products' || normalized === '/shop') return 'shop';
+  return 'home';
+};
 
-  const [activePage, setActivePage] = useState<string>(() =>
-    typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin'
-      ? 'admin'
-      : 'home'
-  );
+export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<StoreCategory[]>([]);
+
+  const [activePage, setActivePage] = useState<string>(resolveInitialPageFromPath);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
@@ -238,47 +236,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [locationPickerSignal, setLocationPickerSignal] = useState<number>(0);
 
   // Cart & Saved For Later
-  const [cart, setCart] = useState<CartItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('vyora_cart');
-      if (!saved) return [];
-      const parsed: CartItem[] = JSON.parse(saved);
-      return parsed.map((item) => {
-        const fresh = INITIAL_PRODUCT_MAP.get(item.productId);
-        return fresh ? { ...item, product: fresh } : item;
-      });
-    } catch {
-      return [];
-    }
-  });
-
-  const [savedForLater, setSavedForLater] = useState<CartItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('vyora_saved_later');
-      if (!saved) return [];
-      const parsed: CartItem[] = JSON.parse(saved);
-      return parsed.map((item) => {
-        const fresh = INITIAL_PRODUCT_MAP.get(item.productId);
-        return fresh ? { ...item, product: fresh } : item;
-      });
-    } catch {
-      return [];
-    }
-  });
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [savedForLater, setSavedForLater] = useState<CartItem[]>([]);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
 
   // Wishlist
   const [wishlist, setWishlist] = useState<string[]>([]);
 
   // Recently Viewed & Compare & Quick View
-  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('vyora_recent');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>([]);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [compareList, setCompareList] = useState<string[]>([]);
 
@@ -305,7 +271,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Toasts
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  // Persist guest-only shopping state; signed-in data is loaded from the API.
+  // Persist non-sensitive delivery location preference; shopping & catalog state load strictly after auth.
   useEffect(() => {
     try {
       localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(selectedLocation));
@@ -313,47 +279,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [selectedLocation]);
 
   useEffect(() => {
-    if (currentUser) {
-      localStorage.removeItem('vyora_cart');
+    if (!currentUser) return;
+    localStorage.removeItem('vyora_cart');
+    try {
+      localStorage.setItem(`vyora_saved_later_${currentUser.id}`, JSON.stringify(savedForLater));
+    } catch { /* ignore */ }
+  }, [savedForLater, currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    try {
+      localStorage.setItem(`vyora_recent_${currentUser.id}`, JSON.stringify(recentlyViewedIds));
+    } catch { /* ignore */ }
+  }, [recentlyViewedIds, currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setProducts([]);
+      setCategories([]);
+      setCoupons([]);
       return;
     }
-    try {
-      localStorage.setItem('vyora_cart', JSON.stringify(cart));
-    } catch (error) {
-      console.error('Unable to save the guest cart', error);
-    }
-  }, [cart, currentUser]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('vyora_saved_later', JSON.stringify(savedForLater));
-    } catch (error) {
-      console.error('Unable to save items for later', error);
-    }
-  }, [savedForLater]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('vyora_recent', JSON.stringify(recentlyViewedIds));
-    } catch (error) {
-      console.error('Unable to save recently viewed products', error);
-    }
-  }, [recentlyViewedIds]);
-
-  useEffect(() => {
     let active = true;
-    api.products().then((serverProducts) => {
-      if (active) setProducts(serverProducts.map(enrichProductImages));
-    }).catch((error: Error) => {
-      if (active) addToast(`Could not load the live catalog: ${error.message}`, 'warning');
-    });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    api.categories().then(({ categories: serverCategories }) => {
+    Promise.all([
+      api.products(),
+      api.categories(),
+      api.coupons()
+    ]).then(([serverProducts, { categories: serverCategories }, { coupons: serverCoupons }]) => {
       if (!active) return;
+      setProducts(serverProducts.map(enrichProductImages));
+
       const mergedCategories = serverCategories.map((category) => {
         const fallback = CATEGORY_METADATA[category.id];
         return {
@@ -373,21 +329,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         return a.label.localeCompare(b.label);
       }));
-    }).catch((error: Error) => {
-      if (active) addToast(`Could not load store categories: ${error.message}`, 'warning');
-    });
-    return () => { active = false; };
-  }, []);
 
-  useEffect(() => {
-    let active = true;
-    api.coupons().then(({ coupons: serverCoupons }) => {
-      if (active) setCoupons(serverCoupons);
+      setCoupons(serverCoupons);
     }).catch((error: Error) => {
-      if (active) addToast(`Could not load available coupons: ${error.message}`, 'warning');
+      if (!active) return;
+      if (error.message.includes('sign in')) {
+        setCurrentUser(null);
+      } else {
+        addToast(`Could not load store catalog: ${error.message}`, 'warning');
+      }
     });
+
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.id]);
 
   // Toast Helpers
   const addToast = (message: string, type: 'success' | 'info' | 'warning' = 'success') => {
@@ -426,8 +380,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setReturns([]);
       setRollbackRefunds([]);
       setWishlist([]);
+      setCart([]);
+      setSavedForLater([]);
+      setRecentlyViewedIds([]);
       return;
     }
+    try {
+      const savedLaterRaw = localStorage.getItem(`vyora_saved_later_${currentUser.id}`);
+      if (savedLaterRaw) setSavedForLater(JSON.parse(savedLaterRaw) as CartItem[]);
+      const recentRaw = localStorage.getItem(`vyora_recent_${currentUser.id}`);
+      if (recentRaw) setRecentlyViewedIds(JSON.parse(recentRaw) as string[]);
+    } catch { /* ignore */ }
     let active = true;
     const isAdmin = currentUser.role === 'admin';
     const canLoadOrders =
@@ -922,7 +885,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const authenticateUser = async (
-    mode: 'signin' | 'signup' | 'admin_setup',
+    mode: 'signin' | 'signup' | 'admin_signin' | 'admin_setup',
     values: { name?: string; identity: string; email?: string; phone?: string; password: string; setupToken?: string }
   ) => {
     authMutationSeqRef.current += 1;
@@ -935,9 +898,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           password: values.password,
           ...(values.setupToken ? { setupToken: values.setupToken } : {})
         })
-      : mode === 'signup'
-        ? await api.signup(values.name || '', values.email || '', values.phone || '', values.password)
-        : await api.login(values.identity, values.password);
+      : mode === 'admin_signin'
+        ? await api.adminLogin(values.identity, values.password)
+        : mode === 'signup'
+          ? await api.signup(values.name || '', values.email || '', values.phone || '', values.password)
+          : await api.login(values.identity, values.password);
     if (result.user.role !== 'admin') {
       for (const item of guestCart) {
         try {
@@ -950,18 +915,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCart([]);
     }
     setCurrentUser(result.user);
+    setIsAuthLoading(false);
     setIsAuthModalOpen(false);
-    const nextPage =
-      result.user.role === 'admin'
-        ? 'admin'
-        : authReturnPage || 'home';
+    const nextPage = result.user.role === 'admin' ? 'admin' : 'home';
     setActivePage(nextPage);
+    if (typeof window !== 'undefined') {
+      const targetUrl = nextPage === 'admin' ? '/admin' : '/';
+      if (window.location.pathname !== targetUrl) {
+        window.history.replaceState({}, '', targetUrl);
+      }
+    }
     setAuthReturnPage(null);
     addToast(`Welcome${result.user.name ? `, ${result.user.name}` : ''}!`);
   };
 
   const logout = async () => {
     authMutationSeqRef.current += 1;
+    const wasAdmin = currentUser?.role === 'admin';
     try {
       await api.logout();
       addToast('Signed out successfully', 'info');
@@ -969,17 +939,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       addToast(`Signed out locally, but the server could not invalidate the session: ${(error as Error).message}`, 'warning');
     } finally {
       setCurrentUser(null);
+      setProducts([]);
+      setCategories([]);
+      setCoupons([]);
       setOrders([]);
       setReturns([]);
       setRollbackRefunds([]);
       setWishlist([]);
       setCart([]);
       setSavedForLater([]);
+      setRecentlyViewedIds([]);
+      setCompareList([]);
+      setQuickViewProduct(null);
+      setIsCartDrawerOpen(false);
+      setIsSearchModalOpen(false);
       setAppliedCoupon(null);
       setCurrentOrder(null);
-      setActivePage('home');
       setAuthReturnPage(null);
-      setIsAuthModalOpen(true);
+      setIsAuthModalOpen(false);
+      const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
+      setActivePage(nextAuthPage);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : '/');
+      }
     }
   };
 
