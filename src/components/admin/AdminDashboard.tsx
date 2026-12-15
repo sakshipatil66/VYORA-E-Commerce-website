@@ -1031,15 +1031,16 @@ export const AdminDashboard: React.FC = () => {
     returnId: string,
     status: ReturnStatus,
     adminNotes?: string
-  ): Promise<boolean> => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     try {
       await api.updateReturnStatus(returnId, status, adminNotes);
       await loadReturnsRefundsAndShipping(false);
       addToast(`Return ${returnId} updated to ${status.replace(/_/g, ' ')}.`);
-      return true;
+      return { ok: true };
     } catch (error) {
-      addToast(`Could not update return status: ${(error as Error).message}`, 'warning');
-      return false;
+      const msg = (error as Error).message || 'Could not update return status';
+      addToast(`Could not update return status: ${msg}`, 'warning');
+      return { ok: false, error: msg };
     }
   };
 
@@ -1052,7 +1053,7 @@ export const AdminDashboard: React.FC = () => {
       damagedQuantity: number;
     }[],
     adminNotes?: string
-  ): Promise<boolean> => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     try {
       await api.inspectReturnItems(returnId, items, adminNotes);
       await Promise.all([
@@ -1062,10 +1063,11 @@ export const AdminDashboard: React.FC = () => {
         loadAnalytics(false)
       ]);
       addToast(`Inspection recorded and eligible stock restored for ${returnId}.`);
-      return true;
+      return { ok: true };
     } catch (error) {
-      addToast(`Could not complete return inspection: ${(error as Error).message}`, 'warning');
-      return false;
+      const msg = (error as Error).message || 'Could not complete return inspection';
+      addToast(`Could not complete return inspection: ${msg}`, 'warning');
+      return { ok: false, error: msg };
     }
   };
 
@@ -1079,16 +1081,18 @@ export const AdminDashboard: React.FC = () => {
     referenceId?: string;
     notes?: string;
     markCompleted?: boolean;
-  }): Promise<boolean> => {
+    reconcileCodCollection?: boolean;
+  }): Promise<{ ok: boolean; error?: string }> => {
     try {
       const { refund } = await api.processRefund(payload);
-      await Promise.all([loadReturnsRefundsAndShipping(false), loadAnalytics(false)]);
+      await Promise.all([loadReturnsRefundsAndShipping(false), loadAnalytics(false), refreshOrders()]);
       addToast(`Refund ${refund.id} saved (${refund.status.replace(/_/g, ' ')}).`);
-      return true;
+      return { ok: true };
     } catch (error) {
+      const msg = (error as Error).message || 'Refund submission failed';
       await loadReturnsRefundsAndShipping(false);
-      addToast(`Refund error: ${(error as Error).message}`, 'warning');
-      return false;
+      addToast(`Refund error: ${msg}`, 'warning');
+      return { ok: false, error: msg };
     }
   };
 
@@ -1099,27 +1103,68 @@ export const AdminDashboard: React.FC = () => {
       referenceId?: string;
       notes?: string;
     }
-  ): Promise<boolean> => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     try {
       const { refund } = await api.updateRefund(refundId, payload);
-      await loadReturnsRefundsAndShipping(false);
+      await Promise.all([loadReturnsRefundsAndShipping(false), loadAnalytics(false), refreshOrders()]);
       addToast(`Refund ${refund.id} marked ${refund.status.replace(/_/g, ' ')}.`);
-      return true;
+      return { ok: true };
     } catch (error) {
-      addToast(`Could not update refund: ${(error as Error).message}`, 'warning');
-      return false;
+      const msg = (error as Error).message || 'Could not update refund';
+      addToast(`Could not update refund: ${msg}`, 'warning');
+      return { ok: false, error: msg };
     }
   };
 
-  const handleSyncRazorpayRefund = async (refundId: string): Promise<boolean> => {
+  const handleSyncRazorpayRefund = async (
+    refundId: string,
+    options?: { verifyOnly?: boolean; simulateAdvance?: 'processed' | 'failed' }
+  ): Promise<{ ok: boolean; error?: string; verifiedAbsent?: boolean }> => {
     try {
-      const { refund } = await api.syncRazorpayRefund(refundId);
-      await loadReturnsRefundsAndShipping(false);
-      addToast(`Razorpay status synced: ${refund.status.replace(/_/g, ' ')}.`);
-      return true;
+      const result = await api.syncRazorpayRefund(refundId, options);
+      await Promise.all([loadReturnsRefundsAndShipping(false), loadAnalytics(false), refreshOrders()]);
+      addToast(
+        result.verifiedAbsent
+          ? `Verified no Razorpay refund exists for ${refundId}.`
+          : `Razorpay status synced: ${result.refund.status.replace(/_/g, ' ')}.`
+      );
+      return { ok: true, verifiedAbsent: result.verifiedAbsent };
     } catch (error) {
-      addToast(`Could not verify Razorpay refund status: ${(error as Error).message}`, 'warning');
-      return false;
+      const msg = (error as Error).message || 'Could not verify Razorpay refund status';
+      await loadReturnsRefundsAndShipping(false);
+      addToast(`Could not verify Razorpay refund status: ${msg}`, 'warning');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const handleReconcileRollbackRefund = async (
+    rollbackId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const { rollbackRefund } = await api.reconcileRollbackRefund(rollbackId);
+      await loadReturnsRefundsAndShipping(false);
+      addToast(`Rollback refund ${rollbackRefund.id} synced (${rollbackRefund.status}).`);
+      return { ok: true };
+    } catch (error) {
+      const msg = (error as Error).message || 'Could not reconcile rollback refund';
+      addToast(`Could not reconcile rollback refund: ${msg}`, 'warning');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const handleReconcileUnmatchedRefund = async (
+    gatewayRefundId: string,
+    payload: { refundId?: string; orderId?: string; returnId?: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const { refund } = await api.reconcileUnmatchedRefund(gatewayRefundId, payload);
+      await Promise.all([loadReturnsRefundsAndShipping(false), loadAnalytics(false), refreshOrders()]);
+      addToast(`External Razorpay refund ${gatewayRefundId} reconciled to ${refund.id}.`);
+      return { ok: true };
+    } catch (error) {
+      const msg = (error as Error).message || 'Could not reconcile external refund';
+      addToast(`Could not reconcile external refund: ${msg}`, 'warning');
+      return { ok: false, error: msg };
     }
   };
 
@@ -1615,6 +1660,8 @@ export const AdminDashboard: React.FC = () => {
               onProcessRefund={handleProcessRefund}
               onUpdateRefund={handleUpdateRefund}
               onSyncRazorpayRefund={handleSyncRazorpayRefund}
+              onReconcileRollbackRefund={handleReconcileRollbackRefund}
+              onReconcileUnmatchedRefund={handleReconcileUnmatchedRefund}
             />
           )}
 

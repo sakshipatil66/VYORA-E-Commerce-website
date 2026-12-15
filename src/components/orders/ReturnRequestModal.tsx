@@ -24,32 +24,87 @@ const RETURN_REASONS: { id: ReturnReason; label: string }[] = [
   { id: 'other', label: 'Other reason' }
 ];
 
+const parseTimestampCandidate = (value: string | undefined, requireIso: boolean): number | undefined => {
+  if (!value || typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const hasIsoTime = trimmed.includes('T');
+  if (requireIso && !hasIsoTime) return undefined;
+  const ms = Date.parse(hasIsoTime ? trimmed : `${trimmed}T12:00:00.000Z`);
+  return Number.isNaN(ms) ? undefined : ms;
+};
+
+const getRemainingOrderRefundCap = (order: Order, existingReturns: ReturnRequest[]): number => {
+  const committedFromRefunds = (order.refunds || [])
+    .filter((rf) => rf.status !== 'failed')
+    .reduce((sum, rf) => sum + Number(rf.amount || 0), 0);
+  const committed = Math.max(
+    Number(order.committedRefundAmount || 0),
+    Number(order.refundedAmount || 0),
+    committedFromRefunds
+  );
+  let priorOpenObligations = 0;
+  for (const rr of existingReturns) {
+    if (rr.orderId !== order.id || rr.status === 'rejected') continue;
+    const cap = typeof rr.verifiedRefundAmount === 'number'
+      ? Math.max(0, rr.verifiedRefundAmount)
+      : Math.max(0, Number(rr.estimatedRefundAmount || 0));
+    const settled = Math.max(
+      Number(rr.refundedAmount || 0),
+      (rr.refunds || [])
+        .filter((rf) => rf.status !== 'failed')
+        .reduce((sum, rf) => sum + Number(rf.amount || 0), 0)
+    );
+    priorOpenObligations += Math.max(0, cap - settled);
+  }
+  const baseRemaining = typeof order.remainingRefundable === 'number'
+    ? order.remainingRefundable
+    : Math.max(0, Number(order.total || 0) - committed);
+  return Math.max(0, Math.round((baseRemaining - priorOpenObligations) * 100) / 100);
+};
+
 export const getOrderReturnEligibility = (order: Order, existingReturns: ReturnRequest[]) => {
   if (order.status !== 'delivered') {
-    return { eligible: false, reason: 'Available after delivery', daysRemaining: 0, remainingByProduct: new Map<string, number>() };
+    return { eligible: false, reason: 'Available after delivery', daysRemaining: 0, remainingByProduct: new Map<string, number>(), remainingRefundCap: 0 };
+  }
+  if (order.paymentStatus === 'Pending' || order.paymentStatus === 'Pending COD') {
+    return {
+      eligible: false,
+      reason: 'Returns are available once payment or COD collection is confirmed',
+      daysRemaining: 0,
+      remainingByProduct: new Map<string, number>(),
+      remainingRefundCap: 0
+    };
   }
 
   const deliveredEvent = [...(order.statusHistory || [])].reverse().find((ev) => ev.status === 'delivered');
   const deliveredShipmentEvent = [...(order.shipment?.shipmentHistory || [])]
     .reverse()
     .find((event) => event.shipmentStatus === 'delivered');
-  const deliveredDateCandidates = [
+
+  const exactCandidates = [
     order.shipment?.actualDeliveryDate,
     order.shipment?.deliveredDate,
     deliveredEvent?.timestamp,
     deliveredShipmentEvent?.actualDeliveryDate,
     deliveredShipmentEvent?.createdAt
   ];
-  const deliveredMs = deliveredDateCandidates
-    .filter((date): date is string => Boolean(date))
-    .map((date) => Date.parse(date.includes('T') ? date : `${date}T12:00:00.000Z`))
-    .find((timestamp) => !Number.isNaN(timestamp));
+  const dateOnlyCandidates = [
+    order.shipment?.actualDeliveryDate,
+    order.shipment?.deliveredDate,
+    deliveredShipmentEvent?.actualDeliveryDate
+  ];
+  const deliveredMs =
+    exactCandidates.map((d) => parseTimestampCandidate(d, true)).find((ts) => ts !== undefined) ??
+    dateOnlyCandidates.map((d) => parseTimestampCandidate(d, false)).find((ts) => ts !== undefined);
+
   if (deliveredMs === undefined) {
     return {
       eligible: false,
       reason: 'Delivery date unavailable; contact support',
       daysRemaining: 0,
-      remainingByProduct: new Map<string, number>()
+      remainingByProduct: new Map<string, number>(),
+      remainingRefundCap: 0
     };
   }
   const eligibleUntilMs = deliveredMs + RETURN_WINDOW_DAYS * 86400000;
@@ -77,12 +132,15 @@ export const getOrderReturnEligibility = (order: Order, existingReturns: ReturnR
     totalRemaining += rem;
   }
 
+  const remainingRefundCap = getRemainingOrderRefundCap(order, existingReturns);
+
   if (msRemaining < 0) {
     return {
       eligible: false,
       reason: `${RETURN_WINDOW_DAYS}-day return window closed`,
       daysRemaining: 0,
-      remainingByProduct
+      remainingByProduct,
+      remainingRefundCap
     };
   }
   if (totalRemaining <= 0) {
@@ -90,7 +148,17 @@ export const getOrderReturnEligibility = (order: Order, existingReturns: ReturnR
       eligible: false,
       reason: 'All items already requested for return',
       daysRemaining,
-      remainingByProduct
+      remainingByProduct,
+      remainingRefundCap
+    };
+  }
+  if (remainingRefundCap <= 0) {
+    return {
+      eligible: false,
+      reason: 'No refundable balance remains on this order',
+      daysRemaining,
+      remainingByProduct,
+      remainingRefundCap: 0
     };
   }
 
@@ -98,7 +166,8 @@ export const getOrderReturnEligibility = (order: Order, existingReturns: ReturnR
     eligible: true,
     reason: `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} remaining in return window`,
     daysRemaining,
-    remainingByProduct
+    remainingByProduct,
+    remainingRefundCap
   };
 };
 
@@ -149,15 +218,70 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const estimatedRefund = useMemo(() => {
-    const itemsSubtotal = order.items.reduce((s, it) => s + it.price * it.quantity, 0);
-    const ratio = itemsSubtotal > 0 ? Math.max(0, itemsSubtotal - (order.couponDiscount || 0)) / itemsSubtotal : 1;
-    let selectedGross = 0;
+    const units: { productId: string; unitPaise: number; couponEligible: boolean }[] = [];
+    const restrictedCategories = order.couponApplicableCategories?.length
+      ? new Set(order.couponApplicableCategories)
+      : null;
+
+    for (const item of order.items) {
+      const qty = Math.max(0, Math.floor(Number(item.quantity || 0)));
+      const unitPaise = Math.max(0, Math.round(Number(item.price || 0) * 100));
+      const matchesCategory = restrictedCategories
+        ? Boolean(item.category && restrictedCategories.has(item.category as never))
+        : true;
+      for (let i = 0; i < qty; i += 1) {
+        units.push({ productId: item.productId, unitPaise, couponEligible: matchesCategory });
+      }
+    }
+
+    const totalDiscountPaise = Math.max(0, Math.round(Number(order.couponDiscount || 0) * 100));
+    let eligibleGrossPaise = units.reduce((s, u) => s + (u.couponEligible ? u.unitPaise : 0), 0);
+    const applyAll = eligibleGrossPaise <= 0;
+    if (applyAll) {
+      eligibleGrossPaise = units.reduce((s, u) => s + u.unitPaise, 0);
+    }
+    const clampedDiscountPaise = Math.min(totalDiscountPaise, eligibleGrossPaise);
+
+    const discounts = units.map((u) => {
+      if ((!u.couponEligible && !applyAll) || eligibleGrossPaise <= 0) {
+        return { raw: 0, base: 0, rem: 0 };
+      }
+      const exact = (clampedDiscountPaise * u.unitPaise) / eligibleGrossPaise;
+      const base = Math.floor(exact);
+      return { raw: exact, base, rem: exact - base };
+    });
+    let leftover = clampedDiscountPaise - discounts.reduce((s, d) => s + d.base, 0);
+    if (leftover > 0) {
+      const ranked = discounts
+        .map((d, idx) => ({ idx, rem: d.rem }))
+        .sort((a, b) => b.rem - a.rem);
+      for (const entry of ranked) {
+        if (leftover <= 0) break;
+        discounts[entry.idx].base += 1;
+        leftover -= 1;
+      }
+    }
+
+    const unitNetByProduct = new Map<string, number[]>();
+    units.forEach((u, idx) => {
+      const net = Math.max(0, u.unitPaise - discounts[idx].base);
+      const list = unitNetByProduct.get(u.productId) || [];
+      list.push(net);
+      unitNetByProduct.set(u.productId, list);
+    });
+
+    let selectedPaise = 0;
     for (const item of consolidatedItems) {
       const qty = selectedQty[item.productId] || 0;
-      if (qty > 0) selectedGross += item.price * qty;
+      const netUnits = unitNetByProduct.get(item.productId) || [];
+      for (let i = 0; i < qty && i < netUnits.length; i += 1) {
+        selectedPaise += netUnits[i];
+      }
     }
-    return Math.min(order.total, Math.round(selectedGross * ratio));
-  }, [order, consolidatedItems, selectedQty]);
+
+    const rawRupees = Math.round(selectedPaise) / 100;
+    return Math.max(0, Math.min(eligibility.remainingRefundCap, rawRupees));
+  }, [order, consolidatedItems, selectedQty, eligibility.remainingRefundCap]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,15 +296,22 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
     }
 
     setSubmitting(true);
-    const created = await onSubmit({
-      orderId: order.id,
-      reason,
-      description: description.trim() || undefined,
-      items
-    });
-    setSubmitting(false);
-    if (created) {
-      onClose();
+    try {
+      const created = await onSubmit({
+        orderId: order.id,
+        reason,
+        description: description.trim() || undefined,
+        items
+      });
+      if (created) {
+        onClose();
+      } else {
+        setError('Could not submit return request.');
+      }
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Could not submit return request.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -289,11 +420,18 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
           </label>
 
           {/* Refund Estimate */}
-          <div className="flex items-center justify-between rounded-xl border border-[#EBE4DD] bg-[#FAF7F5] px-4 py-3 typo-body-sm">
-            <span className="font-medium text-neutral-700">Estimated Prorated Refund</span>
-            <span className="typo-num font-mono text-base font-bold text-[#5B112B]">
-              ₹{estimatedRefund.toLocaleString('en-IN')}
-            </span>
+          <div className="rounded-xl border border-[#EBE4DD] bg-[#FAF7F5] px-4 py-3 typo-body-sm space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-neutral-700">Estimated Prorated Refund</span>
+              <span className="typo-num font-mono text-base font-bold text-[#5B112B]">
+                ₹{estimatedRefund.toLocaleString('en-IN')}
+              </span>
+            </div>
+            {(order.deliveryFee > 0 || order.giftWrap || eligibility.remainingRefundCap < order.total) && (
+              <p className="typo-caption text-neutral-500">
+                Excludes shipping and gift wrap fees; capped at remaining refundable order balance (₹{eligibility.remainingRefundCap.toLocaleString('en-IN')}).
+              </p>
+            )}
           </div>
 
           {error && (

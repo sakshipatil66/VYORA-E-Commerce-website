@@ -44,8 +44,10 @@ import {
   ReturnRequest,
   ReturnStatus,
   ReturnStatusEvent,
+  RollbackRefundRecord,
   ShipmentHistoryEvent,
   ShipmentStatus,
+  UnmatchedGatewayRefundRecord,
   CmsPermission,
   StaffRole,
   User
@@ -447,11 +449,17 @@ app.post('/api/webhooks/razorpay', asyncRoute(async (req, res) => {
     return res.status(401).json({ error: 'Invalid webhook signature.' });
   }
   const event = String(req.body?.event || '');
-  if (!['refund.processed', 'refund.failed'].includes(event)) return res.status(200).json({ received: true, ignored: true });
+  if (!['refund.created', 'refund.processed', 'refund.failed'].includes(event)) {
+    return res.status(200).json({ received: true, ignored: true });
+  }
   const entity = req.body?.payload?.refund?.entity;
   const gatewayId = typeof entity?.id === 'string' ? entity.id : '';
   if (!gatewayId) return res.status(400).json({ error: 'Refund event has no refund ID.' });
+  const entityStatus = typeof entity?.status === 'string' ? entity.status.toLowerCase() : '';
+  const paymentId = typeof entity?.payment_id === 'string' ? entity.payment_id : '';
   const internalRefundId = typeof entity?.notes?.vyoraRefundId === 'string' ? entity.notes.vyoraRefundId : '';
+  const notesOrderId = typeof entity?.notes?.orderId === 'string' ? entity.notes.orderId : '';
+  const razorpayOrderIdNote = typeof entity?.notes?.razorpayOrderId === 'string' ? entity.notes.razorpayOrderId : '';
   const refund = await database.get<RefundRecordDbRow>(
     `
       SELECT * FROM refund_records
@@ -464,23 +472,169 @@ app.post('/api/webhooks/razorpay', asyncRoute(async (req, res) => {
     internalRefundId,
     gatewayId
   );
-  if (!refund) return res.status(200).json({ received: true, unmatched: true });
-  const nextStatus: RefundStatus = event === 'refund.processed' ? 'successful' : 'failed';
+  const nextStatus: RefundStatus = event === 'refund.processed' || entityStatus === 'processed'
+    ? 'successful'
+    : event === 'refund.failed' || entityStatus === 'failed'
+      ? 'failed'
+      : 'processing';
+  const gatewayStatusLabel = entityStatus || (event === 'refund.processed' ? 'processed' : event === 'refund.failed' ? 'failed' : 'created');
   const now = new Date().toISOString();
-  await database.transaction(async () => {
-    await applyGatewayRefundStatus(refund.id, nextStatus, event === 'refund.processed' ? 'processed' : 'failed', gatewayId, 'Razorpay webhook', now);
+
+  if (refund) {
+    await database.transaction(async () => {
+      await applyGatewayRefundStatus(refund.id, nextStatus, gatewayStatusLabel, gatewayId, 'Razorpay webhook', now);
+    });
+    return res.status(200).json({ received: true });
+  }
+
+  // Also reconcile rollback refunds if this gateway refund matches an automated rollback
+  const rollbackRow = await database.get<{ id: string; razorpay_order_id: string; status: string }>(
+    `SELECT id, razorpay_order_id, status FROM payment_rollback_refunds
+     WHERE gateway_refund_id = ? OR (? <> '' AND razorpay_order_id = ?) OR (? <> '' AND payment_id = ?)
+     LIMIT 1`,
+    gatewayId,
+    razorpayOrderIdNote,
+    razorpayOrderIdNote,
+    paymentId,
+    paymentId
+  );
+  if (rollbackRow) {
+    const rollbackNext = nextStatus === 'successful' ? 'refunded' : nextStatus === 'failed' ? 'failed' : rollbackRow.status;
+    await database.run(
+      `UPDATE payment_rollback_refunds
+       SET status = CASE WHEN status = 'refunded' THEN 'refunded' ELSE ? END,
+           gateway_refund_id = COALESCE(NULLIF(?, ''), gateway_refund_id),
+           updated_at = ?
+       WHERE id = ?`,
+      rollbackNext,
+      gatewayId,
+      now,
+      rollbackRow.id
+    );
+    if (rollbackNext === 'refunded' || rollbackNext === 'failed') {
+      await database.run(
+        `UPDATE payment_intents
+         SET status = CASE WHEN status = 'refunded' THEN 'refunded' ELSE ? END, updated_at = ?
+         WHERE razorpay_order_id = ?`,
+        rollbackNext === 'refunded' ? 'refunded' : 'refund_failed',
+        now,
+        rollbackRow.razorpay_order_id
+      );
+    }
+    return res.status(200).json({ received: true, rollbackReconciled: true });
+  }
+
+  // Persist unmatched external refund for admin reconciliation
+  const amountRupees = Math.round(Number(entity?.amount || 0)) / 100;
+  const orderByPayment = paymentId
+    ? await database.get<{ id: string }>("SELECT id FROM orders WHERE data_json LIKE ?", `%${paymentId}%`)
+    : undefined;
+  const cleanNotes: Record<string, string> = {};
+  if (entity?.notes && typeof entity.notes === 'object') {
+    for (const [k, v] of Object.entries(entity.notes as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.trim()) cleanNotes[k] = v.trim().slice(0, 200);
+    }
+  }
+  await upsertUnmatchedGatewayRefund({
+    id: gatewayId,
+    paymentId,
+    orderId: notesOrderId || orderByPayment?.id || undefined,
+    amount: amountRupees,
+    currency: typeof entity?.currency === 'string' ? entity.currency : 'INR',
+    gatewayStatus: gatewayStatusLabel,
+    event,
+    notes: Object.keys(cleanNotes).length ? cleanNotes : undefined,
+    createdAt: now,
+    updatedAt: now
   });
-  return res.status(200).json({ received: true });
+  await database.run(
+    `INSERT INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+     VALUES (?, ?, 'refund_status', 'warning', 'Unmatched Razorpay refund received', ?, 'refunds', ?, ?)
+     ON CONFLICT (event_key) DO NOTHING`,
+    randomUUID(),
+    `unmatched-gateway-refund:${gatewayId}`,
+    `Gateway refund ${gatewayId} (${paymentId || 'unknown payment'}, ₹${amountRupees.toLocaleString('en-IN')}) could not be matched automatically and awaits admin reconciliation.`,
+    gatewayId,
+    now
+  );
+  return res.status(200).json({ received: true, unmatched: true });
 }));
 
 type AuthenticatedRequest = Request & { user?: User };
-type ApiError = Error & { status?: number; expose?: boolean };
+type ApiError = Error & {
+  status?: number;
+  expose?: boolean;
+  upstreamStatus?: number;
+  isDeterministic?: boolean;
+  isUncertainOutcome?: boolean;
+};
 
 const fail = (status: number, message: string, expose = false): never => {
   const error = new Error(message) as ApiError;
   error.status = status;
   error.expose = expose;
   throw error;
+};
+
+const failWithGateway = (
+  status: number,
+  message: string,
+  meta: { upstreamStatus?: number; isDeterministic: boolean; isUncertainOutcome: boolean }
+): never => {
+  const error = new Error(message) as ApiError;
+  error.status = status;
+  error.expose = true;
+  error.upstreamStatus = meta.upstreamStatus;
+  error.isDeterministic = meta.isDeterministic;
+  error.isUncertainOutcome = meta.isUncertainOutcome;
+  throw error;
+};
+
+type SimulatedGatewayRefundState = {
+  id: string;
+  payment_id: string;
+  amount: number;
+  status: 'pending' | 'processed' | 'failed';
+  notes: Record<string, unknown>;
+  simulated: true;
+};
+const simulatedGatewayRefundStates = new Map<string, SimulatedGatewayRefundState>();
+
+const upsertUnmatchedGatewayRefund = async (record: UnmatchedGatewayRefundRecord): Promise<void> => {
+  const existingRow = await readCmsSettings('unmatched_gateway_refunds');
+  let list: UnmatchedGatewayRefundRecord[] = [];
+  if (existingRow?.content_json) {
+    try {
+      const parsed = JSON.parse(existingRow.content_json) as unknown;
+      if (Array.isArray(parsed)) list = parsed as UnmatchedGatewayRefundRecord[];
+    } catch { list = []; }
+  }
+  const idx = list.findIndex((item) => item.id === record.id);
+  if (idx >= 0) {
+    const prev = list[idx];
+    list[idx] = {
+      ...prev,
+      ...record,
+      reconciledRefundId: prev.reconciledRefundId || record.reconciledRefundId,
+      reconciledAt: prev.reconciledAt || record.reconciledAt,
+      reconciledBy: prev.reconciledBy || record.reconciledBy,
+      createdAt: prev.createdAt || record.createdAt
+    };
+  } else {
+    list.unshift(record);
+  }
+  await writeCmsSettings('unmatched_gateway_refunds', JSON.stringify(list.slice(0, 100)));
+};
+
+const readUnmatchedGatewayRefunds = async (): Promise<UnmatchedGatewayRefundRecord[]> => {
+  const row = await readCmsSettings('unmatched_gateway_refunds');
+  if (!row?.content_json) return [];
+  try {
+    const parsed = JSON.parse(row.content_json) as unknown;
+    return Array.isArray(parsed) ? (parsed as UnmatchedGatewayRefundRecord[]) : [];
+  } catch {
+    return [];
+  }
 };
 
 const internalSimulatedRazorpaySecret = randomBytes(32).toString('hex');
@@ -614,40 +768,80 @@ const handleSimulatedRazorpayRequest = async (
     const paymentId = decodeURIComponent(paymentRefundMatch[1]);
     const notesObj = (payload.notes && typeof payload.notes === 'object' ? payload.notes : {}) as Record<string, unknown>;
     const reasonText = String(notesObj.reason || '').toLowerCase();
+    if (reasonText.includes('simulate_400') || reasonText.includes('simulate_reject')) {
+      return failWithGateway(400, 'Razorpay API error (HTTP 400): Simulated gateway validation rejection.', {
+        upstreamStatus: 400,
+        isDeterministic: true,
+        isUncertainOutcome: false
+      });
+    }
     const gwRefundId = `rfnd_sim_${randomUUID().replaceAll('-', '').slice(0, 14).toUpperCase()}`;
-    return {
+    const simStatus: 'pending' | 'processed' | 'failed' = reasonText.includes('simulate_fail')
+      ? 'failed'
+      : reasonText.includes('simulate_pending')
+        ? 'pending'
+        : 'processed';
+    const record: SimulatedGatewayRefundState = {
       id: gwRefundId,
-      entity: 'refund',
       payment_id: paymentId,
       amount: Number(payload.amount || 0),
-      currency: 'INR',
-      status: reasonText.includes('simulate_pending') ? 'pending' : 'processed',
+      status: simStatus,
       notes: notesObj,
       simulated: true
+    };
+    simulatedGatewayRefundStates.set(gwRefundId, record);
+    return {
+      ...record,
+      entity: 'refund',
+      currency: 'INR'
     };
   }
 
   const paymentRefundsListMatch = path.match(/^\/payments\/([^/]+)\/refunds$/);
   if (method === 'GET' && paymentRefundsListMatch) {
     const paymentId = decodeURIComponent(paymentRefundsListMatch[1]);
-    const rows = await database.all<{ id: string; order_id: string; return_id: string | null; amount: number; gateway_refund_id: string; status: string }>(
-      'SELECT id, order_id, return_id, amount, gateway_refund_id, status FROM refund_records WHERE payment_id = ?',
+    const rows = await database.all<{
+      id: string; order_id: string; return_id: string | null; amount: number;
+      gateway_refund_id: string; gateway_status: string; status: string;
+    }>(
+      "SELECT id, order_id, return_id, amount, gateway_refund_id, gateway_status, status FROM refund_records WHERE payment_id = ? AND gateway_refund_id <> ''",
       paymentId
     );
+    const itemsMap = new Map<string, SimulatedGatewayRefundState>();
+    for (const row of rows) {
+      const tracked = simulatedGatewayRefundStates.get(row.gateway_refund_id);
+      if (tracked) {
+        itemsMap.set(tracked.id, tracked);
+      } else {
+        const derivedStatus: 'pending' | 'processed' | 'failed' = row.status === 'failed'
+          ? 'failed'
+          : row.status === 'successful'
+            ? 'processed'
+            : row.gateway_status === 'pending'
+              ? 'pending'
+              : 'processed';
+        itemsMap.set(row.gateway_refund_id, {
+          id: row.gateway_refund_id,
+          payment_id: paymentId,
+          amount: Math.round(Number(row.amount || 0) * 100),
+          status: derivedStatus,
+          notes: {
+            vyoraRefundId: row.id,
+            orderId: row.order_id,
+            ...(row.return_id ? { returnId: row.return_id } : {})
+          },
+          simulated: true
+        });
+      }
+    }
+    for (const tracked of simulatedGatewayRefundStates.values()) {
+      if (tracked.payment_id === paymentId && !itemsMap.has(tracked.id)) {
+        itemsMap.set(tracked.id, tracked);
+      }
+    }
     return {
       entity: 'collection',
-      items: rows.map((row) => ({
-        id: row.gateway_refund_id || `rfnd_sim_${row.id.replace(/[^A-Z0-9]/gi, '').slice(0, 12)}`,
-        payment_id: paymentId,
-        amount: Math.round(Number(row.amount || 0) * 100),
-        status: row.status === 'failed' ? 'failed' : 'processed',
-        notes: {
-          vyoraRefundId: row.id,
-          orderId: row.order_id,
-          ...(row.return_id ? { returnId: row.return_id } : {})
-        },
-        simulated: true
-      }))
+      items: Array.from(itemsMap.values())
     };
   }
 
@@ -677,10 +871,43 @@ const handleSimulatedRazorpayRequest = async (
   const refundFetchMatch = path.match(/^\/refunds\/([^/]+)$/);
   if (method === 'GET' && refundFetchMatch) {
     const refundId = decodeURIComponent(refundFetchMatch[1]);
+    const tracked = simulatedGatewayRefundStates.get(refundId);
+    if (tracked) {
+      return {
+        id: tracked.id,
+        entity: 'refund',
+        payment_id: tracked.payment_id,
+        amount: tracked.amount,
+        status: tracked.status,
+        notes: tracked.notes,
+        simulated: true
+      };
+    }
+    const dbRow = await database.get<{ id: string; payment_id: string; amount: number; status: string; gateway_status: string }>(
+      'SELECT id, payment_id, amount, status, gateway_status FROM refund_records WHERE gateway_refund_id = ?',
+      refundId
+    );
+    if (dbRow) {
+      const derivedStatus = dbRow.status === 'failed'
+        ? 'failed'
+        : dbRow.status === 'successful'
+          ? 'processed'
+          : dbRow.gateway_status === 'pending'
+            ? 'pending'
+            : 'processed';
+      return {
+        id: refundId,
+        entity: 'refund',
+        payment_id: dbRow.payment_id,
+        amount: Math.round(Number(dbRow.amount || 0) * 100),
+        status: derivedStatus,
+        simulated: true
+      };
+    }
     return {
       id: refundId,
       entity: 'refund',
-      status: 'processed',
+      status: 'pending',
       simulated: true
     };
   }
@@ -695,7 +922,12 @@ const razorpayRequest = async (
   extraHeaders: Record<string, string> = {}
 ) => {
   const { credentials, error } = getRazorpayCredentials();
-  if (!credentials) return fail(503, error || 'Razorpay Test Mode credentials are not configured.');
+  if (!credentials) {
+    return failWithGateway(503, error || 'Razorpay Test Mode credentials are not configured.', {
+      isDeterministic: true,
+      isUncertainOutcome: false
+    });
+  }
   if (credentials.simulated) {
     return await handleSimulatedRazorpayRequest(path, method, body);
   }
@@ -752,7 +984,10 @@ const razorpayRequest = async (
       networkErrorName: requestError instanceof Error ? requestError.name : 'UnknownError',
       networkErrorCode: causeCode || 'unavailable'
     });
-    return fail(502, `Could not connect to Razorpay: ${safeDetail}`, true);
+    return failWithGateway(502, `Could not connect to Razorpay: ${safeDetail}`, {
+      isDeterministic: false,
+      isUncertainOutcome: true
+    });
   }
 
   let payload: Record<string, unknown> = {};
@@ -767,9 +1002,21 @@ const razorpayRequest = async (
         keyIdPresent: true,
         keySecretPresent: true
       });
-      return fail(502, `Razorpay returned HTTP ${response.status} with a non-JSON error response.`, true);
+      const uncertain = response.status === 408 || response.status === 429 || response.status >= 500;
+      const clientStatus = !uncertain && response.status >= 400 && response.status < 500 && response.status !== 401 && response.status !== 403
+        ? response.status
+        : 502;
+      return failWithGateway(clientStatus, `Razorpay returned HTTP ${response.status} with a non-JSON error response.`, {
+        upstreamStatus: response.status,
+        isDeterministic: !uncertain && response.status >= 400 && response.status < 500,
+        isUncertainOutcome: uncertain
+      });
     }
-    return fail(502, 'Razorpay returned an unreadable success response.', true);
+    return failWithGateway(502, 'Razorpay returned an unreadable success response.', {
+      upstreamStatus: response.status,
+      isDeterministic: false,
+      isUncertainOutcome: true
+    });
   }
 
   if (!response.ok) {
@@ -791,7 +1038,16 @@ const razorpayRequest = async (
     const credentialHint = response.status === 401 || response.status === 403
       ? ' Check that the Test Mode key ID and secret are a matching pair.'
       : '';
-    fail(502, `Razorpay API error (HTTP ${response.status}): ${safeDetails}.${credentialHint}`, true);
+    const isUncertainOutcome = response.status === 408 || response.status === 429 || response.status >= 500;
+    const isDeterministic = !isUncertainOutcome && response.status >= 400 && response.status < 500;
+    const exposedStatus = isUncertainOutcome || response.status === 401 || response.status === 403
+      ? 502
+      : response.status;
+    failWithGateway(exposedStatus, `Razorpay API error (HTTP ${response.status}): ${safeDetails}.${credentialHint}`, {
+      upstreamStatus: response.status,
+      isDeterministic,
+      isUncertainOutcome
+    });
   }
   return payload;
 };
@@ -3406,6 +3662,7 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
     items: cartRows.map((row, index) => ({
       productId: row.product_id,
       name: products[index].name,
+      category: products[index].category,
       price: products[index].discountPrice,
       quantity: row.quantity,
       size: row.selected_size || undefined,
@@ -3416,6 +3673,7 @@ app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) =>
     discount,
     couponApplied: coupon?.code,
     couponDiscount,
+    ...(coupon?.applicableCategories?.length ? { couponApplicableCategories: coupon.applicableCategories } : {}),
     giftWrap,
     deliveryFee,
     total,
@@ -4331,6 +4589,111 @@ app.post('/api/orders/:orderId/cancellation-requests', ...authenticate(async (re
   res.status(201).json({ request: { id, orderId: order.id, reason, status: 'pending', createdAt: now } });
 }));
 
+const attachOrderRefundsAndRollbacks = async (orders: Order[], userIdForRollbacks?: string): Promise<Order[]> => {
+  if (orders.length === 0) return orders;
+  const orderIds = orders.map((order) => order.id);
+  const placeholders = orderIds.map(() => '?').join(', ');
+  const refundRows = await database.all<{
+    id: string;
+    order_id: string;
+    return_id: string | null;
+    status: string;
+    method: string;
+    amount: number;
+    reference_id: string;
+    gateway_refund_id: string;
+    gateway_status: string;
+    notes: string;
+    created_at: string;
+    updated_at: string;
+    completed_at: string | null;
+  }>(
+    `SELECT id, order_id, return_id, status, method, amount, reference_id, gateway_refund_id, gateway_status, notes, created_at, updated_at, completed_at
+     FROM refund_records
+     WHERE order_id IN (${placeholders})
+     ORDER BY created_at DESC, ${rowidCol()} DESC`,
+    ...orderIds
+  );
+
+  const refundsByOrder = new Map<string, NonNullable<Order['refunds']>>();
+  for (const r of refundRows) {
+    const list = refundsByOrder.get(r.order_id) || [];
+    list.push({
+      id: r.id,
+      returnId: r.return_id || undefined,
+      status: r.status as RefundStatus,
+      method: r.method as RefundMethod,
+      amount: Number(r.amount),
+      referenceId: r.reference_id || undefined,
+      gatewayRefundId: r.gateway_refund_id || undefined,
+      gatewayStatus: r.gateway_status || undefined,
+      notes: r.notes || undefined,
+      createdAt: sqliteTimestampToIso(r.created_at) || r.created_at,
+      updatedAt: sqliteTimestampToIso(r.updated_at) || r.updated_at,
+      completedAt: sqliteTimestampToIso(r.completed_at)
+    });
+    refundsByOrder.set(r.order_id, list);
+  }
+
+  const paymentOrderIds = Array.from(new Set(orders.map((o) => o.paymentOrderId).filter((v): v is string => Boolean(v))));
+  const rollbackByRazorpayOrderId = new Map<string, RollbackRefundRecord[]>();
+  if (paymentOrderIds.length > 0 || userIdForRollbacks) {
+    const rbPlaceholders = paymentOrderIds.map(() => '?').join(', ');
+    const rbRows = paymentOrderIds.length > 0
+      ? await database.all<{
+          id: string; razorpay_order_id: string; payment_id: string; user_id: string;
+          amount_paise: number; status: string; gateway_refund_id: string; last_error: string;
+          created_at: string; updated_at: string;
+        }>(
+          `SELECT id, razorpay_order_id, payment_id, user_id, amount_paise, status, gateway_refund_id, last_error, created_at, updated_at
+           FROM payment_rollback_refunds
+           WHERE razorpay_order_id IN (${rbPlaceholders})`,
+          ...paymentOrderIds
+        )
+      : [];
+    for (const rb of rbRows) {
+      const list = rollbackByRazorpayOrderId.get(rb.razorpay_order_id) || [];
+      list.push({
+        id: rb.id,
+        razorpayOrderId: rb.razorpay_order_id,
+        paymentId: rb.payment_id,
+        userId: rb.user_id,
+        amountPaise: Number(rb.amount_paise || 0),
+        amount: Math.round(Number(rb.amount_paise || 0)) / 100,
+        status: rb.status as RollbackRefundRecord['status'],
+        gatewayRefundId: rb.gateway_refund_id || undefined,
+        lastError: rb.last_error || undefined,
+        createdAt: sqliteTimestampToIso(rb.created_at) || rb.created_at,
+        updatedAt: sqliteTimestampToIso(rb.updated_at) || rb.updated_at
+      });
+      rollbackByRazorpayOrderId.set(rb.razorpay_order_id, list);
+    }
+  }
+
+  return orders.map((order) => {
+    const orderRefunds = refundsByOrder.get(order.id) || [];
+    const settled = Math.round(
+      orderRefunds
+        .filter((r) => r.status === 'successful' || r.status === 'manually_completed')
+        .reduce((sum, r) => sum + Number(r.amount || 0), 0) * 100
+    ) / 100;
+    const pendingOrProcessing = Math.round(
+      orderRefunds
+        .filter((r) => r.status === 'pending' || r.status === 'processing')
+        .reduce((sum, r) => sum + Number(r.amount || 0), 0) * 100
+    ) / 100;
+    const rollbacks = order.paymentOrderId ? (rollbackByRazorpayOrderId.get(order.paymentOrderId) || []) : [];
+    return {
+      ...order,
+      refundedAmount: settled,
+      committedRefundAmount: Math.round((settled + pendingOrProcessing) * 100) / 100,
+      remainingRefundable: Math.max(0, Math.round((Number(order.total || 0) - settled - pendingOrProcessing) * 100) / 100),
+      refunds: orderRefunds,
+      ...(rollbacks.length ? { rollbackRefunds: rollbacks } : {})
+    };
+  });
+};
+
 app.get('/api/orders', ...authenticate(async (req, res) => {
   if (req.user!.role === 'admin') {
     assertStaffPermission(req, 'manage_orders');
@@ -4343,22 +4706,24 @@ app.get('/api/orders', ...authenticate(async (req, res) => {
        LEFT JOIN users u ON u.id = o.user_id
        ORDER BY o.created_at DESC`
     );
-    const orders = await attachShipmentHistoryToOrders(
+    const withShipments = await attachShipmentHistoryToOrders(
       rows.map((row) => hydrateOrder(row.data_json, row.created_at, {
         name: row.user_name,
         email: row.user_email,
         phone: row.user_phone
       }))
     );
+    const orders = await attachOrderRefundsAndRollbacks(withShipments);
     return res.json({ orders });
   }
   const rows = await database.all<{ data_json: string; created_at: string }>(
     'SELECT data_json, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC',
     req.user!.id
   );
-  const orders = await attachShipmentHistoryToOrders(
+  const withShipments = await attachShipmentHistoryToOrders(
     rows.map((row) => hydrateOrder(row.data_json, row.created_at))
   );
+  const orders = await attachOrderRefundsAndRollbacks(withShipments, req.user!.id);
   res.json({ orders });
 }));
 
@@ -4382,7 +4747,8 @@ app.get('/api/orders/:orderId', ...authenticate(async (req, res) => {
     email: row.user_email,
     phone: row.user_phone
   } : undefined);
-  const [order] = await attachShipmentHistoryToOrders([hydrated]);
+  const withShipments = await attachShipmentHistoryToOrders([hydrated]);
+  const [order] = await attachOrderRefundsAndRollbacks(withShipments, row.user_id);
   res.json({ order });
 }));
 
@@ -4542,6 +4908,7 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     items: cartRows.map((row, index) => ({
       productId: row.product_id,
       name: products[index].name,
+      category: products[index].category,
       price: products[index].discountPrice,
       quantity: row.quantity,
       size: row.selected_size || undefined,
@@ -4552,6 +4919,7 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
     discount,
     couponApplied: coupon?.code,
     couponDiscount,
+    ...(coupon?.applicableCategories?.length ? { couponApplicableCategories: coupon.applicableCategories } : {}),
     giftWrap,
     deliveryFee,
     total,
@@ -5139,6 +5507,18 @@ app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
         ...order.shipment,
         shipmentStatus: 'cancelled'
       };
+      if (order.paymentStatus === 'Paid' || order.paymentStatus === 'Partially Refunded') {
+        await database.run(
+          `INSERT INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
+           VALUES (?, ?, 'refund_status', 'warning', 'Cancelled paid order awaits refund', ?, 'refunds', ?, ?)
+           ON CONFLICT (event_key) DO NOTHING`,
+          randomUUID(),
+          `order-cancelled-refund-due:${order.id}`,
+          `Paid order #${order.id} (₹${Number(order.total || 0).toLocaleString('en-IN')}) was cancelled and requires refund processing.`,
+          order.id,
+          nowIso
+        );
+      }
     } else if (nextStatus === 'packed') {
       order.shipment = {
         ...order.shipment,
@@ -5163,6 +5543,9 @@ app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
         deliveredDate: actualDate,
         actualDeliveryDate: actualDate
       };
+      if (order.paymentMethod === 'COD' && order.paymentStatus === 'Pending COD') {
+        order.paymentStatus = 'Paid';
+      }
     }
 
     order.status = nextStatus;
@@ -5173,7 +5556,9 @@ app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
         timestamp: nowIso,
         note: note || (nextStatus === 'cancelled'
           ? 'Order cancelled and eligible inventory restored'
-          : `Status updated to ${humanizeOrderStatus(nextStatus)}`),
+          : nextStatus === 'delivered' && order.paymentMethod === 'COD'
+            ? 'Order delivered and COD cash collected'
+            : `Status updated to ${humanizeOrderStatus(nextStatus)}`),
         updatedBy: req.user!.name || req.user!.email || 'Administrator'
       }
     ];
@@ -5461,23 +5846,55 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate(async (req, res) => {
       }
     }
 
+    const validateShipmentDateInput = (rawValue: unknown, label: string, allowDisplayDate = false): string | undefined => {
+      if (rawValue === undefined || rawValue === null) return undefined;
+      if (typeof rawValue !== 'string') return fail(400, `${label} must be a valid date string`);
+      const trimmed = rawValue.trim().slice(0, 60);
+      if (!trimmed) return undefined;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        const parsed = Date.parse(`${trimmed}T00:00:00.000Z`);
+        if (Number.isNaN(parsed) || new Date(parsed).toISOString().slice(0, 10) !== trimmed) {
+          return fail(400, `${label} is not a valid calendar date.`);
+        }
+        return trimmed;
+      }
+      if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+        const parsed = Date.parse(trimmed);
+        if (Number.isNaN(parsed)) return fail(400, `${label} is not a valid ISO timestamp.`);
+        return new Date(parsed).toISOString();
+      }
+      if (allowDisplayDate) {
+        const parsed = Date.parse(trimmed);
+        if (!Number.isNaN(parsed)) return trimmed;
+      }
+      return fail(400, `${label} must be a valid YYYY-MM-DD date or ISO timestamp.`);
+    };
+
     const courierName = typeof body.courierName === 'string' ? body.courierName.trim().slice(0, 120) : order.shipment?.courierName;
     const trackingNumber = typeof body.trackingNumber === 'string' ? body.trackingNumber.trim().slice(0, 120) : order.shipment?.trackingNumber;
-    const rawDispatchDate = typeof body.dispatchDate === 'string' ? body.dispatchDate.trim().slice(0, 40) : order.shipment?.dispatchDate;
+    const validatedBodyDispatch = body.dispatchDate !== undefined
+      ? validateShipmentDateInput(body.dispatchDate, 'Dispatch date')
+      : undefined;
+    const rawDispatchDate = body.dispatchDate !== undefined
+      ? validatedBodyDispatch
+      : order.shipment?.dispatchDate;
     const dispatchDate = rawDispatchDate ||
       (['dispatched', 'shipped', 'in_transit'].includes(nextShipmentStatus) ? nowIso.slice(0, 10) : undefined);
 
-    const rawActualDeliveryDate = typeof body.actualDeliveryDate === 'string'
-      ? body.actualDeliveryDate.trim().slice(0, 40)
-      : typeof body.deliveredDate === 'string'
-        ? body.deliveredDate.trim().slice(0, 40)
-        : (order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate);
+    const validatedActualDelivery = body.actualDeliveryDate !== undefined
+      ? validateShipmentDateInput(body.actualDeliveryDate, 'Actual delivery date')
+      : body.deliveredDate !== undefined
+        ? validateShipmentDateInput(body.deliveredDate, 'Delivered date')
+        : undefined;
+    const rawActualDeliveryDate = (body.actualDeliveryDate !== undefined || body.deliveredDate !== undefined)
+      ? validatedActualDelivery
+      : (order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate);
     const actualDeliveryDate = nextShipmentStatus === 'delivered'
       ? (rawActualDeliveryDate || nowIso.slice(0, 10))
       : rawActualDeliveryDate;
 
-    const estimatedDeliveryDate = typeof body.estimatedDeliveryDate === 'string' && body.estimatedDeliveryDate.trim()
-      ? body.estimatedDeliveryDate.trim().slice(0, 60)
+    const estimatedDeliveryDate = body.estimatedDeliveryDate !== undefined && typeof body.estimatedDeliveryDate === 'string' && body.estimatedDeliveryDate.trim()
+      ? (validateShipmentDateInput(body.estimatedDeliveryDate, 'Estimated delivery date', true) || order.estimatedDeliveryDate)
       : order.estimatedDeliveryDate;
     const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 300) : order.shipment?.notes;
     const packageWeightGrams = body.packageWeightGrams !== undefined ? body.packageWeightGrams : order.shipment?.packageWeightGrams;
@@ -5547,6 +5964,10 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate(async (req, res) => {
       syncedOrderStatus = 'delivered';
     }
 
+    if ((syncedOrderStatus === 'delivered' || nextShipmentStatus === 'delivered') && order.paymentMethod === 'COD' && order.paymentStatus === 'Pending COD') {
+      order.paymentStatus = 'Paid';
+    }
+
     if (syncedOrderStatus && syncedOrderStatus !== order.status) {
       order.status = syncedOrderStatus;
       order.statusHistory = [
@@ -5554,7 +5975,9 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate(async (req, res) => {
         {
           status: syncedOrderStatus,
           timestamp: nowIso,
-          note: notes || `Shipment updated to ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` via ${courierName}` : ''}`,
+          note: notes || (syncedOrderStatus === 'delivered' && order.paymentMethod === 'COD'
+            ? `Shipment delivered and COD cash collected${courierName ? ` via ${courierName}` : ''}`
+            : `Shipment updated to ${humanizeOrderStatus(nextShipmentStatus)}${courierName ? ` via ${courierName}` : ''}`),
           updatedBy: adminActor
         }
       ];
@@ -5741,29 +6164,29 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
   const recordedRevenue = periodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
   const totalRevenue = activeOrders.reduce((sum, { order }) => sum + order.total, 0);
   const orderRevenue = totalRevenue;
-  const collectedRevenue = activeOrders
-    .filter(({ order }) => order.paymentStatus === 'Paid')
-    .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
-  const pendingPayments = activeOrders
+  const collectedRevenue = Math.round(activeOrders
+    .filter(({ order }) => ['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus))
+    .reduce((sum, { order }) => sum + Number(order.total || 0), 0) * 100) / 100;
+  const pendingPayments = Math.round(activeOrders
     .filter(({ order }) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
-    .reduce((sum, { order }) => sum + Number(order.total || 0), 0);
+    .reduce((sum, { order }) => sum + Number(order.total || 0), 0) * 100) / 100;
 
-  const completedRefundRows = await database.all<{ amount: number; completed_at: string | null }>(`
-    SELECT amount, completed_at
+  const completedRefundRows = await database.all<{ user_id: string; order_id: string; amount: number; completed_at: string | null }>(`
+    SELECT user_id, order_id, amount, completed_at
     FROM refund_records
     WHERE status IN ('successful', 'manually_completed')
       AND completed_at IS NOT NULL
   `);
 
-  const completedRefunds = completedRefundRows.reduce((sum, refund) => {
+  const completedRefunds = Math.round(completedRefundRows.reduce((sum, refund) => {
     const iso = sqliteTimestampToIso(refund.completed_at);
     const refundTime = iso ? Date.parse(iso) : Number.NaN;
     return Number.isFinite(refundTime) && inRange(refundTime)
       ? sum + Number(refund.amount || 0)
       : sum;
-  }, 0);
+  }, 0) * 100) / 100;
 
-  const netCollectedRevenue = collectedRevenue - completedRefunds;
+  const netCollectedRevenue = Math.round((collectedRevenue - completedRefunds) * 100) / 100;
 
   const grossRevenue = activeOrders.reduce(
     (sum, { order }) => sum + order.subtotal + order.discount,
@@ -5918,7 +6341,7 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
       entry.revenue += amount;
       entry.orderRevenue += amount;
 
-      if (order.paymentStatus === 'Paid') {
+      if (['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus)) {
         entry.collectedRevenue += amount;
       } else if (order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending') {
         entry.pendingPayments += amount;
@@ -5986,11 +6409,18 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
     .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
     .slice(0, 8);
 
+  const settledRefundsByOrder = new Map<string, number>();
+  for (const r of completedRefundRows) {
+    settledRefundsByOrder.set(r.order_id, (settledRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
+  }
   const customerSpendMap = new Map<string, { count: number; spent: number }>();
   for (const { userId, order } of allOrders) {
     const prev = customerSpendMap.get(userId) || { count: 0, spent: 0 };
     prev.count += 1;
-    if (order.status !== 'cancelled') prev.spent += order.total;
+    if (order.status !== 'cancelled') {
+      const refunded = Math.min(Number(order.total || 0), settledRefundsByOrder.get(order.id) || 0);
+      prev.spent += Math.max(0, Number(order.total || 0) - refunded);
+    }
     customerSpendMap.set(userId, prev);
   }
 
@@ -6089,12 +6519,22 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
   const customerOrderRows = await database.all<{ user_id: string; data_json: string; created_at: string }>(`
     SELECT user_id, data_json, created_at FROM orders WHERE user_id IS NOT NULL
   `);
+  const overviewRefundRows = await database.all<{ order_id: string; amount: number }>(
+    "SELECT order_id, amount FROM refund_records WHERE status IN ('successful', 'manually_completed')"
+  );
+  const overviewRefundsByOrder = new Map<string, number>();
+  for (const r of overviewRefundRows) {
+    overviewRefundsByOrder.set(r.order_id, (overviewRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
+  }
   const customerSpend = new Map<string, { orders: number; spend: number; lastOrder: string | null }>();
   for (const row of customerOrderRows) {
     const order = hydrateOrder(row.data_json, row.created_at);
     const current = customerSpend.get(row.user_id) || { orders: 0, spend: 0, lastOrder: null };
     current.orders += 1;
-    if (order.status !== 'cancelled') current.spend += Number(order.total || 0);
+    if (order.status !== 'cancelled') {
+      const refunded = Math.min(Number(order.total || 0), overviewRefundsByOrder.get(order.id) || 0);
+      current.spend += Math.max(0, Number(order.total || 0) - refunded);
+    }
     const time = parseOrderTimeMs(order);
     if (!current.lastOrder || time > Date.parse(current.lastOrder)) current.lastOrder = order.createdAt || order.date;
     customerSpend.set(row.user_id, current);
@@ -6708,10 +7148,20 @@ type UserDbSummaryRow = {
   updated_at: string | null;
 };
 
-const buildAdminCustomer = (row: UserDbSummaryRow, userOrders: Order[]): AdminCustomer => {
+const buildAdminCustomer = (
+  row: UserDbSummaryRow,
+  userOrders: Order[],
+  settledRefundsByOrder?: Map<string, number>
+): AdminCustomer => {
   const nonCancelled = userOrders.filter((o) => o.status !== 'cancelled');
   const cancelled = userOrders.filter((o) => o.status === 'cancelled');
-  const lifetimeSpent = nonCancelled.reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const lifetimeSpent = Math.round(nonCancelled.reduce((sum, o) => {
+    const refunded = Math.min(
+      Number(o.total || 0),
+      settledRefundsByOrder?.get(o.id) ?? Number(o.refundedAmount || 0)
+    );
+    return sum + Math.max(0, Number(o.total || 0) - refunded);
+  }, 0) * 100) / 100;
   const avgOrderValue = nonCancelled.length > 0 ? Math.round(lifetimeSpent / nonCancelled.length) : 0;
   const sortedDates = userOrders
     .map((o) => o.createdAt || sqliteTimestampToIso(o.date) || '')
@@ -6756,6 +7206,14 @@ app.get('/api/admin/customers', ...authenticate(async (req, res) => {
     created_at: string;
   }>('SELECT user_id, data_json, created_at FROM orders ORDER BY created_at DESC');
 
+  const settledRefundRows = await database.all<{ order_id: string; amount: number }>(
+    "SELECT order_id, amount FROM refund_records WHERE status IN ('successful', 'manually_completed')"
+  );
+  const settledRefundsByOrder = new Map<string, number>();
+  for (const r of settledRefundRows) {
+    settledRefundsByOrder.set(r.order_id, (settledRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
+  }
+
   const ordersByUser = new Map<string, Order[]>();
   for (const r of orderRows) {
     const list = ordersByUser.get(r.user_id) || [];
@@ -6763,12 +7221,12 @@ app.get('/api/admin/customers', ...authenticate(async (req, res) => {
     ordersByUser.set(r.user_id, list);
   }
 
-  const customers = userRows.map((u) => buildAdminCustomer(u, ordersByUser.get(u.id) || []));
+  const customers = userRows.map((u) => buildAdminCustomer(u, ordersByUser.get(u.id) || [], settledRefundsByOrder));
   const stats = {
     totalCustomers: customers.length,
     activeCustomers: customers.filter((c) => c.isActive).length,
     inactiveCustomers: customers.filter((c) => !c.isActive).length,
-    totalLifetimeValue: customers.reduce((sum, c) => sum + c.lifetimeSpent, 0)
+    totalLifetimeValue: Math.round(customers.reduce((sum, c) => sum + c.lifetimeSpent, 0) * 100) / 100
   };
 
   res.json({ customers, stats });
@@ -6792,6 +7250,14 @@ app.get('/api/admin/customers/:customerId', ...authenticate(async (req, res) => 
     email: row.email,
     phone: row.phone
   }));
+  const settledRefundRows = await database.all<{ order_id: string; amount: number }>(
+    "SELECT order_id, amount FROM refund_records WHERE user_id = ? AND status IN ('successful', 'manually_completed')",
+    row.id
+  );
+  const settledRefundsByOrder = new Map<string, number>();
+  for (const r of settledRefundRows) {
+    settledRefundsByOrder.set(r.order_id, (settledRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
+  }
 
   const categoryRows = await database.all<{ id: string; label: string }>('SELECT id, label FROM categories');
   const categoryLabelMap = new Map(categoryRows.map((c) => [c.id, resolveCategoryLabel(c.id, c.label)]));
@@ -6827,7 +7293,7 @@ app.get('/api/admin/customers/:customerId', ...authenticate(async (req, res) => 
     }
   }
 
-  const baseCustomer = buildAdminCustomer(row, customerOrders);
+  const baseCustomer = buildAdminCustomer(row, customerOrders, settledRefundsByOrder);
   const detail: AdminCustomerDetail = {
     customer: {
       ...baseCustomer,
@@ -6884,7 +7350,15 @@ app.patch('/api/admin/customers/:customerId/status', ...authenticate(async (req,
     row.id
   );
   const customerOrders = orderRows.map((o) => hydrateOrder(o.data_json, o.created_at));
-  res.json({ customer: buildAdminCustomer(refreshed, customerOrders) });
+  const settledRefundRows = await database.all<{ order_id: string; amount: number }>(
+    "SELECT order_id, amount FROM refund_records WHERE user_id = ? AND status IN ('successful', 'manually_completed')",
+    row.id
+  );
+  const settledRefundsByOrder = new Map<string, number>();
+  for (const r of settledRefundRows) {
+    settledRefundsByOrder.set(r.order_id, (settledRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
+  }
+  res.json({ customer: buildAdminCustomer(refreshed, customerOrders, settledRefundsByOrder) });
 }));
 
 // ==========================================
@@ -7136,8 +7610,8 @@ const allowedReturnTransitions: Record<ReturnStatus, ReturnStatus[]> = {
   pending: ['approved', 'rejected'],
   approved: ['in_transit', 'received', 'rejected'],
   in_transit: ['received', 'rejected'],
-  received: ['inspected'],
-  inspected: [],
+  received: ['inspected', 'rejected'],
+  inspected: ['rejected'],
   rejected: [],
   refunded: []
 };
@@ -7211,25 +7685,230 @@ type RefundRecordDbRow = {
   customer_email?: string | null;
 };
 
+const isExactIsoTimestamp = (value?: string | null): boolean => {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed) && !Number.isNaN(Date.parse(trimmed));
+};
+
 const getOrderDeliveredTimestampIso = async (order: Order): Promise<string | undefined> => {
-  const shipmentDelivered = order.shipment?.actualDeliveryDate || order.shipment?.deliveredDate;
-  if (shipmentDelivered) {
-    const parsed = Date.parse(shipmentDelivered.includes('T') ? shipmentDelivered : `${shipmentDelivered}T12:00:00.000Z`);
-    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  const exactIsoCandidates: string[] = [];
+  const dateOnlyCandidates: string[] = [];
+
+  const collectDateCandidate = (raw?: string | null) => {
+    if (!raw) return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    if (isExactIsoTimestamp(trimmed)) {
+      exactIsoCandidates.push(new Date(Date.parse(trimmed)).toISOString());
+      return;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const parsed = Date.parse(`${trimmed}T12:00:00.000Z`);
+      if (!Number.isNaN(parsed) && new Date(parsed).toISOString().slice(0, 10) === trimmed) {
+        dateOnlyCandidates.push(trimmed);
+      }
+      return;
+    }
+    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)) {
+      const iso = sqliteTimestampToIso(trimmed);
+      if (iso) exactIsoCandidates.push(iso);
+      return;
+    }
+    const fallbackParsed = Date.parse(trimmed);
+    if (!Number.isNaN(fallbackParsed)) {
+      dateOnlyCandidates.push(new Date(fallbackParsed).toISOString().slice(0, 10));
+    }
+  };
+
+  // Prefer explicit exact ISO timestamps over date-only fields
+  collectDateCandidate(order.shipment?.actualDeliveryDate);
+  collectDateCandidate(order.shipment?.deliveredDate);
+
+  const deliveredStatusEvents = [...(order.statusHistory || [])].reverse().filter((ev) => ev.status === 'delivered');
+  for (const ev of deliveredStatusEvents) {
+    collectDateCandidate(ev.timestamp);
   }
-  const deliveredEvent = [...(order.statusHistory || [])].reverse().find((ev) => ev.status === 'delivered');
-  if (deliveredEvent?.timestamp) {
-    const parsed = Date.parse(deliveredEvent.timestamp);
-    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+
+  const deliveredShipEvents = [...(order.shipment?.shipmentHistory || [])]
+    .reverse()
+    .filter((ev) => ev.shipmentStatus === 'delivered');
+  for (const ev of deliveredShipEvents) {
+    if (isExactIsoTimestamp(ev.actualDeliveryDate)) collectDateCandidate(ev.actualDeliveryDate);
+    if (isExactIsoTimestamp(ev.createdAt)) collectDateCandidate(ev.createdAt);
   }
-  const historyRow = await database.get<{ created_at: string }>(
-    "SELECT created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered' ORDER BY created_at DESC LIMIT 1",
+
+  const historyRows = await database.all<{ created_at: string }>(
+    "SELECT created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered' ORDER BY created_at DESC LIMIT 5",
     order.id
   );
-  if (historyRow?.created_at) {
-    return sqliteTimestampToIso(historyRow.created_at) || undefined;
+  for (const hr of historyRows) {
+    const isoCreated = sqliteTimestampToIso(hr.created_at);
+    if (isoCreated) collectDateCandidate(isoCreated);
+  }
+
+  if (exactIsoCandidates.length > 0) {
+    if (dateOnlyCandidates.length > 0) {
+      const targetDate = dateOnlyCandidates[0];
+      const sameDayIso = exactIsoCandidates.find((iso) => iso.slice(0, 10) === targetDate);
+      if (sameDayIso) return sameDayIso;
+    }
+    return exactIsoCandidates[0];
+  }
+
+  if (dateOnlyCandidates.length > 0) {
+    return `${dateOnlyCandidates[0]}T12:00:00.000Z`;
   }
   return undefined;
+};
+
+const computeOrderNetItemsRatio = (order: Order | null | undefined): number => {
+  if (!order || !Array.isArray(order.items) || order.items.length === 0) return 1;
+  const orderItemsSubtotal = order.items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  if (orderItemsSubtotal <= 0) return 1;
+  return Math.max(0, orderItemsSubtotal - Number(order.couponDiscount || 0)) / orderItemsSubtotal;
+};
+
+type OrderCouponContext = {
+  productCategories: Map<string, string>;
+  couponApplicableCategories: string[];
+};
+
+const loadOrderCouponContext = async (order: Order | null): Promise<OrderCouponContext> => {
+  const productCategories = new Map<string, string>();
+  let couponApplicableCategories = Array.isArray(order?.couponApplicableCategories)
+    ? order!.couponApplicableCategories.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+    : [];
+
+  if (!order) return { productCategories, couponApplicableCategories };
+
+  const missingCatIds = Array.from(
+    new Set(order.items.filter((item) => !item.category).map((item) => item.productId))
+  );
+  for (const item of order.items) {
+    if (item.category) productCategories.set(item.productId, item.category);
+  }
+  if (missingCatIds.length > 0) {
+    const ph = missingCatIds.map(() => '?').join(', ');
+    const rows = await database.all<{ id: string; category: string }>(
+      `SELECT id, category FROM products WHERE id IN (${ph})`,
+      ...missingCatIds
+    );
+    for (const r of rows) productCategories.set(r.id, r.category);
+  }
+
+  if (couponApplicableCategories.length === 0 && order.couponApplied) {
+    const couponRow = await database.get<CouponDbRow>(
+      `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+       FROM coupons WHERE ${eqNoCase('code')}`,
+      order.couponApplied
+    );
+    if (couponRow) {
+      const hydrated = hydrateCouponRow(couponRow);
+      if (Array.isArray(hydrated.applicableCategories)) {
+        couponApplicableCategories = hydrated.applicableCategories;
+      }
+    }
+  }
+  return { productCategories, couponApplicableCategories };
+};
+
+// Allocates each ordered unit's net paid amount in integer paise deterministically
+// using category eligibility + largest-remainder rounding so multi-returns sum cleanly.
+const allocateOrderUnitsPaise = (
+  order: Order,
+  ctx: OrderCouponContext
+): Map<string, number[]> => {
+  type UnitSlot = {
+    productId: string;
+    grossPaise: number;
+    eligible: boolean;
+    discountPaise: number;
+    remainder: number;
+    seq: number;
+  };
+  const units: UnitSlot[] = [];
+  const restrictedCats = new Set(ctx.couponApplicableCategories);
+  let seq = 0;
+
+  for (const item of order.items) {
+    const unitGrossPaise = Math.max(0, Math.round(Number(item.price || 0) * 100));
+    const cat = item.category || ctx.productCategories.get(item.productId) || '';
+    const eligible = restrictedCats.size === 0 || (cat !== '' && restrictedCats.has(cat));
+    const qty = Math.max(0, Number(item.quantity || 0));
+    for (let q = 0; q < qty; q += 1) {
+      units.push({
+        productId: item.productId,
+        grossPaise: unitGrossPaise,
+        eligible,
+        discountPaise: 0,
+        remainder: 0,
+        seq
+      });
+      seq += 1;
+    }
+  }
+
+  const couponPaiseTotal = Math.max(0, Math.round(Number(order.couponDiscount || 0) * 100));
+  if (couponPaiseTotal > 0 && units.length > 0) {
+    let eligibleUnits = units.filter((u) => u.eligible && u.grossPaise > 0);
+    if (eligibleUnits.length === 0) {
+      eligibleUnits = units.filter((u) => u.grossPaise > 0);
+    }
+    const eligibleGrossPaise = eligibleUnits.reduce((sum, u) => sum + u.grossPaise, 0);
+    const distributablePaise = Math.min(eligibleGrossPaise, couponPaiseTotal);
+    if (eligibleGrossPaise > 0 && distributablePaise > 0) {
+      let distributed = 0;
+      for (const u of eligibleUnits) {
+        const exactNumerator = distributablePaise * u.grossPaise;
+        u.discountPaise = Math.floor(exactNumerator / eligibleGrossPaise);
+        u.remainder = exactNumerator % eligibleGrossPaise;
+        distributed += u.discountPaise;
+      }
+      let leftover = distributablePaise - distributed;
+      if (leftover > 0) {
+        const sortedForRemainder = [...eligibleUnits].sort((a, b) => b.remainder - a.remainder || a.seq - b.seq);
+        for (const u of sortedForRemainder) {
+          if (leftover <= 0) break;
+          if (u.discountPaise < u.grossPaise) {
+            u.discountPaise += 1;
+            leftover -= 1;
+          }
+        }
+      }
+    }
+  }
+
+  const unitsByProduct = new Map<string, number[]>();
+  for (const u of units) {
+    const list = unitsByProduct.get(u.productId) || [];
+    list.push(Math.max(0, u.grossPaise - u.discountPaise));
+    unitsByProduct.set(u.productId, list);
+  }
+  return unitsByProduct;
+};
+
+const computeAllocatedLinesRupees = (
+  order: Order | null,
+  lines: { productId: string; quantity: number; unitPrice?: number }[],
+  priorConsumedByProduct: Map<string, number>,
+  ctx: OrderCouponContext
+): number => {
+  if (!order) {
+    return Math.round(lines.reduce((s, l) => s + Number(l.unitPrice || 0) * Number(l.quantity || 0), 0) * 100) / 100;
+  }
+  const unitsByProduct = allocateOrderUnitsPaise(order, ctx);
+  let totalPaise = 0;
+  for (const line of lines) {
+    const startOffset = priorConsumedByProduct.get(line.productId) || 0;
+    const productUnits = unitsByProduct.get(line.productId) || [];
+    const fallbackUnitPaise = Math.round(Number(line.unitPrice || 0) * 100);
+    for (let i = 0; i < line.quantity; i += 1) {
+      const idx = startOffset + i;
+      totalPaise += idx < productUnits.length ? productUnits[idx] : fallbackUnitPaise;
+    }
+  }
+  return Math.round(totalPaise) / 100;
 };
 
 const mapReturnItemRow = (row: ReturnItemDbRow): ReturnItem => ({
@@ -7255,15 +7934,29 @@ const hydrateReturnRequests = async (rows: ReturnRequestDbRow[]): Promise<Return
   if (rows.length === 0) return [];
   const placeholders = rows.map(() => '?').join(', ');
   const returnIds = rows.map((r) => r.id);
+  const orderIds = Array.from(new Set(rows.map((r) => r.order_id)));
+  const orderPlaceholders = orderIds.map(() => '?').join(', ');
+
   const itemRows = await database.all<ReturnItemDbRow>(
     `SELECT * FROM return_items WHERE return_id IN (${placeholders}) ORDER BY ${rowidCol()} ASC`,
     ...returnIds
   );
+  const allOrderReturnItems = await database.all<{
+    return_id: string; order_id: string; product_id: string; requested_quantity: number; status: string; created_at: string;
+  }>(
+    `SELECT ri.return_id, ri.order_id, ri.product_id, ri.requested_quantity, rr.status, rr.created_at
+     FROM return_items ri
+     JOIN return_requests rr ON rr.id = ri.return_id
+     WHERE rr.order_id IN (${orderPlaceholders}) AND rr.status <> 'rejected'
+     ORDER BY rr.created_at ASC, ${rowidCol('rr')} ASC`,
+    ...orderIds
+  );
   const refundRows = await database.all<{
-    return_id: string; status: string; method: string; amount: number;
+    id: string; return_id: string; status: string; method: string; amount: number;
+    gateway_refund_id: string; gateway_status: string; reference_id: string; notes: string;
     created_at: string; updated_at: string; completed_at: string | null;
   }>(`
-    SELECT return_id, status, method, amount, created_at, updated_at, completed_at
+    SELECT id, return_id, status, method, amount, gateway_refund_id, gateway_status, reference_id, notes, created_at, updated_at, completed_at
     FROM refund_records
     WHERE return_id IN (${placeholders})
     ORDER BY created_at DESC, ${rowidCol()} DESC
@@ -7279,9 +7972,14 @@ const hydrateReturnRequests = async (rows: ReturnRequestDbRow[]): Promise<Return
   for (const refund of refundRows) {
     const list = refundsByReturn.get(refund.return_id) || [];
     list.push({
+      id: refund.id,
       status: refund.status as RefundStatus,
       method: refund.method as RefundMethod,
       amount: Number(refund.amount),
+      gatewayRefundId: refund.gateway_refund_id || undefined,
+      gatewayStatus: refund.gateway_status || undefined,
+      referenceId: refund.reference_id || undefined,
+      notes: refund.notes || undefined,
       createdAt: sqliteTimestampToIso(refund.created_at) || refund.created_at,
       updatedAt: sqliteTimestampToIso(refund.updated_at) || refund.updated_at,
       completedAt: sqliteTimestampToIso(refund.completed_at)
@@ -7289,8 +7987,21 @@ const hydrateReturnRequests = async (rows: ReturnRequestDbRow[]): Promise<Return
     refundsByReturn.set(refund.return_id, list);
   }
 
+  // Preload coupon/category context once per unique order
+  const orderCache = new Map<string, { order: Order | null; ctx: OrderCouponContext }>();
+  for (const row of rows) {
+    if (!orderCache.has(row.order_id)) {
+      const parsedOrder = row.order_data_json ? hydrateOrder(row.order_data_json, row.created_at) : null;
+      orderCache.set(row.order_id, {
+        order: parsedOrder,
+        ctx: await loadOrderCouponContext(parsedOrder)
+      });
+    }
+  }
+
   return rows.map((row) => {
-    const parsedOrder = row.order_data_json ? (JSON.parse(row.order_data_json) as Order) : null;
+    const cachedOrder = orderCache.get(row.order_id);
+    const parsedOrder = cachedOrder?.order || null;
     const cleanEmail =
       row.customer_email && !row.customer_email.endsWith('@phone.vyora.invalid')
         ? row.customer_email
@@ -7307,14 +8018,30 @@ const hydrateReturnRequests = async (rows: ReturnRequestDbRow[]): Promise<Return
       row.status === 'refunded' ||
       (row.status === 'approved' && row.reason === 'missing_item');
     const qtyKey = row.reason === 'missing_item' ? 'requestedQuantity' : 'receivedQuantity';
-    const grossVerified = itemsList.reduce(
-      (sum, item) => sum + Number(item.unitPrice || 0) * Number(item[qtyKey] || 0),
-      0
-    );
-    const netVerifiedCap = Math.round(grossVerified * computeOrderNetItemsRatio(parsedOrder) * 100) / 100;
-    const verifiedRefundAmount = canVerify
-      ? Math.max(0, Math.min(Number(row.estimated_refund_amount || 0), netVerifiedCap))
-      : undefined;
+
+    let verifiedRefundAmount: number | undefined;
+    if (canVerify) {
+      const priorConsumed = new Map<string, number>();
+      for (const priorItem of allOrderReturnItems) {
+        if (priorItem.order_id !== row.order_id) continue;
+        if (priorItem.return_id === row.id) break;
+        priorConsumed.set(
+          priorItem.product_id,
+          (priorConsumed.get(priorItem.product_id) || 0) + Number(priorItem.requested_quantity || 0)
+        );
+      }
+      const allocatedVerified = computeAllocatedLinesRupees(
+        parsedOrder,
+        itemsList.map((it) => ({ productId: it.productId, quantity: Number(it[qtyKey] || 0), unitPrice: it.unitPrice })),
+        priorConsumed,
+        cachedOrder?.ctx || { productCategories: new Map(), couponApplicableCategories: [] }
+      );
+      verifiedRefundAmount = Math.max(
+        0,
+        Math.min(Number(row.estimated_refund_amount || 0), allocatedVerified)
+      );
+    }
+
     return {
       id: row.id,
       orderId: row.order_id,
@@ -7410,6 +8137,58 @@ const getCommittedOrderRefundTotals = async (orderId: string) => {
   };
 };
 
+// Synchronizes orders.data_json paymentStatus ('Paid' / 'Partially Refunded' / 'Refunded'),
+// settled/committed totals, and proportional loyalty reversal inside the current write transaction.
+const syncOrderRefundSummary = async (orderId: string, actor: string, nowIso: string): Promise<void> => {
+  const orderRow = await database.get<{ id: string; user_id: string; data_json: string; created_at: string }>(
+    'SELECT id, user_id, data_json, created_at FROM orders WHERE id = ?',
+    orderId
+  );
+  if (!orderRow) return;
+  const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
+  const { settled, pendingOrProcessing, committed } = await getCommittedOrderRefundTotals(orderId);
+  const total = Number(order.total || 0);
+
+  order.refundedAmount = settled;
+  order.committedRefundAmount = committed;
+  order.remainingRefundable = Math.max(0, Math.round((total - committed) * 100) / 100);
+
+  if (settled > 0 && total > 0) {
+    if (settled >= total - 0.01) {
+      order.paymentStatus = 'Refunded';
+    } else {
+      order.paymentStatus = 'Partially Refunded';
+    }
+  } else if (order.paymentStatus === 'Partially Refunded' || order.paymentStatus === 'Refunded') {
+    order.paymentStatus = 'Paid';
+  }
+
+  // Proportional cumulative loyalty points reversal (only if cancellation did not already reverse points)
+  if (!order.stockRestored && total > 0 && settled > 0) {
+    const totalEarnedPoints = Math.round(total / 10);
+    const targetReversed = Math.min(totalEarnedPoints, Math.round((settled / total) * totalEarnedPoints));
+    const prevReversed = Number(order.loyaltyPointsReversed || 0);
+    if (targetReversed > prevReversed) {
+      const deltaPoints = targetReversed - prevReversed;
+      await applyOrderLoyaltyPoints({
+        userId: orderRow.user_id,
+        delta: -deltaPoints,
+        reason: 'Refund loyalty points adjustment',
+        note: `Order #${order.id} refund settled (₹${settled.toLocaleString('en-IN')})`,
+        actorId: actor,
+        createdAt: nowIso
+      });
+      order.loyaltyPointsReversed = targetReversed;
+    }
+  }
+
+  await database.run(
+    'UPDATE orders SET data_json = ? WHERE id = ?',
+    JSON.stringify(order),
+    orderId
+  );
+};
+
 // Customer Return Endpoints
 app.get('/api/returns', ...authenticate(async (req, res) => {
   requireCustomerOnly(req);
@@ -7421,7 +8200,28 @@ app.get('/api/returns', ...authenticate(async (req, res) => {
     WHERE rr.user_id = ?
     ORDER BY rr.created_at DESC, ${rowidCol('rr')} DESC
   `, req.user!.id);
-  res.json({ returns: await hydrateReturnRequests(rows) });
+  const rbRows = await database.all<{
+    id: string; razorpay_order_id: string; payment_id: string; user_id: string;
+    amount_paise: number; status: string; gateway_refund_id: string; last_error: string;
+    created_at: string; updated_at: string;
+  }>(
+    'SELECT id, razorpay_order_id, payment_id, user_id, amount_paise, status, gateway_refund_id, last_error, created_at, updated_at FROM payment_rollback_refunds WHERE user_id = ? ORDER BY created_at DESC',
+    req.user!.id
+  );
+  const rollbackRefunds: RollbackRefundRecord[] = rbRows.map((rb) => ({
+    id: rb.id,
+    razorpayOrderId: rb.razorpay_order_id,
+    paymentId: rb.payment_id,
+    userId: rb.user_id,
+    amountPaise: Number(rb.amount_paise || 0),
+    amount: Math.round(Number(rb.amount_paise || 0)) / 100,
+    status: rb.status as RollbackRefundRecord['status'],
+    gatewayRefundId: rb.gateway_refund_id || undefined,
+    lastError: rb.last_error || undefined,
+    createdAt: sqliteTimestampToIso(rb.created_at) || rb.created_at,
+    updatedAt: sqliteTimestampToIso(rb.updated_at) || rb.updated_at
+  }));
+  res.json({ returns: await hydrateReturnRequests(rows), rollbackRefunds });
 }));
 
 app.get('/api/returns/:returnId', ...authenticate(async (req, res) => {
@@ -7465,6 +8265,9 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate(as
     if (order.status !== 'delivered') {
       fail(400, 'Return requests can only be submitted for delivered orders.');
     }
+    if (order.paymentStatus === 'Pending' || order.paymentStatus === 'Pending COD') {
+      fail(400, 'Return and refund requests require confirmed payment or COD cash collection first.');
+    }
 
     const deliveredIso = await getOrderDeliveredTimestampIso(order);
     if (!deliveredIso) {
@@ -7478,11 +8281,14 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate(as
     }
 
     // Aggregate quantities already requested for this order across non-rejected returns
-    const existingItemRows = await database.all<{ product_id: string; requested_quantity: number }>(`
-      SELECT ri.product_id, ri.requested_quantity
+    const existingItemRows = await database.all<{
+      return_id: string; product_id: string; requested_quantity: number; estimated_refund_amount: number; return_status: string;
+    }>(`
+      SELECT ri.return_id, ri.product_id, ri.requested_quantity, rr.estimated_refund_amount, rr.status AS return_status
       FROM return_items ri
       JOIN return_requests rr ON rr.id = ri.return_id
       WHERE rr.order_id = ? AND rr.status <> 'rejected'
+      ORDER BY rr.created_at ASC, ${rowidCol('rr')} ASC
     `, order.id);
     const alreadyRequestedMap = new Map<string, number>();
     for (const r of existingItemRows) {
@@ -7556,18 +8362,42 @@ app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate(as
       });
     }
 
-    // Prorated refund estimate accounting for order coupon discount, capped at remaining order total
-    const orderItemsSubtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const netItemsRatio = orderItemsSubtotal > 0
-      ? Math.max(0, orderItemsSubtotal - (order.couponDiscount || 0)) / orderItemsSubtotal
-      : 1;
-    const requestedGross = validatedLines.reduce((sum, line) => sum + line.unitPrice * line.requestedQuantity, 0);
+    // Compute remaining refundable cap after committed refunds AND active non-refunded return obligations
     const { committed } = await getCommittedOrderRefundTotals(order.id);
-    const remainingOrderRefundCap = Math.max(0, Math.round((order.total - committed) * 100) / 100);
-    const estimatedRefundAmount = Math.min(
-      remainingOrderRefundCap,
-      Math.round(requestedGross * netItemsRatio * 100) / 100
+    const activeReturns = await database.all<{ id: string; estimated_refund_amount: number }>(
+      "SELECT id, estimated_refund_amount FROM return_requests WHERE order_id = ? AND status NOT IN ('rejected', 'refunded')",
+      order.id
     );
+    let uncommittedReturnObligation = 0;
+    for (const ar of activeReturns) {
+      const retCommittedRow = await database.get<{ total: number | string }>(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'",
+        ar.id
+      );
+      const retCommitted = Number(retCommittedRow?.total || 0);
+      uncommittedReturnObligation += Math.max(0, Number(ar.estimated_refund_amount || 0) - retCommitted);
+    }
+
+    const remainingOrderRefundCap = Math.max(
+      0,
+      Math.round((order.total - committed - uncommittedReturnObligation) * 100) / 100
+    );
+    if (remainingOrderRefundCap <= 0) {
+      fail(409, `No refundable balance remains on order #${order.id}.`);
+    }
+
+    // Category-aware coupon proration with cumulative paise allocation across multi-returns
+    const couponContext = await loadOrderCouponContext(order);
+    const allocatedEstimate = computeAllocatedLinesRupees(
+      order,
+      validatedLines.map((l) => ({ productId: l.productId, quantity: l.requestedQuantity, unitPrice: l.unitPrice })),
+      alreadyRequestedMap,
+      couponContext
+    );
+    const estimatedRefundAmount = Math.min(remainingOrderRefundCap, allocatedEstimate);
+    if (estimatedRefundAmount <= 0) {
+      fail(400, 'Calculated refundable amount for the selected items is ₹0.');
+    }
 
     const timeline: ReturnStatusEvent[] = [{
       status: 'pending',
@@ -7650,7 +8480,7 @@ app.get('/api/admin/returns', ...authenticate(async (req, res) => {
     rejectedReturns: returns.filter((r) => r.status === 'rejected').length,
     pendingInspectionItems: returns.reduce(
       (sum, r) =>
-        ['approved', 'in_transit', 'received'].includes(r.status)
+        ['approved', 'in_transit', 'received'].includes(r.status) && r.reason !== 'missing_item'
           ? sum + r.items.filter((it) => it.inspectionStatus !== 'inspected').length
           : sum,
       0
@@ -7690,6 +8520,23 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate(async (req, res
       fail(400, 'Provide an explanation note when rejecting a return request.');
     }
 
+    if (currentStatus === 'inspected' && nextStatus === 'rejected') {
+      const settledOrActiveRefunds = await database.get<{ count: number | string }>(
+        "SELECT COUNT(*) AS count FROM refund_records WHERE return_id = ? AND status IN ('successful', 'manually_completed', 'pending', 'processing')",
+        row.id
+      );
+      if (Number(settledOrActiveRefunds?.count || 0) > 0) {
+        fail(409, 'Cannot reject an inspected return once a refund is active or settled.');
+      }
+      const restockedItems = await database.get<{ count: number | string }>(
+        'SELECT COUNT(*) AS count FROM return_items WHERE return_id = ? AND restocked <> 0',
+        row.id
+      );
+      if (Number(restockedItems?.count || 0) > 0) {
+        fail(409, 'Cannot reject an inspected return after stock has already been restored.');
+      }
+    }
+
     let timeline: ReturnStatusEvent[] = [];
     try {
       timeline = JSON.parse(row.timeline_json || '[]') as ReturnStatusEvent[];
@@ -7703,7 +8550,7 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate(async (req, res
       updatedBy: actor
     });
 
-    await database.run(`
+    const updated = await database.run(`
       UPDATE return_requests
       SET status = ?,
           admin_notes = COALESCE(NULLIF(?, ''), admin_notes),
@@ -7726,6 +8573,9 @@ app.patch('/api/admin/returns/:returnId/status', ...authenticate(async (req, res
       req.params.returnId,
       currentStatus
     );
+    if (Number(updated.changes) !== 1) {
+      fail(409, 'Return request status changed concurrently. Refresh and try again.');
+    }
   });
 
   if (nextStatus === 'approved' || nextStatus === 'rejected' || nextStatus === 'received') {
@@ -7812,8 +8662,8 @@ app.post('/api/admin/returns/:returnId/inspect', ...authenticate(async (req, res
       if (restockableQty + damagedQty > receivedQty) {
         fail(400, `Restockable + damaged quantity for "${existingItem.product_name}" cannot exceed received quantity (${receivedQty}).`);
       }
-      if (existingItem.restocked !== 0) {
-        fail(409, `Inventory restoration was already completed for "${existingItem.product_name}". Duplicate stock restoration is blocked.`);
+      if (existingItem.inspection_status === 'inspected' || existingItem.restocked !== 0) {
+        fail(409, `Inspection was already completed for "${existingItem.product_name}". Duplicate inspection or stock restoration is blocked.`);
       }
 
       if (restockableQty > 0) {
@@ -7932,6 +8782,35 @@ app.get('/api/admin/refunds', ...authenticate(async (req, res) => {
     ORDER BY o.created_at DESC
   `);
 
+  const rollbackRows = await database.all<{
+    id: string; razorpay_order_id: string; payment_id: string; user_id: string;
+    amount_paise: number; status: string; gateway_refund_id: string; last_error: string;
+    created_at: string; updated_at: string;
+    user_name: string | null; user_email: string | null;
+  }>(`
+    SELECT r.*, u.name AS user_name, u.email AS user_email
+    FROM payment_rollback_refunds r
+    LEFT JOIN users u ON u.id = r.user_id
+    ORDER BY r.created_at DESC
+  `);
+  const rollbackRefunds: RollbackRefundRecord[] = rollbackRows.map((rb) => ({
+    id: rb.id,
+    razorpayOrderId: rb.razorpay_order_id,
+    paymentId: rb.payment_id,
+    userId: rb.user_id,
+    customerName: rb.user_name || 'Customer',
+    customerEmail: rb.user_email && !rb.user_email.endsWith('@phone.vyora.invalid') ? rb.user_email : '',
+    amountPaise: Number(rb.amount_paise || 0),
+    amount: Math.round(Number(rb.amount_paise || 0)) / 100,
+    status: rb.status as RollbackRefundRecord['status'],
+    gatewayRefundId: rb.gateway_refund_id || undefined,
+    lastError: rb.last_error || undefined,
+    createdAt: sqliteTimestampToIso(rb.created_at) || rb.created_at,
+    updatedAt: sqliteTimestampToIso(rb.updated_at) || rb.updated_at
+  }));
+
+  const unmatchedGatewayRefunds = await readUnmatchedGatewayRefunds();
+
   const refundedByOrder = new Map<string, { settled: number; pending: number }>();
   for (const r of refunds) {
     if (r.status === 'failed') continue;
@@ -7950,7 +8829,7 @@ app.get('/api/admin/refunds', ...authenticate(async (req, res) => {
       email: row.user_email,
       phone: row.user_phone
     }))
-    .filter((order) => order.paymentStatus === 'Paid' || order.status === 'delivered')
+    .filter((order) => ['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus) || order.status === 'delivered')
     .map((order) => {
       const counts = refundedByOrder.get(order.id) || { settled: 0, pending: 0 };
       const remaining = Math.max(0, Math.round((order.total - counts.settled - counts.pending) * 100) / 100);
@@ -7987,22 +8866,58 @@ app.get('/api/admin/refunds', ...authenticate(async (req, res) => {
 
   res.json({
     refunds,
+    rollbackRefunds,
+    unmatchedGatewayRefunds,
     refundableOrders,
     razorpayConfigured: Boolean(getRazorpayCredentials().credentials),
     stats
   });
 }));
 
-const computeOrderNetItemsRatio = (order: Order | null | undefined): number => {
-  if (!order || !Array.isArray(order.items) || order.items.length === 0) return 1;
-  const orderItemsSubtotal = order.items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
-  if (orderItemsSubtotal <= 0) return 1;
-  return Math.max(0, orderItemsSubtotal - Number(order.couponDiscount || 0)) / orderItemsSubtotal;
+const computeReturnVerifiedAmountCap = async (
+  returnRow: Pick<ReturnRequestDbRow, 'id' | 'order_id' | 'reason' | 'estimated_refund_amount'>,
+  order: Order | null
+): Promise<number> => {
+  const itemRows = await database.all<{ product_id: string; unit_price: number; requested_quantity: number; received_quantity: number }>(
+    'SELECT product_id, unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?',
+    returnRow.id
+  );
+  const allOrderReturnItems = await database.all<{
+    return_id: string; product_id: string; requested_quantity: number;
+  }>(
+    `SELECT ri.return_id, ri.product_id, ri.requested_quantity
+     FROM return_items ri
+     JOIN return_requests rr ON rr.id = ri.return_id
+     WHERE rr.order_id = ? AND rr.status <> 'rejected'
+     ORDER BY rr.created_at ASC, ${rowidCol('rr')} ASC`,
+    returnRow.order_id
+  );
+  const priorConsumed = new Map<string, number>();
+  for (const priorItem of allOrderReturnItems) {
+    if (priorItem.return_id === returnRow.id) break;
+    priorConsumed.set(
+      priorItem.product_id,
+      (priorConsumed.get(priorItem.product_id) || 0) + Number(priorItem.requested_quantity || 0)
+    );
+  }
+  const quantityKey = returnRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
+  const couponContext = await loadOrderCouponContext(order);
+  const netVerifiedCap = computeAllocatedLinesRupees(
+    order,
+    itemRows.map((it) => ({
+      productId: it.product_id,
+      quantity: Number(it[quantityKey] || 0),
+      unitPrice: Number(it.unit_price || 0)
+    })),
+    priorConsumed,
+    couponContext
+  );
+  return Math.max(0, Math.min(Number(returnRow.estimated_refund_amount || 0), netVerifiedCap));
 };
 
 const syncReturnRefundCompletion = async (
   returnId: string | null | undefined,
-  refundAmount: number,
+  lastSettledAmount: number,
   refundId: string,
   actor: string,
   nowIso: string
@@ -8019,28 +8934,18 @@ const syncReturnRefundCompletion = async (
     rrRow.order_id
   );
   const order = orderRow ? hydrateOrder(orderRow.data_json, orderRow.created_at) : null;
-  const netItemsRatio = computeOrderNetItemsRatio(order);
+  const verifiedReturnAmount = await computeReturnVerifiedAmountCap(rrRow, order);
 
-  const itemRows = await database.all<{ unit_price: number; requested_quantity: number; received_quantity: number }>(
-    'SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?',
+  const settledRow = await database.get<{ total: number | string }>(
+    "SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status IN ('successful', 'manually_completed')",
     returnId
   );
-  const quantityKey = rrRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
-  const grossVerifiedAmount = itemRows.reduce(
-    (sum, item) => sum + Number(item.unit_price || 0) * Number(item[quantityKey] || 0),
-    0
-  );
-  const netVerifiedCap = Math.round(grossVerifiedAmount * netItemsRatio * 100) / 100;
-  const verifiedReturnAmount = Math.min(
-    Number(rrRow.estimated_refund_amount || 0),
-    netVerifiedCap
-  );
-  const newRefundedTotal = Math.min(
+  const authoritativeSettled = Math.min(
     verifiedReturnAmount,
-    Math.round((Number(rrRow.refunded_amount || 0) + refundAmount) * 100) / 100
+    Math.round(Number(settledRow?.total || 0) * 100) / 100
   );
-  const fullyRefunded = verifiedReturnAmount > 0 && newRefundedTotal >= verifiedReturnAmount - 0.01;
-  const nextStatus: ReturnStatus = fullyRefunded ? 'refunded' : rrRow.status as ReturnStatus;
+  const fullyRefunded = verifiedReturnAmount > 0 && authoritativeSettled >= verifiedReturnAmount - 0.01;
+  const nextStatus: ReturnStatus = fullyRefunded ? 'refunded' : (rrRow.status as ReturnStatus);
   let timeline: ReturnStatusEvent[] = [];
   try {
     timeline = JSON.parse(rrRow.timeline_json || '[]') as ReturnStatusEvent[];
@@ -8050,7 +8955,7 @@ const syncReturnRefundCompletion = async (
   timeline.push({
     status: nextStatus,
     timestamp: nowIso,
-    note: `${fullyRefunded ? 'Refund completed' : 'Partial refund completed'} · #${refundId} (₹${refundAmount.toLocaleString('en-IN')}; ₹${newRefundedTotal.toLocaleString('en-IN')} of ₹${verifiedReturnAmount.toLocaleString('en-IN')})`,
+    note: `${fullyRefunded ? 'Refund completed' : 'Partial refund completed'} · #${refundId} (₹${lastSettledAmount.toLocaleString('en-IN')}; ₹${authoritativeSettled.toLocaleString('en-IN')} of ₹${verifiedReturnAmount.toLocaleString('en-IN')})`,
     updatedBy: actor
   });
 
@@ -8058,16 +8963,16 @@ const syncReturnRefundCompletion = async (
     UPDATE return_requests
     SET status = ?,
         refunded_amount = ?,
-        refunded_at = COALESCE(refunded_at, ?),
+        refunded_at = CASE WHEN ? = 1 THEN COALESCE(refunded_at, ?) ELSE refunded_at END,
         timeline_json = ?,
         updated_at = ?
     WHERE id = ?
-  `, nextStatus, newRefundedTotal, nowIso, JSON.stringify(timeline), nowIso, returnId);
+  `, nextStatus, authoritativeSettled, fullyRefunded ? 1 : 0, nowIso, JSON.stringify(timeline), nowIso, returnId);
 };
 
 // Call only inside a write transaction. Refunds can be confirmed by the create
-// response, a webhook, and a later status poll, so settlement must use the
-// current database status rather than a row captured before a network request.
+// response, a webhook, and a later status poll, so settlement uses conditional SQL
+// on the current status rather than stale pre-fetch state.
 const applyGatewayRefundStatus = async (
   refundId: string,
   reportedStatus: RefundStatus,
@@ -8076,8 +8981,8 @@ const applyGatewayRefundStatus = async (
   actor: string,
   nowIso: string
 ): Promise<RefundStatus | null> => {
-  const current = await database.get<{ status: RefundStatus; return_id: string | null; amount: number }>(
-    'SELECT status, return_id, amount FROM refund_records WHERE id = ?',
+  const current = await database.get<{ status: RefundStatus; order_id: string; return_id: string | null; amount: number }>(
+    'SELECT status, order_id, return_id, amount FROM refund_records WHERE id = ?',
     refundId
   );
   if (!current) return null;
@@ -8085,44 +8990,87 @@ const applyGatewayRefundStatus = async (
   const settled = current.status === 'successful' || current.status === 'manually_completed';
   const preserveFailureAgainstStalePending = current.status === 'failed' && reportedStatus === 'processing';
   const nextStatus = settled || preserveFailureAgainstStalePending ? current.status : reportedStatus;
-  const shouldSettleReturn = current.status !== 'successful' && nextStatus === 'successful';
+  if (settled || preserveFailureAgainstStalePending) {
+    return current.status;
+  }
 
-  await database.run(`
+  const updateRes = await database.run(`
     UPDATE refund_records
     SET status = ?,
         gateway_refund_id = COALESCE(NULLIF(?, ''), gateway_refund_id),
-        gateway_status = CASE WHEN ? = 1 THEN gateway_status ELSE ? END,
+        gateway_status = ?,
+        reference_id = COALESCE(NULLIF(reference_id, ''), NULLIF(?, ''), ''),
         updated_at = ?,
         completed_at = CASE WHEN ? = 'successful' THEN COALESCE(completed_at, ?) ELSE completed_at END
-    WHERE id = ?
+    WHERE id = ? AND status = ?
   `,
     nextStatus,
     gatewayRefundId,
-    settled || preserveFailureAgainstStalePending ? 1 : 0,
     gatewayStatus,
+    gatewayRefundId,
     nowIso,
     nextStatus,
     nowIso,
-    refundId
+    refundId,
+    current.status
   );
 
+  if (Number(updateRes.changes) !== 1) {
+    const latest = await database.get<{ status: RefundStatus }>('SELECT status FROM refund_records WHERE id = ?', refundId);
+    return latest?.status || current.status;
+  }
+
+  const shouldSettleReturn = current.status !== 'successful' && nextStatus === 'successful';
   if (shouldSettleReturn) {
     await syncReturnRefundCompletion(current.return_id, Number(current.amount), refundId, actor, nowIso);
   }
+  if (shouldSettleReturn || (nextStatus === 'failed' && current.status !== 'failed')) {
+    await syncOrderRefundSummary(current.order_id, actor, nowIso);
+  }
+
   if (nextStatus === 'successful' && current.status !== 'successful') {
-    const row = (await database.get<{ order_id: string; return_id: string | null; amount: number }>('SELECT order_id,return_id,amount FROM refund_records WHERE id=?', refundId))!;
-    await enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:successful`, 'refund_successful', 'refund', refundId, current.order_id, current.return_id || '', Number(current.amount));
   } else if (nextStatus === 'failed' && current.status !== 'failed') {
-    const row = (await database.get<{ order_id: string; return_id: string | null; amount: number }>('SELECT order_id,return_id,amount FROM refund_records WHERE id=?', refundId))!;
-    await enqueueNotificationEvent(`refund:${refundId}:failed`, 'refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
-    await enqueueNotificationEvent(`refund:${refundId}:admin-failed`, 'admin_refund_failed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:failed`, 'refund_failed', 'refund', refundId, current.order_id, current.return_id || '', Number(current.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:admin-failed`, 'admin_refund_failed', 'refund', refundId, current.order_id, current.return_id || '', Number(current.amount));
   }
   if (reportedStatus === 'processing' && gatewayStatus === 'unconfirmed') {
-    const row = (await database.get<{ order_id: string; return_id: string | null; amount: number }>('SELECT order_id,return_id,amount FROM refund_records WHERE id=?', refundId))!;
-    await enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
-    await enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, row.order_id, row.return_id || '', Number(row.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, current.order_id, current.return_id || '', Number(current.amount));
+    await enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, current.order_id, current.return_id || '', Number(current.amount));
   }
   return nextStatus;
+};
+
+const validateManualCompletionProof = (method: RefundMethod, referenceId: string, notes: string) => {
+  if (method === 'manual_bank') {
+    if (referenceId.length < 3) {
+      fail(400, 'Provide a valid bank / NEFT / UPI transaction reference ID (at least 3 characters) when completing a bank refund.');
+    }
+    return;
+  }
+  const hasRef = referenceId.length >= 3;
+  const hasExplicitNote = notes.length >= 5 && !/^Refund for return\s+/i.test(notes);
+  if (!hasRef && !hasExplicitNote) {
+    fail(400, 'Provide a payout reference ID (at least 3 characters) or an explicit completion note when completing a manual COD refund.');
+  }
+};
+
+const refundSyncLocks = new Map<string, Promise<unknown>>();
+const withRefundSyncLock = async <T>(refundId: string, task: () => Promise<T>): Promise<T> => {
+  const prev = refundSyncLocks.get(refundId) || Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const tail = prev.catch(() => {}).then(() => gate);
+  refundSyncLocks.set(refundId, tail);
+  try {
+    await prev.catch(() => {});
+    return await task();
+  } finally {
+    release();
+    if (refundSyncLocks.get(refundId) === tail) {
+      refundSyncLocks.delete(refundId);
+    }
+  }
 };
 
 app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
@@ -8136,6 +9084,7 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   const referenceId = typeof req.body.referenceId === 'string' ? req.body.referenceId.trim().slice(0, 120) : '';
   const notes = typeof req.body.notes === 'string' ? req.body.notes.trim().slice(0, 500) : '';
   const markCompleted = req.body.markCompleted === true;
+  const reconcileCodCollection = req.body.reconcileCodCollection === true;
 
   if (!orderId) fail(400, 'Select an order for the refund');
   if (mode !== 'razorpay' && mode !== 'manual') fail(400, 'Choose a valid refund processing mode');
@@ -8157,10 +9106,6 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   if (mode === 'manual' && method === 'razorpay') {
     fail(400, 'Choose a manual payout channel for manually tracked refunds');
   }
-  if (mode === 'manual' && markCompleted && !referenceId && !notes) {
-    fail(400, 'Provide a payout reference ID or completion note when marking a manual refund completed');
-  }
-
   const idempotencyMatchesRequest = (existing: Pick<RefundRecordDbRow, 'order_id' | 'amount' | 'method' | 'return_id'>) =>
     existing.order_id === orderId &&
     Math.round(Number(existing.amount) * 100) === Math.round(amount * 100) &&
@@ -8183,6 +9128,10 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     return res.json({ refund: mapRefundRecordRow(existingIdem), idempotent: true });
   }
 
+  if (mode === 'manual' && markCompleted) {
+    validateManualCompletionProof(method, referenceId, notes);
+  }
+
   if (mode === 'razorpay' && !getRazorpayCredentials().credentials) {
     fail(
       503,
@@ -8198,7 +9147,6 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
   let reservedOrderPaymentId = '';
 
   const txOutcome = await database.transaction(async (): Promise<{ duplicateRefund?: RefundRecord }> => {
-    // Re-check idempotency inside transaction
     const txExisting = await database.get<RefundRecordDbRow>(
       'SELECT * FROM refund_records WHERE idempotency_key = ?',
       idempotencyKey
@@ -8220,13 +9168,32 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
 
     if (mode === 'razorpay') {
-      if (order.paymentMethod === 'COD' || order.paymentStatus !== 'Paid' || !order.paymentId) {
+      if (order.paymentMethod === 'COD' || !['Paid', 'Partially Refunded'].includes(order.paymentStatus) || !order.paymentId) {
         return fail(400, 'Automatic Razorpay refund is only eligible for orders paid online with a captured Razorpay payment ID.');
       }
       reservedOrderPaymentId = order.paymentId;
     } else {
-      if (order.paymentStatus !== 'Paid' && order.status !== 'delivered') {
-        fail(400, 'Unpaid COD orders that were never delivered are not eligible for a refund.');
+      if (order.paymentStatus === 'Pending') {
+        fail(400, 'Unpaid online orders are not eligible for a refund.');
+      }
+      if (order.paymentStatus === 'Pending COD') {
+        if (order.status !== 'delivered') {
+          fail(400, 'Unpaid COD orders that were never delivered are not eligible for a refund.');
+        }
+        if (!reconcileCodCollection) {
+          fail(400, 'Confirm COD cash collection on this delivered order before issuing a manual refund.');
+        }
+        order.paymentStatus = 'Paid';
+        order.statusHistory = [
+          ...(order.statusHistory || []),
+          {
+            status: order.status,
+            timestamp: nowIso,
+            note: 'COD cash collection confirmed prior to refund',
+            updatedBy: actor
+          }
+        ];
+        await database.run('UPDATE orders SET data_json = ? WHERE id = ?', JSON.stringify(order), order.id);
       }
     }
 
@@ -8245,21 +9212,7 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
       if (!approvedMissingItem && retRow.status !== 'inspected') {
         fail(400, `Cannot process refund while return #${returnId} is ${retRow.status}. Approve and complete inspection first.`);
       }
-      const returnItems = await database.all<{ unit_price: number; requested_quantity: number; received_quantity: number }>(
-        'SELECT unit_price, requested_quantity, received_quantity FROM return_items WHERE return_id = ?',
-        returnId
-      );
-      const returnQuantityKey = retRow.reason === 'missing_item' ? 'requested_quantity' : 'received_quantity';
-      const netItemsRatio = computeOrderNetItemsRatio(order);
-      const grossReturnValue = returnItems.reduce(
-        (sum, item) => sum + Number(item.unit_price || 0) * Number(item[returnQuantityKey] || 0),
-        0
-      );
-      const netReturnCap = Math.round(grossReturnValue * netItemsRatio * 100) / 100;
-      const returnRefundCap = Math.min(
-        Number(retRow.estimated_refund_amount || 0),
-        netReturnCap
-      );
+      const returnRefundCap = await computeReturnVerifiedAmountCap(retRow, order);
       const committedRow = await database.get<{ total: number | string }>(
         "SELECT COALESCE(SUM(amount), 0) AS total FROM refund_records WHERE return_id = ? AND status <> 'failed'",
         returnId
@@ -8316,6 +9269,7 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
     if (initialStatus === 'manually_completed') {
       await syncReturnRefundCompletion(returnId, amount, refundId, actor, nowIso);
     }
+    await syncOrderRefundSummary(order.id, actor, nowIso);
 
     return {};
   });
@@ -8348,9 +9302,13 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
       ) as { id?: unknown; status?: unknown };
 
       const gwRefundId = typeof gw.id === 'string' ? gw.id : '';
-      if (!gwRefundId) throw new Error('Razorpay did not return a refund ID; status remains unconfirmed until reconciliation.');
+      if (!gwRefundId) {
+        return failWithGateway(502, 'Razorpay did not return a refund ID; status remains unconfirmed until reconciliation.', {
+          isDeterministic: false,
+          isUncertainOutcome: true
+        });
+      }
       const gwStatusRaw = typeof gw.status === 'string' ? gw.status.toLowerCase() : '';
-      // Strictly verify Razorpay status before ever marking 'successful'
       const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
         ? 'successful'
         : gwStatusRaw === 'failed'
@@ -8360,26 +9318,30 @@ app.post('/api/admin/refunds', ...authenticate(async (req, res) => {
 
       await database.transaction(async () => {
         await applyGatewayRefundStatus(refundId, mappedStatus, gwStatusRaw || 'unknown', gwRefundId, actor, finishIso);
-        await database.run(
-          "UPDATE refund_records SET reference_id = COALESCE(NULLIF(reference_id, ''), ?), updated_at = ? WHERE id = ?",
-          gwRefundId,
-          finishIso,
-          refundId
-        );
       });
     } catch (gwError) {
       const failIso = new Date().toISOString();
+      const apiErr = gwError as ApiError;
       const errMessage = gwError instanceof Error ? gwError.message : String(gwError);
-      console.error('[refund] Razorpay response is unconfirmed; reconciliation is required.', { refundId, message: errMessage });
-      await database.run(`
-        UPDATE refund_records
-        SET status = CASE WHEN status = 'successful' THEN status ELSE 'processing' END,
-            gateway_status = CASE WHEN status = 'successful' THEN gateway_status ELSE 'unconfirmed' END,
-            updated_at = ?
-        WHERE id = ?
-      `, failIso, refundId);
-      await enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, orderId, returnId || '', amount);
-      await enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, orderId, returnId || '', amount);
+      const isDeterministicRejection = apiErr.isDeterministic === true;
+
+      if (isDeterministicRejection) {
+        console.warn('[refund] Deterministic Razorpay rejection; marking failed and releasing balance.', { refundId, message: errMessage });
+        await database.transaction(async () => {
+          await applyGatewayRefundStatus(refundId, 'failed', 'gateway_rejected', '', actor, failIso);
+        });
+      } else {
+        console.error('[refund] Razorpay response is unconfirmed; reconciliation is required.', { refundId, message: errMessage });
+        await database.run(`
+          UPDATE refund_records
+          SET status = CASE WHEN status = 'successful' THEN status ELSE 'processing' END,
+              gateway_status = CASE WHEN status = 'successful' THEN gateway_status ELSE 'unconfirmed' END,
+              updated_at = ?
+          WHERE id = ?
+        `, failIso, refundId);
+        await enqueueNotificationEvent(`refund:${refundId}:delayed`, 'refund_delayed', 'refund', refundId, orderId, returnId || '', amount);
+        await enqueueNotificationEvent(`refund:${refundId}:admin-reconcile`, 'admin_refund_reconciliation', 'refund', refundId, orderId, returnId || '', amount);
+      }
       throw gwError;
     }
   }
@@ -8401,12 +9363,76 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate(async (req, res) => {
   if (!['manually_completed', 'failed'].includes(nextStatus)) {
     fail(400, 'Invalid refund completion update');
   }
-  if (nextStatus === 'manually_completed' && !referenceId && !notes) {
-    fail(400, 'Provide a refund payout reference ID or completion note');
-  }
+
+  const preRow = await database.get<RefundRecordDbRow>(
+    'SELECT * FROM refund_records WHERE id = ?',
+    req.params.refundId
+  );
+  if (!preRow) return fail(404, 'Refund record not found');
 
   const nowIso = new Date().toISOString();
   const actor = req.user!.name || req.user!.email || 'Administrator';
+
+  if (preRow.method === 'razorpay') {
+    if (nextStatus === 'manually_completed') {
+      fail(400, 'Razorpay refund status must be confirmed through Razorpay status sync. Manual payout completion is not available for gateway refunds.');
+    }
+    if (preRow.status !== 'processing' || Boolean(preRow.gateway_refund_id) || preRow.gateway_status !== 'unconfirmed') {
+      fail(400, 'Razorpay refunds can only be manually closed as failed when still processing with an unconfirmed gateway state and no gateway refund ID.');
+    }
+    if (!preRow.payment_id) {
+      fail(400, 'Cannot verify absence on Razorpay without a captured payment ID.');
+    }
+    // Confirm on Razorpay before allowing closure as failed
+    const list = await razorpayRequest(`/payments/${encodeURIComponent(preRow.payment_id)}/refunds`, 'GET') as {
+      items?: { id?: unknown; amount?: unknown; status?: unknown; notes?: Record<string, unknown> }[];
+    };
+    const items = Array.isArray(list.items) ? list.items : [];
+    const expectedPaise = Math.round(Number(preRow.amount) * 100);
+    const linkedIds = new Set(
+      (await database.all<{ gateway_refund_id: string }>(
+        "SELECT gateway_refund_id FROM refund_records WHERE payment_id = ? AND gateway_refund_id <> ''",
+        preRow.payment_id
+      )).map((r) => r.gateway_refund_id)
+    );
+    const matchedOrAmbiguous = items.find((item) => {
+      const gwId = typeof item.id === 'string' ? item.id : '';
+      if (item.notes?.vyoraRefundId === preRow.id) return true;
+      return Boolean(gwId) && !linkedIds.has(gwId) && Number(item.amount || 0) === expectedPaise;
+    });
+    if (matchedOrAmbiguous) {
+      fail(409, 'Razorpay returned a matching or unlinked same-amount refund for this payment. Run "Reconcile Status" instead of closing as failed.');
+    }
+
+    await database.transaction(async () => {
+      const closed = await database.run(`
+        UPDATE refund_records
+        SET status = 'failed',
+            gateway_status = 'confirmed_absent',
+            notes = CASE WHEN ? <> '' THEN ? ELSE notes END,
+            processed_by = ?,
+            updated_at = ?
+        WHERE id = ? AND status = 'processing' AND gateway_refund_id = ''
+      `, notes, notes, actor, nowIso, preRow.id);
+      if (Number(closed.changes) !== 1) {
+        fail(409, 'Refund state changed concurrently. Refresh and try again.');
+      }
+      await syncOrderRefundSummary(preRow.order_id, actor, nowIso);
+    });
+
+    const updatedRow = (await database.get<RefundRecordDbRow>(`
+      SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+      FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+    `, preRow.id))!;
+    await enqueueNotificationEvent(`refund:${updatedRow.id}:failed`, 'refund_failed', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
+    await enqueueNotificationEvent(`refund:${updatedRow.id}:admin-failed`, 'admin_refund_failed', 'refund', updatedRow.id, updatedRow.order_id, updatedRow.return_id || '', Number(updatedRow.amount));
+    await recordAdminActivity(req, 'refund.status_updated', 'refund', req.params.refundId, { status: 'failed', reason: 'confirmed_absent' });
+    return res.json({ refund: mapRefundRecordRow(updatedRow) });
+  }
+
+  if (nextStatus === 'manually_completed') {
+    validateManualCompletionProof(preRow.method as RefundMethod, referenceId || preRow.reference_id || '', notes || preRow.notes || '');
+  }
 
   await database.transaction(async () => {
     const row = await database.get<RefundRecordDbRow>(
@@ -8414,14 +9440,14 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate(async (req, res) => {
       req.params.refundId
     );
     if (!row) return fail(404, 'Refund record not found');
-    if (row.method === 'razorpay') {
-      fail(400, 'Razorpay refund status must be confirmed through Razorpay status sync. Manual payout completion is not available for gateway refunds.');
-    }
     if (row.status === 'successful' || row.status === 'manually_completed') {
       fail(409, 'This refund has already been completed and cannot be modified');
     }
+    if (row.status === 'failed') {
+      fail(409, 'Failed refunds cannot be reopened. Create a new refund attempt instead.');
+    }
 
-    await database.run(`
+    const resUpdate = await database.run(`
       UPDATE refund_records
       SET status = ?,
           reference_id = COALESCE(NULLIF(?, ''), reference_id),
@@ -8429,7 +9455,7 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate(async (req, res) => {
           processed_by = ?,
           updated_at = ?,
           completed_at = ?
-      WHERE id = ?
+      WHERE id = ? AND status = ?
     `,
       nextStatus,
       referenceId,
@@ -8437,12 +9463,17 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate(async (req, res) => {
       actor,
       nowIso,
       nextStatus === 'manually_completed' ? nowIso : null,
-      row.id
+      row.id,
+      row.status
     );
+    if (Number(resUpdate.changes) !== 1) {
+      fail(409, 'This refund was updated concurrently. Refresh and try again.');
+    }
 
     if (nextStatus === 'manually_completed') {
       await syncReturnRefundCompletion(row.return_id, Number(row.amount), row.id, actor, nowIso);
     }
+    await syncOrderRefundSummary(row.order_id, actor, nowIso);
   });
 
   const updatedRow = (await database.get<RefundRecordDbRow>(`
@@ -8459,64 +9490,346 @@ app.patch('/api/admin/refunds/:refundId', ...authenticate(async (req, res) => {
 
 app.post('/api/admin/refunds/:refundId/sync', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
-  const row = await database.get<RefundRecordDbRow>(
-    'SELECT * FROM refund_records WHERE id = ?',
-    req.params.refundId
-  );
-  if (!row) return fail(404, 'Refund record not found');
-  if (row.method !== 'razorpay' || !row.payment_id) fail(400, 'Only gateway refunds with a payment reference can be synchronized.');
+  const refundId = req.params.refundId;
+  const verifyOnly = req.query.verifyOnly === 'true' || req.body?.verifyOnly === true || req.body?.allowRetry === false;
+  const requestedSimulateAdvance = req.body?.simulateAdvance === 'processed' || req.body?.simulateAdvance === 'failed'
+    ? (req.body.simulateAdvance as 'processed' | 'failed')
+    : null;
 
-  type GatewayRefund = { id?: unknown; status?: unknown; notes?: Record<string, unknown> };
-  let gw: GatewayRefund | null = null;
-  if (row.gateway_refund_id) {
-    gw = await razorpayRequest(`/refunds/${encodeURIComponent(row.gateway_refund_id)}`, 'GET') as GatewayRefund;
-  } else {
-    const list = await razorpayRequest(`/payments/${encodeURIComponent(row.payment_id)}/refunds`, 'GET') as {
-      items?: { id?: unknown; status?: unknown; notes?: Record<string, unknown> }[];
-    };
-    gw = list.items?.find((refund) => refund.notes?.vyoraRefundId === row.id) || null;
-
-    // If the first POST timed out after Razorpay accepted it, the list lookup
-    // recovers its ID. If no refund exists, retrying the exact request with the
-    // same Razorpay idempotency key cannot create a duplicate refund.
-    if (!gw) {
-      const savedNotes = row.notes || '';
-      gw = await razorpayRequest(
-        `/payments/${encodeURIComponent(row.payment_id)}/refund`,
-        'POST',
-        {
-          amount: Math.round(Number(row.amount) * 100),
-          notes: {
-            vyoraRefundId: row.id,
-            orderId: row.order_id,
-            ...(row.return_id ? { returnId: row.return_id } : {}),
-            ...(savedNotes ? { reason: savedNotes.slice(0, 200) } : {})
-          }
-        },
-        { 'X-Refund-Idempotency': row.idempotency_key }
-      ) as GatewayRefund;
+  const outcome = await withRefundSyncLock(refundId, async () => {
+    const row = await database.get<RefundRecordDbRow>(
+      'SELECT * FROM refund_records WHERE id = ?',
+      refundId
+    );
+    if (!row) return fail(404, 'Refund record not found');
+    if (row.method !== 'razorpay' || !row.payment_id) {
+      fail(400, 'Only gateway refunds with a payment reference can be synchronized.');
     }
-  }
-  const gatewayRefundId = typeof gw?.id === 'string' ? gw.id : '';
-  if (!gatewayRefundId) fail(502, 'Razorpay did not return a matching refund ID. The refund remains unconfirmed; retry verification later.');
-  const gwStatusRaw = typeof gw?.status === 'string' ? gw.status.toLowerCase() : '';
-  const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
-    ? 'successful'
-    : gwStatusRaw === 'failed'
-      ? 'failed'
-      : 'processing';
-  const nowIso = new Date().toISOString();
-  const actor = req.user!.name || req.user!.email || 'Administrator';
 
-  await database.transaction(async () => {
-    await applyGatewayRefundStatus(row.id, mappedStatus, gwStatusRaw || 'unknown', gatewayRefundId, actor, nowIso);
+    if (row.status === 'successful' || row.status === 'manually_completed') {
+      const fullRow = (await database.get<RefundRecordDbRow>(`
+        SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+        FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+      `, refundId))!;
+      return { refund: mapRefundRecordRow(fullRow), alreadySettled: true };
+    }
+
+    const credentials = getRazorpayCredentials().credentials;
+    if (requestedSimulateAdvance && credentials?.simulated && row.gateway_refund_id) {
+      const existingSim = simulatedGatewayRefundStates.get(row.gateway_refund_id) || {
+        id: row.gateway_refund_id,
+        payment_id: row.payment_id,
+        amount: Math.round(Number(row.amount) * 100),
+        status: 'pending' as const,
+        notes: { vyoraRefundId: row.id, orderId: row.order_id },
+        simulated: true as const
+      };
+      existingSim.status = requestedSimulateAdvance;
+      simulatedGatewayRefundStates.set(row.gateway_refund_id, existingSim);
+    }
+
+    type GatewayRefund = { id?: unknown; amount?: unknown; status?: unknown; notes?: Record<string, unknown> };
+    let gw: GatewayRefund | null = null;
+    if (row.gateway_refund_id) {
+      gw = await razorpayRequest(`/refunds/${encodeURIComponent(row.gateway_refund_id)}`, 'GET') as GatewayRefund;
+    } else {
+      const list = await razorpayRequest(`/payments/${encodeURIComponent(row.payment_id)}/refunds`, 'GET') as {
+        items?: GatewayRefund[];
+      };
+      const items = Array.isArray(list.items) ? list.items : [];
+      gw = items.find((refund) => refund.notes?.vyoraRefundId === row.id) || null;
+
+      if (!gw) {
+        const expectedPaise = Math.round(Number(row.amount) * 100);
+        const linkedGatewayIds = new Set(
+          (await database.all<{ gateway_refund_id: string }>(
+            "SELECT gateway_refund_id FROM refund_records WHERE payment_id = ? AND gateway_refund_id <> ''",
+            row.payment_id
+          )).map((entry) => entry.gateway_refund_id)
+        );
+        const ambiguousUnlinked = items.find((refund) => {
+          const idStr = typeof refund.id === 'string' ? refund.id : '';
+          return Boolean(idStr) && !linkedGatewayIds.has(idStr) && Number(refund.amount || 0) === expectedPaise;
+        });
+        if (ambiguousUnlinked) {
+          const gwId = String(ambiguousUnlinked.id);
+          const nowAmbig = new Date().toISOString();
+          await upsertUnmatchedGatewayRefund({
+            id: gwId,
+            paymentId: row.payment_id,
+            orderId: row.order_id,
+            amount: Math.round(Number(ambiguousUnlinked.amount || expectedPaise)) / 100,
+            currency: 'INR',
+            gatewayStatus: typeof ambiguousUnlinked.status === 'string' ? ambiguousUnlinked.status : 'unknown',
+            event: 'reconciliation.ambiguous',
+            notes: ambiguousUnlinked.notes as Record<string, string> | undefined,
+            createdAt: nowAmbig,
+            updatedAt: nowAmbig
+          });
+          await database.run(
+            "UPDATE refund_records SET gateway_status = 'ambiguous_unmatched', updated_at = ? WHERE id = ?",
+            nowAmbig,
+            row.id
+          );
+          fail(
+            409,
+            `Found unlinked Razorpay refund ${gwId} for the exact same amount on payment ${row.payment_id}. Reconcile the unmatched refund instead of retrying to avoid a duplicate refund.`
+          );
+        }
+
+        if (verifyOnly) {
+          const verifiedRow = (await database.get<RefundRecordDbRow>(`
+            SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+            FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+          `, row.id))!;
+          return { refund: mapRefundRecordRow(verifiedRow), verifiedAbsent: true };
+        }
+
+        const savedNotes = row.notes || '';
+        try {
+          gw = await razorpayRequest(
+            `/payments/${encodeURIComponent(row.payment_id)}/refund`,
+            'POST',
+            {
+              amount: expectedPaise,
+              notes: {
+                vyoraRefundId: row.id,
+                orderId: row.order_id,
+                ...(row.return_id ? { returnId: row.return_id } : {}),
+                ...(savedNotes ? { reason: savedNotes.slice(0, 200) } : {})
+              }
+            },
+            { 'X-Refund-Idempotency': row.idempotency_key }
+          ) as GatewayRefund;
+        } catch (retryError) {
+          const apiErr = retryError as ApiError;
+          if (apiErr.isDeterministic === true) {
+            const failIso = new Date().toISOString();
+            const actorName = req.user!.name || req.user!.email || 'Administrator';
+            await database.transaction(async () => {
+              await applyGatewayRefundStatus(row.id, 'failed', 'gateway_rejected', '', actorName, failIso);
+            });
+          }
+          throw retryError;
+        }
+      }
+    }
+
+    const gatewayRefundId = typeof gw?.id === 'string' ? gw.id : '';
+    if (!gatewayRefundId) {
+      fail(502, 'Razorpay did not return a matching refund ID. The refund remains unconfirmed; retry verification later.');
+    }
+    const gwStatusRaw = typeof gw?.status === 'string' ? gw.status.toLowerCase() : '';
+    const mappedStatus: RefundStatus = gwStatusRaw === 'processed'
+      ? 'successful'
+      : gwStatusRaw === 'failed'
+        ? 'failed'
+        : 'processing';
+    const nowIso = new Date().toISOString();
+    const actor = req.user!.name || req.user!.email || 'Administrator';
+
+    await database.transaction(async () => {
+      await applyGatewayRefundStatus(row.id, mappedStatus, gwStatusRaw || 'unknown', gatewayRefundId, actor, nowIso);
+    });
+
+    const updatedRow = (await database.get<RefundRecordDbRow>(`
+      SELECT rr.*, u.name AS customer_name, u.email AS customer_email
+      FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
+    `, refundId))!;
+    return { refund: mapRefundRecordRow(updatedRow) };
   });
 
-  const updatedRow = (await database.get<RefundRecordDbRow>(`
+  res.json(outcome);
+}));
+
+app.post('/api/admin/refunds/rollbacks/:rollbackId/reconcile', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const rb = await database.get<{
+    id: string; razorpay_order_id: string; payment_id: string; user_id: string;
+    amount_paise: number; idempotency_key: string; status: string; gateway_refund_id: string;
+    last_error: string; created_at: string; updated_at: string;
+  }>(
+    'SELECT * FROM payment_rollback_refunds WHERE id = ?',
+    req.params.rollbackId
+  );
+  if (!rb) return fail(404, 'Rollback refund record not found');
+  if (rb.status === 'refunded') {
+    return res.json({ rollbackRefund: {
+      id: rb.id,
+      razorpayOrderId: rb.razorpay_order_id,
+      paymentId: rb.payment_id,
+      userId: rb.user_id,
+      amountPaise: Number(rb.amount_paise),
+      amount: Math.round(Number(rb.amount_paise)) / 100,
+      status: 'refunded',
+      gatewayRefundId: rb.gateway_refund_id || undefined,
+      lastError: rb.last_error || undefined,
+      createdAt: sqliteTimestampToIso(rb.created_at) || rb.created_at,
+      updatedAt: sqliteTimestampToIso(rb.updated_at) || rb.updated_at
+    } });
+  }
+
+  type GwRefundShape = { id?: unknown; status?: unknown; notes?: Record<string, unknown> };
+  let gw: GwRefundShape | null = null;
+  if (rb.gateway_refund_id) {
+    gw = await razorpayRequest(`/refunds/${encodeURIComponent(rb.gateway_refund_id)}`, 'GET') as GwRefundShape;
+  } else {
+    const list = await razorpayRequest(`/payments/${encodeURIComponent(rb.payment_id)}/refunds`, 'GET') as {
+      items?: { id?: unknown; status?: unknown; notes?: Record<string, unknown>; amount?: unknown }[];
+    };
+    gw = (list.items || []).find(
+      (item) => item.notes?.razorpayOrderId === rb.razorpay_order_id || Number(item.amount || 0) === Number(rb.amount_paise)
+    ) || null;
+    if (!gw) {
+      gw = await razorpayRequest(
+        `/payments/${encodeURIComponent(rb.payment_id)}/refund`,
+        'POST',
+        {
+          amount: Number(rb.amount_paise),
+          notes: {
+            razorpayOrderId: rb.razorpay_order_id,
+            reason: 'Manual admin reconciliation of rollback refund'
+          }
+        },
+        { 'X-Refund-Idempotency': rb.idempotency_key }
+      ) as GwRefundShape;
+    }
+  }
+  const gwId = typeof gw?.id === 'string' ? gw.id : '';
+  const gwStatus = typeof gw?.status === 'string' ? gw.status.toLowerCase() : '';
+  const nextRollbackStatus: RollbackRefundRecord['status'] =
+    gwStatus === 'processed' ? 'refunded' : gwStatus === 'failed' ? 'failed' : 'processing';
+  const nowIso = new Date().toISOString();
+
+  await database.run(
+    `UPDATE payment_rollback_refunds
+     SET status = ?, gateway_refund_id = COALESCE(NULLIF(?, ''), gateway_refund_id), last_error = '', updated_at = ?
+     WHERE id = ?`,
+    nextRollbackStatus,
+    gwId,
+    nowIso,
+    rb.id
+  );
+  if (nextRollbackStatus === 'refunded' || nextRollbackStatus === 'failed') {
+    await database.run(
+      `UPDATE payment_intents SET status = ?, updated_at = ? WHERE razorpay_order_id = ?`,
+      nextRollbackStatus === 'refunded' ? 'refunded' : 'refund_failed',
+      nowIso,
+      rb.razorpay_order_id
+    );
+  }
+  await recordAdminActivity(req, 'refund.rollback_reconciled', 'payment_rollback_refund', rb.id, { status: nextRollbackStatus, gwId });
+
+  const updated = (await database.get<{
+    id: string; razorpay_order_id: string; payment_id: string; user_id: string;
+    amount_paise: number; status: string; gateway_refund_id: string; last_error: string;
+    created_at: string; updated_at: string;
+  }>('SELECT * FROM payment_rollback_refunds WHERE id = ?', rb.id))!;
+
+  res.json({
+    rollbackRefund: {
+      id: updated.id,
+      razorpayOrderId: updated.razorpay_order_id,
+      paymentId: updated.payment_id,
+      userId: updated.user_id,
+      amountPaise: Number(updated.amount_paise),
+      amount: Math.round(Number(updated.amount_paise)) / 100,
+      status: updated.status as RollbackRefundRecord['status'],
+      gatewayRefundId: updated.gateway_refund_id || undefined,
+      lastError: updated.last_error || undefined,
+      createdAt: sqliteTimestampToIso(updated.created_at) || updated.created_at,
+      updatedAt: sqliteTimestampToIso(updated.updated_at) || updated.updated_at
+    }
+  });
+}));
+
+app.post('/api/admin/refunds/unmatched/:gatewayRefundId/reconcile', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') return fail(403, 'Administrator access is required');
+  const gatewayRefundId = req.params.gatewayRefundId.trim();
+  const targetRefundId = typeof req.body?.refundId === 'string' ? req.body.refundId.trim() : '';
+  const targetOrderId = typeof req.body?.orderId === 'string' ? req.body.orderId.trim() : '';
+  const targetReturnId = typeof req.body?.returnId === 'string' && req.body.returnId.trim() ? req.body.returnId.trim() : null;
+
+  const list = await readUnmatchedGatewayRefunds();
+  const unmatched = list.find((u) => u.id === gatewayRefundId);
+  if (!unmatched) return fail(404, 'Unmatched gateway refund record not found.');
+  if (unmatched.reconciledRefundId) {
+    return fail(409, `Gateway refund ${gatewayRefundId} was already reconciled to ${unmatched.reconciledRefundId}.`);
+  }
+
+  const nowIso = new Date().toISOString();
+  const actor = req.user!.name || req.user!.email || 'Administrator';
+  let resolvedRefundId = '';
+
+  await database.transaction(async () => {
+    if (targetRefundId) {
+      const existing = await database.get<RefundRecordDbRow>('SELECT * FROM refund_records WHERE id = ?', targetRefundId);
+      if (!existing) return fail(404, 'Target internal refund record not found.');
+      const nextStatus: RefundStatus = unmatched.gatewayStatus === 'failed' ? 'failed' : unmatched.gatewayStatus === 'processed' ? 'successful' : 'processing';
+      await applyGatewayRefundStatus(existing.id, nextStatus, unmatched.gatewayStatus, gatewayRefundId, actor, nowIso);
+      resolvedRefundId = existing.id;
+    } else {
+      const resolvedOrderId = targetOrderId || unmatched.orderId || '';
+      if (!resolvedOrderId) return fail(400, 'Specify the VYORA Order ID or Refund ID to link this external Razorpay refund.');
+      const orderRow = await database.get<{ id: string; user_id: string; data_json: string; created_at: string }>(
+        'SELECT id, user_id, data_json, created_at FROM orders WHERE id = ?',
+        resolvedOrderId
+      );
+      if (!orderRow) return fail(404, 'Target order not found.');
+      const order = hydrateOrder(orderRow.data_json, orderRow.created_at);
+      const { committed } = await getCommittedOrderRefundTotals(order.id);
+      const remaining = Math.max(0, Math.round((order.total - committed) * 100) / 100);
+      if (unmatched.amount > remaining + 0.01) {
+        return fail(409, `Gateway refund ₹${unmatched.amount.toLocaleString('en-IN')} exceeds remaining balance ₹${remaining.toLocaleString('en-IN')} on order #${order.id}.`);
+      }
+
+      resolvedRefundId = `RFD-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+      const status: RefundStatus = unmatched.gatewayStatus === 'failed' ? 'failed' : unmatched.gatewayStatus === 'processed' ? 'successful' : 'processing';
+      await database.run(`
+        INSERT INTO refund_records (
+          id, order_id, return_id, user_id, method, status, amount, currency,
+          payment_id, gateway_refund_id, gateway_status, reference_id,
+          idempotency_key, notes, processed_by, created_at, updated_at, completed_at
+        ) VALUES (?, ?, ?, ?, 'razorpay', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+        resolvedRefundId,
+        order.id,
+        targetReturnId,
+        orderRow.user_id,
+        status,
+        unmatched.amount,
+        unmatched.currency || 'INR',
+        unmatched.paymentId || order.paymentId || '',
+        gatewayRefundId,
+        unmatched.gatewayStatus || 'processed',
+        gatewayRefundId,
+        `reconciled-ext-${gatewayRefundId}`,
+        `Reconciled external Razorpay refund (${gatewayRefundId})`,
+        actor,
+        nowIso,
+        nowIso,
+        status === 'successful' ? nowIso : null
+      );
+      if (status === 'successful') {
+        await syncReturnRefundCompletion(targetReturnId, unmatched.amount, resolvedRefundId, actor, nowIso);
+      }
+      await syncOrderRefundSummary(order.id, actor, nowIso);
+    }
+  });
+
+  await upsertUnmatchedGatewayRefund({
+    ...unmatched,
+    reconciledRefundId: resolvedRefundId,
+    reconciledAt: nowIso,
+    reconciledBy: actor,
+    updatedAt: nowIso
+  });
+  await recordAdminActivity(req, 'refund.unmatched_reconciled', 'refund', resolvedRefundId, { gatewayRefundId });
+  const savedRow = (await database.get<RefundRecordDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email
     FROM refund_records rr LEFT JOIN users u ON u.id = rr.user_id WHERE rr.id = ?
-  `, req.params.refundId))!;
-  res.json({ refund: mapRefundRecordRow(updatedRow) });
+  `, resolvedRefundId))!;
+  res.json({ refund: mapRefundRecordRow(savedRow), unmatchedGatewayRefunds: await readUnmatchedGatewayRefunds() });
 }));
 
 // Admin Shipping Management Endpoint

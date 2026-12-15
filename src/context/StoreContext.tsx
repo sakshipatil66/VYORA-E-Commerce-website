@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Product, CartItem, Order, OrderItem, User, Coupon, CategoryId, Address, OrderStatus, OrderShipmentInfo, StoreCategory, ReturnReason, ReturnRequest } from '../types';
+import { Product, CartItem, Order, OrderItem, User, Coupon, CategoryId, Address, OrderStatus, OrderShipmentInfo, StoreCategory, ReturnReason, ReturnRequest, RollbackRefundRecord } from '../types';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { CATEGORY_METADATA, ORDERED_CATEGORIES } from '../data/categories';
 import { api } from '../lib/api';
@@ -157,6 +157,7 @@ interface StoreContextType {
 
   // Customer Returns
   returns: ReturnRequest[];
+  rollbackRefunds: RollbackRefundRecord[];
   refreshReturns: () => Promise<void>;
   createReturnRequest: (data: {
     orderId: string;
@@ -296,6 +297,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
+  const [rollbackRefunds, setRollbackRefunds] = useState<RollbackRefundRecord[]>([]);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [authReturnPage, setAuthReturnPage] = useState<string | null>(null);
 
@@ -420,6 +422,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!currentUser) {
       setOrders([]);
       setReturns([]);
+      setRollbackRefunds([]);
       setWishlist([]);
       return;
     }
@@ -434,7 +437,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isAdmin ? Promise.resolve({ items: [] as CartItem[] }) : api.cart(),
       isAdmin ? Promise.resolve({ productIds: [] as string[] }) : api.wishlist(),
       canLoadOrders ? api.orders() : Promise.resolve({ orders: [] as Order[] }),
-      isAdmin ? Promise.resolve({ returns: [] as ReturnRequest[] }) : api.returns()
+      isAdmin ? Promise.resolve({ returns: [] as ReturnRequest[], rollbackRefunds: [] as RollbackRefundRecord[] }) : api.returns()
     ])
       .then(([serverCart, serverWishlist, serverOrders, serverReturns]) => {
         if (!active) return;
@@ -442,6 +445,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setWishlist(serverWishlist.productIds);
         setOrders(serverOrders.orders);
         setReturns(serverReturns.returns);
+        setRollbackRefunds(serverReturns.rollbackRefunds || []);
       })
       .catch((error: Error) => {
         if (!active) return;
@@ -894,6 +898,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshReturns = async () => {
     const result = await api.returns();
     setReturns(result.returns);
+    setRollbackRefunds(result.rollbackRefunds || []);
   };
 
   const createReturnRequest = async (data: {
@@ -905,11 +910,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const { returnRequest } = await api.createReturn(data);
       setReturns((prev) => [returnRequest, ...prev.filter((r) => r.id !== returnRequest.id)]);
+      refreshOrders().catch(() => { /* ignore background order cap refresh */ });
       addToast(`Return request #${returnRequest.id} submitted.`);
       return returnRequest;
     } catch (error) {
       addToast(`Could not submit return request: ${(error as Error).message}`, 'warning');
-      return null;
+      throw error;
     }
   };
 
@@ -961,6 +967,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCurrentUser(null);
       setOrders([]);
       setReturns([]);
+      setRollbackRefunds([]);
       setWishlist([]);
       setCart([]);
       setSavedForLater([]);
@@ -1150,6 +1157,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateOrderShipment,
 
         returns,
+        rollbackRefunds,
         refreshReturns,
         createReturnRequest,
 

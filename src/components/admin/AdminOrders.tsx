@@ -607,7 +607,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                         className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           order.paymentStatus === 'Paid'
                             ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-800'
+                            : order.paymentStatus === 'Partially Refunded'
+                              ? 'bg-sky-50 text-sky-800'
+                              : order.paymentStatus === 'Refunded'
+                                ? 'bg-stone-100 text-stone-700'
+                                : 'bg-amber-50 text-amber-800'
                         }`}
                       >
                         {order.paymentStatus}
@@ -805,7 +809,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                   {liveSelectedOrder.paymentMethod} · {liveSelectedOrder.paymentStatus}
                   {liveSelectedOrder.isSimulatedPayment ? ' · Simulated Test' : ''}
                 </p>
-                {onUpdatePaymentStatus && liveSelectedOrder.paymentStatus !== 'Paid' && liveSelectedOrder.status !== 'cancelled' && (
+                {onUpdatePaymentStatus && (liveSelectedOrder.paymentStatus === 'Pending' || liveSelectedOrder.paymentStatus === 'Pending COD') && liveSelectedOrder.status !== 'cancelled' && (
                   <button
                     type="button"
                     disabled={updatingOrderId === liveSelectedOrder.id}

@@ -198,6 +198,7 @@ export interface OrderShipmentInfo {
 export interface OrderItem {
   productId: string;
   name: string;
+  category?: string;
   price: number;
   quantity: number;
   size?: string;
@@ -217,6 +218,7 @@ export interface Order {
   discount: number;
   couponApplied?: string;
   couponDiscount: number;
+  couponApplicableCategories?: CategoryId[];
   giftWrap?: boolean;
   deliveryFee: number;
   total: number;
@@ -651,9 +653,26 @@ export interface RollbackRefundRecord {
   updatedAt: string;
 }
 
+export interface UnmatchedGatewayRefundRecord {
+  id: string;
+  paymentId: string;
+  orderId?: string;
+  amount: number;
+  currency: string;
+  gatewayStatus: string;
+  event: string;
+  notes?: Record<string, string>;
+  reconciledRefundId?: string;
+  reconciledAt?: string;
+  reconciledBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminRefundSummary {
   refunds: RefundRecord[];
   rollbackRefunds?: RollbackRefundRecord[];
+  unmatchedGatewayRefunds?: UnmatchedGatewayRefundRecord[];
   refundableOrders: RefundableOrderSummary[];
   razorpayConfigured: boolean;
   stats: {

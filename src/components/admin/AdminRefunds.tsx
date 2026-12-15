@@ -24,6 +24,12 @@ import {
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution } from './AdminModuleCharts';
 
+interface ActionOutcome {
+  ok: boolean;
+  error?: string;
+  verifiedAbsent?: boolean;
+}
+
 interface AdminRefundsProps {
   data: AdminRefundSummary | null;
   loadError?: string | null;
@@ -41,7 +47,8 @@ interface AdminRefundsProps {
     referenceId?: string;
     notes?: string;
     markCompleted?: boolean;
-  }) => Promise<boolean>;
+    reconcileCodCollection?: boolean;
+  }) => Promise<ActionOutcome>;
   onUpdateRefund: (
     refundId: string,
     payload: {
@@ -49,8 +56,16 @@ interface AdminRefundsProps {
       referenceId?: string;
       notes?: string;
     }
-  ) => Promise<boolean>;
-  onSyncRazorpayRefund: (refundId: string) => Promise<boolean>;
+  ) => Promise<ActionOutcome>;
+  onSyncRazorpayRefund: (
+    refundId: string,
+    options?: { verifyOnly?: boolean; simulateAdvance?: 'processed' | 'failed' }
+  ) => Promise<ActionOutcome>;
+  onReconcileRollbackRefund: (rollbackId: string) => Promise<ActionOutcome>;
+  onReconcileUnmatchedRefund: (
+    gatewayRefundId: string,
+    payload: { refundId?: string; orderId?: string; returnId?: string }
+  ) => Promise<ActionOutcome>;
 }
 
 const money = (amount: number) =>
@@ -101,7 +116,9 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   onClearPreselectedReturn,
   onProcessRefund,
   onUpdateRefund,
-  onSyncRazorpayRefund
+  onSyncRazorpayRefund,
+  onReconcileRollbackRefund,
+  onReconcileUnmatchedRefund
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | RefundStatus>('all');
@@ -115,6 +132,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const [referenceId, setReferenceId] = useState('');
   const [notes, setNotes] = useState('');
   const [markCompleted, setMarkCompleted] = useState(true);
+  const [reconcileCodCollection, setReconcileCodCollection] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -122,6 +140,10 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const [completeTarget, setCompleteTarget] = useState<RefundRecord | null>(null);
   const [failTarget, setFailTarget] = useState<RefundRecord | null>(null);
   const [inspectRefundId, setInspectRefundId] = useState<string | null>(null);
+  const [reconcileUnmatchedId, setReconcileUnmatchedId] = useState<string | null>(null);
+  const [unmatchedOrderInput, setUnmatchedOrderInput] = useState('');
+  const [unmatchedRefundInput, setUnmatchedRefundInput] = useState('');
+  const [reconcilingExtraId, setReconcilingExtraId] = useState('');
   const [outcomeBanner, setOutcomeBanner] = useState<{
     tone: 'success' | 'warning' | 'error';
     title: string;
@@ -130,6 +152,8 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const [updatingRefundId, setUpdatingRefundId] = useState('');
 
   const refunds = data?.refunds || [];
+  const rollbackRefunds = data?.rollbackRefunds || [];
+  const unmatchedGatewayRefunds = data?.unmatchedGatewayRefunds || [];
   const refundableOrders = data?.refundableOrders || [];
   const stats = data?.stats;
   const razorpayConfigured = Boolean(data?.razorpayConfigured);
@@ -183,17 +207,25 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
     : 0;
   const validRefundAmount = Number.isFinite(amountValue) && amountValue > 0 && amountValue <= maxRefundAmount;
 
+  const canUseRazorpayForOrder = (ord: { paymentMethod?: string; paymentStatus?: string; paymentId?: string } | null | undefined) =>
+    Boolean(
+      razorpayConfigured &&
+      ord &&
+      ord.paymentMethod !== 'COD' &&
+      (ord.paymentStatus === 'Paid' || ord.paymentStatus === 'Partially Refunded') &&
+      ord.paymentId
+    );
+
   const openModalForReturn = (ret?: ReturnRequest | null) => {
     setFormError('');
     setReferenceId('');
+    setReconcileCodCollection(false);
     setIdempotencyKey(createIdempotencyKey());
     if (ret) {
       setSelectedReturnId(ret.id);
       setSelectedOrderId(ret.orderId);
       const ord = refundableOrders.find((o) => o.orderId === ret.orderId);
-      const canRazorpay = Boolean(
-        razorpayConfigured && ord && ord.paymentMethod !== 'COD' && ord.paymentStatus === 'Paid' && ord.paymentId
-      );
+      const canRazorpay = canUseRazorpayForOrder(ord);
       setMode(canRazorpay ? 'razorpay' : 'manual');
       setMethod(
         canRazorpay
@@ -220,13 +252,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       const firstEligible = refundableOrders.find((o) => o.remainingRefundable > 0);
       setSelectedReturnId('');
       setSelectedOrderId(firstEligible?.orderId || '');
-      const canRazorpay = Boolean(
-        razorpayConfigured &&
-          firstEligible &&
-          firstEligible.paymentMethod !== 'COD' &&
-          firstEligible.paymentStatus === 'Paid' &&
-          firstEligible.paymentId
-      );
+      const canRazorpay = canUseRazorpayForOrder(firstEligible);
       setMode(canRazorpay ? 'razorpay' : 'manual');
       setMethod(
         canRazorpay
@@ -252,14 +278,13 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const handleOrderSelect = (orderId: string) => {
     setSelectedOrderId(orderId);
     setFormError('');
+    setReconcileCodCollection(false);
     setIdempotencyKey(createIdempotencyKey());
     const matchedReturn = eligibleReturns.find((r) => r.orderId === orderId);
     setSelectedReturnId(matchedReturn?.id || '');
     const ord = refundableOrders.find((o) => o.orderId === orderId);
     if (ord) {
-      const canRazorpay = Boolean(
-        razorpayConfigured && ord.paymentMethod !== 'COD' && ord.paymentStatus === 'Paid' && ord.paymentId
-      );
+      const canRazorpay = canUseRazorpayForOrder(ord);
       setMode(canRazorpay ? 'razorpay' : 'manual');
       setMethod(canRazorpay ? 'razorpay' : ord.paymentMethod === 'COD' ? 'manual_cod' : 'manual_bank');
       let suggested = ord.remainingRefundable;
@@ -296,13 +321,30 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       setFormError(`Amount cannot exceed this inspected return’s outstanding verified balance (${money(selectedReturnBalance)}).`);
       return;
     }
-    if (mode === 'manual' && markCompleted && !referenceId.trim() && !notes.trim()) {
-      setFormError('Enter a payout reference ID or completion note when marking a manual refund completed.');
+    if (
+      selectedOrderSummary.paymentMethod === 'COD' &&
+      selectedOrderSummary.paymentStatus === 'Pending COD' &&
+      !reconcileCodCollection
+    ) {
+      setFormError('Confirm COD cash collection on this delivered order before issuing a manual refund.');
       return;
+    }
+    if (mode === 'manual' && markCompleted) {
+      const trimmedRef = referenceId.trim();
+      const trimmedNotes = notes.trim();
+      if (method === 'manual_bank' && trimmedRef.length < 3) {
+        setFormError('Provide a valid bank / NEFT / UPI transaction reference ID (at least 3 characters).');
+        return;
+      }
+      const hasExplicitNote = trimmedNotes.length >= 5 && !/^Refund for return\s+/i.test(trimmedNotes);
+      if (method === 'manual_cod' && trimmedRef.length < 3 && !hasExplicitNote) {
+        setFormError('Provide a payout reference ID (at least 3 characters) or an explicit completion note.');
+        return;
+      }
     }
 
     setSubmitting(true);
-    const ok = await onProcessRefund({
+    const result = await onProcessRefund({
       orderId: selectedOrderSummary.orderId,
       returnId: selectedReturnId || undefined,
       mode,
@@ -311,10 +353,11 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       idempotencyKey,
       referenceId: referenceId.trim() || undefined,
       notes: notes.trim() || undefined,
-      markCompleted: mode === 'manual' ? markCompleted : undefined
+      markCompleted: mode === 'manual' ? markCompleted : undefined,
+      reconcileCodCollection: reconcileCodCollection || undefined
     });
     setSubmitting(false);
-    if (ok) {
+    if (result.ok) {
       setOutcomeBanner({
         tone: mode === 'razorpay' ? 'warning' : markCompleted ? 'success' : 'warning',
         title:
@@ -330,11 +373,12 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
       });
       setModalOpen(false);
     } else {
-      setFormError('Refund submission was rejected or remains unconfirmed. Check the refund ledger before retrying.');
+      const exactError = result.error || 'Refund submission was rejected or remains unconfirmed. Check the refund ledger before retrying.';
+      setFormError(exactError);
       setOutcomeBanner({
         tone: 'error',
         title: `Refund request for Order #${selectedOrderSummary.orderId} could not be confirmed`,
-        detail: 'Inspect existing ledger rows (including Processing / Unconfirmed entries) before issuing a new request.'
+        detail: exactError
       });
     }
   };
@@ -342,35 +386,49 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
   const handleCompleteManual = async (refAndNote: string) => {
     if (!completeTarget) return;
     setUpdatingRefundId(completeTarget.id);
-    const ok = await onUpdateRefund(completeTarget.id, {
+    const trimmed = refAndNote.trim();
+    const result = await onUpdateRefund(completeTarget.id, {
       status: 'manually_completed',
-      referenceId: refAndNote.trim().slice(0, 80),
-      notes: refAndNote.trim()
+      referenceId: trimmed.slice(0, 80),
+      notes: trimmed
     });
     setUpdatingRefundId('');
-    if (ok) {
+    if (result.ok) {
       setOutcomeBanner({
         tone: 'success',
         title: `Refund ${completeTarget.id} marked manually completed`,
         detail: `Payout of ${money(completeTarget.amount)} recorded for Order #${completeTarget.orderId}.`
       });
       setCompleteTarget(null);
+    } else if (result.error) {
+      setOutcomeBanner({
+        tone: 'error',
+        title: `Could not complete refund ${completeTarget.id}`,
+        detail: result.error
+      });
     }
   };
 
-  const handleFailManual = async (reason: string) => {
+  const handleFailRefund = async (reason: string) => {
     if (!failTarget) return;
     setUpdatingRefundId(failTarget.id);
-    const ok = await onUpdateRefund(failTarget.id, {
+    const result = await onUpdateRefund(failTarget.id, {
       status: 'failed',
       notes: reason.trim()
     });
     setUpdatingRefundId('');
-    if (ok) {
+    if (result.ok) {
       setOutcomeBanner({
         tone: 'warning',
         title: `Refund ${failTarget.id} marked failed`,
         detail: `Eligible balance for Order #${failTarget.orderId} has been released for retry.`
+      });
+      setFailTarget(null);
+    } else {
+      setOutcomeBanner({
+        tone: 'error',
+        title: `Could not mark refund ${failTarget.id} as failed`,
+        detail: result.error || 'Verify refund state via Reconcile Status before closing.'
       });
       setFailTarget(null);
     }
@@ -691,36 +749,49 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                           Details
                         </button>
                         {r.method === 'razorpay' &&
-                          (r.status === 'processing' || r.status === 'failed') &&
-                          (r.gatewayRefundId || r.gatewayStatus === 'unconfirmed') && (
-                          <button
-                            type="button"
-                            disabled={updatingRefundId === r.id}
-                            onClick={async () => {
-                              setUpdatingRefundId(r.id);
-                              const ok = await onSyncRazorpayRefund(r.id);
-                              setUpdatingRefundId('');
-                              setOutcomeBanner(
-                                ok
-                                  ? {
-                                      tone: 'success',
-                                      title: `Reconciled gateway status for ${r.id}`,
-                                      detail: 'Latest Razorpay refund status has been synced with the ledger.'
-                                    }
-                                  : {
-                                      tone: 'error',
-                                      title: `Could not sync ${r.id} with Razorpay`,
-                                      detail: 'The refund remains safely locked until Razorpay confirms status.'
-                                    }
-                              );
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-55"
-                          >
-                            <RefreshCw className={`h-3 w-3 ${updatingRefundId === r.id ? 'animate-spin' : ''}`} />
-                            Reconcile Status
-                          </button>
+                          (r.status === 'processing' || (r.status === 'failed' && Boolean(r.gatewayRefundId || r.gatewayStatus === 'unconfirmed'))) && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={updatingRefundId === r.id}
+                              onClick={async () => {
+                                setUpdatingRefundId(r.id);
+                                const result = await onSyncRazorpayRefund(r.id);
+                                setUpdatingRefundId('');
+                                setOutcomeBanner(
+                                  result.ok
+                                    ? {
+                                        tone: 'success',
+                                        title: `Reconciled gateway status for ${r.id}`,
+                                        detail: 'Latest Razorpay refund status has been synced with the ledger.'
+                                      }
+                                    : {
+                                        tone: 'error',
+                                        title: `Could not sync ${r.id} with Razorpay`,
+                                        detail: result.error || 'The refund remains safely locked until Razorpay confirms status.'
+                                      }
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-55"
+                            >
+                              <RefreshCw className={`h-3 w-3 ${updatingRefundId === r.id ? 'animate-spin' : ''}`} />
+                              Reconcile Status
+                            </button>
+                            {r.status === 'processing' && !r.gatewayRefundId && r.gatewayStatus === 'unconfirmed' && (
+                              <button
+                                type="button"
+                                disabled={updatingRefundId === r.id}
+                                onClick={() => setFailTarget(r)}
+                                title="Verify absence on Razorpay and close as failed"
+                                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-55"
+                              >
+                                <XCircle className="h-3 w-3" />
+                                Mark Failed
+                              </button>
+                            )}
+                          </>
                         )}
-                        {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'processing' || r.status === 'failed') && (
+                        {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'processing') && (
                           <button
                             type="button"
                             disabled={updatingRefundId === r.id}
@@ -751,6 +822,157 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
           </table>
         </div>
       </section>
+
+      {/* Rollback & Unmatched Gateway Refunds Reconciliation */}
+      {(rollbackRefunds.length > 0 || unmatchedGatewayRefunds.length > 0) && (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {rollbackRefunds.length > 0 && (
+            <section className={`${cardClass} p-5 space-y-3`}>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">Checkout failure protection</p>
+                <h3 className="mt-1 font-serif text-xl text-[#3b191e]">Automatic payment rollback refunds ({rollbackRefunds.length})</h3>
+              </div>
+              <div className="space-y-2.5">
+                {rollbackRefunds.map((rb) => (
+                  <div key={rb.id} className="rounded-xl border border-[#eee4dc] bg-[#fdfbf9] p-3.5 text-xs flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-mono font-bold text-[#4c2226]">{rb.id} · {money(rb.amount)}</p>
+                      <p className="text-[11px] text-[#7c6a61] break-all">
+                        Payment: {rb.paymentId} {rb.customerName ? `· ${rb.customerName}` : ''}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-[#8d7c72]">
+                        {rb.gatewayRefundId ? `Gateway: ${rb.gatewayRefundId}` : rb.lastError || `Status: ${rb.status}`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${rb.status === 'refunded' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : rb.status === 'failed' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                        {rb.status}
+                      </span>
+                      {rb.status !== 'refunded' && (
+                        <button
+                          type="button"
+                          disabled={reconcilingExtraId === rb.id}
+                          onClick={async () => {
+                            setReconcilingExtraId(rb.id);
+                            const res = await onReconcileRollbackRefund(rb.id);
+                            setReconcilingExtraId('');
+                            setOutcomeBanner(
+                              res.ok
+                                ? { tone: 'success', title: `Rollback refund ${rb.id} reconciled`, detail: 'Gateway status updated.' }
+                                : { tone: 'error', title: `Could not reconcile rollback ${rb.id}`, detail: res.error || 'Gateway error' }
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-55"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${reconcilingExtraId === rb.id ? 'animate-spin' : ''}`} />
+                          Reconcile
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {unmatchedGatewayRefunds.length > 0 && (
+            <section className={`${cardClass} p-5 space-y-3`}>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#96847a]">Webhook &amp; gateway audit</p>
+                <h3 className="mt-1 font-serif text-xl text-[#3b191e]">External Razorpay refunds ({unmatchedGatewayRefunds.length})</h3>
+              </div>
+              <div className="space-y-2.5">
+                {unmatchedGatewayRefunds.map((ext) => (
+                  <div key={ext.id} className="rounded-xl border border-[#eee4dc] bg-[#fdfbf9] p-3.5 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-mono font-bold text-[#4c2226]">{ext.id} · {money(ext.amount)}</p>
+                        <p className="text-[11px] text-[#7c6a61] break-all">
+                          Payment: {ext.paymentId || '—'} · GW: {ext.gatewayStatus}
+                          {ext.orderId ? ` · Order #${ext.orderId}` : ''}
+                        </p>
+                      </div>
+                      {ext.reconciledRefundId ? (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                          Linked → {ext.reconciledRefundId}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReconcileUnmatchedId(ext.id);
+                            setUnmatchedOrderInput(ext.orderId || '');
+                            setUnmatchedRefundInput('');
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#5b112b] bg-white px-3 py-1 text-[11px] font-semibold text-[#5b112b] hover:bg-[#5b112b] hover:text-white"
+                        >
+                          Link &amp; Reconcile
+                        </button>
+                      )}
+                    </div>
+                    {reconcileUnmatchedId === ext.id && !ext.reconciledRefundId && (
+                      <div className="rounded-lg border border-[#e7dbd0] bg-white p-3 space-y-2">
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <input
+                            value={unmatchedRefundInput}
+                            onChange={(e) => setUnmatchedRefundInput(e.target.value)}
+                            placeholder="Existing Refund ID (RFD-...) optional"
+                            className="rounded-lg border border-[#e7dbd0] px-2.5 py-1.5 font-mono text-[11px]"
+                          />
+                          <input
+                            value={unmatchedOrderInput}
+                            onChange={(e) => setUnmatchedOrderInput(e.target.value)}
+                            placeholder="Or Order ID (VYO-...)"
+                            className="rounded-lg border border-[#e7dbd0] px-2.5 py-1.5 font-mono text-[11px]"
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setReconcileUnmatchedId(null)}
+                            className="rounded-full px-3 py-1 text-[11px] text-[#6b5a52] hover:bg-[#f7f1ec]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reconcilingExtraId === ext.id}
+                            onClick={async () => {
+                              setReconcilingExtraId(ext.id);
+                              const res = await onReconcileUnmatchedRefund(ext.id, {
+                                refundId: unmatchedRefundInput.trim() || undefined,
+                                orderId: unmatchedOrderInput.trim() || undefined
+                              });
+                              setReconcilingExtraId('');
+                              if (res.ok) {
+                                setReconcileUnmatchedId(null);
+                                setOutcomeBanner({
+                                  tone: 'success',
+                                  title: `Reconciled external refund ${ext.id}`,
+                                  detail: 'Internal refund ledger and order balance updated.'
+                                });
+                              } else {
+                                setOutcomeBanner({
+                                  tone: 'error',
+                                  title: `Could not reconcile ${ext.id}`,
+                                  detail: res.error || 'Provide a valid internal refund or order ID.'
+                                });
+                              }
+                            }}
+                            className="rounded-full bg-[#5b112b] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#42101f]"
+                          >
+                            Confirm Link
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
 
       {/* Process Refund Modal */}
       {modalOpen && (
@@ -895,11 +1117,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                 <div className="grid gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    disabled={
-                      !razorpayConfigured ||
-                      !selectedOrderSummary?.paymentId ||
-                      selectedOrderSummary?.paymentMethod === 'COD'
-                    }
+                    disabled={!canUseRazorpayForOrder(selectedOrderSummary)}
                     onClick={() => {
                       setMode('razorpay');
                       setMethod('razorpay');
@@ -919,7 +1137,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                         ? 'Razorpay keys not configured'
                         : selectedOrderSummary?.paymentMethod === 'COD'
                           ? 'Unavailable for COD orders'
-                          : selectedOrderSummary?.paymentStatus !== 'Paid' || !selectedOrderSummary?.paymentId
+                          : !['Paid', 'Partially Refunded'].includes(selectedOrderSummary?.paymentStatus || '') || !selectedOrderSummary?.paymentId
                             ? 'Requires a captured online payment'
                             : 'Direct Razorpay gateway refund'}
                     </p>
@@ -989,6 +1207,20 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                 )}
               </div>
 
+              {selectedOrderSummary?.paymentMethod === 'COD' && selectedOrderSummary?.paymentStatus === 'Pending COD' && (
+                <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs font-medium text-amber-950">
+                  <input
+                    type="checkbox"
+                    checked={reconcileCodCollection}
+                    onChange={(e) => setReconcileCodCollection(e.target.checked)}
+                    className="mt-0.5 accent-[#6c2134]"
+                  />
+                  <span>
+                    Confirm COD cash collection on delivered Order #{selectedOrderSummary.orderId} before issuing this manual refund.
+                  </span>
+                </label>
+              )}
+
               {mode === 'manual' && (
                 <>
                   <label className="inline-flex items-center gap-2 text-xs font-medium text-[#3b191e]">
@@ -1003,7 +1235,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
 
                   {markCompleted && (
                     <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">
-                      Bank / UPI / Payout Reference ID *
+                      Bank / UPI / Payout Reference ID {method === 'manual_bank' ? '*' : '(or explicit note)'}
                       <input
                         value={referenceId}
                         onChange={(e) => setReferenceId(e.target.value)}
@@ -1211,14 +1443,18 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         <AdminConfirmModal
           open={Boolean(failTarget)}
           title={`Mark Refund ${failTarget.id} Failed?`}
-          description={`Recording failure releases the reserved ₹${failTarget.amount.toLocaleString('en-IN')} balance on Order #${failTarget.orderId} so a retry can be issued.`}
+          description={
+            failTarget.method === 'razorpay'
+              ? `This will query Razorpay first to confirm no refund exists for Payment ${failTarget.paymentId}, then close ${failTarget.id} as failed and release ₹${failTarget.amount.toLocaleString('en-IN')}.`
+              : `Recording failure releases the reserved ₹${failTarget.amount.toLocaleString('en-IN')} balance on Order #${failTarget.orderId} so a retry can be issued.`
+          }
           confirmLabel="Mark Failed"
           tone="danger"
           busy={updatingRefundId === failTarget.id}
           inputLabel="Failure Reason *"
-          inputPlaceholder="e.g. Invalid beneficiary UPI / bank rejection"
+          inputPlaceholder="e.g. Verified absent on Razorpay / beneficiary bank rejection"
           inputRequired
-          onConfirm={handleFailManual}
+          onConfirm={handleFailRefund}
           onCancel={() => {
             if (!updatingRefundId) setFailTarget(null);
           }}

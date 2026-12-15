@@ -15,6 +15,7 @@ export const MyOrdersPage: React.FC = () => {
   const {
     orders,
     returns,
+    rollbackRefunds,
     products,
     refreshOrders,
     refreshReturns,
@@ -292,11 +293,22 @@ export const MyOrdersPage: React.FC = () => {
                   })}
                 </div>
 
-                {/* Submitted Returns for this Order */}
+                {/* Submitted Returns & Refunds for this Order */}
                 {orderReturns.length > 0 && (
                   <div className="px-5 pb-4 space-y-2.5">
                     {orderReturns.map((rr) => (
                       <ReturnStatusTimelineCard key={rr.id} returnRequest={rr} />
+                    ))}
+                  </div>
+                )}
+                {(ord.refunds?.filter((rf) => !rf.returnId).length || 0) > 0 && (
+                  <div className="mx-5 mb-3 rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/70 px-4 py-3 typo-caption space-y-1.5">
+                    <p className="typo-label text-[#7A1438]">Order Refund Updates</p>
+                    {ord.refunds!.filter((rf) => !rf.returnId).map((rf) => (
+                      <p key={rf.id} className="flex flex-wrap justify-between gap-2 text-neutral-700">
+                        <span>{rf.status.replace(/_/g, ' ')} · {rf.method.replace(/_/g, ' ')} {rf.gatewayRefundId || rf.referenceId ? `(${rf.gatewayRefundId || rf.referenceId})` : ''}</span>
+                        <span className="typo-num font-mono font-semibold">₹{rf.amount.toLocaleString('en-IN')}</span>
+                      </p>
                     ))}
                   </div>
                 )}
@@ -330,6 +342,29 @@ export const MyOrdersPage: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {rollbackRefunds.length > 0 && (
+        <div className="mt-8 rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/80 p-5 space-y-3">
+          <div>
+            <p className="typo-eyebrow text-[#7A1438]">Payment Protection</p>
+            <h2 className="typo-h3 text-neutral-900 mt-0.5">Automatic Checkout Rollback Refunds</h2>
+          </div>
+          <div className="space-y-2">
+            {rollbackRefunds.map((rb) => (
+              <div key={rb.id} className="rounded-lg border border-[#EBE4DD] bg-white px-4 py-3 typo-caption flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-mono font-semibold text-[#4A0E17]">{rb.id} · Payment {rb.paymentId}</p>
+                  <p className="text-neutral-600 mt-0.5">
+                    Status: <span className="font-semibold uppercase">{rb.status}</span>
+                    {rb.gatewayRefundId ? ` · Gateway Ref: ${rb.gatewayRefundId}` : ''}
+                  </p>
+                </div>
+                <span className="typo-num font-mono font-bold text-[#4A0E17]">₹{rb.amount.toLocaleString('en-IN')}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

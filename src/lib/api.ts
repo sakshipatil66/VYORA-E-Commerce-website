@@ -501,6 +501,7 @@ export const api = {
     referenceId?: string;
     notes?: string;
     markCompleted?: boolean;
+    reconcileCodCollection?: boolean;
   }) => request<{ refund: RefundRecord; idempotent?: boolean }>('/admin/refunds', json(data)),
   updateRefund: (
     refundId: string,
@@ -514,10 +515,24 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data)
     }),
-  syncRazorpayRefund: (refundId: string) =>
-    request<{ refund: RefundRecord }>(`/admin/refunds/${encodeURIComponent(refundId)}/sync`, json({})),
+  syncRazorpayRefund: (
+    refundId: string,
+    options?: { verifyOnly?: boolean; simulateAdvance?: 'processed' | 'failed' }
+  ) =>
+    request<{ refund: RefundRecord; alreadySettled?: boolean; verifiedAbsent?: boolean }>(
+      `/admin/refunds/${encodeURIComponent(refundId)}/sync`,
+      json(options || {})
+    ),
   reconcileRollbackRefund: (rollbackId: string) =>
     request<{ rollbackRefund: RollbackRefundRecord }>(`/admin/refunds/rollbacks/${encodeURIComponent(rollbackId)}/reconcile`, json({})),
+  reconcileUnmatchedRefund: (
+    gatewayRefundId: string,
+    data: { refundId?: string; orderId?: string; returnId?: string }
+  ) =>
+    request<{ refund: RefundRecord; unmatchedGatewayRefunds: AdminRefundSummary['unmatchedGatewayRefunds'] }>(
+      `/admin/refunds/unmatched/${encodeURIComponent(gatewayRefundId)}/reconcile`,
+      json(data)
+    ),
   adminShipments: () => request<AdminShipmentSummary>('/admin/shipments'),
   adminSummary: () => request<{
     customers: number;

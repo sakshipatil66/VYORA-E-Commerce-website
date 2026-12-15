@@ -91,8 +91,9 @@ export const AdminReports: React.FC<Props> = (props) => {
       .filter((order) => order.status === 'cancelled')
       .reduce((sum, order) => sum + Number(order.total || 0), 0);
     const totalRevenue = activeOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const collectedPaymentStatuses = new Set(['Paid', 'Partially Refunded', 'Refunded']);
     const collectedRevenue = activeOrders
-      .filter((order) => order.paymentStatus === 'Paid')
+      .filter((order) => collectedPaymentStatuses.has(order.paymentStatus))
       .reduce((sum, order) => sum + Number(order.total || 0), 0);
     const pendingPayments = activeOrders
       .filter((order) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
@@ -156,7 +157,7 @@ export const AdminReports: React.FC<Props> = (props) => {
         const amount = Number(order.total || 0);
         bucket.revenue += amount;
         bucket.orderRevenue += amount;
-        if (order.paymentStatus === 'Paid') bucket.collectedRevenue += amount;
+        if (['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus)) bucket.collectedRevenue += amount;
         else if (order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending') bucket.pendingPayments += amount;
       }
       buckets.set(key, bucket);
@@ -260,6 +261,12 @@ export const AdminReports: React.FC<Props> = (props) => {
   }), [refunds?.refunds, props.range, orderWindow]);
 
   const customerReportRows = useMemo(() => {
+    const settledRefundByOrder = new Map<string, number>();
+    for (const rf of refunds?.refunds || []) {
+      if (rf.status === 'successful' || rf.status === 'manually_completed') {
+        settledRefundByOrder.set(rf.orderId, (settledRefundByOrder.get(rf.orderId) || 0) + Number(rf.amount || 0));
+      }
+    }
     const byName = new Map<string, { displayName: string; ordersCount: number; activeOrdersCount: number; netSpend: number; lastOrderAt: string }>();
     for (const order of filteredOrders) {
       const displayName = order.customerName || order.shippingAddress?.fullName || 'Customer';
@@ -268,7 +275,8 @@ export const AdminReports: React.FC<Props> = (props) => {
       existing.ordersCount += 1;
       if (order.status !== 'cancelled') {
         existing.activeOrdersCount += 1;
-        existing.netSpend += Number(order.total || 0);
+        const refundedOnOrder = settledRefundByOrder.get(order.id) ?? Number(order.refundedAmount || 0);
+        existing.netSpend += Math.max(0, Number(order.total || 0) - refundedOnOrder);
       }
       const dateStr = order.createdAt || order.date || '';
       if (dateStr && (!existing.lastOrderAt || Date.parse(dateStr) > Date.parse(existing.lastOrderAt))) {
@@ -281,12 +289,12 @@ export const AdminReports: React.FC<Props> = (props) => {
         reference: `${row.displayName} (#${index + 1})`,
         displayName: row.displayName,
         ordersCount: row.ordersCount,
-        netSpend: row.netSpend,
+        netSpend: Math.round(row.netSpend * 100) / 100,
         avgOrderValue: row.activeOrdersCount ? Math.round(row.netSpend / row.activeOrdersCount) : 0,
         lastOrderAt: row.lastOrderAt
       }))
       .sort((a, b) => b.netSpend - a.netSpend || b.ordersCount - a.ordersCount);
-  }, [filteredOrders]);
+  }, [filteredOrders, refunds?.refunds]);
 
   const paymentMethodRows = useMemo(() => {
     const map = new Map<string, { method: string; orders: number; paidAmount: number; pendingAmount: number; totalAmount: number }>();
@@ -297,7 +305,7 @@ export const AdminReports: React.FC<Props> = (props) => {
       const amt = Number(order.total || 0);
       entry.orders += 1;
       entry.totalAmount += amt;
-      if (order.paymentStatus === 'Paid') entry.paidAmount += amt;
+      if (['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus)) entry.paidAmount += amt;
       else entry.pendingAmount += amt;
       map.set(method, entry);
     }
@@ -385,7 +393,8 @@ export const AdminReports: React.FC<Props> = (props) => {
     {props.loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map((n) => <div key={n} className="h-28 animate-pulse rounded-2xl bg-[#eee5dc]" />)}</div> : !analytics ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">Reports could not load. Refresh the dashboard to retry.</div> : <>
       <div className="admin-kpi-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
         ['Order Revenue', money(filteredKpis?.orderRevenue ?? analytics.kpis.orderRevenue), 'Paid + pending non-cancelled orders'],
-        ['Collected Revenue', money(filteredKpis?.collectedRevenue ?? analytics.kpis.collectedRevenue), 'Paid orders only'],
+        ['Collected Revenue', money(filteredKpis?.collectedRevenue ?? analytics.kpis.collectedRevenue), `Net ${money(filteredKpis?.netCollectedRevenue ?? analytics.kpis.netCollectedRevenue)} after refunds`],
+        ['Completed Refunds', money(filteredKpis?.completedRefunds ?? analytics.kpis.completedRefunds), 'Settled gateway & manual payouts'],
         ['Pending Payments', money(filteredKpis?.pendingPayments ?? analytics.kpis.pendingPayments), 'Pending COD + pending payments'],
         ['Cancelled Order Value', money(filteredKpis?.cancelledRevenue ?? analytics.kpis.cancelledRevenue), 'Value of cancelled orders'],
         ['Gross Merchandise Sales', money(filteredKpis?.grossRevenue ?? analytics.kpis.grossRevenue), 'Subtotal + markdown discount · excludes delivery fees'],

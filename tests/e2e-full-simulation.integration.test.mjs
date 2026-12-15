@@ -863,7 +863,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     const expectedCancelledOrders = parsedOrders.filter((o) => o.status === 'cancelled').length;
     const expectedTotalRevenue = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0);
     const expectedCollectedRevenue = activeOrders
-      .filter((o) => o.paymentStatus === 'Paid')
+      .filter((o) => ['Paid', 'Partially Refunded', 'Refunded'].includes(o.paymentStatus))
       .reduce((s, o) => s + Number(o.total || 0), 0);
     const expectedPendingPayments = activeOrders
       .filter((o) => ['Pending', 'Pending COD'].includes(o.paymentStatus))
@@ -888,9 +888,10 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     assert.equal(kpis.totalRevenue, expectedTotalRevenue);
     assert.equal(kpis.collectedRevenue, expectedCollectedRevenue);
     assert.equal(kpis.pendingPayments, expectedPendingPayments);
-    assert.equal(kpis.completedRefunds, refundSum.completedRefunds);
-    assert.equal(kpis.netCollectedRevenue, expectedCollectedRevenue - refundSum.completedRefunds);
-    assert.equal(paidDbOrder.paymentStatus, 'Paid');
+    assert.equal(kpis.completedRefunds, Math.round(Number(refundSum.completedRefunds || 0) * 100) / 100);
+    assert.equal(kpis.netCollectedRevenue, Math.round((expectedCollectedRevenue - refundSum.completedRefunds) * 100) / 100);
+    assert.ok(['Partially Refunded', 'Refunded'].includes(paidDbOrder.paymentStatus), `Expected Partially Refunded or Refunded, got ${paidDbOrder.paymentStatus}`);
+    assert.ok(Number(paidDbOrder.refundedAmount || 0) > 0, 'Expected refundedAmount > 0 on refunded paidOrder');
     assert.equal(paidDbOrder.paymentProviderMode, 'simulated_razorpay_test');
     assert.equal(paidDbOrder.isSimulatedPayment, true);
     assert.equal(pendingDbOrder.paymentStatus, 'Paid');

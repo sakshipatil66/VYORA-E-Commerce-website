@@ -69,8 +69,9 @@ export const OrderTrackingPage: React.FC = () => {
     cancelled: -1
   };
   const isCancelled = order.status === 'cancelled';
+  const isPaymentSettled = ['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus);
   const statusProgressIndex = statusProgress[order.status];
-  const activeIdx = isCancelled ? -1 : Math.max(statusProgressIndex, order.paymentStatus === 'Paid' ? 1 : 0);
+  const activeIdx = isCancelled ? -1 : Math.max(statusProgressIndex, isPaymentSettled ? 1 : 0);
   const courierName = order.shipment?.courierName || order.courierName;
   const trackingNumber = order.shipment?.trackingNumber || order.trackingNumber;
   const dispatchDate = order.shipment?.dispatchDate;
@@ -80,13 +81,19 @@ export const OrderTrackingPage: React.FC = () => {
     { label: 'Order Placed', desc: `Placed ${order.date}`, icon: Clock, isComplete: true },
     {
       label: 'Payment Confirmed',
-      desc: order.paymentStatus === 'Paid'
-        ? (order.isSimulatedPayment ? 'Verified (Simulated Test Mode)' : 'Payment verified by Razorpay')
+      desc: isPaymentSettled
+        ? (order.paymentStatus === 'Refunded'
+          ? 'Payment refunded'
+          : order.paymentStatus === 'Partially Refunded'
+            ? 'Paid · Partially refunded'
+            : order.isSimulatedPayment
+              ? 'Verified (Simulated Test Mode)'
+              : 'Payment verified')
         : order.paymentStatus === 'Pending COD'
           ? 'Cash due on delivery'
           : 'Awaiting payment confirmation',
       icon: CheckCircle2,
-      isComplete: order.paymentStatus === 'Paid'
+      isComplete: isPaymentSettled
     },
     { label: 'Processing', desc: 'Order is being prepared', icon: Package, isComplete: statusProgressIndex >= 2 },
     { label: 'Packed', desc: 'Order packed for dispatch', icon: Package, isComplete: statusProgressIndex >= 3 },
@@ -283,14 +290,18 @@ export const OrderTrackingPage: React.FC = () => {
         )}
 
         {/* Returns & Refunds Status Section */}
-        {(order.status === 'delivered' || orderReturns.length > 0) && (
+        {(order.status === 'delivered' || orderReturns.length > 0 || (order.refunds?.length || 0) > 0 || (order.rollbackRefunds?.length || 0) > 0) && (
           <div className="border-t border-[#EBE4DD] pt-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="typo-eyebrow text-[#7A1438]">
                   Returns &amp; Refunds
                 </h2>
-                <p className="typo-caption text-neutral-500 mt-0.5">{eligibility.reason}</p>
+                <p className="typo-caption text-neutral-500 mt-0.5">
+                  {order.status === 'delivered'
+                    ? eligibility.reason
+                    : 'Refunds and reverse-payment updates for this order'}
+                </p>
               </div>
               {eligibility.eligible && (
                 <button
@@ -303,13 +314,47 @@ export const OrderTrackingPage: React.FC = () => {
                 </button>
               )}
             </div>
-            {orderReturns.length > 0 ? (
+            {orderReturns.length > 0 && (
               <div className="space-y-2.5">
                 {orderReturns.map((rr) => (
                   <ReturnStatusTimelineCard key={rr.id} returnRequest={rr} />
                 ))}
               </div>
-            ) : (
+            )}
+            {(order.refunds?.length || 0) > 0 && (
+              <div className="rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/70 p-4 space-y-2 typo-caption">
+                <p className="typo-label text-[#7A1438]">Order Refund Transactions</p>
+                {order.refunds!.map((rf) => (
+                  <div key={rf.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EBE4DD] bg-white px-3 py-2">
+                    <div>
+                      <p className="font-mono font-semibold text-[#4A0E17]">{rf.id} · {rf.method.replace(/_/g, ' ')}</p>
+                      <p className="text-neutral-500">
+                        {rf.status.replace(/_/g, ' ')}
+                        {rf.gatewayRefundId ? ` · Ref: ${rf.gatewayRefundId}` : rf.referenceId ? ` · Ref: ${rf.referenceId}` : ''}
+                      </p>
+                    </div>
+                    <span className="typo-num font-mono font-bold text-[#4A0E17]">₹{rf.amount.toLocaleString('en-IN')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {(order.rollbackRefunds?.length || 0) > 0 && (
+              <div className="rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/70 p-4 space-y-2 typo-caption">
+                <p className="typo-label text-[#7A1438]">Automatic Payment Rollback Refunds</p>
+                {order.rollbackRefunds!.map((rb) => (
+                  <div key={rb.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EBE4DD] bg-white px-3 py-2">
+                    <div>
+                      <p className="font-mono font-semibold text-[#4A0E17]">{rb.id} · {rb.status}</p>
+                      <p className="text-neutral-500">
+                        {rb.gatewayRefundId ? `Gateway Ref: ${rb.gatewayRefundId}` : rb.lastError || 'Gateway reconciliation in progress'}
+                      </p>
+                    </div>
+                    <span className="typo-num font-mono font-bold text-[#4A0E17]">₹{rb.amount.toLocaleString('en-IN')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {orderReturns.length === 0 && (order.refunds?.length || 0) === 0 && (order.rollbackRefunds?.length || 0) === 0 && (
               <p className="typo-caption rounded-lg border border-[#EBE4DD] bg-[#FAF7F5] px-4 py-3 text-neutral-600">
                 No return requests submitted for this order.
               </p>

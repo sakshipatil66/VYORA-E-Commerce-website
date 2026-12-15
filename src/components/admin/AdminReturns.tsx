@@ -20,12 +20,17 @@ import { AdminReturnSummary, RefundRecord, ReturnRequest, ReturnStatus } from '.
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution } from './AdminModuleCharts';
 
+interface ActionOutcome {
+  ok: boolean;
+  error?: string;
+}
+
 interface AdminReturnsProps {
   data: AdminReturnSummary | null;
   refunds?: RefundRecord[];
   loadError?: string | null;
   loading: boolean;
-  onUpdateStatus: (returnId: string, status: ReturnStatus, adminNotes?: string) => Promise<boolean>;
+  onUpdateStatus: (returnId: string, status: ReturnStatus, adminNotes?: string) => Promise<ActionOutcome>;
   onInspectItems: (
     returnId: string,
     items: {
@@ -35,7 +40,7 @@ interface AdminReturnsProps {
       damagedQuantity: number;
     }[],
     adminNotes?: string
-  ) => Promise<boolean>;
+  ) => Promise<ActionOutcome>;
   onOpenRefundForReturn: (ret: ReturnRequest) => void;
 }
 
@@ -109,6 +114,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | ReturnStatus>('all');
   const [selectedReturnId, setSelectedReturnId] = useState<string | null>(null);
   const [adminNote, setAdminNote] = useState('');
+  const [statusError, setStatusError] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
 
   const [rejectTarget, setRejectTarget] = useState<ReturnRequest | null>(null);
@@ -149,6 +155,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
   const openModal = (ret: ReturnRequest) => {
     setSelectedReturnId(ret.id);
     setAdminNote(ret.adminNotes || '');
+    setStatusError('');
     setInspectionNote('');
     setInspectionError('');
     const draft: Record<string, { received: number; restockable: number; damaged: number }> = {};
@@ -184,20 +191,27 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
   }, [returns, search, statusFilter]);
 
   const handleTransition = async (ret: ReturnRequest, next: ReturnStatus) => {
+    setStatusError('');
     setSavingStatus(true);
-    const ok = await onUpdateStatus(ret.id, next, adminNote.trim() || undefined);
+    const result = await onUpdateStatus(ret.id, next, adminNote.trim() || undefined);
     setSavingStatus(false);
-    if (ok) {
+    if (result.ok) {
       setAdminNote('');
+    } else if (result.error) {
+      setStatusError(result.error);
     }
   };
 
   const handleConfirmReject = async (note: string) => {
     if (!rejectTarget) return;
+    setStatusError('');
     setRejecting(true);
-    const ok = await onUpdateStatus(rejectTarget.id, 'rejected', note);
+    const result = await onUpdateStatus(rejectTarget.id, 'rejected', note);
     setRejecting(false);
-    if (ok) {
+    if (result.ok) {
+      setRejectTarget(null);
+    } else if (result.error) {
+      setStatusError(result.error);
       setRejectTarget(null);
     }
   };
@@ -220,13 +234,14 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
         receivedQuantity: Number(entry.received),
         restockableQuantity: Number(entry.restockable),
         damagedQuantity: Number(entry.damaged),
-        alreadyRestocked: item.restocked
+        alreadyRestocked: item.restocked,
+        alreadyInspected: item.inspectionStatus === 'inspected'
       };
     });
 
     for (const line of payload) {
-      if (line.alreadyRestocked) {
-        setInspectionError(`Stock for "${line.productName}" was already restored and cannot be duplicated.`);
+      if (line.alreadyInspected || line.alreadyRestocked) {
+        setInspectionError(`Item "${line.productName}" has already been inspected and cannot be modified.`);
         return;
       }
       if (
@@ -252,7 +267,7 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
     }
 
     setSubmittingInspection(true);
-    const ok = await onInspectItems(
+    const result = await onInspectItems(
       selectedReturn.id,
       payload.map(({ productId, receivedQuantity, restockableQuantity, damagedQuantity }) => ({
         productId,
@@ -263,8 +278,10 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
       inspectionNote.trim() || undefined
     );
     setSubmittingInspection(false);
-    if (ok) {
+    if (result.ok) {
       setInspectionNote('');
+    } else {
+      setInspectionError(result.error || 'Inspection request failed.');
     }
   };
 
@@ -534,16 +551,25 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                             Manage
                           </button>
                           {(ret.status === 'inspected' || (ret.status === 'approved' && ret.reason === 'missing_item')) && (
-                            <button
-                              type="button"
-                              disabled={!canTriggerRefund}
-                              title={!canTriggerRefund ? 'Full eligible refund is already queued or completed for this return.' : 'Process refund'}
-                              onClick={() => canTriggerRefund && onOpenRefundForReturn(ret)}
-                              className="inline-flex items-center gap-1 rounded-full bg-[#5b112b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
-                            >
-                              <Wallet className="h-3 w-3" />
-                              {canTriggerRefund ? 'Refund' : refundInfo.hasInFlight ? 'Queued' : 'Settled'}
-                            </button>
+                            (verifiedAmount ?? 0) <= 0 ? (
+                              <span
+                                title="Inspection verified ₹0 refundable amount (no received units for payout)."
+                                className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-[#faf7f4] px-3 py-1.5 text-[11px] font-semibold text-[#6b5a52]"
+                              >
+                                ₹0 Verified
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!canTriggerRefund}
+                                title={!canTriggerRefund ? 'Full eligible refund is already queued or completed for this return.' : 'Process refund'}
+                                onClick={() => canTriggerRefund && onOpenRefundForReturn(ret)}
+                                className="inline-flex items-center gap-1 rounded-full bg-[#5b112b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                              >
+                                <Wallet className="h-3 w-3" />
+                                {canTriggerRefund ? 'Refund' : refundInfo.hasInFlight ? 'Queued' : 'Settled'}
+                              </button>
+                            )
                           )}
                         </div>
                       </td>
@@ -643,64 +669,83 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
               )}
             </div>
 
-            {/* Approval / Receipt Controls */}
-            {(['pending', 'approved', 'in_transit'] as ReturnStatus[]).includes(selectedReturn.status) && (
-              <div className="rounded-xl border border-[#eee4dc] bg-white p-4 space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">
-                  Return Workflow Decision
-                </p>
-                <input
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="Optional admin decision note (stored on timeline)…"
-                  className="w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
-                />
-                <div className="flex flex-wrap gap-2">
-                  {selectedReturn.status === 'pending' && (
-                    <button
-                      type="button"
-                      disabled={savingStatus}
-                      onClick={() => void handleTransition(selectedReturn, 'approved')}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-55"
-                    >
-                      {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                      Approve Return
-                    </button>
+            {/* Approval / Receipt / Rejection Controls */}
+            {(() => {
+              const modalRefund = getReturnRefundSummary(selectedReturn);
+              const hasActiveOrSettledRefund = modalRefund.linked.some((rf) => rf.status !== 'failed');
+              const hasRestockedItem = selectedReturn.items.some((it) => it.restocked);
+              const canRejectReturn =
+                ['pending', 'approved', 'in_transit', 'received'].includes(selectedReturn.status) ||
+                (selectedReturn.status === 'inspected' && !hasActiveOrSettledRefund && !hasRestockedItem);
+              if (!['pending', 'approved', 'in_transit'].includes(selectedReturn.status) && !canRejectReturn) {
+                return null;
+              }
+              return (
+                <div className="rounded-xl border border-[#eee4dc] bg-white p-4 space-y-3">
+                  <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#96847a]">
+                    Return Workflow Decision
+                  </p>
+                  <input
+                    value={adminNote}
+                    onChange={(e) => setAdminNote(e.target.value)}
+                    placeholder="Optional admin decision note (stored on timeline)…"
+                    className="w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+                  />
+                  {statusError && (
+                    <p role="alert" className="flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      {statusError}
+                    </p>
                   )}
-                  {selectedReturn.status === 'approved' && (
-                    <button
-                      type="button"
-                      disabled={savingStatus}
-                      onClick={() => void handleTransition(selectedReturn, 'in_transit')}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-55"
-                    >
-                      {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
-                      Mark Return In Transit
-                    </button>
-                  )}
-                  {(selectedReturn.status === 'approved' || selectedReturn.status === 'in_transit') && (
-                    <button
-                      type="button"
-                      disabled={savingStatus}
-                      onClick={() => void handleTransition(selectedReturn, 'received')}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-55"
-                    >
-                      {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <PackageCheck className="h-3.5 w-3.5" />}
-                      Mark Package Received
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={savingStatus}
-                    onClick={() => setRejectTarget(selectedReturn)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-55"
-                  >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Reject Return
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedReturn.status === 'pending' && (
+                      <button
+                        type="button"
+                        disabled={savingStatus}
+                        onClick={() => void handleTransition(selectedReturn, 'approved')}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-55"
+                      >
+                        {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                        Approve Return
+                      </button>
+                    )}
+                    {selectedReturn.status === 'approved' && (
+                      <button
+                        type="button"
+                        disabled={savingStatus}
+                        onClick={() => void handleTransition(selectedReturn, 'in_transit')}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-55"
+                      >
+                        {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
+                        Mark Return In Transit
+                      </button>
+                    )}
+                    {(selectedReturn.status === 'approved' || selectedReturn.status === 'in_transit') && (
+                      <button
+                        type="button"
+                        disabled={savingStatus}
+                        onClick={() => void handleTransition(selectedReturn, 'received')}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#42101f] disabled:opacity-55"
+                      >
+                        {savingStatus ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <PackageCheck className="h-3.5 w-3.5" />}
+                        Mark Package Received
+                      </button>
+                    )}
+                    {canRejectReturn && (
+                      <button
+                        type="button"
+                        disabled={savingStatus}
+                        onClick={() => setRejectTarget(selectedReturn)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-55"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Reject Return
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Returned Item Inspection & Conditional Restocking */}
             <form
@@ -764,14 +809,19 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                             value={draft.received}
                             onChange={(e) => {
                               const received = Math.max(0, Math.min(item.requestedQuantity, Number(e.target.value) || 0));
-                              setInspectionDraft((prev) => ({
-                                ...prev,
-                                [item.productId]: {
-                                  received,
-                                  restockable: Math.min(prev[item.productId]?.restockable || 0, received),
-                                  damaged: Math.min(prev[item.productId]?.damaged || 0, received)
-                                }
-                              }));
+                              setInspectionDraft((prev) => {
+                                const current = prev[item.productId] || draft;
+                                const nextRestockable = Math.min(current.restockable, received);
+                                const nextDamaged = Math.min(current.damaged, Math.max(0, received - nextRestockable));
+                                return {
+                                  ...prev,
+                                  [item.productId]: {
+                                    received,
+                                    restockable: nextRestockable,
+                                    damaged: nextDamaged
+                                  }
+                                };
+                              });
                             }}
                             className="mt-1 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-2.5 py-1.5 font-mono text-xs disabled:opacity-65"
                           />
@@ -785,15 +835,19 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                             disabled={!canInspect}
                             value={draft.restockable}
                             onChange={(e) => {
-                              const restockable = Math.max(0, Math.min(draft.received, Number(e.target.value) || 0));
-                              setInspectionDraft((prev) => ({
-                                ...prev,
-                                [item.productId]: {
-                                  ...draft,
-                                  restockable,
-                                  damaged: Math.max(0, Math.min(draft.damaged, draft.received - restockable))
-                                }
-                              }));
+                              const val = Number(e.target.value) || 0;
+                              setInspectionDraft((prev) => {
+                                const current = prev[item.productId] || draft;
+                                const restockable = Math.max(0, Math.min(current.received, val));
+                                return {
+                                  ...prev,
+                                  [item.productId]: {
+                                    ...current,
+                                    restockable,
+                                    damaged: Math.max(0, Math.min(current.damaged, current.received - restockable))
+                                  }
+                                };
+                              });
                             }}
                             className="mt-1 w-full rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 font-mono text-xs disabled:opacity-65"
                           />
@@ -807,15 +861,19 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
                             disabled={!canInspect}
                             value={draft.damaged}
                             onChange={(e) => {
-                              const damaged = Math.max(0, Math.min(draft.received, Number(e.target.value) || 0));
-                              setInspectionDraft((prev) => ({
-                                ...prev,
-                                [item.productId]: {
-                                  ...draft,
-                                  damaged,
-                                  restockable: Math.max(0, Math.min(draft.restockable, draft.received - damaged))
-                                }
-                              }));
+                              const val = Number(e.target.value) || 0;
+                              setInspectionDraft((prev) => {
+                                const current = prev[item.productId] || draft;
+                                const damaged = Math.max(0, Math.min(current.received, val));
+                                return {
+                                  ...prev,
+                                  [item.productId]: {
+                                    ...current,
+                                    damaged,
+                                    restockable: Math.max(0, Math.min(current.restockable, current.received - damaged))
+                                  }
+                                };
+                              });
                             }}
                             className="mt-1 w-full rounded-lg border border-rose-200 bg-rose-50/40 px-2.5 py-1.5 font-mono text-xs disabled:opacity-65"
                           />
@@ -860,18 +918,21 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
 
               {(selectedReturn.status === 'inspected' || (selectedReturn.status === 'approved' && selectedReturn.reason === 'missing_item')) && (() => {
                 const modalRefund = getReturnRefundSummary(selectedReturn);
+                const verifiedVal = modalRefund.verified || 0;
                 const remaining = modalRefund.remainingBalance ?? 0;
                 return (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e2c6cf] bg-[#f8eff2] px-3.5 py-2.5 text-xs">
                     <div>
                       <span className="font-medium text-[#5B112B]">
-                        Verified refundable: {money(modalRefund.verified || 0)} · Outstanding: {money(remaining)}
+                        Verified refundable: {money(verifiedVal)} · Outstanding: {money(remaining)}
                       </span>
                       {remaining <= 0 && (
                         <p className="mt-0.5 text-[11px] text-emerald-800">
-                          {modalRefund.hasInFlight
-                            ? 'A refund covering this verified balance is currently queued or processing. Duplicate payouts are blocked.'
-                            : 'Full verified refund has already been settled for this return.'}
+                          {verifiedVal <= 0
+                            ? 'Inspection recorded ₹0 verified refundable balance (no received units for payout).'
+                            : modalRefund.hasInFlight
+                              ? 'A refund covering this verified balance is currently queued or processing. Duplicate payouts are blocked.'
+                              : 'Full verified refund has already been settled for this return.'}
                         </p>
                       )}
                     </div>
