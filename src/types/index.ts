@@ -221,7 +221,7 @@ export interface Order {
   deliveryFee: number;
   total: number;
   paymentMethod: 'UPI' | 'Card' | 'Netbanking' | 'Wallet' | 'COD';
-  paymentStatus: 'Paid' | 'Pending COD' | 'Pending';
+  paymentStatus: 'Paid' | 'Partially Refunded' | 'Refunded' | 'Pending COD' | 'Pending';
   paymentId?: string;
   paymentOrderId?: string;
   isSimulatedPayment?: boolean;
@@ -237,6 +237,25 @@ export interface Order {
   cancelledAt?: string;
   cancellationReason?: string;
   stockRestored?: boolean;
+  refundedAmount?: number;
+  committedRefundAmount?: number;
+  remainingRefundable?: number;
+  loyaltyPointsReversed?: number;
+  refunds?: {
+    id: string;
+    returnId?: string;
+    status: RefundStatus;
+    method: RefundMethod;
+    amount: number;
+    referenceId?: string;
+    gatewayRefundId?: string;
+    gatewayStatus?: string;
+    notes?: string;
+    createdAt: string;
+    updatedAt: string;
+    completedAt?: string;
+  }[];
+  rollbackRefunds?: RollbackRefundRecord[];
 }
 
 export type StaffRole =
@@ -533,9 +552,14 @@ export interface ReturnRequest {
   items: ReturnItem[];
   timeline: ReturnStatusEvent[];
   refunds?: {
+    id?: string;
     status: RefundStatus;
     method: RefundMethod;
     amount: number;
+    gatewayRefundId?: string;
+    gatewayStatus?: string;
+    referenceId?: string;
+    notes?: string;
     createdAt: string;
     updatedAt: string;
     completedAt?: string;
@@ -611,8 +635,25 @@ export interface RefundableOrderSummary {
   createdAt?: string;
 }
 
+export interface RollbackRefundRecord {
+  id: string;
+  razorpayOrderId: string;
+  paymentId: string;
+  userId: string;
+  customerName?: string;
+  customerEmail?: string;
+  amountPaise: number;
+  amount: number;
+  status: 'processing' | 'refunded' | 'failed';
+  gatewayRefundId?: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminRefundSummary {
   refunds: RefundRecord[];
+  rollbackRefunds?: RollbackRefundRecord[];
   refundableOrders: RefundableOrderSummary[];
   razorpayConfigured: boolean;
   stats: {

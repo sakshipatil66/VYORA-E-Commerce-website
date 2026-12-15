@@ -40,6 +40,7 @@ interface AdminOrdersProps {
   onUpdateStatus: (orderId: string, status: OrderStatus, note?: string) => Promise<boolean>;
   onUpdateShipment: (orderId: string, shipment: OrderShipmentInfo) => Promise<boolean>;
   onUpdatePaymentStatus?: (orderId: string, paymentStatus: Order['paymentStatus'], note?: string) => Promise<boolean>;
+  onRefreshOrders?: () => Promise<void>;
 }
 
 const ALL_ORDER_STATUSES: OrderStatus[] = [
@@ -132,7 +133,8 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   onSelectOrder,
   onUpdateStatus,
   onUpdateShipment,
-  onUpdatePaymentStatus
+  onUpdatePaymentStatus,
+  onRefreshOrders
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
@@ -159,16 +161,22 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
     setCancellationRequests(result.requests);
   };
 
-  useEffect(() => { void refreshCancellationRequests().catch(() => undefined); }, []);
+  useEffect(() => {
+    void refreshCancellationRequests().catch((error: Error) => {
+      setCancellationError(`Could not load cancellation requests: ${error.message}`);
+    });
+  }, []);
 
-  const decideCancellation = async (requestId: string, orderId: string, decision: 'approve' | 'reject', note = '') => {
+  const decideCancellation = async (requestId: string, _orderId: string, decision: 'approve' | 'reject', note = '') => {
     if (decision === 'reject' && note.trim().length < 3) return;
     setCancellationAction(requestId);
     setCancellationError('');
     try {
       await api.decideCancellationRequest(requestId, decision, note);
-      if (decision === 'approve') await onUpdateStatus(orderId, 'cancelled');
-      await refreshCancellationRequests();
+      await Promise.all([
+        refreshCancellationRequests(),
+        ...(decision === 'approve' && onRefreshOrders ? [onRefreshOrders()] : [])
+      ]);
       if (decision === 'reject') setRejectCancellationTarget(null);
     } catch (error) {
       setCancellationError(`Could not ${decision} cancellation: ${(error as Error).message}`);
@@ -379,6 +387,12 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             </span>
           </div>
         </div>
+
+        {cancellationError && !cancellationRequests.some((request) => request.status === 'pending') && (
+          <p role="alert" className="mx-4 mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 sm:mx-6">
+            {cancellationError}
+          </p>
+        )}
 
         {cancellationRequests.some((request) => request.status === 'pending') && (
           <div className="mx-4 mb-4 rounded-2xl bg-[#faf5f1] p-4 sm:mx-6">

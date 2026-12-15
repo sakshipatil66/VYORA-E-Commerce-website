@@ -1405,7 +1405,6 @@ export const AdminDashboard: React.FC = () => {
                 </span>
               </div>
               <p className="mt-0.5 text-[10px] text-[#9a897f]">{currentUser?.email}</p>
-              {currentUser?.email?.toLowerCase() === 'demo.admin@vyora.local' && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-900">Demo / QA</span>}
             </div>
             <button type="button" onClick={() => void logout()} title="Sign out" aria-label="Sign out"
               className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] px-3 py-2 text-[11px] font-semibold text-[#795d55] hover:border-[#d8c4b8] hover:bg-[#faf4ef]">
@@ -1423,7 +1422,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
           ) : (
             <>
-          {canAccess('manage_notifications') && <AdminNotifications
+          {canAccess('manage_notifications') && tab !== 'overview' && <AdminNotifications
             mode={tab === 'notifications' ? 'full' : 'hidden'}
             onUnreadCountChange={setNotificationCount}
             onNavigate={(target) => chooseTab(target as AdminTab)}
@@ -1570,6 +1569,15 @@ export const AdminDashboard: React.FC = () => {
               onUpdateStatus={handleStatusChange}
               onUpdateShipment={handleShipmentUpdate}
               onUpdatePaymentStatus={handlePaymentStatusUpdate}
+              onRefreshOrders={async () => {
+                await Promise.all([
+                  refreshOrders(),
+                  loadAnalytics(false),
+                  loadReturnsRefundsAndShipping(false),
+                  loadAdminCatalogAndInventory(false),
+                  refreshProducts()
+                ]);
+              }}
             />
           )}
 

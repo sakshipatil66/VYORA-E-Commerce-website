@@ -32,6 +32,7 @@ import {
   ReturnStatus,
   Review,
   ReviewModerationStatus,
+  RollbackRefundRecord,
   StoreCategory,
   User
 } from '../types';
@@ -387,7 +388,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(shipment)
     }),
-  returns: () => request<{ returns: ReturnRequest[] }>('/returns'),
+  returns: () => request<{ returns: ReturnRequest[]; rollbackRefunds?: RollbackRefundRecord[] }>('/returns'),
   returnDetail: (returnId: string) =>
     request<{ returnRequest: ReturnRequest }>(`/returns/${encodeURIComponent(returnId)}`),
   createReturn: (data: {
@@ -515,6 +516,8 @@ export const api = {
     }),
   syncRazorpayRefund: (refundId: string) =>
     request<{ refund: RefundRecord }>(`/admin/refunds/${encodeURIComponent(refundId)}/sync`, json({})),
+  reconcileRollbackRefund: (rollbackId: string) =>
+    request<{ rollbackRefund: RollbackRefundRecord }>(`/admin/refunds/rollbacks/${encodeURIComponent(rollbackId)}/reconcile`, json({})),
   adminShipments: () => request<AdminShipmentSummary>('/admin/shipments'),
   adminSummary: () => request<{
     customers: number;
@@ -607,7 +610,17 @@ export const api = {
   markAdminNotificationRead: (id: string) => request<{ success: boolean }>(`/admin/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH', body: JSON.stringify({}) }),
   markAllAdminNotificationsRead: () => request<{ success: boolean }>('/admin/notifications/read-all', json({})),
   adminAuditLogs: (
-    pageOrParams: number | { page?: number; pageSize?: number; action?: string; entity?: string; actorId?: string } = 1,
+    pageOrParams: number | {
+      page?: number;
+      pageSize?: number;
+      action?: string;
+      entity?: string;
+      actorId?: string;
+      result?: 'all' | 'success' | 'failure';
+      search?: string;
+      from?: string;
+      to?: string;
+    } = 1,
     pageSizeArg = 30
   ) => {
     const opts = typeof pageOrParams === 'number'
@@ -618,7 +631,11 @@ export const api = {
       pageSize: String(opts.pageSize ?? 30),
       ...(opts.action ? { action: opts.action } : {}),
       ...(opts.entity ? { entity: opts.entity } : {}),
-      ...(opts.actorId ? { actorId: opts.actorId } : {})
+      ...(opts.actorId ? { actorId: opts.actorId } : {}),
+      ...(opts.result && opts.result !== 'all' ? { result: opts.result } : {}),
+      ...(opts.search?.trim() ? { search: opts.search.trim() } : {}),
+      ...(opts.from ? { from: opts.from } : {}),
+      ...(opts.to ? { to: opts.to } : {})
     });
     return request<AdminAuditLogResponse>(`/admin/audit-logs?${query.toString()}`);
   },

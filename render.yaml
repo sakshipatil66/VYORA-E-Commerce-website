@@ -11,10 +11,14 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
-      - key: DATABASE_PATH
-        value: /tmp/vyora/vyora.sqlite
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL_MODE
+        value: require
       - key: SESSION_COOKIE_SAMESITE
         value: lax
+      - key: VYORA_DEMO_MODE
+        value: "1"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_SETUP_TOKEN

@@ -1,0 +1,693 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+
+const projectRoot = resolve(import.meta.dirname, '..');
+const tsxPreflight = join(projectRoot, 'node_modules', 'tsx', 'dist', 'preflight.cjs');
+const tsxLoaderUrl = pathToFileURL(join(projectRoot, 'node_modules', 'tsx', 'dist', 'loader.mjs')).href;
+const tsxNodeArgs = ['--require', tsxPreflight, '--import', tsxLoaderUrl];
+const RETRYABLE_FS_LOCK_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+const loadPlaywright = async () => {
+  for (const candidate of [
+    'playwright',
+    '/usr/local/share/bun-global/node_modules/playwright/index.mjs'
+  ]) {
+    try {
+      return await import(candidate);
+    } catch {
+      // try next candidate
+    }
+  }
+  throw new Error('Playwright is required to run browser verification tests.');
+};
+
+const removeFileWithRetry = async (targetPath, { maxAttempts = 12, baseDelayMs = 25 } = {}) => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (!existsSync(targetPath)) return;
+    try {
+      rmSync(targetPath, { force: true });
+      return;
+    } catch (error) {
+      const code = error && typeof error === 'object' ? error.code : undefined;
+      if (!RETRYABLE_FS_LOCK_CODES.has(code) || attempt === maxAttempts) {
+        throw error;
+      }
+      await delay(baseDelayMs * attempt);
+    }
+  }
+};
+
+const cleanupSqliteFiles = async (dbPath) => {
+  for (const suffix of ['', '-shm', '-wal']) {
+    await removeFileWithRetry(`${dbPath}${suffix}`);
+  }
+};
+
+const runCliScript = (scriptPath, { args = [], env = {} } = {}) => {
+  const result = spawnSync(process.execPath, [...tsxNodeArgs, scriptPath, ...args], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      ...env
+    },
+    encoding: 'utf8',
+    timeout: 60_000
+  });
+  return result;
+};
+
+const startDemoServer = async ({ name = 'demo-prod', dbPath, extraEnv = {} } = {}) => {
+  const port = 38000 + Math.floor(Math.random() * 14000);
+  const qaPreload = join(tmpdir(), `tsx-demo-${name}-${process.pid}-${port}.cjs`);
+  writeFileSync(
+    qaPreload,
+    [
+      "const os = require('node:os');",
+      "os.userInfo = () => ({ username: 'qa' });",
+      "process.on('message', (msg) => {",
+      "  if (msg === 'vyora:test:shutdown') {",
+      "    process.emit('SIGTERM', 'SIGTERM');",
+      "  }",
+      "});",
+      ''
+    ].join('\n')
+  );
+
+  let output = '';
+  const childEnv = {
+    ...process.env,
+    NODE_ENV: 'production',
+    VYORA_TEST_MODE: '0',
+    VYORA_DEMO_MODE: '1',
+    RAZORPAY_MODE: 'test',
+    DATABASE_PATH: dbPath,
+    PORT: String(port),
+    API_PORT: String(port),
+    ...extraEnv
+  };
+  delete childEnv.DATABASE_URL;
+  delete childEnv.RAZORPAY_KEY_ID;
+  delete childEnv.RAZORPAY_KEY_SECRET;
+  delete childEnv.SMTP_HOST;
+
+  const server = spawn(process.execPath, ['--require', qaPreload, ...tsxNodeArgs, 'server.ts'], {
+    cwd: projectRoot,
+    env: childEnv,
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc']
+  });
+  server.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  server.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+
+  const closedPromise = new Promise((resolveClose) => {
+    server.once('close', () => resolveClose());
+  });
+
+  const stop = async () => {
+    if (server.exitCode === null && server.signalCode === null) {
+      let shutdownSignaled = false;
+      if (server.connected) {
+        try {
+          server.send('vyora:test:shutdown');
+          shutdownSignaled = true;
+        } catch {
+          // Fall back to OS signal below if IPC channel closed concurrently
+        }
+      }
+      if (!shutdownSignaled) {
+        try {
+          server.kill('SIGTERM');
+        } catch {
+          // Ignore if process already exited
+        }
+      }
+
+      const closedGracefully = await Promise.race([
+        closedPromise.then(() => true),
+        delay(5000).then(() => false)
+      ]);
+
+      if (!closedGracefully && server.exitCode === null && server.signalCode === null) {
+        if (process.platform === 'win32' && server.pid) {
+          spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+        } else {
+          try {
+            server.kill('SIGKILL');
+          } catch {
+            // Ignore if process already exited
+          }
+        }
+        await Promise.race([closedPromise, delay(3000)]);
+      }
+    } else {
+      await Promise.race([closedPromise, delay(1000)]);
+    }
+
+    if (server.connected) {
+      try {
+        server.disconnect();
+      } catch {
+        // Ignore if already disconnected
+      }
+    }
+    await removeFileWithRetry(qaPreload);
+  };
+
+  const origin = `http://127.0.0.1:${port}`;
+  let ready = false;
+  try {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      if (server.exitCode !== null) break;
+      try {
+        const response = await fetch(`${origin}/api/health`, {
+          headers: { Connection: 'close' }
+        });
+        if (response.ok) {
+          ready = true;
+          break;
+        }
+      } catch {
+        // waiting for server startup
+      }
+      await delay(200);
+    }
+    assert.ok(ready, `Demo server failed to start on ${origin}.\n${output}`);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+
+  return { origin, baseUrl: `${origin}/api`, stop };
+};
+
+const apiCall = async (baseUrl, path, { method = 'GET', token, body, origin } = {}) => {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      Connection: 'close',
+      ...(origin ? { Origin: origin } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+  });
+  const payload = await response.json().catch(() => ({}));
+  return { status: response.status, payload };
+};
+
+test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 32-table DDL parity', async () => {
+  const { preparePostgresConnection, resolvePostgresSslConfig, translateSqlAndParams } = await import('../src/db/postgres-adapter.ts');
+  const {
+    VYORA_CORE_TABLES,
+    VYORA_EXPECTED_INDEXES,
+    POSTGRES_SCHEMA_MIGRATIONS,
+    computeMigrationChecksum,
+    verifyPostgresSchema
+  } = await import('../src/db/schema-postgres.ts');
+
+  // SSL & connection sanitization
+  const reqConn = preparePostgresConnection('postgresql://user:secret@db.example.supabase.co:5432/postgres?sslmode=require');
+  assert.equal(reqConn.sanitizedConnectionString.includes('sslmode'), false);
+  assert.deepEqual(reqConn.ssl, { rejectUnauthorized: true });
+
+  const noVerifySsl = resolvePostgresSslConfig('postgresql://user:secret@db.example.com:5432/postgres?sslmode=require', 'no-verify');
+  assert.deepEqual(noVerifySsl, { rejectUnauthorized: false });
+
+  const disabledSsl = resolvePostgresSslConfig('postgresql://user:secret@localhost:5432/postgres?sslmode=disable');
+  assert.equal(disabledSsl, false);
+
+  assert.throws(() => preparePostgresConnection('mysql://localhost/test'), /postgres:\/\/ or postgresql:\/\//i);
+
+  // Positional & named SQL translation (including PostgreSQL ::casts & comments)
+  const pos = translateSqlAndParams(
+    "SELECT id, created_at::text FROM orders WHERE user_id = ? AND status = ? -- ? ignored",
+    ['cust-1', 'delivered']
+  );
+  assert.equal(pos.text, "SELECT id, created_at::text FROM orders WHERE user_id = $1 AND status = $2 -- ? ignored");
+  assert.deepEqual(pos.values, ['cust-1', 'delivered']);
+
+  const named = translateSqlAndParams(
+    'SELECT * FROM users WHERE LOWER(email) = LOWER(:email) OR (id = :id AND role <> :role AND updated_at = :email)',
+    [{ email: 'owner@vyora.in', id: 'u1', role: 'customer' }]
+  );
+  assert.equal(named.text, 'SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR (id = $2 AND role <> $3 AND updated_at = $1)');
+  assert.deepEqual(named.values, ['owner@vyora.in', 'u1', 'customer']);
+
+  // 32 tables & 38 indexes + checksum stability
+  assert.equal(VYORA_CORE_TABLES.length, 32);
+  assert.equal(VYORA_EXPECTED_INDEXES.length, 38);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 1);
+  const checksum1 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
+  const checksum2 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
+  assert.equal(checksum1, checksum2);
+
+  // Ensure dialect-shared files contain no SQLite-only syntax
+  for (const relPath of [
+    'src/db/schema-postgres.ts',
+    'src/db/seed-catalog.ts',
+    'scripts/seed-demo.ts',
+    'scripts/db-health.ts'
+  ]) {
+    const content = readFileSync(join(projectRoot, relPath), 'utf8');
+    assert.equal(/\bCOLLATE\s+NOCASE\b/i.test(content), false, `${relPath} must not contain COLLATE NOCASE`);
+    assert.equal(/\bINSERT\s+OR\s+(IGNORE|REPLACE)\b/i.test(content), false, `${relPath} must not contain INSERT OR IGNORE/REPLACE`);
+    assert.equal(/\bORDER\s+BY\s+rowid\b/i.test(content), false, `${relPath} must not reference SQLite rowid`);
+  }
+
+  // Mock PG verifyPostgresSchema check for all 32 tables & 38 indexes
+  const mockPgDb = {
+    dialect: 'postgres',
+    async get() { return undefined; },
+    async all(sql) {
+      if (sql.includes('information_schema.tables')) {
+        return VYORA_CORE_TABLES.map((table_name) => ({ table_name }));
+      }
+      if (sql.includes('pg_indexes')) {
+        return VYORA_EXPECTED_INDEXES.map((indexname) => ({ indexname }));
+      }
+      return [];
+    },
+    async run() { return { changes: 0 }; },
+    async exec() {},
+    async transaction(fn) { return fn(this); },
+    isInTransaction() { return false; },
+    async getTableColumns() { return []; },
+    async getTableCount() { return VYORA_CORE_TABLES.length; },
+    async healthCheck() { return { provider: 'postgres', status: 'connected', tableCount: 32 }; },
+    async close() {}
+  };
+  const pgCheck = await verifyPostgresSchema(mockPgDb);
+  assert.equal(pgCheck.valid, true);
+  assert.deepEqual(pgCheck.missingTables, []);
+  assert.deepEqual(pgCheck.missingIndexes, []);
+});
+
+test('Production startup fails closed for ephemeral /tmp/vyora SQLite and when VYORA_DEMO_MODE=1 conflicts with RAZORPAY_MODE=live', async () => {
+  const runStartupCheck = (extraEnv) => spawnSync(process.execPath, [...tsxNodeArgs, 'server.ts'], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      PORT: '49123',
+      API_PORT: '49123',
+      ...extraEnv
+    },
+    encoding: 'utf8',
+    timeout: 12_000
+  });
+
+  const tmpVyoraAttempt = runStartupCheck({
+    DATABASE_URL: '',
+    DATABASE_PATH: '/tmp/vyora/vyora.sqlite',
+    VYORA_DEMO_MODE: '0',
+    RAZORPAY_MODE: 'test'
+  });
+  assert.notEqual(tmpVyoraAttempt.status, 0);
+  assert.match(`${tmpVyoraAttempt.stderr}\n${tmpVyoraAttempt.stdout}`, /ephemeral \/tmp\/vyora|DATABASE_URL/i);
+
+  const conflictDb = join(tmpdir(), `vyora-conflict-guard-${process.pid}.sqlite`);
+  try {
+    const liveConflictAttempt = runStartupCheck({
+      DATABASE_URL: '',
+      DATABASE_PATH: conflictDb,
+      VYORA_DEMO_MODE: '1',
+      RAZORPAY_MODE: 'live'
+    });
+    assert.notEqual(liveConflictAttempt.status, 0);
+    assert.match(`${liveConflictAttempt.stderr}\n${liveConflictAttempt.stdout}`, /VYORA_DEMO_MODE=1.*RAZORPAY_MODE=live/i);
+  } finally {
+    await cleanupSqliteFiles(conflictDb);
+  }
+});
+
+test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module verification, RBAC, simulated checkout & Playwright desktop/mobile audit', async () => {
+  const dbPath = join(tmpdir(), `vyora-demo-full-${process.pid}-${Date.now()}.sqlite`);
+
+  const adminSetupToken = 'SetupToken_Vyora_Test_99182736';
+  const adminEmail = 'founder.demo@vyora.invalid';
+  const adminPassword = 'FounderVyora!Password#2026';
+  const demoCustomerPassword = 'CustomerDemo!Password#2026';
+  const demoStaffPassword = 'StaffDemo!Password#2026';
+
+  const cliEnv = {
+    DATABASE_URL: '',
+    DATABASE_PATH: dbPath,
+    DEMO_CUSTOMER_PASSWORD: demoCustomerPassword,
+    DEMO_STAFF_PASSWORD: demoStaffPassword
+  };
+
+  try {
+    // 1. db:init + initial db:seed:demo (before Super Admin exists)
+    const initRes = runCliScript('scripts/db-init.ts', { env: cliEnv });
+    assert.equal(initRes.status, 0, `db-init failed:\n${initRes.stderr}\n${initRes.stdout}`);
+
+    const seedRes1 = runCliScript('scripts/seed-demo.ts', { env: cliEnv });
+    assert.equal(seedRes1.status, 0, `seed-demo #1 failed:\n${seedRes1.stderr}\n${seedRes1.stdout}`);
+
+    // Start server in production + VYORA_DEMO_MODE=1 with ADMIN_SETUP_TOKEN & ADMIN_EMAIL
+    const server = await startDemoServer({
+      dbPath,
+      extraEnv: {
+        ADMIN_SETUP_TOKEN: adminSetupToken,
+        ADMIN_EMAIL: adminEmail
+      }
+    });
+
+    let browser;
+    let desktopCtx;
+    let adminCtx;
+    let mobileCtx;
+
+    try {
+      const { chromium } = await loadPlaywright();
+      browser = await chromium.launch({ headless: true });
+      // /api/health reports demoMode & durability
+      const healthRes = await apiCall(server.baseUrl, '/health', { origin: server.origin });
+      assert.equal(healthRes.status, 200);
+      assert.equal(healthRes.payload.demoMode, true);
+      assert.equal(healthRes.payload.database?.durability, 'ephemeral_tmp');
+
+      // setupRequired must still be true (seed-demo never creates a default super_admin)
+      const statusBefore = await apiCall(server.baseUrl, '/auth/admin-setup-status', { origin: server.origin });
+      assert.equal(statusBefore.status, 200);
+      assert.deepEqual(statusBefore.payload, {
+        setupRequired: true,
+        setupTokenRequired: true,
+        restrictedToConfiguredEmail: true
+      });
+
+      // Reject missing/wrong setup token and wrong email
+      const badTokenSetup = await apiCall(server.baseUrl, '/auth/admin-setup', {
+        method: 'POST',
+        origin: server.origin,
+        body: { setupToken: 'wrong-token', name: 'Store Founder', email: adminEmail, password: adminPassword }
+      });
+      assert.equal(badTokenSetup.status, 403);
+
+      const badEmailSetup = await apiCall(server.baseUrl, '/auth/admin-setup', {
+        method: 'POST',
+        origin: server.origin,
+        body: { setupToken: adminSetupToken, name: 'Store Founder', email: 'other@vyora.invalid', password: adminPassword }
+      });
+      assert.equal(badEmailSetup.status, 403);
+
+      // Valid Super Admin bootstrap
+      const validSetup = await apiCall(server.baseUrl, '/auth/admin-setup', {
+        method: 'POST',
+        origin: server.origin,
+        body: { setupToken: adminSetupToken, name: 'Sakshi Founder', email: adminEmail, password: adminPassword }
+      });
+      assert.equal(validSetup.status, 201);
+      assert.equal(validSetup.payload.user.staffRole, 'super_admin');
+      const superToken = validSetup.payload.sessionToken;
+
+      // Setup endpoint is now locked permanently
+      const lockedAttempt = await apiCall(server.baseUrl, '/auth/admin-setup', {
+        method: 'POST',
+        origin: server.origin,
+        body: { setupToken: adminSetupToken, name: 'Second Admin', email: adminEmail, password: adminPassword }
+      });
+      assert.equal(lockedAttempt.status, 409);
+
+      // 2. Re-run seed-demo (idempotent! Now seeds the 5 subordinate RBAC staff accounts too)
+      const seedRes2 = runCliScript('scripts/seed-demo.ts', { env: cliEnv });
+      assert.equal(seedRes2.status, 0, `seed-demo #2 failed:\n${seedRes2.stderr}\n${seedRes2.stdout}`);
+
+      // Verify db-verify & db-health pass cleanly with all 25 Admin modules populated
+      const healthCli = runCliScript('scripts/db-health.ts', { env: cliEnv });
+      assert.equal(healthCli.status, 0, `db-health failed:\n${healthCli.stderr}\n${healthCli.stdout}`);
+
+      const verifyCli = runCliScript('scripts/verify-demo-db.ts', { env: cliEnv });
+      assert.equal(verifyCli.status, 0, `db-verify failed:\n${verifyCli.stderr}\n${verifyCli.stdout}`);
+      const verifyReport = JSON.parse(verifyCli.stdout);
+      assert.equal(verifyReport.ok, true);
+      assert.equal(verifyReport.coreTablesExpected, 32);
+      assert.deepEqual(verifyReport.issues, []);
+      assert.equal(Object.keys(verifyReport.moduleCounts).length, 25);
+      for (const [moduleKey, metrics] of Object.entries(verifyReport.moduleCounts)) {
+        const numericValues = Object.values(metrics).map(Number);
+        assert.ok(numericValues.some((v) => v > 0), `Expected non-zero count for ${moduleKey}: ${JSON.stringify(metrics)}`);
+      }
+      console.info('[test:demo] db:verify summary:', JSON.stringify({
+        coreTablesExpected: verifyReport.coreTablesExpected,
+        tableCount: verifyReport.tableCount,
+        moduleCounts: verifyReport.moduleCounts
+      }));
+
+      // 3. RBAC enforcement & Admin/Customer separation
+      const analystLogin = await apiCall(server.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: 'devika.menon@vyora-staff.example.in', password: demoStaffPassword }
+      });
+      assert.equal(analystLogin.status, 200);
+      assert.equal(analystLogin.payload.user.staffRole, 'analyst');
+      const analystToken = analystLogin.payload.sessionToken;
+
+      const analystStaffRes = await apiCall(server.baseUrl, '/admin/staff', { token: analystToken, origin: server.origin });
+      assert.equal(analystStaffRes.status, 403, 'Analyst must not manage staff accounts');
+
+      const orderMgrLogin = await apiCall(server.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: 'priya.sharma@vyora-staff.example.in', password: demoStaffPassword }
+      });
+      assert.equal(orderMgrLogin.status, 200);
+      assert.equal(orderMgrLogin.payload.user.staffRole, 'order_manager');
+      const orderMgrOrders = await apiCall(server.baseUrl, '/orders', { token: orderMgrLogin.payload.sessionToken, origin: server.origin });
+      assert.equal(orderMgrOrders.status, 200);
+
+      // Customer login + simulated checkout + forgot/reset password + admin blocked from customer cart/checkout
+      const adminCartAttempt = await apiCall(server.baseUrl, '/cart/items', {
+        method: 'POST',
+        origin: server.origin,
+        token: superToken,
+        body: { productId: '1', quantity: 1 }
+      });
+      assert.equal(adminCartAttempt.status, 403, 'Admin accounts must be blocked from customer shopping endpoints');
+
+      const custLogin = await apiCall(server.baseUrl, '/auth/login', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: 'sakshi.patil@example.in', password: demoCustomerPassword }
+      });
+      assert.equal(custLogin.status, 200);
+      assert.equal(custLogin.payload.user.role, 'customer');
+      const custToken = custLogin.payload.sessionToken;
+
+      // Simulated payment order -> simulated completion -> order creation in production demo mode
+      const productsListRes = await apiCall(server.baseUrl, '/products', { origin: server.origin });
+      assert.equal(productsListRes.status, 200);
+      const catalogProducts = Array.isArray(productsListRes.payload) ? productsListRes.payload : productsListRes.payload.products;
+      const buyProduct = catalogProducts.find((p) => p.inStock && p.stockQuantity >= 2);
+      assert.ok(buyProduct);
+      const addCartRes = await apiCall(server.baseUrl, '/cart/items', {
+        method: 'POST',
+        origin: server.origin,
+        token: custToken,
+        body: { productId: buyProduct.id, quantity: 1 }
+      });
+      assert.equal(addCartRes.status, 201);
+
+      const shippingAddr = {
+        type: 'Home',
+        fullName: 'Sakshi Patil',
+        phone: '9822011221',
+        pincode: '411004',
+        city: 'Pune',
+        state: 'Maharashtra',
+        street: '14B Bhandarkar Road, Deccan Gymkhana'
+      };
+      const payOrderRes = await apiCall(server.baseUrl, '/payments/razorpay/order', {
+        method: 'POST',
+        origin: server.origin,
+        token: custToken,
+        body: { address: shippingAddr, paymentMethod: 'UPI', deliverySpeed: 'standard' }
+      });
+      assert.equal(payOrderRes.status, 201);
+      assert.equal(payOrderRes.payload.simulated, true);
+
+      const simCompleteRes = await apiCall(server.baseUrl, '/payments/simulated/complete', {
+        method: 'POST',
+        origin: server.origin,
+        token: custToken,
+        body: { razorpayOrderId: payOrderRes.payload.razorpayOrderId, outcome: 'success', paymentMethod: 'UPI' }
+      });
+      assert.equal(simCompleteRes.status, 200);
+      assert.equal(simCompleteRes.payload.simulated, true);
+
+      const createOrderRes = await apiCall(server.baseUrl, '/orders', {
+        method: 'POST',
+        origin: server.origin,
+        token: custToken,
+        body: {
+          idempotencyKey: `demo-order-${Date.now()}`,
+          address: shippingAddr,
+          paymentMethod: 'UPI',
+          deliverySpeed: 'standard',
+          razorpay_order_id: simCompleteRes.payload.razorpay_order_id,
+          razorpay_payment_id: simCompleteRes.payload.razorpay_payment_id,
+          razorpay_signature: simCompleteRes.payload.razorpay_signature
+        }
+      });
+      assert.equal(createOrderRes.status, 201);
+      assert.equal(createOrderRes.payload.order?.paymentStatus, 'Paid');
+
+      const forgotRes = await apiCall(server.baseUrl, '/auth/forgot-password', {
+        method: 'POST',
+        origin: server.origin,
+        body: { identity: 'swapnali.patil@example.in' }
+      });
+      assert.equal(forgotRes.status, 200);
+      assert.match(String(forgotRes.payload.simulatedVerificationCode || ''), /^\d{6}$/);
+
+      const resetRes = await apiCall(server.baseUrl, '/auth/reset-password', {
+        method: 'POST',
+        origin: server.origin,
+        body: {
+          identity: 'swapnali.patil@example.in',
+          code: forgotRes.payload.simulatedVerificationCode,
+          newPassword: 'SwapnaliUpdated!2026'
+        }
+      });
+      assert.equal(resetRes.status, 200);
+
+      // 4. Playwright Desktop (1280x800): Storefront purity (zero DEMO/TEST/QA pills) + Checkout + All 25 Admin Modules
+      desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await desktopCtx.newPage();
+      const consoleErrors = [];
+      const pageErrors = [];
+      const badApiResponses = [];
+
+      const recordConsoleError = (prefix, msg) => {
+        if (msg.type() !== 'error') return;
+        const text = msg.text();
+        if (text.includes('status of 401 (Unauthorized)') || text.includes('WebSocket') || text.includes('favicon')) return;
+        consoleErrors.push(`${prefix}${text}`);
+      };
+      const recordBadApi = (res) => {
+        if (!res.url().includes('/api/')) return;
+        const pathname = new URL(res.url()).pathname;
+        if (res.status() === 401 && pathname === '/api/auth/me') return;
+        if (res.status() >= 400) {
+          badApiResponses.push(`${res.status()} ${pathname}`);
+        }
+      };
+
+      page.on('console', (msg) => recordConsoleError('', msg));
+      page.on('pageerror', (err) => pageErrors.push(err.message));
+      page.on('response', recordBadApi);
+
+      await page.goto(server.origin, { waitUntil: 'networkidle' });
+      const homeText = await page.locator('body').innerText();
+      assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/.test(homeText), false, 'Public storefront must not display DEMO/TEST/QA badge pills');
+
+      await page.evaluate(async ({ email, password }) => {
+        await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identity: email, password })
+        });
+      }, { email: 'sakshi.patil@example.in', password: demoCustomerPassword });
+
+      await page.goto(server.origin, { waitUntil: 'networkidle' });
+      await page.locator('article h3').first().click();
+      await page.waitForTimeout(400);
+      await page.getByRole('button', { name: /add to cart|add to bag/i }).first().click();
+      await page.waitForTimeout(400);
+
+      // Open checkout page
+      await page.goto(`${server.origin}/checkout`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(500);
+      const checkoutBody = await page.locator('body').innerText();
+      assert.ok(checkoutBody.includes('Checkout') || checkoutBody.includes('Delivery'), 'Checkout view should render');
+
+      // Sign in as Super Admin to test all 25 Admin modules
+      adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const adminPage = await adminCtx.newPage();
+      adminPage.on('console', (msg) => recordConsoleError('[admin] ', msg));
+      adminPage.on('pageerror', (err) => pageErrors.push(`[admin] ${err.message}`));
+      adminPage.on('response', recordBadApi);
+
+      await adminPage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
+      await adminPage.waitForSelector('[role="dialog"][aria-labelledby="auth-title"]', { timeout: 8000 });
+      await adminPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="username"]', adminEmail);
+      await adminPage.fill('[role="dialog"][aria-labelledby="auth-title"] input[autocomplete="current-password"]', adminPassword);
+      await adminPage.click('[role="dialog"][aria-labelledby="auth-title"] button[type="submit"]');
+      await adminPage.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 12_000 });
+
+      const expectedAdminModules = [
+        'Overview',
+        'Reports',
+        'Staff & permissions',
+        'Activity logs',
+        'Smart alerts',
+        'General settings',
+        'Products',
+        'Inventory',
+        'Orders',
+        'Shipping',
+        'Returns',
+        'Refunds',
+        'Customers',
+        'Reviews & ratings',
+        'Categories',
+        'Coupons',
+        'Story Builder',
+        'Media Library',
+        'Content Manager',
+        'Contact inquiries',
+        'VIP & loyalty',
+        'Business insights',
+        'Campaign performance',
+        'Fulfillment overview',
+        'Publishing workflow'
+      ];
+
+      const sidebarLabels = await adminPage.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      for (const label of expectedAdminModules) {
+        assert.ok(sidebarLabels.some((t) => t.includes(label)), `Missing Admin module in sidebar: ${label}`);
+        await adminPage.locator(`.vyora-admin-shell .admin-sidebar nav button:has-text("${label}")`).first().click();
+        await adminPage.waitForTimeout(250);
+      }
+
+      // 5. Playwright Mobile (390x844) layout check for storefront & admin
+      mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const mobilePage = await mobileCtx.newPage();
+      mobilePage.on('console', (msg) => recordConsoleError('[mobile] ', msg));
+      mobilePage.on('pageerror', (err) => pageErrors.push(`[mobile] ${err.message}`));
+      mobilePage.on('response', recordBadApi);
+
+      await mobilePage.goto(server.origin, { waitUntil: 'networkidle' });
+      const mobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(mobileOverflow <= 2, `Mobile storefront horizontal overflow detected: ${mobileOverflow}px`);
+
+      await mobilePage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
+      const mobileAdminOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(mobileAdminOverflow <= 2, `Mobile admin login horizontal overflow detected: ${mobileAdminOverflow}px`);
+
+      assert.deepEqual(consoleErrors, [], `Unexpected console errors: ${consoleErrors.join('; ')}`);
+      assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`);
+      assert.deepEqual(badApiResponses, [], `Unexpected API 4xx/5xx errors: ${badApiResponses.join('; ')}`);
+    } finally {
+      try {
+        await Promise.allSettled([
+          mobileCtx?.close(),
+          adminCtx?.close(),
+          desktopCtx?.close()
+        ]);
+        await browser?.close();
+      } finally {
+        await server.stop();
+      }
+    }
+  } finally {
+    await cleanupSqliteFiles(dbPath);
+  }
+});

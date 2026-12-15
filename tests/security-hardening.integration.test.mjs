@@ -212,7 +212,7 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
       const attempt = await apiCall('/auth/login', {
         method: 'POST',
         ip: authIp,
-        body: { identity: 'auth-limit@vyora.invalid', password: 'WrongPassword123!' }
+        body: { identity: `auth-limit-${i}@vyora.invalid`, password: 'WrongPassword123!' }
       });
       assert.equal(attempt.status, 401, `Login attempt #${i + 2} should reach credential check`);
     }
@@ -1147,7 +1147,7 @@ test('Netlify proxy forwards x-upload-filename for admin media uploads and prese
     assert.ok(cookiePair);
 
     // 2. Even if an intermediate edge proxy overwrites x-forwarded-host, verified x-vyora-forwarded-host preserves CSRF host match
-    const directOverwrittenForwardedHost = await fetch(`${server.baseUrl}/cart/items`, {
+    const adminCartBlocked = await fetch(`${server.baseUrl}/cart/items`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1158,6 +1158,26 @@ test('Netlify proxy forwards x-upload-filename for admin media uploads and prese
         'X-Vyora-Forwarded-Host': 'vyora-storefront.netlify.app'
       },
       body: JSON.stringify({ productId: 'vyo-fash-01', quantity: 1 })
+    });
+    assert.equal(adminCartBlocked.status, 403);
+
+    const directOverwrittenForwardedHost = await fetch(`${server.baseUrl}/admin/coupons`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookiePair,
+        Origin: siteOrigin,
+        'X-Vyora-Proxy-Secret': proxySecret,
+        'X-Forwarded-Host': 'vyora-api-b2xc.onrender.com',
+        'X-Vyora-Forwarded-Host': 'vyora-storefront.netlify.app'
+      },
+      body: JSON.stringify({
+        code: 'PROXYTEST10',
+        discountType: 'percentage',
+        discountValue: 10,
+        minOrderValue: 1000,
+        description: 'Forwarded host CSRF verification'
+      })
     });
     assert.equal(directOverwrittenForwardedHost.status, 201);
 
@@ -1200,6 +1220,126 @@ test('Netlify proxy forwards x-upload-filename for admin media uploads and prese
     await server.stop();
   }
 });
+
+test('Per-account login lockout blocks brute-force attempts across rotating IPs and admin accounts cannot perform customer shopping mutations', async () => {
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `security-lockout-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test'
+    }
+  });
+  try {
+    const apiCall = async (path, { method = 'GET', body, token, ip } = {}) => {
+      const headers = {};
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (ip) headers['X-Forwarded-For'] = ip;
+      const response = await fetch(`${server.baseUrl}${path}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+      return {
+        status: response.status,
+        headers: response.headers,
+        payload: await response.json().catch(() => ({}))
+      };
+    };
+
+    // 1. Customer signup & per-account lockout after 5 wrong passwords from rotating IPs
+    const customerSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: '198.51.100.200',
+      body: {
+        name: 'Lockout Test Customer',
+        email: 'lockout-customer@vyora.invalid',
+        phone: '9876501122',
+        password: 'CustomerSecret#2026'
+      }
+    });
+    assert.equal(customerSignup.status, 201);
+    const customerToken = customerSignup.payload.sessionToken;
+
+    // Customer password change allows 8+ chars
+    const customerPwdChange = await apiCall('/auth/password', {
+      method: 'POST',
+      token: customerToken,
+      ip: '198.51.100.201',
+      body: { currentPassword: 'CustomerSecret#2026', newPassword: 'Short8!x' }
+    });
+    assert.equal(customerPwdChange.status, 200);
+
+    for (let i = 1; i <= 5; i += 1) {
+      const failAttempt = await apiCall('/auth/login', {
+        method: 'POST',
+        ip: `198.51.100.${210 + i}`,
+        body: { identity: 'lockout-customer@vyora.invalid', password: 'WrongPassword!' }
+      });
+      assert.equal(failAttempt.status, 401);
+    }
+
+    const lockedAttempt = await apiCall('/auth/login', {
+      method: 'POST',
+      ip: '198.51.100.220',
+      body: { identity: 'lockout-customer@vyora.invalid', password: 'Short8!x' }
+    });
+    assert.equal(lockedAttempt.status, 429);
+    assert.ok(Number(lockedAttempt.headers.get('retry-after')) >= 60);
+
+    // Duplicate phone conflict on profile update returns 409 cleanly
+    const secondCustomer = await apiCall('/auth/signup', {
+      method: 'POST',
+      ip: '198.51.100.221',
+      body: { name: 'Second Customer', email: 'second-cust@vyora.invalid', phone: '9876501133', password: 'CustomerSecret#2026' }
+    });
+    assert.equal(secondCustomer.status, 201);
+    const duplicatePhoneUpdate = await apiCall('/auth/profile', {
+      method: 'PATCH',
+      token: secondCustomer.payload.sessionToken,
+      body: { phone: '9876501122' }
+    });
+    assert.equal(duplicatePhoneUpdate.status, 409);
+
+    // 2. Strict Admin vs Customer separation on shopping/checkout/returns routes
+    const adminLogin = await apiCall('/auth/login', {
+      method: 'POST',
+      ip: '198.51.100.222',
+      body: { identity: 'demo.admin@vyora.local', password: process.env.VYORA_QA_ADMIN_PASSWORD || 'VyoraDemo@2026' }
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminToken = adminLogin.payload.sessionToken;
+
+    const adminShoppingChecks = await Promise.all([
+      apiCall('/cart', { token: adminToken }),
+      apiCall('/cart/items', { method: 'POST', token: adminToken, body: { productId: 'vyo-fash-01', quantity: 1 } }),
+      apiCall('/wishlist', { token: adminToken }),
+      apiCall('/wishlist', { method: 'PUT', token: adminToken, body: { productIds: ['vyo-fash-01'] } }),
+      apiCall('/orders/cancellation-requests', { token: adminToken }),
+      apiCall('/returns', { token: adminToken }),
+      apiCall('/orders', {
+        method: 'POST',
+        token: adminToken,
+        body: { idempotencyKey: 'admin-order-block-check', paymentMethod: 'COD', deliverySpeed: 'standard' }
+      })
+    ]);
+    for (const check of adminShoppingChecks) {
+      assert.equal(check.status, 403);
+    }
+
+    // 3. Server-side audit log filtering by result, search, and date works cleanly
+    const auditFiltered = await apiCall('/admin/audit-logs?result=success&search=login', { token: adminToken });
+    assert.equal(auditFiltered.status, 200);
+    assert.ok(Array.isArray(auditFiltered.payload.logs));
+    assert.ok(auditFiltered.payload.logs.length >= 1);
+    assert.ok(auditFiltered.payload.logs.every((entry) => entry.result === 'success'));
+  } finally {
+    await server.stop();
+  }
+});
+
 
 
 

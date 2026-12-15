@@ -613,6 +613,35 @@ const MainLayout: React.FC = () => {
         </div>
       );
     }
+    if (
+      currentUser?.role === 'admin' &&
+      ['checkout', 'order_confirmation', 'order_tracking', 'my_orders', 'wishlist'].includes(activePage)
+    ) {
+      return (
+        <div className="mx-auto max-w-xl px-4 py-24 text-center space-y-4">
+          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Customer account required</h1>
+          <p className="text-sm text-neutral-600">
+            You are currently signed in as an administrator. Switch to a customer account from your profile to shop, manage a wishlist, or place orders.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setActivePage('admin')}
+              className="rounded-full bg-[#5B112B] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F]"
+            >
+              Open Admin Console
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePage('profile')}
+              className="rounded-full border border-[#D8C7B8] bg-white px-6 py-2.5 text-xs font-semibold text-[#4A0E17] hover:bg-[#FAF7F5]"
+            >
+              View Profile &amp; Sign Out
+            </button>
+          </div>
+        </div>
+      );
+    }
     switch (activePage) {
       case 'home':
         return <HomePageContent />;

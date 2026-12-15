@@ -126,6 +126,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
 
   const [thresholdTarget, setThresholdTarget] = useState<Product | null>(null);
   const [thresholdInput, setThresholdInput] = useState<number>(10);
+  const [thresholdError, setThresholdError] = useState('');
   const [savingThreshold, setSavingThreshold] = useState(false);
 
   const [logReasonFilter, setLogReasonFilter] = useState('all');
@@ -176,6 +177,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
   const openThresholdModal = (product: Product) => {
     setThresholdTarget(product);
     setThresholdInput(product.lowStockThreshold ?? 10);
+    setThresholdError('');
   };
 
   const filteredProducts = useMemo(() => {
@@ -257,7 +259,11 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
   const handleThresholdSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!thresholdTarget) return;
-    if (!Number.isInteger(thresholdInput) || thresholdInput < 0 || thresholdInput > 10000) return;
+    if (!Number.isInteger(thresholdInput) || thresholdInput < 0 || thresholdInput > 10000) {
+      setThresholdError('Enter a whole number between 0 and 10,000.');
+      return;
+    }
+    setThresholdError('');
     setSavingThreshold(true);
     const ok = await onUpdateThreshold(thresholdTarget.id, thresholdInput);
     setSavingThreshold(false);
@@ -1129,7 +1135,7 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
             aria-modal="true"
             className="w-full max-w-sm rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-6 shadow-2xl"
           >
-            <form onSubmit={(event) => void handleThresholdSubmit(event)} className="space-y-4">
+            <form noValidate onSubmit={(event) => void handleThresholdSubmit(event)} className="space-y-4">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a88243]">
@@ -1159,10 +1165,19 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                   step={1}
                   required
                   value={thresholdInput}
-                  onChange={(event) => setThresholdInput(Number(event.target.value))}
+                  onChange={(event) => {
+                    setThresholdInput(Number(event.target.value));
+                    setThresholdError('');
+                  }}
                   className="mt-1.5 w-full rounded-lg border border-[#e7dbd0] bg-[#fdfbf9] px-3 py-2.5 font-mono text-sm text-[#30231f] outline-none focus:border-[#8c3448]"
                 />
               </label>
+
+              {thresholdError && (
+                <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {thresholdError}
+                </p>
+              )}
 
               <div className="flex justify-end gap-2 border-t border-[#eee4dc] pt-4">
                 <button

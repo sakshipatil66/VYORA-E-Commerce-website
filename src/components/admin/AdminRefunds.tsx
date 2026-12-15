@@ -458,7 +458,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
         <article className={`${cardClass} p-5`}>
           <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#96847a]">Razorpay Refund API</p>
           <p className={`mt-2 text-base font-bold ${razorpayConfigured ? 'text-emerald-700' : 'text-amber-800'}`}>
-            {razorpayConfigured ? 'Razorpay Test Mode Ready' : 'Manual Fallback Active'}
+            {razorpayConfigured ? 'Razorpay Gateway Ready' : 'Manual Fallback Active'}
           </p>
           <p className="mt-1 text-[11px] text-[#8b7a71]">
             {razorpayConfigured ? 'Direct gateway & manual COD tracking' : 'Configure .env keys for live Razorpay API'}
@@ -921,7 +921,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                           ? 'Unavailable for COD orders'
                           : selectedOrderSummary?.paymentStatus !== 'Paid' || !selectedOrderSummary?.paymentId
                             ? 'Requires a captured online payment'
-                            : 'Razorpay Test Mode refund'}
+                            : 'Direct Razorpay gateway refund'}
                     </p>
                   </button>
 

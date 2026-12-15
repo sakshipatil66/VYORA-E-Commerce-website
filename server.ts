@@ -8,9 +8,14 @@ import tls from 'node:tls';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { AsyncResource } from 'node:async_hooks';
+import type { DbClient } from './src/db/types';
+import { createPostgresAdapter } from './src/db/postgres-adapter';
+import { createSqliteAdapter } from './src/db/sqlite-adapter';
+import { ensurePostgresSchema } from './src/db/schema-postgres';
+import { ensureSqliteSchema } from './src/db/schema-sqlite';
+import { seedCatalogDefaults } from './src/db/seed-catalog';
 import { INITIAL_PRODUCTS } from './src/data/products';
-import { INITIAL_COUPONS } from './src/data/coupons';
 import { findLocationByCityOrState } from './src/data/locations';
 import {
   Address,
@@ -140,7 +145,12 @@ if (rawAllowedOrigins) {
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const sessionCookie = 'vyora_session';
 const testDatabaseMode = environmentValue('VYORA_TEST_MODE') === '1';
+const demoModeEnabled = environmentValue('VYORA_DEMO_MODE') === '1';
 const testRazorpayMockUrl = environmentValue('VYORA_TEST_RAZORPAY_MOCK_URL');
+const requestedDatabaseUrl = environmentValue('DATABASE_URL');
+const requestedSslMode = environmentValue('DATABASE_SSL_MODE') || environmentValue('PGSSLMODE');
+const usePostgres = Boolean(requestedDatabaseUrl);
+const rawPoolMax = Number(environmentValue('DATABASE_POOL_MAX'));
 const requestedDatabasePath = environmentValue('DATABASE_PATH');
 const databasePath = requestedDatabasePath ? resolve(requestedDatabasePath) : join(serverDirectory, 'data', 'vyora.sqlite');
 const resolvedDatabasePath = resolve(databasePath);
@@ -152,7 +162,10 @@ const databasePathIsInsideTestDirectory = isolatedTestPath === '' ||
 if (process.env.NODE_ENV === 'test' && !testDatabaseMode) {
   throw new Error('Refusing to start tests without VYORA_TEST_MODE=1 and an isolated DATABASE_PATH.');
 }
-if (testDatabaseMode && (
+if (testDatabaseMode && usePostgres) {
+  throw new Error('VYORA_TEST_MODE=1 requires an isolated SQLite DATABASE_PATH and cannot be used with DATABASE_URL.');
+}
+if (!usePostgres && testDatabaseMode && (
   process.env.NODE_ENV === 'production' ||
   !requestedDatabasePath ||
   resolvedDatabasePath === productionDatabasePath ||
@@ -161,7 +174,7 @@ if (testDatabaseMode && (
 )) {
   throw new Error(`VYORA_TEST_MODE requires DATABASE_PATH to be a .sqlite file inside ${isolatedTestDatabaseDirectory}.`);
 }
-if (testDatabaseMode) {
+if (!usePostgres && testDatabaseMode) {
   mkdirSync(isolatedTestDatabaseDirectory, { recursive: true });
   const actualTestDirectory = realpathSync(isolatedTestDatabaseDirectory);
   const expectedTestDirectory = resolve(serverDirectory, 'data', 'isolated-test');
@@ -188,18 +201,32 @@ if (testRazorpayMockUrl) {
 if (testDatabaseMode && razorpayMode === 'live') {
   throw new Error('RAZORPAY_MODE=live cannot be used when VYORA_TEST_MODE=1 is enabled.');
 }
-if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) {
-  throw new Error('Production mode cannot open an isolated test database.');
+if (demoModeEnabled && razorpayMode === 'live') {
+  throw new Error('VYORA_DEMO_MODE=1 cannot be enabled when RAZORPAY_MODE=live. Simulated demo mode must never run alongside live payments.');
 }
-if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-  throw new Error('Refusing to start in production without DATABASE_PATH. Configure a persistent .sqlite database path.');
+if (!usePostgres) {
+  if (process.env.NODE_ENV === 'production' && databasePathIsInsideTestDirectory) {
+    throw new Error('Production mode cannot open an isolated test database.');
+  }
+  if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
+    throw new Error('Refusing to start in production without DATABASE_PATH. Configure a persistent .sqlite database path.');
+  }
+  const ephemeralVyoraTmpDir = `${resolve('/tmp', 'vyora')}${sep}`;
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (resolvedDatabasePath === resolve('/tmp', 'vyora', 'vyora.sqlite') ||
+      resolvedDatabasePath.startsWith(ephemeralVyoraTmpDir))
+  ) {
+    throw new Error(
+      'Refusing to start in production with ephemeral /tmp/vyora SQLite storage. Configure DATABASE_URL for persistent PostgreSQL or a mounted persistent disk.'
+    );
+  }
+  if (existsSync(resolvedDatabasePath) && statSync(resolvedDatabasePath).isDirectory()) {
+    throw new Error('DATABASE_PATH must point to a SQLite database file, not a directory.');
+  }
+  mkdirSync(dirname(databasePath), { recursive: true });
 }
-if (existsSync(resolvedDatabasePath) && statSync(resolvedDatabasePath).isDirectory()) {
-  throw new Error('DATABASE_PATH must point to a SQLite database file, not a directory.');
-}
-mkdirSync(dirname(databasePath), { recursive: true });
 
-const rawPoolMax = Number(environmentValue('DATABASE_POOL_MAX'));
 const database: DbClient = usePostgres
   ? createPostgresAdapter({
       connectionString: requestedDatabaseUrl,
@@ -249,704 +276,11 @@ const initializeDatabase = async (): Promise<void> => {
     await ensurePostgresSchema(database);
     usesLegacyCmsSettingsSchema = false;
   } else {
-    await database.exec(`
-      CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-        phone TEXT NOT NULL DEFAULT '',
-        password_hash TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'customer',
-        club_tier TEXT NOT NULL DEFAULT 'Silver',
-        club_points INTEGER NOT NULL DEFAULT 0,
-        addresses_json TEXT NOT NULL DEFAULT '[]',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS sessions (
-        token_hash TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        expires_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS products (
-        id TEXT PRIMARY KEY,
-        category TEXT NOT NULL,
-        name TEXT NOT NULL,
-        price REAL NOT NULL,
-        stock INTEGER NOT NULL,
-        data_json TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS categories (
-        id TEXT PRIMARY KEY COLLATE NOCASE,
-        label TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        image TEXT NOT NULL DEFAULT ''
-      );
-      CREATE TABLE IF NOT EXISTS coupons (
-        code TEXT PRIMARY KEY COLLATE NOCASE,
-        data_json TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS cart_items (
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        item_id TEXT NOT NULL,
-        product_id TEXT NOT NULL REFERENCES products(id),
-        quantity INTEGER NOT NULL CHECK(quantity > 0),
-        selected_size TEXT,
-        selected_color TEXT,
-        PRIMARY KEY (user_id, item_id)
-      );
-      CREATE TABLE IF NOT EXISTS wishlists (
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-        PRIMARY KEY (user_id, product_id)
-      );
-      CREATE TABLE IF NOT EXISTS orders (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id),
-        status TEXT NOT NULL,
-        data_json TEXT NOT NULL,
-        idempotency_key TEXT,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS payment_intents (
-        razorpay_order_id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id),
-        amount_paise INTEGER NOT NULL,
-        data_json TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        order_id TEXT,
-        payment_id TEXT
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique ON users(phone) WHERE phone <> '';
-      CREATE TABLE IF NOT EXISTS password_reset_tokens (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        token_hash TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        used_at TEXT,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, created_at DESC);
-    `);
-
-    const paymentIntentColumns = new Set(await database.getTableColumns('payment_intents'));
-    const ensurePaymentIntentColumn = async (name: string, definition: string) => {
-      if (!paymentIntentColumns.has(name)) {
-        await database.exec(`ALTER TABLE payment_intents ADD COLUMN ${name} ${definition}`);
-        paymentIntentColumns.add(name);
-      }
-    };
-    await ensurePaymentIntentColumn('payment_id', 'TEXT');
-    await ensurePaymentIntentColumn('is_simulated', 'INTEGER NOT NULL DEFAULT 0');
-    await ensurePaymentIntentColumn('provider_mode', "TEXT NOT NULL DEFAULT ''");
-    await ensurePaymentIntentColumn('payment_method', "TEXT NOT NULL DEFAULT ''");
-    await ensurePaymentIntentColumn('failure_reason', "TEXT NOT NULL DEFAULT ''");
-    await ensurePaymentIntentColumn('created_at', 'TEXT');
-    await ensurePaymentIntentColumn('updated_at', 'TEXT');
-
-    const orderColumns = new Set(await database.getTableColumns('orders'));
-    if (!orderColumns.has('idempotency_key')) {
-      await database.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT');
-    }
-    await database.exec('CREATE UNIQUE INDEX IF NOT EXISTS orders_idempotency_key_unique ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
-
-    await database.exec(`
-      CREATE TABLE IF NOT EXISTS inventory_logs (
-        id TEXT PRIMARY KEY,
-        product_id TEXT NOT NULL,
-        sku TEXT NOT NULL DEFAULT '',
-        product_name TEXT NOT NULL,
-        previous_quantity INTEGER NOT NULL,
-        adjusted_quantity INTEGER NOT NULL,
-        new_quantity INTEGER NOT NULL,
-        reason TEXT NOT NULL,
-        note TEXT NOT NULL DEFAULT '',
-        admin_id TEXT NOT NULL DEFAULT '',
-        admin_name TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_inventory_logs_created_at ON inventory_logs(created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_inventory_logs_product_id ON inventory_logs(product_id);
-    `);
-
-    const productColumns = new Set(await database.getTableColumns('products'));
-    if (!productColumns.has('sku')) {
-      await database.exec('ALTER TABLE products ADD COLUMN sku TEXT');
-    }
-    if (!productColumns.has('is_active')) {
-      await database.exec('ALTER TABLE products ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-    }
-    if (!productColumns.has('low_stock_threshold')) {
-      await database.exec('ALTER TABLE products ADD COLUMN low_stock_threshold INTEGER NOT NULL DEFAULT 10');
-    }
-    if (!productColumns.has('updated_at')) {
-      await database.exec("ALTER TABLE products ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-    }
-    await database.exec("CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique ON products(sku COLLATE NOCASE) WHERE sku IS NOT NULL AND sku <> ''");
-
-    await database.exec(`
-      CREATE TABLE IF NOT EXISTS coupon_usages (
-        id TEXT PRIMARY KEY,
-        coupon_code TEXT NOT NULL COLLATE NOCASE,
-        order_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        customer_name TEXT NOT NULL DEFAULT '',
-        customer_email TEXT NOT NULL DEFAULT '',
-        discount_amount REAL NOT NULL DEFAULT 0,
-        order_total REAL NOT NULL DEFAULT 0,
-        used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_coupon_usages_code ON coupon_usages(coupon_code COLLATE NOCASE);
-      CREATE INDEX IF NOT EXISTS idx_coupon_usages_user ON coupon_usages(user_id);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_usages_order_code ON coupon_usages(order_id, coupon_code COLLATE NOCASE);
-
-      CREATE TABLE IF NOT EXISTS return_requests (
-        id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL REFERENCES orders(id),
-        user_id TEXT NOT NULL REFERENCES users(id),
-        status TEXT NOT NULL,
-        reason TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        admin_notes TEXT NOT NULL DEFAULT '',
-        return_window_days INTEGER NOT NULL DEFAULT 7,
-        delivered_at TEXT,
-        eligible_until TEXT,
-        estimated_refund_amount REAL NOT NULL DEFAULT 0,
-        refunded_amount REAL NOT NULL DEFAULT 0,
-        timeline_json TEXT NOT NULL DEFAULT '[]',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        approved_at TEXT,
-        rejected_at TEXT,
-        received_at TEXT,
-        inspected_at TEXT,
-        refunded_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id);
-      CREATE INDEX IF NOT EXISTS idx_return_requests_user ON return_requests(user_id);
-      CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status);
-
-      CREATE TABLE IF NOT EXISTS return_items (
-        id TEXT PRIMARY KEY,
-        return_id TEXT NOT NULL REFERENCES return_requests(id) ON DELETE CASCADE,
-        order_id TEXT NOT NULL REFERENCES orders(id),
-        product_id TEXT NOT NULL,
-        product_name TEXT NOT NULL,
-        sku TEXT NOT NULL DEFAULT '',
-        unit_price REAL NOT NULL DEFAULT 0,
-        ordered_quantity INTEGER NOT NULL,
-        requested_quantity INTEGER NOT NULL,
-        received_quantity INTEGER NOT NULL DEFAULT 0,
-        restockable_quantity INTEGER NOT NULL DEFAULT 0,
-        damaged_quantity INTEGER NOT NULL DEFAULT 0,
-        inspection_status TEXT NOT NULL DEFAULT 'pending_inspection',
-        restocked INTEGER NOT NULL DEFAULT 0,
-        restocked_at TEXT,
-        inspected_by TEXT NOT NULL DEFAULT ''
-      );
-      CREATE INDEX IF NOT EXISTS idx_return_items_return ON return_items(return_id);
-      CREATE INDEX IF NOT EXISTS idx_return_items_order ON return_items(order_id);
-
-      CREATE TABLE IF NOT EXISTS refund_records (
-        id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL REFERENCES orders(id),
-        return_id TEXT REFERENCES return_requests(id),
-        user_id TEXT NOT NULL REFERENCES users(id),
-        method TEXT NOT NULL,
-        status TEXT NOT NULL,
-        amount REAL NOT NULL,
-        currency TEXT NOT NULL DEFAULT 'INR',
-        payment_id TEXT NOT NULL DEFAULT '',
-        gateway_refund_id TEXT NOT NULL DEFAULT '',
-        gateway_status TEXT NOT NULL DEFAULT '',
-        reference_id TEXT NOT NULL DEFAULT '',
-        idempotency_key TEXT NOT NULL UNIQUE,
-        notes TEXT NOT NULL DEFAULT '',
-        processed_by TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        completed_at TEXT
-      );
-      CREATE INDEX IF NOT EXISTS idx_refund_records_order ON refund_records(order_id);
-      CREATE INDEX IF NOT EXISTS idx_refund_records_return ON refund_records(return_id);
-      CREATE INDEX IF NOT EXISTS idx_refund_records_status ON refund_records(status);
-
-      CREATE TABLE IF NOT EXISTS order_cancellation_requests (
-        id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL REFERENCES orders(id),
-        user_id TEXT NOT NULL REFERENCES users(id),
-        reason TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        admin_note TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_cancel_requests_user ON order_cancellation_requests(user_id, created_at DESC);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_cancel_requests_pending_order ON order_cancellation_requests(order_id) WHERE status = 'pending';
-
-      CREATE TABLE IF NOT EXISTS shipment_history (
-        id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL REFERENCES orders(id),
-        shipment_status TEXT NOT NULL,
-        courier_name TEXT NOT NULL DEFAULT '',
-        tracking_number TEXT NOT NULL DEFAULT '',
-        dispatch_date TEXT NOT NULL DEFAULT '',
-        estimated_delivery_date TEXT NOT NULL DEFAULT '',
-        actual_delivery_date TEXT NOT NULL DEFAULT '',
-        notes TEXT NOT NULL DEFAULT '',
-        updated_by TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_shipment_history_order ON shipment_history(order_id, created_at DESC);
-
-      CREATE TABLE IF NOT EXISTS cms_settings (
-        id TEXT PRIMARY KEY,
-        content_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS home_banners (
-        id TEXT PRIMARY KEY,
-        position INTEGER NOT NULL DEFAULT 0,
-        data_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_home_banners_position ON home_banners(position);
-      CREATE TABLE IF NOT EXISTS contact_inquiries (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL,
-        subject TEXT NOT NULL DEFAULT '',
-        message TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'new',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_contact_inquiries_created ON contact_inquiries(created_at DESC);
-      CREATE TABLE IF NOT EXISTS media_assets (
-        id TEXT PRIMARY KEY,
-        filename TEXT NOT NULL UNIQUE,
-        original_name TEXT NOT NULL,
-        mime_type TEXT NOT NULL,
-        size_bytes INTEGER NOT NULL,
-        width INTEGER NOT NULL,
-        height INTEGER NOT NULL,
-        alt_text TEXT NOT NULL DEFAULT '',
-        content BLOB NOT NULL,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
-    `);
-
-    const userColumns = new Set(await database.getTableColumns('users'));
-    if (!userColumns.has('is_active')) {
-      await database.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-    }
-    if (!userColumns.has('updated_at')) {
-      await database.exec("ALTER TABLE users ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-    }
-    if (!userColumns.has('staff_role')) {
-      await database.exec('ALTER TABLE users ADD COLUMN staff_role TEXT');
-    }
-    if (!userColumns.has('permissions_json')) {
-      await database.exec("ALTER TABLE users ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
-    }
-    if (!userColumns.has('last_login_at')) {
-      await database.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
-    }
-
-    const couponColumns = new Set(await database.getTableColumns('coupons'));
-    if (!couponColumns.has('is_active')) {
-      await database.exec('ALTER TABLE coupons ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-    }
-    if (!couponColumns.has('starts_at')) {
-      await database.exec('ALTER TABLE coupons ADD COLUMN starts_at TEXT');
-    }
-    if (!couponColumns.has('expires_at')) {
-      await database.exec('ALTER TABLE coupons ADD COLUMN expires_at TEXT');
-    }
-    if (!couponColumns.has('usage_limit')) {
-      await database.exec('ALTER TABLE coupons ADD COLUMN usage_limit INTEGER');
-    }
-    if (!couponColumns.has('per_user_limit')) {
-      await database.exec('ALTER TABLE coupons ADD COLUMN per_user_limit INTEGER');
-    }
-    if (!couponColumns.has('used_count')) {
-      await database.exec('ALTER TABLE coupons ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0');
-    }
-    if (!couponColumns.has('created_at')) {
-      await database.exec("ALTER TABLE coupons ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
-    }
-    if (!couponColumns.has('updated_at')) {
-      await database.exec("ALTER TABLE coupons ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
-    }
-
-    await database.exec(`
-      CREATE TABLE IF NOT EXISTS audit_logs (
-        id TEXT PRIMARY KEY,
-        actor_id TEXT NOT NULL,
-        actor_name TEXT NOT NULL,
-        actor_role TEXT NOT NULL,
-        action TEXT NOT NULL,
-        target_entity TEXT NOT NULL,
-        target_id TEXT NOT NULL DEFAULT '',
-        metadata_json TEXT NOT NULL DEFAULT '{}',
-        ip_address TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_id ON audit_logs(actor_id);
-
-      CREATE TABLE IF NOT EXISTS admin_notifications (
-        id TEXT PRIMARY KEY,
-        event_key TEXT NOT NULL UNIQUE,
-        type TEXT NOT NULL,
-        severity TEXT NOT NULL,
-        title TEXT NOT NULL,
-        message TEXT NOT NULL,
-        target_tab TEXT NOT NULL,
-        entity_id TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS admin_notification_reads (
-        notification_id TEXT NOT NULL REFERENCES admin_notifications(id) ON DELETE CASCADE,
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (notification_id, user_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_admin_notifications_created ON admin_notifications(created_at DESC);
-      CREATE TABLE IF NOT EXISTS loyalty_ledger (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id),
-        delta INTEGER NOT NULL,
-        balance_after INTEGER NOT NULL,
-        reason TEXT NOT NULL,
-        note TEXT NOT NULL DEFAULT '',
-        actor_id TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_loyalty_ledger_user ON loyalty_ledger(user_id, created_at DESC);
-      CREATE TABLE IF NOT EXISTS insight_snapshots (
-        id TEXT PRIMARY KEY,
-        granularity TEXT NOT NULL CHECK(granularity IN ('weekly','monthly')),
-        metrics_json TEXT NOT NULL,
-        created_by TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_insight_snapshots_created ON insight_snapshots(created_at DESC);
-      CREATE TABLE IF NOT EXISTS admin_notification_preferences (
-        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        preferences_json TEXT NOT NULL DEFAULT '{}',
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS notification_channel_settings (
-        id TEXT PRIMARY KEY CHECK(id = 'global'),
-        settings_json TEXT NOT NULL,
-        updated_by TEXT NOT NULL DEFAULT '',
-        updated_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS notification_deliveries (
-        id TEXT PRIMARY KEY,
-        event_key TEXT NOT NULL,
-        event_type TEXT NOT NULL,
-        entity_type TEXT NOT NULL,
-        entity_id TEXT NOT NULL,
-        order_id TEXT NOT NULL DEFAULT '',
-        return_id TEXT NOT NULL DEFAULT '',
-        refund_amount REAL,
-        recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        audience TEXT NOT NULL CHECK(audience IN ('customer','admin')),
-        channel TEXT NOT NULL CHECK(channel IN ('email','whatsapp')),
-        status TEXT NOT NULL CHECK(status IN ('queued','sent','delivered','read','failed','unconfirmed','not_configured','disabled')),
-        provider_message_id TEXT NOT NULL DEFAULT '',
-        attempt_count INTEGER NOT NULL DEFAULT 0,
-        last_error TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        UNIQUE(event_key, recipient_user_id, channel)
-      );
-      CREATE INDEX IF NOT EXISTS idx_notification_deliveries_history ON notification_deliveries(created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_notification_deliveries_retry ON notification_deliveries(status, attempt_count, updated_at);
-      CREATE TABLE IF NOT EXISTS cms_publication_history (
-        id TEXT PRIMARY KEY,
-        content_key TEXT NOT NULL,
-        action TEXT NOT NULL CHECK(action IN ('draft','publish')),
-        snapshot_json TEXT NOT NULL,
-        actor_id TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_cms_publication_history_key ON cms_publication_history(content_key, created_at DESC);
-      CREATE TABLE IF NOT EXISTS payment_rollback_refunds (
-        id TEXT PRIMARY KEY,
-        razorpay_order_id TEXT NOT NULL UNIQUE,
-        payment_id TEXT NOT NULL,
-        user_id TEXT NOT NULL REFERENCES users(id),
-        amount_paise INTEGER NOT NULL,
-        idempotency_key TEXT NOT NULL UNIQUE,
-        status TEXT NOT NULL CHECK(status IN ('processing', 'refunded', 'failed')),
-        gateway_refund_id TEXT NOT NULL DEFAULT '',
-        last_error TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_payment_rollback_refunds_status ON payment_rollback_refunds(status, updated_at DESC);
-      CREATE TABLE IF NOT EXISTS product_reviews (
-        id TEXT PRIMARY KEY,
-        product_id TEXT NOT NULL,
-        user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-        user_name TEXT NOT NULL,
-        user_city TEXT NOT NULL DEFAULT 'India',
-        rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
-        title TEXT NOT NULL DEFAULT '',
-        comment TEXT NOT NULL,
-        verified_purchase INTEGER NOT NULL DEFAULT 0,
-        helpful_count INTEGER NOT NULL DEFAULT 0,
-        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','hidden')),
-        admin_note TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status ON product_reviews(product_id, status, created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_product_reviews_status ON product_reviews(status, created_at DESC);
-    `);
-
-    const cmsSettingsColumns = new Set(await database.getTableColumns('cms_settings'));
-    usesLegacyCmsSettingsSchema =
-      cmsSettingsColumns.has('key') &&
-      cmsSettingsColumns.has('data_json') &&
-      !cmsSettingsColumns.has('id');
+    const sqliteResult = await ensureSqliteSchema(database);
+    usesLegacyCmsSettingsSchema = sqliteResult.usesLegacyCmsSettingsSchema;
   }
 
-  // Initial catalog seeding & idempotent backfills (safe for both SQLite and PostgreSQL)
-  const initialProductCount = await database.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM products');
-  if (Number(initialProductCount?.count ?? 0) === 0) {
-    const nowIso = new Date().toISOString();
-    await database.transaction(async (tx) => {
-      for (const product of INITIAL_PRODUCTS) {
-        const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
-        const enriched: Product = {
-          ...product,
-          sku,
-          isActive: true,
-          lowStockThreshold: 10,
-          updatedAt: nowIso
-        };
-        await tx.run(
-          `INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO NOTHING`,
-          product.id,
-          product.category,
-          product.name,
-          product.discountPrice,
-          product.stockQuantity,
-          sku,
-          1,
-          10,
-          nowIso,
-          JSON.stringify(enriched)
-        );
-      }
-    });
-  }
-
-  const mensProducts = INITIAL_PRODUCTS.filter(({ id }) => id.startsWith('vyo-men-'));
-  if (mensProducts.length > 0) {
-    const nowIso = new Date().toISOString();
-    await database.transaction(async (tx) => {
-      for (const product of mensProducts) {
-        const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
-        const enriched: Product = {
-          ...product,
-          sku,
-          isActive: true,
-          lowStockThreshold: 10,
-          updatedAt: nowIso
-        };
-        await tx.run(
-          `INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO NOTHING`,
-          product.id,
-          product.category,
-          product.name,
-          product.discountPrice,
-          product.stockQuantity,
-          sku,
-          1,
-          10,
-          nowIso,
-          JSON.stringify(enriched)
-        );
-      }
-    });
-  }
-
-  // Backfill SKUs, visibility, thresholds & updated_at cleanly for existing products
-  {
-    const rows = await database.all<{
-      id: string;
-      stock: number;
-      sku: string | null;
-      is_active: number | null;
-      low_stock_threshold: number | null;
-      updated_at: string | null;
-      data_json: string;
-    }>(`SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY ${rowidCol()} ASC`);
-    const usedSkus = new Set<string>(
-      rows.map((r) => (r.sku || '').trim().toUpperCase()).filter(Boolean)
-    );
-    const needsMigration = rows.some(
-      (r) => !r.sku || !r.sku.trim() || !r.updated_at || !r.updated_at.trim()
-    );
-    if (needsMigration) {
-      const nowIso = new Date().toISOString();
-      await database.transaction(async (tx) => {
-        for (const row of rows) {
-          const parsed = JSON.parse(row.data_json) as Product;
-          let sku = (row.sku || parsed.sku || '').trim().toUpperCase();
-          if (!sku) {
-            const base = `VY-${row.id.replace(/^vyo-/i, '').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase() || 'ITEM'}`;
-            sku = base.slice(0, 36);
-            let suffix = 2;
-            while (usedSkus.has(sku)) {
-              sku = `${base.slice(0, 32)}-${suffix}`;
-              suffix += 1;
-            }
-            usedSkus.add(sku);
-          }
-          const isActive = row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0;
-          const threshold =
-            row.low_stock_threshold !== null && row.low_stock_threshold !== undefined
-              ? Number(row.low_stock_threshold)
-              : 10;
-          const updatedAt = row.updated_at && row.updated_at.trim()
-            ? row.updated_at.trim()
-            : parsed.updatedAt || nowIso;
-          const stockNum = Number(row.stock);
-          const nextProduct: Product = {
-            ...parsed,
-            sku,
-            isActive,
-            lowStockThreshold: threshold,
-            stockQuantity: stockNum,
-            inStock: stockNum > 0,
-            updatedAt
-          };
-          await tx.run(
-            'UPDATE products SET sku = ?, is_active = ?, low_stock_threshold = ?, updated_at = ?, data_json = ? WHERE id = ?',
-            sku,
-            isActive ? 1 : 0,
-            threshold,
-            updatedAt,
-            JSON.stringify(nextProduct),
-            row.id
-          );
-        }
-      });
-    }
-  }
-
-  await database.run(
-    "UPDATE users SET updated_at = COALESCE(NULLIF(created_at, ''), ?) WHERE updated_at = ''",
-    new Date().toISOString()
-  );
-
-  const initialCouponCount = await database.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM coupons');
-  if (Number(initialCouponCount?.count ?? 0) === 0) {
-    const nowIso = new Date().toISOString();
-    await database.transaction(async (tx) => {
-      for (const coupon of INITIAL_COUPONS) {
-        const enriched: Coupon = {
-          ...coupon,
-          isActive: true,
-          startsAt: null,
-          expiresAt: null,
-          usageLimit: null,
-          perUserLimit: null,
-          applicableCategories: [],
-          usedCount: 0,
-          createdAt: nowIso,
-          updatedAt: nowIso
-        };
-        await tx.run(
-          `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (code) DO NOTHING`,
-          coupon.code,
-          JSON.stringify(enriched),
-          1,
-          null,
-          null,
-          null,
-          null,
-          0,
-          nowIso,
-          nowIso
-        );
-      }
-    });
-  } else {
-    const existingCouponRows = await database.all<{
-      code: string;
-      data_json: string;
-      is_active: number | null;
-      starts_at: string | null;
-      expires_at: string | null;
-      usage_limit: number | null;
-      per_user_limit: number | null;
-      used_count: number | null;
-      created_at: string | null;
-      updated_at: string | null;
-    }>('SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at FROM coupons');
-    const needsCouponBackfill = existingCouponRows.some((r) => !r.created_at || !r.updated_at);
-    if (needsCouponBackfill) {
-      const nowIso = new Date().toISOString();
-      await database.transaction(async (tx) => {
-        for (const r of existingCouponRows) {
-          const parsed = JSON.parse(r.data_json) as Coupon;
-          const isActive = r.is_active === null || r.is_active === undefined ? parsed.isActive !== false : Number(r.is_active) !== 0;
-          const createdAt = r.created_at || parsed.createdAt || nowIso;
-          const updatedAt = r.updated_at || parsed.updatedAt || nowIso;
-          const nextPayload: Coupon = {
-            ...parsed,
-            code: r.code.toUpperCase(),
-            isActive,
-            startsAt: r.starts_at ?? parsed.startsAt ?? null,
-            expiresAt: r.expires_at ?? parsed.expiresAt ?? null,
-            usageLimit: r.usage_limit ?? parsed.usageLimit ?? null,
-            perUserLimit: r.per_user_limit ?? parsed.perUserLimit ?? null,
-            applicableCategories: Array.isArray(parsed.applicableCategories) ? parsed.applicableCategories : [],
-            usedCount: Number(r.used_count ?? parsed.usedCount ?? 0),
-            createdAt,
-            updatedAt
-          };
-          await tx.run(
-            'UPDATE coupons SET is_active = ?, created_at = ?, updated_at = ?, data_json = ? WHERE code = ?',
-            isActive ? 1 : 0,
-            createdAt,
-            updatedAt,
-            JSON.stringify(nextPayload),
-            r.code
-          );
-        }
-      });
-    }
-  }
-
-  const existingCategories = await database.all<{ category: string }>('SELECT DISTINCT category FROM products');
-  const presentCategories = await database.all<{ id: string }>('SELECT id FROM categories');
-  const presentCategoryLower = new Set(presentCategories.map((c) => c.id.toLowerCase()));
-  for (const { category } of existingCategories) {
-    if (!presentCategoryLower.has(category.toLowerCase())) {
-      await database.run(
-        'INSERT INTO categories (id, label, description, image) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
-        category,
-        '',
-        '',
-        ''
-      );
-      presentCategoryLower.add(category.toLowerCase());
-    }
-  }
+  await seedCatalogDefaults(database);
 
   if (configuredAdminEmail && testDatabaseMode) {
     await database.run(`UPDATE users SET role = 'admin' WHERE ${eqNoCase('email')}`, configuredAdminEmail);
@@ -1178,6 +512,16 @@ const getRazorpayCredentials = (): {
       return {
         credentials: null,
         error: 'Live Razorpay credentials (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.'
+      };
+    }
+    if (demoModeEnabled) {
+      return {
+        credentials: {
+          keyId: 'rzp_test_vyora_simulated',
+          keySecret: internalSimulatedRazorpaySecret,
+          simulated: true
+        },
+        error: null
       };
     }
     return {
@@ -1753,6 +1097,12 @@ const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFuncti
     return res.status(403).json({ error: 'Administrator access is required' });
   }
   next();
+};
+
+const requireCustomerOnly = (req: AuthenticatedRequest) => {
+  if (req.user?.role === 'admin') {
+    fail(403, 'Administrator accounts cannot perform customer shopping or checkout actions. Sign in with a customer account.');
+  }
 };
 
 const authenticate = (handler: (req: AuthenticatedRequest, res: Response) => unknown) =>
@@ -2737,6 +2087,7 @@ app.post('/api/admin/staff', ...authenticate(async (req, res) => {
   if (password.length < 12 || password.length > 1024) fail(400, 'Initial password must be at least 12 characters');
   if (!staffRoleSet.has(staffRole)) fail(400, 'Choose a valid staff role');
   if (await database.get(`SELECT 1 FROM users WHERE ${eqNoCase('email')}`, email)) fail(409, 'An account already uses that email');
+  if (phone && await database.get('SELECT 1 FROM users WHERE phone = ?', phone)) fail(409, 'An account already uses that phone number');
   const id = randomUUID();
   const hash = await passwordHash(password);
   const now = new Date().toISOString();
@@ -2793,6 +2144,10 @@ app.patch('/api/admin/staff/:staffId', ...authenticate(async (req, res) => {
   }
   const collision = await database.get(`SELECT id FROM users WHERE ${eqNoCase('email')} AND id <> ?`, email, target.id);
   if (collision) fail(409, 'Another account already uses that email');
+  if (phone) {
+    const phoneCollision = await database.get('SELECT id FROM users WHERE phone = ? AND id <> ?', phone, target.id);
+    if (phoneCollision) fail(409, 'Another account already uses that phone number');
+  }
   await database.run(
     "UPDATE users SET name=?, email=?, phone=?, role='admin', staff_role=?, permissions_json=?, is_active=?, updated_at=? WHERE id=?",
     name, email, phone, nextRole, JSON.stringify(permissions), isActive ? 1 : 0, new Date().toISOString(), target.id
@@ -2824,7 +2179,7 @@ const collectAdminNotifications = async () => {
   const products = await database.all<{id:string;name:string;stock:number;low_stock_threshold:number;updated_at:string}>('SELECT id,name,stock,low_stock_threshold,updated_at FROM products WHERE COALESCE(is_active,1)=1');
   for (const row of products) {
     const stock = Number(row.stock);
-    const threshold = Number(row.low_stock_threshold) || defaultLowStockThreshold;
+    const threshold = Number.isInteger(row.low_stock_threshold) ? Number(row.low_stock_threshold) : defaultLowStockThreshold;
     const out = stock <= 0;
     const low = !out && stock <= threshold;
     if (out || low) await insertAdminNotification(`stock:${row.id}:${out?'out':'low'}:${row.updated_at}`, out?'out_of_stock':'low_stock', out?'critical':'warning', out?'Product out of stock':'Low stock alert', `${row.name}: ${stock} remaining.`, 'inventory', row.id, row.updated_at);
@@ -3017,6 +2372,10 @@ app.get('/api/admin/audit-logs', ...authenticate(async (req, res) => {
   const action = String(req.query.action || '').trim();
   const entity = String(req.query.entity || '').trim();
   const actorId = String(req.query.actorId || '').trim();
+  const resultFilter = String(req.query.result || '').trim().toLowerCase();
+  const search = String(req.query.search || '').trim();
+  const fromDate = String(req.query.from || '').trim();
+  const toDate = String(req.query.to || '').trim();
 
   const conditions: string[] = [];
   const params: (string | number)[] = [];
@@ -3034,6 +2393,37 @@ app.get('/api/admin/audit-logs', ...authenticate(async (req, res) => {
   if (actorId) {
     conditions.push('actor_id = ?');
     params.push(actorId);
+  }
+
+  if (resultFilter === 'failure') {
+    conditions.push("action = 'login.failed'");
+  } else if (resultFilter === 'success') {
+    conditions.push("action <> 'login.failed'");
+  }
+
+  if (search) {
+    const pattern = `%${search}%`;
+    const op = likeOp();
+    conditions.push(
+      `(actor_name ${op} ? OR actor_role ${op} ? OR action ${op} ? OR target_entity ${op} ? OR target_id ${op} ? OR ip_address ${op} ? OR metadata_json ${op} ?)`
+    );
+    params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+    const parsedFrom = Date.parse(`${fromDate}T00:00:00.000Z`);
+    if (Number.isFinite(parsedFrom)) {
+      conditions.push('created_at >= ?');
+      params.push(new Date(parsedFrom).toISOString());
+    }
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+    const parsedTo = Date.parse(`${toDate}T23:59:59.999Z`);
+    if (Number.isFinite(parsedTo)) {
+      conditions.push('created_at <= ?');
+      params.push(new Date(parsedTo).toISOString());
+    }
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -3226,12 +2616,50 @@ const createRateLimiter = ({
   };
 };
 
+const MAX_LOGIN_FAILURES_PER_ACCOUNT = 5;
+const ACCOUNT_LOCKOUT_MS = 15 * 60 * 1000;
+type AccountFailureRecord = { count: number; lockedUntil: number };
+const accountLoginFailures = new Map<string, AccountFailureRecord>();
+
+const clearAccountLoginFailures = (userId: string) => {
+  accountLoginFailures.delete(userId);
+};
+
+const getAccountLockRemainingSeconds = (userId: string): number => {
+  const entry = accountLoginFailures.get(userId);
+  if (!entry) return 0;
+  const now = Date.now();
+  if (entry.lockedUntil > now) {
+    return Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
+  }
+  if (entry.lockedUntil > 0 && entry.lockedUntil <= now) {
+    accountLoginFailures.delete(userId);
+  }
+  return 0;
+};
+
+const recordAccountLoginFailure = (userId: string): { locked: boolean; retryAfterSeconds: number } => {
+  const now = Date.now();
+  const existing = accountLoginFailures.get(userId);
+  const nextCount = (!existing || (existing.lockedUntil > 0 && existing.lockedUntil <= now)) ? 1 : existing.count + 1;
+  if (nextCount >= MAX_LOGIN_FAILURES_PER_ACCOUNT) {
+    const lockedUntil = now + ACCOUNT_LOCKOUT_MS;
+    accountLoginFailures.set(userId, { count: nextCount, lockedUntil });
+    return { locked: true, retryAfterSeconds: Math.ceil(ACCOUNT_LOCKOUT_MS / 1000) };
+  }
+  accountLoginFailures.set(userId, { count: nextCount, lockedUntil: 0 });
+  return { locked: false, retryAfterSeconds: 0 };
+};
+
 setInterval(() => {
   const now = Date.now();
   for (const store of rateLimiterStores) {
     for (const [key, entry] of store) {
       if (entry.resetAt <= now) store.delete(key);
     }
+  }
+  for (const [userId, entry] of accountLoginFailures) {
+    if (entry.lockedUntil > 0 && entry.lockedUntil <= now) accountLoginFailures.delete(userId);
   }
 }, 5 * 60 * 1000).unref();
 
@@ -3375,33 +2803,36 @@ const recordInventoryLog = async (entry: {
 };
 
 app.get('/api/health', async (_req, res) => {
+  const localDurability = resolvedDatabasePath.startsWith('/tmp/')
+    ? 'ephemeral_tmp'
+    : requestedDatabasePath
+      ? 'configured_unverified'
+      : 'default_local_sqlite';
   try {
     const health = await database.healthCheck();
     if (health.status !== 'connected') throw new Error('database connectivity check failed');
     return res.json({
       status: 'ok',
       testMode: testDatabaseMode,
+      demoMode: demoModeEnabled,
       database: {
         provider: health.provider,
         status: health.status,
         tableCount: health.tableCount,
         databasePathConfigured: Boolean(requestedDatabaseUrl || requestedDatabasePath),
-        durability: isPostgres
-          ? 'external_postgres'
-          : (requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified')
+        durability: isPostgres ? 'external_postgres' : localDurability
       }
     });
   } catch {
     return res.status(503).json({
       status: 'unhealthy',
       testMode: testDatabaseMode,
+      demoMode: demoModeEnabled,
       database: {
         provider: database.dialect,
         status: 'unavailable',
         databasePathConfigured: Boolean(requestedDatabaseUrl || requestedDatabasePath),
-        durability: isPostgres
-          ? 'external_postgres'
-          : (requestedDatabasePath ? 'configured_unverified' : 'default_path_unverified')
+        durability: isPostgres ? 'external_postgres' : localDurability
       }
     });
   }
@@ -3704,6 +3135,7 @@ app.get('/api/payments/config', (_req, res) => {
 });
 
 app.post('/api/payments/razorpay/order', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const paymentMethod = req.body.paymentMethod;
   const deliverySpeed = req.body.deliverySpeed;
   const address = req.body.address as Address;
@@ -3807,8 +3239,9 @@ const applyOrderLoyaltyPoints = async ({
 };
 
 app.post('/api/payments/simulated/complete', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const { credentials } = getRazorpayCredentials();
-  if (isProductionEnv || razorpayMode === 'live' || !credentials?.simulated) {
+  if ((isProductionEnv && !demoModeEnabled) || razorpayMode === 'live' || !credentials?.simulated) {
     return fail(403, 'Simulated Razorpay completion is disabled in production and live payment mode.');
   }
 
@@ -4164,8 +3597,9 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
   const adminEmail = environmentValue('ADMIN_EMAIL').toLowerCase();
   const role = testDatabaseMode && email && adminEmail && email === adminEmail ? 'admin' : 'customer';
   const hash = await passwordHash(password);
+  const nowIso = new Date().toISOString();
   await database.run(
-    'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, addresses_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     id,
     name,
     email || `${identity}@phone.vyora.invalid`,
@@ -4173,7 +3607,9 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
     hash,
     role,
     'Silver',
-    '[]'
+    '[]',
+    nowIso,
+    nowIso
   );
   const sessionToken = await issueSession(id, req, res);
   const createdUser = await userById(id);
@@ -4338,45 +3774,53 @@ app.post('/api/auth/login', authRateLimit, asyncRoute(async (req, res) => {
     normalizedPhone
   );
   if (row === undefined) return fail(401, 'The email/phone or password is incorrect');
+  const userId = String(row.id);
+  const lockRemaining = getAccountLockRemainingSeconds(userId);
+  if (lockRemaining > 0) {
+    res.setHeader('Retry-After', String(lockRemaining));
+    return fail(429, `Too many failed sign-in attempts for this account. Try again in ${Math.max(1, Math.ceil(lockRemaining / 60))} minutes.`);
+  }
   const isAdminAccount = normalizeUserRole(row.role) === 'admin';
   const normalizedActorRole = isAdminAccount ? normalizeStaffRole(row.staff_role, row.role) : 'customer';
   if (!(await verifyPassword(password, String(row.password_hash)))) {
+    const failureState = recordAccountLoginFailure(userId);
     if (isAdminAccount) {
       await database.run(
         `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         randomUUID(),
-        String(row.id),
+        userId,
         String(row.name),
         normalizedActorRole,
         'login.failed',
         'admin_account',
-        String(row.id),
-        '{}',
+        userId,
+        JSON.stringify(failureState.locked ? { locked: true, lockoutMinutes: Math.ceil(ACCOUNT_LOCKOUT_MS / 60000) } : {}),
         resolveClientIp(req)
       );
     }
     return fail(401, 'The email/phone or password is incorrect');
   }
+  clearAccountLoginFailures(userId);
   if (Number(row.is_active ?? 1) === 0) {
     return fail(403, 'Your account has been deactivated. Please contact VYORA support for assistance.');
   }
-  await database.run('UPDATE users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), String(row.id));
+  await database.run('UPDATE users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), userId);
   if (isAdminAccount) {
     await database.run(
       `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       randomUUID(),
-      String(row.id),
+      userId,
       String(row.name),
       normalizedActorRole,
       'login.success',
       'admin_account',
-      String(row.id),
+      userId,
       '{}',
       resolveClientIp(req)
     );
   }
-  const sessionToken = await issueSession(String(row.id), req, res);
-  const loggedInUser = await userById(String(row.id));
+  const sessionToken = await issueSession(userId, req, res);
+  const loggedInUser = await userById(userId);
   res.json({ user: publicUser(loggedInUser!), sessionToken });
 }));
 
@@ -4385,13 +3829,17 @@ app.get('/api/auth/me', ...authenticate((req, res) => res.json({ user: req.user 
 app.post('/api/auth/password', authRateLimit, ...authenticate(async (req, res) => {
   const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
   const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
-  if (!currentPassword || newPassword.length < 12 || newPassword.length > 1024) fail(400, 'Enter your current password and a new password of at least 12 characters');
+  const minPasswordLength = req.user!.role === 'admin' ? 12 : 8;
+  if (!currentPassword || newPassword.length < minPasswordLength || newPassword.length > 1024) {
+    fail(400, `Enter your current password and a new password of at least ${minPasswordLength} characters`);
+  }
   const row = await userById(req.user!.id);
   if (!row) return fail(403, 'Current password is incorrect');
   if (!(await verifyPassword(currentPassword, String(row.password_hash)))) fail(403, 'Current password is incorrect');
   if (await verifyPassword(newPassword, String(row.password_hash))) fail(400, 'Choose a password different from your current password');
   const newHash = await passwordHash(newPassword);
   await database.run('UPDATE users SET password_hash=?, updated_at=? WHERE id=?', newHash, new Date().toISOString(), req.user!.id);
+  clearAccountLoginFailures(req.user!.id);
   await database.run('DELETE FROM sessions WHERE user_id=?', req.user!.id);
   const sessionToken = await issueSession(req.user!.id, req, res);
   if (req.user!.role === 'admin') await recordAdminActivity(req, 'password.changed', 'admin_account', req.user!.id);
@@ -4410,8 +3858,8 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
   if (!identity || identity.length > 254) fail(400, 'Enter your email address or phone number');
 
   const smtpConfigured = isSmtpConfigured();
-  const exposeSimulatedCode = !isProductionEnv && (testDatabaseMode || !smtpConfigured);
-  if (isProductionEnv && !smtpConfigured) {
+  const exposeSimulatedCode = (!isProductionEnv || demoModeEnabled) && (testDatabaseMode || !smtpConfigured);
+  if (isProductionEnv && !smtpConfigured && !demoModeEnabled) {
     return fail(503, 'Password reset email delivery is currently unavailable. Please try again later or contact support.');
   }
 
@@ -4439,7 +3887,7 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
 
   const recipientEmail = String(row.email || '').trim();
   const hasDeliverableEmail = Boolean(recipientEmail) && !recipientEmail.endsWith('@phone.vyora.invalid');
-  if (isProductionEnv && !hasDeliverableEmail) {
+  if (isProductionEnv && !demoModeEnabled && !hasDeliverableEmail) {
     return res.json({
       success: true,
       message: 'If an eligible customer account exists for that email or phone number, a password reset code has been issued.'
@@ -4546,6 +3994,7 @@ app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) 
     await tx.run('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL', nowIso, userRow.id);
     await tx.run('DELETE FROM sessions WHERE user_id = ?', userRow.id);
   });
+  clearAccountLoginFailures(userRow.id);
 
   const sessionToken = await issueSession(userRow.id, req, res);
   const updatedUser = await userById(userRow.id);
@@ -4566,15 +4015,20 @@ app.patch('/api/auth/profile', ...authenticate(async (req, res) => {
     typeof address.isDefault !== 'boolean'
   ))) fail(400, 'One or more delivery addresses are invalid');
 
+  if (phone) {
+    const phoneCollision = await database.get('SELECT id FROM users WHERE phone = ? AND id <> ?', phone, req.user!.id);
+    if (phoneCollision) fail(409, 'Another account already uses that phone number');
+  }
   const currentRow = (await userById(req.user!.id))!;
   const savedAddresses = addresses === undefined
     ? String(currentRow.addresses_json)
     : JSON.stringify(addresses);
   await database.run(
-    'UPDATE users SET name = ?, phone = ?, addresses_json = ? WHERE id = ?',
+    'UPDATE users SET name = ?, phone = ?, addresses_json = ?, updated_at = ? WHERE id = ?',
     name,
     phone,
     savedAddresses,
+    new Date().toISOString(),
     req.user!.id
   );
   const updatedRow = (await userById(req.user!.id))!;
@@ -4582,6 +4036,7 @@ app.patch('/api/auth/profile', ...authenticate(async (req, res) => {
 }));
 
 app.get('/api/cart', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const rows = await database.all<ProductDbRow & {
     item_id: string; product_id: string; quantity: number; selected_size: string | null;
     selected_color: string | null;
@@ -4603,6 +4058,7 @@ app.get('/api/cart', ...authenticate(async (req, res) => {
 }));
 
 app.post('/api/cart/items', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const productId = String(req.body.productId || '');
   const quantity = Number(req.body.quantity);
   const size = typeof req.body.size === 'string' ? req.body.size : undefined;
@@ -4637,6 +4093,7 @@ app.post('/api/cart/items', ...authenticate(async (req, res) => {
 }));
 
 app.patch('/api/cart/items/:itemId', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const quantity = Number(req.body.quantity);
   const itemId = req.params.itemId;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) fail(400, 'Quantity must be between 1 and 99');
@@ -4658,11 +4115,13 @@ app.patch('/api/cart/items/:itemId', ...authenticate(async (req, res) => {
 }));
 
 app.delete('/api/cart/items/:itemId', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   await database.run('DELETE FROM cart_items WHERE user_id = ? AND item_id = ?', req.user!.id, req.params.itemId);
   res.json({ success: true });
 }));
 
 app.get('/api/wishlist', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const rows = await database.all<{ product_id: string }>(
     'SELECT product_id FROM wishlists WHERE user_id = ?',
     req.user!.id
@@ -4671,6 +4130,7 @@ app.get('/api/wishlist', ...authenticate(async (req, res) => {
 }));
 
 app.put('/api/wishlist', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const productIds: unknown = req.body.productIds;
   if (!Array.isArray(productIds) || productIds.some((id) => typeof id !== 'string')) fail(400, 'Wishlist is invalid');
   await database.transaction(async (tx) => {
@@ -4830,6 +4290,7 @@ const recordShipmentHistory = async (entry: {
 };
 
 app.get('/api/orders/cancellation-requests', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const rows = await database.all(
     'SELECT * FROM order_cancellation_requests WHERE user_id = ? ORDER BY created_at DESC',
     req.user!.id
@@ -4838,6 +4299,7 @@ app.get('/api/orders/cancellation-requests', ...authenticate(async (req, res) =>
 }));
 
 app.post('/api/orders/:orderId/cancellation-requests', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
   if (reason.length < 8) fail(400, 'Please provide a cancellation reason (at least 8 characters).');
   const row = await database.get<{ id: string; user_id: string; data_json: string; created_at: string }>(
@@ -4925,6 +4387,7 @@ app.get('/api/orders/:orderId', ...authenticate(async (req, res) => {
 }));
 
 app.post('/api/orders', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const idempotencyKey = typeof req.body.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
   if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     fail(400, 'A valid checkout request key is required');
@@ -4960,7 +4423,7 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
       return fail(400, 'A valid pending Razorpay payment is required');
     }
     if (
-      (isProductionEnv || razorpayMode === 'live') &&
+      ((isProductionEnv && !demoModeEnabled) || razorpayMode === 'live') &&
       (credentials.simulated || intent.is_simulated || razorpayOrderId.startsWith('order_sim_') || razorpayPaymentId.startsWith('pay_sim_'))
     ) {
       return fail(403, 'Simulated Razorpay payments cannot be processed in production or live payment mode.');
@@ -5750,8 +5213,9 @@ app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
 }));
 
 app.post('/api/orders/:orderId/payment/simulate', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const { credentials } = getRazorpayCredentials();
-  if (isProductionEnv || razorpayMode === 'live' || !credentials?.simulated) {
+  if ((isProductionEnv && !demoModeEnabled) || razorpayMode === 'live' || !credentials?.simulated) {
     fail(403, 'Simulated payment completion is disabled in production and live payment mode.');
   }
   const outcome = req.body.outcome === 'success' ? 'success' : req.body.outcome === 'failure' ? 'failure' : '';
@@ -5898,7 +5362,7 @@ app.patch('/api/orders/:orderId/payment-status', ...authenticate(async (req, res
     if (order.status === 'cancelled' && nextPaymentStatus === 'Paid') {
       fail(409, 'Cannot mark a cancelled order as Paid');
     }
-    if ((isProductionEnv || razorpayMode === 'live') && order.isSimulatedPayment && nextPaymentStatus === 'Paid') {
+    if (((isProductionEnv && !demoModeEnabled) || razorpayMode === 'live') && order.isSimulatedPayment && nextPaymentStatus === 'Paid') {
       fail(409, 'Simulated test-mode orders cannot be marked Paid in production or live payment mode.');
     }
 
@@ -6157,6 +5621,7 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
   const customers = await database.get<{ count: number | string }>(
     "SELECT COUNT(*) AS count FROM users WHERE role = 'customer'"
   );
+  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
   const recordedRevenue = orders.reduce((total, order) => total + Number(order.total || 0), 0);
   res.json({
     customers: Number(customers?.count || 0),
@@ -6165,7 +5630,12 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
     revenue: recordedRevenue,
     recentOrders: effectiveStaffPermissions(req.user!).includes('manage_orders') ? orders.slice(0, 6) : [],
     lowStock: products
-      .filter((product) => product.stockQuantity < 15)
+      .filter((product) => {
+        const threshold = Number.isInteger(product.lowStockThreshold)
+          ? Number(product.lowStockThreshold)
+          : defaultLowStockThreshold;
+        return product.stockQuantity <= threshold;
+      })
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
       .slice(0, 8)
   });
@@ -6584,7 +6054,12 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
     recentOrders: periodOrders.slice(0, 6).map(({ order }) => order),
     recentCustomers,
     lowStock: products
-      .filter((product) => product.stockQuantity < 15)
+      .filter((product) => {
+        const threshold = Number.isInteger(product.lowStockThreshold)
+          ? Number(product.lowStockThreshold)
+          : defaultLowStockThreshold;
+        return product.stockQuantity <= threshold;
+      })
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
       .slice(0, 10)
   };
@@ -6649,6 +6124,7 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
       }
     }
   }
+  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
   const pending = orders.filter((order) => ['placed', 'confirmed'].includes(order.status)).length;
   res.json({
     stats: {
@@ -6659,7 +6135,12 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
       orders: orders.length,
       customers: customerRows.length,
       products: products.length,
-      lowStock: products.filter((product) => product.stockQuantity < 15).length,
+      lowStock: products.filter((product) => {
+        const threshold = Number.isInteger(product.lowStockThreshold)
+          ? Number(product.lowStockThreshold)
+          : defaultLowStockThreshold;
+        return product.stockQuantity > 0 && product.stockQuantity <= threshold;
+      }).length,
       pending
     },
     monthlySales: Array.from(monthMap.values()),
@@ -6754,7 +6235,7 @@ app.post('/api/admin/products', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const product = req.body as Product;
   const categoryExists = typeof product?.category === 'string'
-    ? await database.get(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
+    ? await database.get<{ id: string }>(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
     : undefined;
   if (!product || typeof product.name !== 'string' || !product.name.trim() ||
       product.name.length > 200 || typeof product.category !== 'string' ||
@@ -6774,9 +6255,11 @@ app.post('/api/admin/products', ...authenticate(async (req, res) => {
   }
 
   const nowIso = new Date().toISOString();
-  const sku = await normalizeAndValidateSku(product.sku, product.category);
+  const canonicalCategory = categoryExists?.id || product.category;
+  const sku = await normalizeAndValidateSku(product.sku, canonicalCategory);
   const saved: Product = {
     ...product,
+    category: canonicalCategory as Product['category'],
     id: `vyo-${randomUUID()}`,
     sku,
     isActive: product.isActive !== false,
@@ -6811,7 +6294,7 @@ app.put('/api/admin/products/:productId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const product = req.body as Product;
   const categoryExists = typeof product?.category === 'string'
-    ? await database.get(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
+    ? await database.get<{ id: string }>(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
     : undefined;
   if (!product || product.id !== req.params.productId || typeof product.name !== 'string' ||
       !product.name.trim() || product.name.length > 200 ||
@@ -6842,9 +6325,11 @@ app.put('/api/admin/products/:productId', ...authenticate(async (req, res) => {
   }
 
   const nowIso = new Date().toISOString();
-  const sku = await normalizeAndValidateSku(product.sku ?? existingRow.sku, product.category, product.id);
+  const canonicalCategory = categoryExists?.id || product.category;
+  const sku = await normalizeAndValidateSku(product.sku ?? existingRow.sku, canonicalCategory, product.id);
   const updated: Product = {
     ...product,
+    category: canonicalCategory as Product['category'],
     sku,
     isActive: product.isActive === undefined ? existingRow.is_active !== 0 : product.isActive !== false,
     lowStockThreshold: threshold,
@@ -7927,6 +7412,7 @@ const getCommittedOrderRefundTotals = async (orderId: string) => {
 
 // Customer Return Endpoints
 app.get('/api/returns', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const rows = await database.all<ReturnRequestDbRow>(`
     SELECT rr.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone, o.data_json AS order_data_json
     FROM return_requests rr
@@ -7948,6 +7434,7 @@ app.get('/api/returns/:returnId', ...authenticate(async (req, res) => {
 }));
 
 app.post('/api/returns', requireAuth, returnRequestRateLimit, ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
   const orderId = typeof req.body.orderId === 'string' ? req.body.orderId.trim() : '';
   const reason = req.body.reason as ReturnReason;
   const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 600) : '';

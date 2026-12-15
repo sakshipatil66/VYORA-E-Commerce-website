@@ -39,7 +39,11 @@ export const MyOrdersPage: React.FC = () => {
     setCancellationRequests(response.requests);
   };
 
-  useEffect(() => { void refreshCancellationRequests().catch(() => undefined); }, []);
+  useEffect(() => {
+    void refreshCancellationRequests().catch((error: Error) => {
+      addToast(`Could not load cancellation requests: ${error.message}`, 'warning');
+    });
+  }, []);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);

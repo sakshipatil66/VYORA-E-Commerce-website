@@ -147,12 +147,21 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
         pageSize: 25,
         actorId: logActorFilter || undefined,
         action: logActionFilter || undefined,
-        entity: logEntityFilter || undefined
+        entity: logEntityFilter || undefined,
+        result: logResultFilter,
+        search: logSearch || undefined,
+        from: logFromDate || undefined,
+        to: logToDate || undefined
       }));
     } catch (cause) { setError((cause as Error).message || 'Could not load this section.'); }
     finally { setLoading(false); }
   };
-  useEffect(() => { void load(); }, [view, logPage, logActorFilter, logActionFilter, logEntityFilter]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void load();
+    }, logSearch ? 200 : 0);
+    return () => window.clearTimeout(timer);
+  }, [view, logPage, logActorFilter, logActionFilter, logEntityFilter, logResultFilter, logSearch, logFromDate, logToDate]);
 
   const displayedLogs = useMemo(() => {
     const raw = logData?.logs || [];
@@ -199,16 +208,23 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
     downloadCsv(`vyora-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   };
 
-  const updateStaff = async (member: StaffMember, values: Partial<StaffMember>) => {
+  const updateStaff = async (member: StaffMember, values: Partial<StaffMember>): Promise<boolean> => {
     setError(''); setNotice('');
-    try { const response = await api.updateAdminStaff(member.id, values); setStaff((current) => current.map((item) => item.id === member.id ? response.staff : item)); setNotice('Administrator settings saved.'); }
-    catch (cause) { setError((cause as Error).message || 'Could not save administrator settings.'); }
+    try {
+      const response = await api.updateAdminStaff(member.id, values);
+      setStaff((current) => current.map((item) => item.id === member.id ? response.staff : item));
+      setNotice('Administrator settings saved.');
+      return true;
+    } catch (cause) {
+      setError((cause as Error).message || 'Could not save administrator settings.');
+      return false;
+    }
   };
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editProfile) return;
-    await updateStaff(editProfile, profileDraft);
-    setEditProfile(null);
+    const ok = await updateStaff(editProfile, profileDraft);
+    if (ok) setEditProfile(null);
   };
   const createStaff = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError('');
@@ -257,7 +273,7 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
           </div>
         </div>
       )}
-      {loading ? <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div> : staff.length ? <div className="space-y-3 p-4">{staff.map((member) => <div key={member.id} className="rounded-2xl border border-[#E8DDD5] bg-[#FFFCF9] p-4 shadow-sm"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(180px,1fr)_minmax(0,1fr)_auto] xl:items-center"><div className="min-w-0"><p className="text-sm font-semibold text-[#49352f]">{member.name}{member.id === currentUser?.id && <span className="ml-2 text-xs text-[#C5A46D]">You</span>}</p><p className="truncate text-xs text-[#88786e]">{member.email}</p><div className="mt-2 flex flex-wrap gap-2"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5 text-[11px] text-[#79675e]">Last login · {member.lastLoginAt ? dateTime(member.lastLoginAt) : "No login recorded"}</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5 text-[11px] text-[#79675e]">{member.activityCount} recorded actions</span></div>{isSuper&&<button onClick={()=>{setEditProfile(member);setProfileDraft({name:member.name,email:member.email,phone:member.phone});}} className="mt-1.5 text-[11px] font-semibold text-[#742D49] hover:underline">Edit profile</button>}</div><select disabled={!isSuper || (member.id === currentUser?.id && member.staffRole === 'super_admin' && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} aria-label={`Role for ${member.name}`} className={`${base} w-full min-w-0`} value={member.staffRole} onChange={(e)=>{const nextRole=e.target.value as StaffRole;if(nextRole!==member.staffRole)setPendingAction({type:'role',member,nextRole});}}>{roles.map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select><div className="flex flex-wrap items-center gap-2 text-[11px] text-[#79675e]"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5">{member.permissions.length} access rights</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5">Last activity · {member.lastActivityAt ? dateTime(member.lastActivityAt) : "No activity recorded"}</span>{isSuper&&<button onClick={()=>{setEditingPermissionsFor(member.id);setPermissionDraft(member.permissions);}} className="ml-2 font-semibold text-[#742D49] hover:underline">Edit</button>}</div><div className="flex justify-start xl:justify-end"><button disabled={!isSuper || member.id === currentUser?.id || (member.staffRole==='super_admin' && member.isActive && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} onClick={()=>setPendingAction({type:'toggle',member})} className={`rounded-full px-3 py-1.5 text-[11px] font-bold ${member.isActive?'bg-emerald-50 text-emerald-700':'bg-stone-100 text-stone-500'} disabled:cursor-not-allowed disabled:opacity-50`}>{member.isActive?'Active':'Inactive'}</button></div></div>{editingPermissionsFor===member.id&&<div className="mt-4 rounded-xl border border-[#E8DDD5] bg-[#fcf8f4] p-4"><p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Allowed permissions · role ceiling: {member.staffRole.replace('_',' ')}</p><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{roleCaps[member.staffRole].map((permission)=><label key={permission} className="flex items-center gap-2 text-xs text-[#624e46]"><input type="checkbox" checked={permissionDraft.includes(permission)} onChange={(e)=>setPermissionDraft((current)=>e.target.checked?[...new Set([...current,permission])]:current.filter((item)=>item!==permission))}/>{permissionLabels[permission]||human(permission)}</label>)}</div><div className="mt-3 flex justify-end gap-2"><button onClick={()=>setEditingPermissionsFor('')} className="rounded-lg border border-[#E8DDD5] px-3 py-2 text-xs font-semibold">Cancel</button><button onClick={()=>{void updateStaff(member,{permissions:permissionDraft});setEditingPermissionsFor('');}} className="rounded-lg bg-[#5B112B] px-3 py-2 text-xs font-semibold text-white">Save permissions</button></div></div>}</div>)}</div> : <p className="p-8 text-center text-sm text-[#88786e]">No administrator accounts were found.</p>}
+      {loading ? <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div> : staff.length ? <div className="space-y-3 p-4">{staff.map((member) => <div key={member.id} className="rounded-2xl border border-[#E8DDD5] bg-[#FFFCF9] p-4 shadow-sm"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(180px,1fr)_minmax(0,1fr)_auto] xl:items-center"><div className="min-w-0"><p className="text-sm font-semibold text-[#49352f]">{member.name}{member.id === currentUser?.id && <span className="ml-2 text-xs text-[#C5A46D]">You</span>}</p><p className="truncate text-xs text-[#88786e]">{member.email}</p><div className="mt-2 flex flex-wrap gap-2"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5 text-[11px] text-[#79675e]">Last login · {member.lastLoginAt ? dateTime(member.lastLoginAt) : "No login recorded"}</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5 text-[11px] text-[#79675e]">{member.activityCount} recorded actions</span></div>{isSuper&&<button onClick={()=>{setEditProfile(member);setProfileDraft({name:member.name,email:member.email,phone:member.phone});}} className="mt-1.5 text-[11px] font-semibold text-[#742D49] hover:underline">Edit profile</button>}</div><select disabled={!isSuper || (member.id === currentUser?.id && member.staffRole === 'super_admin' && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} aria-label={`Role for ${member.name}`} className={`${base} w-full min-w-0`} value={member.staffRole} onChange={(e)=>{const nextRole=e.target.value as StaffRole;if(nextRole!==member.staffRole)setPendingAction({type:'role',member,nextRole});}}>{roles.map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select><div className="flex flex-wrap items-center gap-2 text-[11px] text-[#79675e]"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5">{member.permissions.length} access rights</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5">Last activity · {member.lastActivityAt ? dateTime(member.lastActivityAt) : "No activity recorded"}</span>{isSuper&&<button onClick={()=>{setEditingPermissionsFor(member.id);setPermissionDraft(member.permissions);}} className="ml-2 font-semibold text-[#742D49] hover:underline">Edit</button>}</div><div className="flex justify-start xl:justify-end"><button disabled={!isSuper || member.id === currentUser?.id || (member.staffRole==='super_admin' && member.isActive && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} onClick={()=>setPendingAction({type:'toggle',member})} className={`rounded-full px-3 py-1.5 text-[11px] font-bold ${member.isActive?'bg-emerald-50 text-emerald-700':'bg-stone-100 text-stone-500'} disabled:cursor-not-allowed disabled:opacity-50`}>{member.isActive?'Active':'Inactive'}</button></div></div>{editingPermissionsFor===member.id&&<div className="mt-4 rounded-xl border border-[#E8DDD5] bg-[#fcf8f4] p-4"><p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Allowed permissions · role ceiling: {member.staffRole.replace('_',' ')}</p><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{roleCaps[member.staffRole].map((permission)=><label key={permission} className="flex items-center gap-2 text-xs text-[#624e46]"><input type="checkbox" checked={permissionDraft.includes(permission)} onChange={(e)=>setPermissionDraft((current)=>e.target.checked?[...new Set([...current,permission])]:current.filter((item)=>item!==permission))}/>{permissionLabels[permission]||human(permission)}</label>)}</div><div className="mt-3 flex justify-end gap-2"><button onClick={()=>setEditingPermissionsFor('')} className="rounded-lg border border-[#E8DDD5] px-3 py-2 text-xs font-semibold">Cancel</button><button onClick={async()=>{const ok=await updateStaff(member,{permissions:permissionDraft});if(ok)setEditingPermissionsFor('');}} className="rounded-lg bg-[#5B112B] px-3 py-2 text-xs font-semibold text-white">Save permissions</button></div></div>}</div>)}</div> : <p className="p-8 text-center text-sm text-[#88786e]">No administrator accounts were found.</p>}
       {!isSuper && <p className="px-5 py-3 text-[11px] text-[#8a786e]">Administrator access changes are restricted to authorized administrators.</p>}
     </div>}
     {view === 'activity' && (
@@ -302,7 +318,7 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
               value={logSearch}
-              onChange={(e) => setLogSearch(e.target.value)}
+              onChange={(e) => { setLogPage(1); setLogSearch(e.target.value); }}
               placeholder="Search target ID, actor, IP or notes…"
               className={`${base} w-full pl-8`}
             />
@@ -343,7 +359,7 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
           <select
             aria-label="Filter logs by result"
             value={logResultFilter}
-            onChange={(e) => setLogResultFilter(e.target.value as 'all' | 'success' | 'failure')}
+            onChange={(e) => { setLogPage(1); setLogResultFilter(e.target.value as 'all' | 'success' | 'failure'); }}
             className={base}
           >
             <option value="all">All results</option>
@@ -354,14 +370,14 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
             type="date"
             aria-label="Audit logs from date"
             value={logFromDate}
-            onChange={(e) => setLogFromDate(e.target.value)}
+            onChange={(e) => { setLogPage(1); setLogFromDate(e.target.value); }}
             className={base}
           />
           <input
             type="date"
             aria-label="Audit logs to date"
             value={logToDate}
-            onChange={(e) => setLogToDate(e.target.value)}
+            onChange={(e) => { setLogPage(1); setLogToDate(e.target.value); }}
             className={base}
           />
         </div>

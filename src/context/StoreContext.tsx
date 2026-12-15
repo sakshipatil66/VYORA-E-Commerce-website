@@ -424,16 +424,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     let active = true;
+    const isAdmin = currentUser.role === 'admin';
     const canLoadOrders =
-      currentUser.role !== 'admin' ||
+      !isAdmin ||
       !currentUser.staffRole ||
       currentUser.staffRole === 'super_admin' ||
       Boolean(currentUser.permissions?.includes('manage_orders'));
     Promise.all([
-      api.cart(),
-      api.wishlist(),
+      isAdmin ? Promise.resolve({ items: [] as CartItem[] }) : api.cart(),
+      isAdmin ? Promise.resolve({ productIds: [] as string[] }) : api.wishlist(),
       canLoadOrders ? api.orders() : Promise.resolve({ orders: [] as Order[] }),
-      api.returns()
+      isAdmin ? Promise.resolve({ returns: [] as ReturnRequest[] }) : api.returns()
     ])
       .then(([serverCart, serverWishlist, serverOrders, serverReturns]) => {
         if (!active) return;
@@ -528,6 +529,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Cart operations
   const addToCart = (product: Product, quantity = 1, size?: string, color?: string) => {
+    if (currentUser?.role === 'admin') {
+      addToast('Signed in as administrator — switch to a customer account to shop or place orders.', 'warning');
+      return;
+    }
     if (product.isActive === false) {
       addToast('This product is currently unavailable', 'warning');
       return;
@@ -749,6 +754,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       addToast('Sign in to save items to your wishlist', 'info');
       return;
     }
+    if (currentUser.role === 'admin') {
+      addToast('Signed in as administrator — switch to a customer account to manage a wishlist.', 'warning');
+      return;
+    }
     const updated = wishlist.includes(productId)
       ? wishlist.filter((id) => id !== productId)
       : [...wishlist, productId];
@@ -920,22 +929,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       : mode === 'signup'
         ? await api.signup(values.name || '', values.email || '', values.phone || '', values.password)
         : await api.login(values.identity, values.password);
-    for (const item of guestCart) {
-      try {
-        await api.addCartItem(item.productId, item.quantity, item.selectedSize, item.selectedColor);
-      } catch (error) {
-        addToast(`Could not move "${item.product.name}" into your account bag: ${(error as Error).message}`, 'warning');
+    if (result.user.role !== 'admin') {
+      for (const item of guestCart) {
+        try {
+          await api.addCartItem(item.productId, item.quantity, item.selectedSize, item.selectedColor);
+        } catch (error) {
+          addToast(`Could not move "${item.product.name}" into your account bag: ${(error as Error).message}`, 'warning');
+        }
       }
+    } else if (guestCart.length > 0) {
+      setCart([]);
     }
     setCurrentUser(result.user);
     setIsAuthModalOpen(false);
     const nextPage =
       result.user.role === 'admin'
-        ? mode === 'admin_setup'
-          ? 'admin'
-          : authReturnPage === 'checkout'
-            ? 'checkout'
-            : 'admin'
+        ? 'admin'
         : authReturnPage || 'home';
     setActivePage(nextPage);
     setAuthReturnPage(null);

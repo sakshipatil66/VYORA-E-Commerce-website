@@ -13,9 +13,14 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "db:init": "tsx scripts/db-init.ts",
+    "db:health": "tsx scripts/db-health.ts",
+    "db:seed:demo": "tsx scripts/seed-demo.ts",
+    "db:verify": "tsx scripts/verify-demo-db.ts",
     "test:returns": "node --test tests/returns-refunds.integration.test.mjs",
     "test:security": "node --test tests/security-hardening.integration.test.mjs",
-    "test:dashboard": "node --test tests/dashboard-visibility-rbac.integration.test.mjs"
+    "test:dashboard": "node --test tests/dashboard-visibility-rbac.integration.test.mjs",
+    "test:demo": "node --test tests/demo-postgres-setup.integration.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
