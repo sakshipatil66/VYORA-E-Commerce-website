@@ -615,39 +615,47 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('response', recordBadApi);
 
-      // Logged-out visitor on / and /products sees original VYORA public storefront without login wall and zero DEMO/TEST/QA or Admin UI
+      // Logged-out visitor on / and protected customer routes sees LoginSelectionPage without storefront, DEMO/TEST/QA pills, or Admin UI
       await page.goto(server.origin, { waitUntil: 'networkidle' });
-      await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
-      await page.locator('article h3').first().waitFor({ timeout: 8000 });
+      await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+      assert.equal(await page.locator('button[data-testid="select-customer-login"]').isVisible(), true);
+      assert.equal(await page.locator('a[data-testid="select-admin-login"]').isVisible(), true);
+      assert.equal(await page.locator('section[aria-roledescription="carousel"]').count(), 0, 'Storefront hero must NOT render before login');
+      assert.equal(await page.locator('article h3').count(), 0, 'Storefront products must NOT render before login');
       const homePublicText = await page.locator('body').innerText();
-      assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/i.test(homePublicText), false, 'Public storefront must not display demo pills');
+      assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/i.test(homePublicText), false, 'LoginSelectionPage must not display demo pills');
       assert.equal(
-        /\b(Admin Console|Admin Dashboard|Super Admin|Store Overview|Audit Log|Operations & Roles)\b/i.test(homePublicText),
+        /\b(Admin Dashboard|Super Admin|Store Overview|Audit Log|Operations & Roles)\b/i.test(homePublicText),
         false,
-        'Public storefront must not expose admin-only functionality'
+        'LoginSelectionPage must not expose admin-only console views'
       );
 
-      // Verify protected customer routes & CartDrawer show ProtectedRouteGate / protected prompt while logged out
+      // Verify protected customer routes remain gated behind LoginSelectionPage while logged out
       for (const protectedRoute of ['/checkout', '/wishlist', '/my-orders', '/profile']) {
         await page.goto(`${server.origin}${protectedRoute}`, { waitUntil: 'networkidle' });
-        await page.waitForSelector('text=Protected Customer Area', { timeout: 6000 });
-        await page.waitForSelector('button:has-text("Sign In to Your Account")', { timeout: 5000 });
+        await page.waitForSelector('h1#login-selection-title', { timeout: 6000 });
+        assert.equal(await page.locator('button[data-testid="select-customer-login"]').isVisible(), true);
+        assert.equal(await page.locator('button[aria-label="Shopping bag"]').count(), 0, `${protectedRoute} must not expose storefront UI when logged out`);
       }
-      await page.goto(server.origin, { waitUntil: 'networkidle' });
-      await page.locator('button[aria-label="Shopping bag"]').click();
-      await page.waitForSelector('text=Protected Shopping Bag', { timeout: 5000 });
-      await page.locator('button[aria-label="Close bag"]').click();
 
-      // Log in via Header "Customer Login" -> AuthModal and confirm storefront session works cleanly
-      await page.locator('header button:has-text("Customer Login")').first().click();
-      await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 5000 });
-      await page.fill('#auth-identity-signin', 'sakshi.patil@example.in');
-      await page.fill('#auth-password-input', demoCustomerPassword);
-      await page.locator('section[aria-labelledby="auth-title"] button[type="submit"]').click();
+      // Log in via LoginSelectionPage -> CustomerAuthGate and confirm storefront session + purity works cleanly
+      await page.goto(server.origin, { waitUntil: 'networkidle' });
+      await page.waitForSelector('button[data-testid="select-customer-login"]', { timeout: 6000 });
+      await page.locator('button[data-testid="select-customer-login"]').click();
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
+      await page.fill('#customer-auth-identity-signin', 'sakshi.patil@example.in');
+      await page.fill('#customer-auth-password-signin', demoCustomerPassword);
+      await page.locator('button[data-testid="customer-auth-submit-signin"]').click();
       await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
+      const skipRoyalBtn = page.locator('button[data-testid="skip-royal-entrance"]');
+      if (await skipRoyalBtn.isVisible().catch(() => false)) {
+        await skipRoyalBtn.click();
+        await skipRoyalBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+      }
+      await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
       await page.locator('article h3').first().waitFor({ timeout: 8000 });
       const homeText = await page.locator('body').innerText();
-      assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/.test(homeText), false, 'Public storefront must not display DEMO/TEST/QA badge pills');
+      assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/.test(homeText), false, 'Storefront must not display DEMO/TEST/QA badge pills');
 
       // Refresh keeps customer logged in
       await page.reload({ waitUntil: 'networkidle' });
@@ -665,11 +673,11 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       const checkoutBody = await page.locator('body').innerText();
       assert.ok(checkoutBody.includes('Checkout') || checkoutBody.includes('Delivery'), 'Checkout view should render');
 
-      // Logout returns to public storefront homepage while clearing customer session
+      // Logout returns to LoginSelectionPage at / while clearing customer session
       await page.locator('button[aria-label="My account profile"]').click();
       await page.getByRole('button', { name: 'Sign Out' }).click();
-      await page.waitForSelector('header button:has-text("Customer Login")', { timeout: 8000 });
-      await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
+      await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+      assert.equal(await page.locator('section[aria-roledescription="carousel"]').count(), 0);
 
       // Sign in as Super Admin on /admin -> redirects to /admin/login -> test all 25 Admin modules
       adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -755,12 +763,12 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
         }
       }
 
-      // Admin logout redirects to /admin/login
+      // Admin logout returns to LoginSelectionPage at /
       await adminPage.locator('.vyora-admin-shell button[aria-label="Sign out"]').click();
-      await adminPage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
-      assert.equal(new URL(adminPage.url()).pathname, '/admin/login');
+      await adminPage.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+      assert.equal(new URL(adminPage.url()).pathname, '/');
 
-      // 5. Playwright Mobile (390x844) layout check for public storefront homepage & admin login
+      // 5. Playwright Mobile (390x844) layout check for LoginSelectionPage, authenticated storefront homepage, & admin login
       mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const mobilePage = await mobileCtx.newPage();
       mobilePage.on('console', (msg) => recordConsoleError('[mobile] ', msg));
@@ -768,9 +776,27 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       mobilePage.on('response', recordBadApi);
 
       await mobilePage.goto(server.origin, { waitUntil: 'networkidle' });
-      await mobilePage.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 6000 });
+      await mobilePage.waitForSelector('h1#login-selection-title', { timeout: 6000 });
+      const mobileGateOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(mobileGateOverflow <= 2, `Mobile LoginSelectionPage horizontal overflow detected: ${mobileGateOverflow}px`);
+
+      await mobilePage.locator('button[data-testid="select-customer-login"]').click();
+      await mobilePage.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
+      await mobilePage.fill('#customer-auth-identity-signin', 'sakshi.patil@example.in');
+      await mobilePage.fill('#customer-auth-password-signin', demoCustomerPassword);
+      await mobilePage.locator('button[data-testid="customer-auth-submit-signin"]').click();
+      await mobilePage.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
+      const skipMobileRoyalBtn = mobilePage.locator('button[data-testid="skip-royal-entrance"]');
+      if (await skipMobileRoyalBtn.isVisible().catch(() => false)) {
+        await skipMobileRoyalBtn.click();
+        await skipMobileRoyalBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+      }
       const mobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      assert.ok(mobileOverflow <= 2, `Mobile storefront homepage horizontal overflow detected: ${mobileOverflow}px`);
+      assert.ok(mobileOverflow <= 2, `Mobile authenticated storefront homepage horizontal overflow detected: ${mobileOverflow}px`);
+
+      await mobilePage.locator('button[aria-label="My account profile"]').click();
+      await mobilePage.getByRole('button', { name: 'Sign Out' }).click();
+      await mobilePage.waitForSelector('h1#login-selection-title', { timeout: 6000 });
 
       await mobilePage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
       await mobilePage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });

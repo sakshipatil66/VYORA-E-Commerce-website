@@ -151,7 +151,7 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     });
     assert.equal(custAdminSub.status, 403);
 
-    // 1. Public Homepage at / renders without login & 9-Viewport overflow check
+    // 1. Unauthenticated / renders LoginSelectionPage (blocking storefront before login) & 9-Viewport overflow check
     const authCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const authPage = await authCtx.newPage();
     const authPageErrors = [];
@@ -162,8 +162,11 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     });
 
     await authPage.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
-    await authPage.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
-    assert.ok((await authPage.locator('article h3').count()) > 0, 'Public homepage must render product cards without login');
+    await authPage.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+    assert.equal(await authPage.locator('button[data-testid="select-customer-login"]').isVisible(), true);
+    assert.equal(await authPage.locator('a[data-testid="select-admin-login"]').isVisible(), true);
+    assert.equal(await authPage.locator('section[aria-roledescription="carousel"]').count(), 0, 'Storefront hero must NOT render before login');
+    assert.equal(await authPage.locator('article h3').count(), 0, 'Storefront products must NOT render before login');
     for (const vp of VIEWPORTS) {
       await authPage.setViewportSize({ width: vp.width, height: vp.height });
       await delay(50);
@@ -173,10 +176,10 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
       }));
       assert.ok(
         overflow.scrollWidth <= overflow.innerWidth,
-        `Public Homepage horizontal overflow on ${vp.name}: ${overflow.scrollWidth} > ${overflow.innerWidth}`
+        `LoginSelectionPage horizontal overflow on ${vp.name}: ${overflow.scrollWidth} > ${overflow.innerWidth}`
       );
     }
-    assert.equal(authPageErrors.length, 0, `Unexpected page errors on Public Homepage: ${authPageErrors.join('; ')}`);
+    assert.equal(authPageErrors.length, 0, `Unexpected page errors on LoginSelectionPage: ${authPageErrors.join('; ')}`);
     await authCtx.close();
 
     // 2. Public & Authenticated Customer Storefront: Hero, Newsletter UI, Modals, and 9-Viewport checks
@@ -211,16 +214,21 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     });
 
     await page.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
-    await page.locator('header button:has-text("Customer Login")').first().click();
-    await page.waitForSelector('section[aria-labelledby="auth-title"]');
-    await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', custEmail);
-    await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', custPassword);
+    await page.waitForSelector('button[data-testid="select-customer-login"]', { timeout: 8000 });
+    await page.click('button[data-testid="select-customer-login"]');
+    await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
+    await page.fill('#customer-auth-identity-signin', custEmail);
+    await page.fill('#customer-auth-password-signin', custPassword);
     await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/auth/login') && res.status() === 200),
-      page.click('section[aria-labelledby="auth-title"] button[type="submit"]')
+      page.click('button[data-testid="customer-auth-submit-signin"]')
     ]);
     await page.waitForSelector('header button[aria-label="My account profile"]', { timeout: 8000 });
+    const skipRoyalBtn = page.locator('button[data-testid="skip-royal-entrance"]');
+    if (await skipRoyalBtn.isVisible().catch(() => false)) {
+      await skipRoyalBtn.click();
+      await skipRoyalBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+    }
     await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
 
     // Verify all 5 hero slides, WebP loading, dot hit targets >= 24x24px, Play/Pause, and 3s autoplay

@@ -340,26 +340,36 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
       await page.waitForTimeout(300);
     };
 
+    const dismissRoyalEntranceIfVisible = async () => {
+      const skipBtn = page.locator('button[data-testid="skip-royal-entrance"]');
+      if (await skipBtn.isVisible().catch(() => false)) {
+        await skipBtn.click();
+        await skipBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+      }
+    };
+
     const signOutFromStorefront = async () => {
       await page.locator('button[aria-label="My account profile"]').click();
       await page.getByRole('button', { name: 'Sign Out' }).click();
-      await page.waitForSelector('header button:has-text("Customer Login")', { timeout: 8000 });
+      await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+      assert.equal(new URL(page.url()).pathname, '/');
     };
 
     const signOutFromAdmin = async () => {
       await page.locator('button[aria-label="Sign out"]').click();
-      await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
-      assert.equal(new URL(page.url()).pathname, '/admin/login');
+      await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+      assert.equal(new URL(page.url()).pathname, '/');
     };
 
-    const openCustomerAuthModal = async () => {
+    const openCustomerAuthGate = async () => {
       if (new URL(page.url()).pathname.startsWith('/admin')) {
         await page.goto(server.origin, { waitUntil: 'networkidle' });
       }
-      const modalVisible = await page.locator('section[aria-labelledby="auth-title"]').isVisible();
-      if (!modalVisible) {
-        await page.locator('header button:has-text("Customer Login")').first().click();
-        await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 5000 });
+      const gateVisible = await page.locator('section[aria-labelledby="customer-auth-title"]').isVisible().catch(() => false);
+      if (!gateVisible) {
+        await page.waitForSelector('button[data-testid="select-customer-login"]', { timeout: 6000 });
+        await page.locator('button[data-testid="select-customer-login"]').click();
+        await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
       }
     };
 
@@ -373,47 +383,50 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     };
 
     // =========================================================================
-    // SCENARIO 1: Public Storefront Browsing + Protected Checkout + Customer Registration via AuthModal
+    // SCENARIO 1: Unauthenticated Gate Check + Customer Registration via CustomerAuthGate
     // =========================================================================
     await page.goto(`${server.origin}/products`, { waitUntil: 'networkidle' });
-    await page.locator('article h3').first().waitFor({ timeout: 8000 });
-    assert.equal(new URL(page.url()).pathname, '/products');
+    await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+    assert.equal(await page.locator('article h3').count(), 0, 'Unauthenticated /products must be gated behind LoginSelectionPage');
 
-    await openCustomerAuthModal();
-    await page.getByRole('button', { name: 'Create an account' }).click();
-    await page.fill('#auth-name-signup', 'Aarav Deshmukh');
-    await page.fill('#auth-identity-signup', customerEmail);
-    await page.fill('#auth-password-input', customerInitialPass);
-    await page.locator('section[aria-labelledby="auth-title"] button[type="submit"]').click();
+    await openCustomerAuthGate();
+    await page.locator('div[aria-label="Customer authentication mode"] button:has-text("Create Account")').click();
+    await page.fill('#customer-auth-name', 'Aarav Deshmukh');
+    await page.fill('#customer-auth-identity-signup', customerEmail);
+    await page.fill('#customer-auth-password-signup', customerInitialPass);
+    await page.locator('button[data-testid="customer-auth-submit-signup"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
+    await dismissRoyalEntranceIfVisible();
     assert.ok((await page.locator('button[aria-label="My account profile"]').textContent())?.includes('Aarav'));
 
     // =========================================================================
     // SCENARIO 2: Customer Logout, Forgot Password Recovery & Login
     // =========================================================================
     await signOutFromStorefront();
-    await openCustomerAuthModal();
+    await openCustomerAuthGate();
     await page.getByRole('button', { name: 'Forgot password?' }).click();
-    await page.fill('#auth-identity-forgot_password', customerEmail);
-    await page.getByRole('button', { name: 'Send Verification Code' }).click();
-    const resetBox = page.locator('section[aria-labelledby="auth-title"]');
+    await page.fill('#customer-auth-identity-forgot_password', customerEmail);
+    await page.locator('button[data-testid="customer-auth-submit-forgot_password"]').click();
+    const resetBox = page.locator('section[aria-labelledby="customer-auth-title"]');
     await resetBox.locator('input[inputmode="numeric"]').waitFor({ timeout: 5000 });
     const simCodeText = await resetBox.locator('strong').last().textContent();
     const simCode = (simCodeText || '').trim();
     assert.match(simCode, /^\d{6}$/, `Expected 6-digit simulated verification code, got "${simCode}"`);
     await resetBox.locator('input[inputmode="numeric"]').fill(simCode);
-    await page.fill('#auth-password-input', customerUpdatedPass);
-    await page.fill('#auth-confirm-password-forgot_password', customerUpdatedPass);
-    await page.getByRole('button', { name: 'Reset Password & Sign In' }).click();
+    await page.fill('#customer-auth-password-forgot_password', customerUpdatedPass);
+    await page.fill('#customer-auth-confirm-password', customerUpdatedPass);
+    await page.locator('button[data-testid="customer-auth-submit-forgot_password"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
+    await dismissRoyalEntranceIfVisible();
 
     // Confirm manual login with updated password works cleanly
     await signOutFromStorefront();
-    await openCustomerAuthModal();
-    await page.fill('#auth-identity-signin', customerEmail);
-    await page.fill('#auth-password-input', customerUpdatedPass);
-    await page.locator('section[aria-labelledby="auth-title"] button[type="submit"]').click();
+    await openCustomerAuthGate();
+    await page.fill('#customer-auth-identity-signin', customerEmail);
+    await page.fill('#customer-auth-password-signin', customerUpdatedPass);
+    await page.locator('button[data-testid="customer-auth-submit-signin"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
+    await dismissRoyalEntranceIfVisible();
 
     // =========================================================================
     // SCENARIO 3: Product Browsing, Filters, Sorting, Search & PDP Gallery/Variants
@@ -702,11 +715,12 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // SCENARIO 11 (Customer View) & SCENARIO 13 PART A:
     // Customer checks live tracking with AWB & submits Return Request on delivered paidOrderId
     // =========================================================================
-    await openCustomerAuthModal();
-    await page.fill('#auth-identity-signin', customerEmail);
-    await page.fill('#auth-password-input', customerUpdatedPass);
-    await page.locator('section[aria-labelledby="auth-title"] button[type="submit"]').click();
+    await openCustomerAuthGate();
+    await page.fill('#customer-auth-identity-signin', customerEmail);
+    await page.fill('#customer-auth-password-signin', customerUpdatedPass);
+    await page.locator('button[data-testid="customer-auth-submit-signin"]').click();
     await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
+    await dismissRoyalEntranceIfVisible();
 
     await page.locator('button[aria-label="My account profile"]').click();
     await page.getByText('My Orders & Packages').click();

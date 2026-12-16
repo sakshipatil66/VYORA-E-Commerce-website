@@ -193,46 +193,70 @@ test('Phase 1 browser regression: deep-link restore, 401 session expiry, Story B
     });
     assert.equal(patchBannerStaff.status, 200);
 
-    // 1. Public /shop browsing + protected /orders deep-link login restore (ProtectedRouteGate -> AuthModal -> MyOrdersPage at /my-orders)
+    // 1. Unauthenticated /shop and /orders must block storefront/customer views behind LoginSelectionPage,
+    //    then authenticate via CustomerAuthGate and navigate to /my-orders
     const custCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await custCtx.newPage();
 
+    const dismissRoyalEntranceIfVisible = async () => {
+      const skipBtn = page.locator('button[data-testid="skip-royal-entrance"]');
+      if (await skipBtn.isVisible().catch(() => false)) {
+        await skipBtn.click();
+        await skipBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+      }
+    };
+
     await page.goto(`${server.origin}/shop`, { waitUntil: 'networkidle' });
-    await page.locator('article h3').first().waitFor({ timeout: 8000 });
-    assert.equal(new URL(page.url()).pathname, '/shop');
+    await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+    assert.equal(await page.locator('article h3').count(), 0, 'Unauthenticated /shop must not render catalog products');
+    assert.equal(
+      await page.locator('header nav[aria-label="Marketplace categories"]').count(),
+      0,
+      'Unauthenticated /shop must not expose storefront navigation'
+    );
 
     await page.goto(`${server.origin}/orders`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('button:has-text("Sign In to Your Account")', { timeout: 8000 });
-    await page.waitForSelector('text=Protected Customer Area', { timeout: 5000 });
+    await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+    assert.equal(await page.locator('article h3').count(), 0, 'Unauthenticated /orders must not render protected views');
 
-    // Verify P1-10 heading & touch target dimensions on ProtectedRouteGate
+    // Verify P1-10 heading & touch target dimensions on LoginSelectionPage
     const custH1Count = await page.locator('h1').count();
-    assert.ok(custH1Count >= 1, 'ProtectedRouteGate must render a semantic h1');
+    assert.ok(custH1Count >= 1, 'LoginSelectionPage must render a semantic h1');
     for (const selector of [
-      'button:has-text("Sign In to Your Account")',
-      'button:has-text("Create Customer Account")'
+      'button[data-testid="select-customer-login"]',
+      'a[data-testid="select-admin-login"]'
     ]) {
       const box = await page.locator(selector).first().boundingBox();
       assert.ok(box && box.height >= 24, `${selector} height must be >= 24px (got ${box?.height})`);
     }
 
-    await page.click('button:has-text("Sign In to Your Account")');
-    await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 5000 });
-    const showPwBox = await page.locator('section[aria-labelledby="auth-title"] button[aria-label="Show password"]').first().boundingBox();
-    assert.ok(showPwBox && showPwBox.height >= 24, `AuthModal Show password button height must be >= 24px (got ${showPwBox?.height})`);
+    await page.click('button[data-testid="select-customer-login"]');
+    await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 5000 });
+    const showPwBox = await page
+      .locator('section[aria-labelledby="customer-auth-title"] button[aria-label="Show password"]')
+      .first()
+      .boundingBox();
+    assert.ok(
+      showPwBox && showPwBox.height >= 24,
+      `CustomerAuthGate Show password button height must be >= 24px (got ${showPwBox?.height})`
+    );
 
-    await page.fill('#auth-identity-signin', custEmail);
-    await page.fill('#auth-password-input', custPassword);
+    await page.fill('#customer-auth-identity-signin', custEmail);
+    await page.fill('#customer-auth-password-signin', custPassword);
     await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/auth/login') && res.status() === 200),
-      page.click('section[aria-labelledby="auth-title"] button[type="submit"]')
+      page.click('button[data-testid="customer-auth-submit-signin"]')
     ]);
 
+    await page.waitForSelector('header button[aria-label="My account profile"]', { timeout: 8000 });
+    await dismissRoyalEntranceIfVisible();
+    await page.locator('header button[aria-label="My account profile"]').click();
+    await page.getByText('My Orders & Packages').click();
     await page.waitForFunction(() => window.location.pathname === '/my-orders', null, { timeout: 8000 });
     assert.equal(new URL(page.url()).pathname, '/my-orders');
     await page.waitForSelector('button:has-text("Refresh")', { timeout: 8000 });
 
-    // 2. Deep-link + expired session on reload -> shows ProtectedRouteGate and restores /my-orders after re-auth
+    // 2. Expired session on reload to /orders -> 401 on /api/auth/me -> renders LoginSelectionPage and blocks protected orders
     const db = new DatabaseSync(server.dbPath);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(custSignup.payload.user.id);
     db.close();
@@ -242,21 +266,26 @@ test('Phase 1 browser regression: deep-link restore, 401 session expiry, Story B
       page.goto(`${server.origin}/orders`, { waitUntil: 'domcontentloaded' })
     ]);
     assert.equal(meExpiredResp.status(), 401);
-    await page.waitForSelector('button:has-text("Sign In to Your Account")', { timeout: 8000 });
+    await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
+    assert.equal(await page.locator('button:has-text("Refresh")').count(), 0, 'Expired session must not render MyOrdersPage');
 
-    // Signing back in restores the /orders -> /my-orders deep-link target
-    await page.click('button:has-text("Sign In to Your Account")');
-    await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 5000 });
-    await page.fill('#auth-identity-signin', custEmail);
-    await page.fill('#auth-password-input', custPassword);
+    // Signing back in via CustomerAuthGate restores customer session and allows returning to /my-orders
+    await page.click('button[data-testid="select-customer-login"]');
+    await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 5000 });
+    await page.fill('#customer-auth-identity-signin', custEmail);
+    await page.fill('#customer-auth-password-signin', custPassword);
     await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/auth/login') && res.status() === 200),
-      page.click('section[aria-labelledby="auth-title"] button[type="submit"]')
+      page.click('button[data-testid="customer-auth-submit-signin"]')
     ]);
+    await page.waitForSelector('header button[aria-label="My account profile"]', { timeout: 8000 });
+    await dismissRoyalEntranceIfVisible();
+    await page.locator('header button[aria-label="My account profile"]').click();
+    await page.getByText('My Orders & Packages').click();
     await page.waitForFunction(() => window.location.pathname === '/my-orders', null, { timeout: 8000 });
     await page.waitForSelector('button:has-text("Refresh")', { timeout: 8000 });
 
-    // 3. Mid-session expiry without reload: delete session while on MyOrdersPage, click Refresh -> 401 -> renders ProtectedRouteGate with warning
+    // 3. Mid-session expiry without reload: delete session while on MyOrdersPage, click Refresh -> 401 -> renders LoginSelectionPage + expiry warning toast -> re-auth restores /my-orders
     const dbMid = new DatabaseSync(server.dbPath);
     dbMid.prepare('DELETE FROM sessions WHERE user_id = ?').run(custSignup.payload.user.id);
     dbMid.close();
@@ -266,8 +295,19 @@ test('Phase 1 browser regression: deep-link restore, 401 session expiry, Story B
       page.locator('button:has-text("Refresh")').first().click()
     ]);
     assert.equal(midSessionResp.status(), 401);
-    await page.waitForSelector('button:has-text("Sign In to Your Account")', { timeout: 8000 });
+    await page.waitForSelector('h1#login-selection-title', { timeout: 8000 });
     await page.waitForSelector('text=Your session has expired. Please sign in again to continue.', { timeout: 5000 });
+
+    await page.click('button[data-testid="select-customer-login"]');
+    await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 5000 });
+    await page.fill('#customer-auth-identity-signin', custEmail);
+    await page.fill('#customer-auth-password-signin', custPassword);
+    await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/auth/login') && res.status() === 200),
+      page.click('button[data-testid="customer-auth-submit-signin"]')
+    ]);
+    await page.waitForFunction(() => window.location.pathname === '/my-orders', null, { timeout: 8000 });
+    await page.waitForSelector('button:has-text("Refresh")', { timeout: 8000 });
 
     await custCtx.close();
 
@@ -284,7 +324,7 @@ test('Phase 1 browser regression: deep-link restore, 401 session expiry, Story B
     await cmsPage.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
     await cmsPage.waitForSelector('h1#auth-title:has-text("Administrator Sign In")', { timeout: 8000 });
     for (const selector of [
-      'button:has-text("Customer Storefront Login")',
+      'button[data-testid="admin-back-to-login-selection"]',
       'button[aria-label="Show password"]'
     ]) {
       const box = await cmsPage.locator(selector).first().boundingBox();
