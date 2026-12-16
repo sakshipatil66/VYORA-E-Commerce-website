@@ -1,0 +1,367 @@
+import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  LockKeyhole,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  UserRound
+} from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import { CustomerAuthGate } from './CustomerAuthGate';
+import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
+import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
+import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
+import heroPolkiJewelsWebp from '../../assets/images/hero_polki_jewels_1793694605573.webp';
+import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
+import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
+
+export const LoginSelectionPage: React.FC = () => {
+  const { setActivePage, setAuthReturnPage } = useStore();
+  const [selectedPortal, setSelectedPortal] = useState<'selection' | 'customer'>('selection');
+
+  if (selectedPortal === 'customer') {
+    return <CustomerAuthGate onBackToSelection={() => setSelectedPortal('selection')} />;
+  }
+
+  const handleSelectAdmin = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    if (typeof window !== 'undefined' && window.location.pathname !== '/admin/login') {
+      window.history.pushState({}, '', '/admin/login');
+    }
+    setAuthReturnPage(null);
+    setActivePage('admin_login');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF7F5] text-[#1c1917] overflow-x-clip">
+      {/* Top Maison Strip matching AnnouncementBar */}
+      <div className="bg-[#380811] text-[#FAF6F2] text-[11px] sm:text-xs py-2 px-4 border-b border-[#D4AF37]/20">
+        <div className="max-w-7xl mx-auto flex items-center justify-center sm:justify-between gap-3">
+          <div className="hidden sm:flex items-center gap-2 text-[11px] text-[#E4C986] tracking-wide">
+            <span>Varanasi</span>
+            <span aria-hidden="true" className="text-[#D4AF37]/50">·</span>
+            <span>Jaipur</span>
+            <span aria-hidden="true" className="text-[#D4AF37]/50">·</span>
+            <span>Moradabad</span>
+            <span aria-hidden="true" className="text-[#D4AF37]/50">·</span>
+            <span>Kannauj</span>
+          </div>
+          <div className="flex items-center justify-center gap-2 text-center min-w-0">
+            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+            <span className="font-medium tracking-wide truncate">
+              Indian Luxury Maison · Private Patron &amp; Management Access
+            </span>
+          </div>
+          <div className="hidden md:flex items-center gap-1.5 text-[11px] text-rose-100/85 shrink-0">
+            <LockKeyhole className="w-3 h-3 text-[#D4AF37]" />
+            <span>Encrypted Gateway</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Signature VYORA Brand Bar */}
+      <div className="bg-[#FAF7F5]/95 border-b border-[#E6DBD1]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-gradient-to-br from-[#5B112B] to-[#380811] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] font-serif text-lg sm:text-xl font-bold shadow-xs shrink-0">
+              V
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="font-serif text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
+                VYORA
+              </span>
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 truncate">
+                Indian Luxury Marketplace
+              </span>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#DFD2C5] bg-white px-3 sm:px-4 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4A0E17] shadow-2xs shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
+            <span className="hidden sm:inline">Verified Portal Entry</span>
+            <span className="sm:hidden">Portal Entry</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Editorial Showcase + Portal Selection Split */}
+      <main
+        aria-labelledby="login-selection-title"
+        className="flex-1 flex items-center py-6 sm:py-10 lg:py-12 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+          {/* Left Editorial Showcase (7 Columns on Desktop) */}
+          <motion.section
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            aria-label="VYORA Maison Showcase"
+            className="lg:col-span-7 relative overflow-hidden rounded-2xl bg-[#22050B] border border-[#D4AF37]/30 shadow-[0_24px_60px_rgba(34,5,11,0.2)] flex flex-col justify-between min-h-[290px] sm:min-h-[380px] lg:min-h-[600px]"
+          >
+            {/* Full-bleed Curated Photography */}
+            <div className="absolute inset-0">
+              <picture className="block w-full h-full">
+                <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
+                <img
+                  src={heroRoyalCouture}
+                  alt="VYORA Varanasi Banarasi silk couture and royal heritage craft"
+                  width={1600}
+                  height={900}
+                  decoding="sync"
+                  fetchPriority="high"
+                  className="w-full h-full object-cover object-center"
+                />
+              </picture>
+              <div className="absolute inset-0 bg-gradient-to-r from-[#1E040A]/94 via-[#2A0710]/76 to-[#1E040A]/30" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#180308]/92 via-transparent to-[#1E040A]/45" />
+            </div>
+
+            {/* Top Row: Editorial Kicker + Atelier Lookbook Inset */}
+            <div className="relative z-10 p-6 sm:p-8 lg:p-10 flex items-start justify-between gap-4">
+              <div className="inline-flex items-center gap-2 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>2026 Grand Edit · 12 Curated Pavilions</span>
+              </div>
+
+              {/* Dual Framed Atelier Thumbnails (Tablet & Desktop) */}
+              <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+                <div className="w-16 h-16 rounded-xl overflow-hidden border border-[#D4AF37]/50 bg-[#22050B] shadow-lg">
+                  <picture className="block w-full h-full">
+                    <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
+                    <img
+                      src={heroPolkiJewels}
+                      alt="Johari Bazaar uncut Polki jewellery"
+                      className="w-full h-full object-cover"
+                    />
+                  </picture>
+                </div>
+                <div className="w-16 h-16 rounded-xl overflow-hidden border border-[#D4AF37]/50 bg-[#22050B] shadow-lg">
+                  <picture className="block w-full h-full">
+                    <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+                    <img
+                      src={editorialSilkLoom}
+                      alt="Master handloom weaver crafting silk brocade"
+                      className="w-full h-full object-cover"
+                    />
+                  </picture>
+                </div>
+              </div>
+            </div>
+
+            {/* Middle & Bottom Editorial Copy + Provenance Highlights */}
+            <div className="relative z-10 p-6 sm:p-8 lg:p-10 pt-2 space-y-5 sm:space-y-6">
+              <div className="max-w-xl space-y-3.5 sm:space-y-4">
+                <h1
+                  id="login-selection-title"
+                  className="font-serif text-2xl sm:text-4xl lg:text-[2.85rem] font-bold text-white tracking-tight leading-[1.1] text-balance"
+                >
+                  The Royal Opulence of Indian Craft, Curated for You
+                </h1>
+
+                <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
+
+                <p className="text-xs sm:text-sm lg:text-[15px] text-rose-100/88 leading-relaxed font-light">
+                  Enter the VYORA Maison to explore pure Katan Banarasi silks, hallmarked Polki heirlooms, Kannauj attars, and acoustic craft—or sign in to the store management console.
+                </p>
+              </div>
+
+              {/* Provenance Bar inside Showcase */}
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-3 border-t border-white/15">
+                <div className="min-w-0">
+                  <span className="block font-serif text-base sm:text-xl font-bold text-[#D4AF37] tabular-nums">
+                    12
+                  </span>
+                  <span className="block text-[10px] sm:text-[11px] text-rose-100/80 leading-snug">
+                    Luxury Pavilions
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="block font-serif text-base sm:text-xl font-bold text-[#D4AF37] tabular-nums">
+                    180+
+                  </span>
+                  <span className="block text-[10px] sm:text-[11px] text-rose-100/80 leading-snug">
+                    Craft Guilds
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="block font-serif text-base sm:text-xl font-bold text-[#D4AF37] tabular-nums">
+                    4.92 ★
+                  </span>
+                  <span className="block text-[10px] sm:text-[11px] text-rose-100/80 leading-snug">
+                    Patron Rating
+                  </span>
+                </div>
+              </div>
+            </div>
+          </motion.section>
+
+          {/* Right Portal Selection Column (5 Columns on Desktop) */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:col-span-5 flex flex-col justify-between gap-5"
+          >
+            <div className="space-y-1.5 px-0.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                Select Access Portal
+              </p>
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] tracking-tight">
+                Welcome to VYORA
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5A473E] leading-relaxed">
+                Choose your portal below to continue with your registered customer or administrator account.
+              </p>
+            </div>
+
+            <div className="flex-1 flex flex-col justify-center gap-4">
+              {/* Customer Login Card */}
+              <section
+                aria-labelledby="customer-portal-heading"
+                className="group rounded-2xl border border-[#E5D8CC] bg-white p-5 sm:p-6 shadow-[0_12px_32px_rgba(45,10,17,0.06)] transition-all duration-300 hover:border-[#7A1438]/50 hover:shadow-[0_18px_40px_rgba(74,14,23,0.12)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#5B112B] to-[#380811] text-[#D4AF37] border border-[#D4AF37]/30 shadow-xs">
+                      <ShoppingBag className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7A1438]">
+                        Patron Storefront
+                      </span>
+                      <h3
+                        id="customer-portal-heading"
+                        className="font-serif text-xl sm:text-2xl font-bold text-[#2D0A11] leading-tight"
+                      >
+                        Customer Login
+                      </h3>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-3.5 text-xs sm:text-sm leading-relaxed text-neutral-600">
+                  Enter the VYORA marketplace to browse curated collections, manage wishlists, checkout securely, and track orders.
+                </p>
+
+                <ul className="mt-3.5 space-y-1.5 text-xs text-[#4A3E39]">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#7A1438]" />
+                    <span>Sign in with email or mobile, or create a patron account</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#7A1438]" />
+                    <span>Instant access to saved bag, orders &amp; boutique privileges</span>
+                  </li>
+                </ul>
+
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    data-testid="select-customer-login"
+                    onClick={() => {
+                      setSelectedPortal('customer');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-[#4A0E17] hover:bg-[#5B112B] px-5 py-3 text-xs sm:text-sm font-semibold text-[#FAF7F5] shadow-md transition-all duration-200 cursor-pointer"
+                  >
+                    <UserRound className="h-4 w-4 text-[#D4AF37]" />
+                    <span>Customer Login</span>
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </button>
+                </div>
+              </section>
+
+              {/* Admin Login Card */}
+              <section
+                aria-labelledby="admin-portal-heading"
+                className="group rounded-2xl border border-[#D4AF37]/35 bg-gradient-to-br from-[#2B060D] via-[#380811] to-[#22050B] p-5 sm:p-6 text-white shadow-[0_16px_38px_rgba(34,5,11,0.18)] transition-all duration-300 hover:border-[#D4AF37]/65"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#5B112B] text-[#E4C986] border border-[#D4AF37]/40 shadow-xs">
+                      <ShieldCheck className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E4C986]">
+                        Management Console
+                      </span>
+                      <h3
+                        id="admin-portal-heading"
+                        className="font-serif text-xl sm:text-2xl font-bold text-white leading-tight"
+                      >
+                        Admin Login
+                      </h3>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-3.5 text-xs sm:text-sm leading-relaxed text-rose-100/82 font-light">
+                  Authorized administrators and store staff sign in here to manage products, orders, inventory, analytics, and CMS settings.
+                </p>
+
+                <div className="mt-5">
+                  <a
+                    href="/admin/login"
+                    data-testid="select-admin-login"
+                    onClick={handleSelectAdmin}
+                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-[#FAF7F5] hover:bg-[#D4AF37] px-5 py-3 text-xs sm:text-sm font-semibold text-[#22050B] shadow-md transition-all duration-200 cursor-pointer"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-[#5B112B]" />
+                    <span>Admin Login</span>
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </a>
+                </div>
+              </section>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-[#E5D8CC] pt-3.5 text-[11px] text-[#6B5A50]">
+              <span className="inline-flex items-center gap-1.5">
+                <LockKeyhole className="h-3.5 w-3.5 text-[#7A1438] shrink-0" />
+                <span>Server-side session &amp; role separation enforced</span>
+              </span>
+              <span className="hidden sm:inline font-medium text-[#4A0E17]">vyora.maison</span>
+            </div>
+          </motion.div>
+        </div>
+      </main>
+
+      {/* Bottom Provenance Strip matching HeroCarousel */}
+      <footer className="bg-[#180308] border-t border-[#4A0E17]/80 text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-[11px] sm:text-xs tabular-nums">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <span className="text-rose-100/80 truncate">
+              <strong className="text-white font-semibold">12 Curated Pavilions</strong> · Authentic
+            </span>
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <span className="text-rose-100/80 truncate">
+              <strong className="text-white font-semibold">180+ Craft Clusters</strong> Direct
+            </span>
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <span className="text-rose-100/80 truncate">
+              <strong className="text-white font-semibold">48-Hour Metro Air</strong> Dispatch
+            </span>
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <Award className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <span className="text-rose-100/80 truncate">
+              <strong className="text-white font-semibold">Silk Mark &amp; BIS</strong> Hallmarked
+            </span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};

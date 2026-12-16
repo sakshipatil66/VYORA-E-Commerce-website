@@ -226,6 +226,7 @@ export const resolvePageFromPath = (pathname: string): string => {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
   if (normalized === '/admin/login') return 'admin_login';
   if (normalized === '/admin') return 'admin';
+  if (normalized === '/login') return 'login';
   if (normalized === '/products' || normalized === '/shop') return 'shop';
   if (normalized === '/wishlist') return 'wishlist';
   if (normalized === '/orders' || normalized === '/my-orders') return 'my_orders';
@@ -245,6 +246,8 @@ export const pageToPath = (page: string): string => {
       return '/admin/login';
     case 'admin':
       return '/admin';
+    case 'login':
+      return '/';
     case 'shop':
       return '/shop';
     case 'wishlist':
@@ -469,14 +472,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       clearClientSessionState();
       setIsAuthLoading(false);
-      const nextAuthPage = wasAdmin
-        ? 'admin_login'
-        : isProtectedCustomerPage
-          ? pageBeforeExpiry
-          : 'home';
+      const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
       setActivePage(nextAuthPage);
       if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : pageToPath(nextAuthPage));
+        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : '/');
       }
       addToast('Your session has expired. Please sign in again to continue.', 'warning');
     });
@@ -1059,7 +1058,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const logout = async () => {
     authMutationSeqRef.current += 1;
     sessionExpiryHandledRef.current = false;
-    const wasAdmin = currentUser?.role === 'admin';
     try {
       await api.logout();
       addToast('Signed out successfully', 'info');
@@ -1068,10 +1066,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       clearClientSessionState();
       setAuthReturnPage(null);
-      const nextAuthPage = wasAdmin ? 'admin_login' : 'home';
-      setActivePage(nextAuthPage);
+      setActivePage('login');
       if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : '/');
+        window.history.replaceState({}, '', '/');
       }
     }
   };

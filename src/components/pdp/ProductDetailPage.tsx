@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Heart,
   ShoppingBag,
   Star,
   Truck,
@@ -14,13 +13,13 @@ import {
   ChevronRight,
   Plus,
   HelpCircle,
-  Scale,
   MapPin
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { ProductMedia3DViewer } from './ProductMedia3DViewer';
 import { Review } from '../../types';
 import { resolveCategoryMeta } from '../../data/categories';
 import {
@@ -364,75 +363,27 @@ export const ProductDetailPage: React.FC = () => {
 
       {/* Main PDP Grid: Gallery Left, Contiguous Purchase Module Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Left Column: Gallery (7 cols) */}
+        {/* Left Column: Gallery & Interactive Inspection (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="relative aspect-4/5 w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group">
-            <ProductImage
-              src={activeImage || getVariantProductImage(product, selectedColor)}
-              alt={selectedColor ? `${product.name} — ${selectedColor}` : product.name}
-              category={product.category}
-              label={product.brand}
-              className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
-            />
-            {product.badge && (
-              <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-xs text-[#5B112B] text-xs font-semibold tracking-wider uppercase px-2.5 py-1 rounded-sm shadow-xs border border-[#EBE4DD]">
-                {product.badge}
-              </div>
-            )}
-            <div className="absolute top-4 right-4 flex flex-col gap-2 z-10">
-              <button
-                onClick={() => toggleWishlist(product.id)}
-                aria-label="Wishlist"
-                className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center text-neutral-700 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-md cursor-pointer"
-              >
-                <Heart
-                  className={`w-5 h-5 transition-colors ${
-                    isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : ''
-                  }`}
-                />
-              </button>
-              <button
-                onClick={() => toggleCompare(product.id)}
-                title="Compare creation"
-                className={`w-10 h-10 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-md cursor-pointer ${
-                  isCompared ? 'bg-[#5B112B] text-white' : 'bg-white/90 text-neutral-700'
-                }`}
-              >
-                <Scale className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Thumbnails Row (Color-synced multi-angle gallery) */}
-          {(() => {
-            const galleryImages =
+          <ProductMedia3DViewer
+            productName={product.name}
+            brand={product.brand}
+            category={product.category}
+            badge={product.badge}
+            selectedColor={selectedColor}
+            galleryImages={
               (selectedColor && product.colorGalleries?.[selectedColor]?.length
                 ? product.colorGalleries[selectedColor]
-                : product.images) || [product.primaryImage];
-            return galleryImages.length > 1 ? (
-              <div className="flex gap-3 overflow-x-auto pb-1">
-                {galleryImages.map((img, i) => (
-                  <button
-                    key={`${selectedColor}-${i}`}
-                    onClick={() => setActiveImage(img)}
-                    className={`w-20 h-24 rounded-lg overflow-hidden border-2 transition-all shrink-0 bg-[#F5EFEA] cursor-pointer ${
-                      activeImage === img
-                        ? 'border-[#7A1438] shadow-sm scale-102'
-                        : 'border-[#EBE4DD] hover:border-neutral-400'
-                    }`}
-                  >
-                    <ProductImage
-                      src={img}
-                      alt={`${product.name} angle ${i + 1}`}
-                      category={product.category}
-                      compact
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            ) : null;
-          })()}
+                : product.images) || [product.primaryImage]
+            }
+            activeImage={activeImage || getVariantProductImage(product, selectedColor)}
+            onSelectImage={(img) => setActiveImage(img)}
+            model3dUrl={product.model3dUrl}
+            isWishlisted={isWishlisted}
+            isCompared={isCompared}
+            onToggleWishlist={() => toggleWishlist(product.id)}
+            onToggleCompare={() => toggleCompare(product.id)}
+          />
 
           {/* Artisan & Heritage Story Module */}
           <div className="bg-[#FAF7F5] p-6 rounded-xl border border-[#EBE4DD] space-y-3 mt-6">

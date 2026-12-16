@@ -475,67 +475,146 @@ export const UserProfilePage: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 3: Club */}
-      {activeTab === 'club' && (
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-[#FAF2EB] text-[#D4AF37] flex items-center justify-center">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="font-serif text-xl font-bold text-neutral-900">
-                The Vyora Privilege Circle
-              </h3>
-              <p className="text-xs text-neutral-500">Tier: {currentUser.clubTier} Patron</p>
-            </div>
-          </div>
+      {/* Tab 3: VYORA Privé Privilege Club */}
+      {activeTab === 'club' && (() => {
+        const tierOrder: ('Silver' | 'Gold' | 'Platinum')[] = ['Silver', 'Gold', 'Platinum'];
+        const currentTierIdx = Math.max(0, tierOrder.indexOf(currentUser.clubTier));
+        const nextTier = currentTierIdx < 2 ? tierOrder[currentTierIdx + 1] : null;
+        const pointsThresholds = { Silver: 0, Gold: 1500, Platinum: 5000 };
+        const nextThreshold = nextTier ? pointsThresholds[nextTier] : pointsThresholds.Platinum;
+        const progressPct = nextTier
+          ? Math.min(100, Math.round((currentUser.clubPoints / nextThreshold) * 100))
+          : 100;
 
-          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono tabular-nums">
-            <div>
-              <span className="text-neutral-500 font-sans block text-[10px]">
-                Total Earned Points
-              </span>
-              <span className="font-bold text-neutral-900 text-lg">{currentUser.clubPoints}</span>
-            </div>
-            <div>
-              <span className="text-neutral-500 font-sans block text-[10px]">
-                Redeemable Rupee Value
-              </span>
-              <span className="font-bold text-[#7A1438] text-lg">₹{currentUser.clubPoints}</span>
-            </div>
-            <div>
-              <span className="text-neutral-500 font-sans block text-[10px]">Points Expiry</span>
-              <span className="font-semibold text-neutral-700">Never Expires</span>
-            </div>
-          </div>
+        return (
+          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#5B112B] to-[#380811] text-[#D4AF37] border border-[#D4AF37]/40 flex items-center justify-center shadow-xs">
+                  <Award className="w-6 h-6" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                    VYORA Privé Membership
+                  </p>
+                  <h3 className="font-serif text-xl font-bold text-neutral-900">
+                    The Vyora Privilege Circle
+                  </h3>
+                  <p className="text-xs text-neutral-500">Active Tier: {currentUser.clubTier} Patron</p>
+                </div>
+              </div>
 
-          <div className="space-y-3 pt-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-800">
-              Patron Privileges
-            </h4>
-            <ul className="space-y-2 text-xs text-neutral-600">
-              <li className="flex items-center gap-2">
-                <span className="text-emerald-700">✓</span>
-                <span>
-                  Complimentary Priority Dispatch in Pune, Maharashtra, India & Express Metro Air Shipping
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePage('offers');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  View Privilege Codes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePage('contact');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="py-2 px-4 rounded-full border border-[#D8C7B8] bg-[#FAF7F5] hover:bg-[#F3ECE7] text-[#4A0E17] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Concierge Desk
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono tabular-nums">
+              <div>
+                <span className="text-neutral-500 font-sans block text-[10px]">
+                  Total Earned Points
                 </span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-emerald-700">✓</span>
-                <span>Priority 24-hour advance access to Limited Edition Handloom Drops</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-emerald-700">✓</span>
-                <span>Dedicated Patron Concierge styling consultations</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-emerald-700">✓</span>
-                <span>Complimentary artisanal brass gift-boxing on requests</span>
-              </li>
-            </ul>
+                <span className="font-bold text-neutral-900 text-lg">{currentUser.clubPoints}</span>
+              </div>
+              <div>
+                <span className="text-neutral-500 font-sans block text-[10px]">
+                  Redeemable Rupee Value
+                </span>
+                <span className="font-bold text-[#7A1438] text-lg">₹{currentUser.clubPoints}</span>
+              </div>
+              <div>
+                <span className="text-neutral-500 font-sans block text-[10px]">Points Expiry</span>
+                <span className="font-semibold text-neutral-700">Never Expires</span>
+              </div>
+            </div>
+
+            {/* Real Points Tier Progression */}
+            <div className="rounded-xl border border-[#E8DDD3] bg-[#FDFBF9] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#4A0E17]">
+                  {nextTier
+                    ? `${Math.max(0, nextThreshold - currentUser.clubPoints).toLocaleString('en-IN')} pts to ${nextTier} Tier`
+                    : 'Highest Platinum Privé Tier Unlocked'}
+                </span>
+                <span className="font-mono text-[11px] text-neutral-500 tabular-nums">
+                  {currentUser.clubPoints} / {nextThreshold} pts
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-[#EFE6DD] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#5B112B] via-[#7A1438] to-[#D4AF37] transition-all duration-500"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                {tierOrder.map((tier) => {
+                  const active = tier === currentUser.clubTier;
+                  return (
+                    <div
+                      key={tier}
+                      className={`rounded-lg border px-2.5 py-2 text-center ${
+                        active
+                          ? 'border-[#7A1438] bg-[#FAF2EB] font-semibold text-[#4A0E17]'
+                          : 'border-[#EBE4DD] bg-white text-neutral-500'
+                      }`}
+                    >
+                      <span className="block">{tier}</span>
+                      <span className="block text-[10px] font-mono text-neutral-400">
+                        {pointsThresholds[tier].toLocaleString('en-IN')}+ pts
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-1">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-800">
+                Patron Privileges
+              </h4>
+              <ul className="space-y-2 text-xs text-neutral-600">
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-700">✓</span>
+                  <span>
+                    Complimentary Priority Dispatch in Pune, Maharashtra, India &amp; Express Metro Air Shipping
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-700">✓</span>
+                  <span>Priority 24-hour advance access to Limited Edition Handloom Drops</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-700">✓</span>
+                  <span>Dedicated Patron Concierge styling consultations</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-700">✓</span>
+                  <span>Complimentary artisanal brass gift-boxing on requests</span>
+                </li>
+              </ul>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

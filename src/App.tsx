@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useCallback, useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { StoreProvider, resolvePageFromPath, useStore } from './context/StoreContext';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
@@ -9,6 +9,7 @@ import { CartDrawer } from './components/cart/CartDrawer';
 import { AuthModal } from './components/auth/AuthModal';
 import { ProtectedRouteGate } from './components/auth/ProtectedRouteGate';
 import { AdminLoginPage } from './components/auth/AdminLoginPage';
+import { LoginSelectionPage } from './components/auth/LoginSelectionPage';
 import { QuickViewModal } from './components/common/QuickViewModal';
 import { CompareDrawer } from './components/common/CompareDrawer';
 import { ShoppingAssistant } from './components/common/ShoppingAssistant';
@@ -25,6 +26,13 @@ import { EditorialSection } from './components/home/EditorialSection';
 import { CustomerReviews } from './components/home/CustomerReviews';
 import { NewsletterSection } from './components/home/NewsletterSection';
 import { CmsMetadata } from './hooks/useCmsContent';
+
+const MaisonStoryShowcase = lazy(() =>
+  import('./components/home/MaisonStoryShowcase').then((module) => ({ default: module.MaisonStoryShowcase }))
+);
+const RoyalEntranceOverlay = lazy(() =>
+  import('./components/immersive/RoyalEntranceOverlay').then((module) => ({ default: module.RoyalEntranceOverlay }))
+);
 
 // Pages
 
@@ -230,7 +238,7 @@ const CategoryProductSlidesBlock: React.FC<{
   );
 };
 
-const HomePageContent: React.FC = () => {
+const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplayEntrance }) => {
   const {
     products,
     categories,
@@ -525,7 +533,12 @@ const HomePageContent: React.FC = () => {
         </motion.div>
       </section>
 
-      {/* 12. Multi-Category Brand Storytelling & Provenance */}
+      {/* 12. Interactive Maison Storytelling Showcase (Banarasi Silk WebGL + Chapters) */}
+      <Suspense fallback={null}>
+        <MaisonStoryShowcase onReplayEntrance={onReplayEntrance} />
+      </Suspense>
+
+      {/* 13. Multi-Category Brand Storytelling & Provenance */}
       <EditorialSection />
 
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
@@ -599,6 +612,31 @@ const MainLayout: React.FC = () => {
   const isAdminRoute = activePage === 'admin';
   const isAdminLoginRoute = activePage === 'admin_login';
   const routeInitialized = useRef(false);
+  const [showRoyalEntrance, setShowRoyalEntrance] = useState(false);
+
+  const dismissRoyalEntrance = useCallback(() => {
+    setShowRoyalEntrance(false);
+    try {
+      window.sessionStorage.setItem('vyora_royal_entrance_seen', '1');
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role === 'admin' || activePage !== 'home') {
+      return;
+    }
+    try {
+      const seen = window.sessionStorage.getItem('vyora_royal_entrance_seen');
+      if (!seen) {
+        setShowRoyalEntrance(true);
+        window.sessionStorage.setItem('vyora_royal_entrance_seen', '1');
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, [currentUser, activePage]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -648,6 +686,8 @@ const MainLayout: React.FC = () => {
     if (!currentUser) {
       if (activePage === 'admin') {
         setActivePage('admin_login');
+      } else if (activePage !== 'admin_login' && activePage !== 'login') {
+        setActivePage('login');
       }
       return;
     }
@@ -658,7 +698,7 @@ const MainLayout: React.FC = () => {
         `Administrator access is required (signed in as ${currentUser.email} — sign out from your profile to switch accounts).`,
         'warning'
       );
-    } else if (currentUser.role === 'admin' && activePage === 'admin_login') {
+    } else if (currentUser.role === 'admin' && (activePage === 'admin_login' || activePage === 'login')) {
       setActivePage('admin');
     } else if (activePage === 'login') {
       setActivePage('home');
@@ -684,7 +724,7 @@ const MainLayout: React.FC = () => {
     </div>
   );
 
-  if (isAuthLoading && !currentUser && isAdminRoute) {
+  if (isAuthLoading && !currentUser && !isAdminLoginRoute) {
     return (
       <div className="min-h-screen bg-[#FAF7F5] text-neutral-900 flex flex-col items-center justify-center gap-3 text-center px-4">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7A1438] border-t-transparent" />
@@ -694,10 +734,18 @@ const MainLayout: React.FC = () => {
     );
   }
 
-  if (!currentUser && (isAdminRoute || isAdminLoginRoute)) {
+  if (!currentUser) {
+    if (isAdminRoute || isAdminLoginRoute) {
+      return (
+        <div className="min-h-screen text-neutral-900">
+          <AdminLoginPage />
+          {renderToastStack()}
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen text-neutral-900">
-        <AdminLoginPage />
+        <LoginSelectionPage />
         {renderToastStack()}
       </div>
     );
@@ -744,7 +792,7 @@ const MainLayout: React.FC = () => {
     switch (activePage) {
       case 'home':
       case 'login':
-        return <HomePageContent />;
+        return <HomePageContent onReplayEntrance={() => setShowRoyalEntrance(true)} />;
       case 'shop':
         return <ShopPage />;
       case 'search':
@@ -849,9 +897,20 @@ const MainLayout: React.FC = () => {
       ) : (
         <main className="flex-1">
           <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || 'guest'}`} onReturnHome={() => setActivePage('home')}>
-            <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
+            <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>
+              <div key={activePage} className="vyora-page-reveal">
+                {renderCurrentPage()}
+              </div>
+            </Suspense>
           </PageErrorBoundary>
         </main>
+      )}
+
+      {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped) */}
+      {showRoyalEntrance && !isAdminRoute && !isAdminLoginRoute && (
+        <Suspense fallback={null}>
+          <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
+        </Suspense>
       )}
 
       {/* Luxury Multi-Column Footer */}

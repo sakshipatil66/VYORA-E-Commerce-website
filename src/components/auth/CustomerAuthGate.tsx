@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Eye,
@@ -17,7 +18,11 @@ import { api } from '../../lib/api';
 
 type CustomerAuthMode = 'signin' | 'signup' | 'forgot_password';
 
-export const CustomerAuthGate: React.FC = () => {
+interface CustomerAuthGateProps {
+  onBackToSelection?: () => void;
+}
+
+export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSelection }) => {
   const { authenticateUser, setCurrentUser, setActivePage, authReturnPage, setAuthReturnPage, addToast } = useStore();
   const [mode, setMode] = useState<CustomerAuthMode>('signin');
   const [identity, setIdentity] = useState('');
@@ -215,6 +220,19 @@ export const CustomerAuthGate: React.FC = () => {
           className="lg:col-span-7 bg-[#FAF7F5] p-7 sm:p-10 flex flex-col justify-center"
         >
           <div className="mx-auto w-full max-w-md space-y-6">
+            {onBackToSelection && (
+              <div>
+                <button
+                  type="button"
+                  data-testid="back-to-login-selection"
+                  onClick={onBackToSelection}
+                  className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-[#5B112B] hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back to Login Selection</span>
+                </button>
+              </div>
+            )}
             {mode !== 'forgot_password' && (
               <div
                 role="tablist"

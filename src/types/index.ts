@@ -65,6 +65,7 @@ export interface Product {
   colorImages?: Record<string, string>; // Color-specific image mapping
   colorHoverImages?: Record<string, string>; // Color-specific hover angle mapping
   colorGalleries?: Record<string, string[]>; // Color-specific multi-angle gallery mapping
+  model3dUrl?: string; // Optional verified GLB/GLTF 3D model URL for progressive interactive inspection
   badge?: string; // e.g. "Handloom", "Pure Silver", "Bestseller", "New", "Budget Buy", "Trending"
   sizes?: string[];
   colors?: { name: string; hex: string; image?: string }[];

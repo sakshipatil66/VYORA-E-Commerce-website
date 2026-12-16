@@ -393,16 +393,17 @@ export const AdminLoginPage: React.FC = () => {
           <div className="border-t border-[#EBE4DD] pt-4 flex items-center justify-between text-xs text-neutral-500">
             <button
               type="button"
+              data-testid="admin-back-to-login-selection"
               onClick={() => {
                 if (typeof window !== 'undefined') {
                   window.history.pushState({}, '', '/');
                 }
-                setActivePage('home');
+                setActivePage('login');
               }}
               className="inline-flex min-h-6 items-center gap-1.5 px-1 py-1 font-medium text-[#5B112B] hover:underline cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Customer Storefront Login</span>
+              <span>Back to Login Selection</span>
             </button>
             <span>RBAC &amp; Audit Protected</span>
           </div>

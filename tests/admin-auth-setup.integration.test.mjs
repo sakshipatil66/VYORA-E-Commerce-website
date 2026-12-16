@@ -208,10 +208,10 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     });
     assert.equal(secondSetup.status, 409);
 
-    // 4. Logout from AdminDashboard redirects back to /admin/login and invalidates session
+    // 4. Logout from AdminDashboard returns to Login Selection Page at / and invalidates session
     await page.locator('.vyora-admin-shell button[aria-label="Sign out"]').click();
-    await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 8000 });
-    assert.equal(new URL(page.url()).pathname, '/admin/login');
+    await page.waitForSelector('[data-testid="select-admin-login"]', { timeout: 8000 });
+    assert.equal(new URL(page.url()).pathname, '/');
 
     // Verify separate portal routes: Admin blocked on /auth/login (403), allowed on /auth/admin/login (200)
     const adminOnCustomerRoute = await apiCall(server.baseUrl, '/auth/login', {

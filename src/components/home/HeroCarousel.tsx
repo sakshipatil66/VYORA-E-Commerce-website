@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -14,6 +14,10 @@ import heroAcousticTech from '../../assets/images/hero_acoustic_tech_17936962846
 import heroAcousticTechWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
 import heroAyurvedaAtelier from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
 import heroAyurvedaAtelierWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
+
+const GoldenParticlesLayer = lazy(() =>
+  import('../immersive/GoldenParticlesLayer').then((m) => ({ default: m.GoldenParticlesLayer }))
+);
 
 const HERO_AUTOPLAY_INTERVAL_MS = 3000;
 
@@ -253,6 +257,11 @@ export const HeroCarousel: React.FC = () => {
           </motion.div>
         </AnimatePresence>
 
+        {/* Subtle Three.js Golden Atmospheric Particles */}
+        <Suspense fallback={null}>
+          <GoldenParticlesLayer className="z-[2]" count={48} />
+        </Suspense>
+
         {/* Editorial Foreground Copy */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 w-full">
           <AnimatePresence mode="wait" initial={false}>
@@ -300,7 +309,7 @@ export const HeroCarousel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleCta(slide.secondaryCategory)}
-                  className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/30 rounded-full transition-all duration-300 backdrop-blur-xs cursor-pointer"
+                  className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 rounded-full transition-all duration-300 cursor-pointer"
                 >
                   {slide.secondaryCta}
                 </button>
@@ -358,7 +367,7 @@ export const HeroCarousel: React.FC = () => {
               >
                 <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
-              <span className="px-3 py-1 bg-black/35 backdrop-blur-xs rounded-full border border-white/15 text-[11px] text-rose-100 font-mono tabular-nums">
+              <span className="px-3 py-1 bg-black/55 rounded-full border border-white/15 text-[11px] text-rose-100 font-mono tabular-nums">
                 0{slideIndex + 1} / 0{slides.length}
               </span>
               <button
@@ -374,7 +383,7 @@ export const HeroCarousel: React.FC = () => {
           {bannerLoadError && (
             <div
               role="status"
-              className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-lg border border-white/20 bg-black/45 px-3 py-1.5 text-[11px] text-rose-100/90 backdrop-blur-xs"
+              className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-lg border border-white/20 bg-black/65 px-3 py-1.5 text-[11px] text-rose-100/90"
             >
               <span>Showing curated campaign slides while live banner sync retries ({bannerLoadError}).</span>
               <button

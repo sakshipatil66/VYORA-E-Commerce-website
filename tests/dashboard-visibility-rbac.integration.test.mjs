@@ -246,11 +246,11 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       });
 
       await page.goto(`${server.origin}${startPath}`, { waitUntil: 'networkidle' });
-      await page.locator('header button:has-text("Customer Login")').first().click();
-      await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 6000 });
-      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', email);
-      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
-      await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
+      await page.locator('button[data-testid="select-customer-login"]').click();
+      await page.waitForSelector('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', { timeout: 6000 });
+      await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', email);
+      await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="current-password"]', password);
+      await page.click('section[aria-labelledby="customer-auth-title"] button[type="submit"]');
       await page.waitForTimeout(1200);
 
       return { apiFailures };
@@ -360,7 +360,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       // Customer credentials entered on /admin/login must be rejected with 403
       await page.locator('header button[aria-label="My account profile"]').click();
       await page.getByRole('button', { name: 'Sign Out' }).click();
-      await page.waitForSelector('header button:has-text("Customer Login")', { timeout: 6000 });
+      await page.waitForSelector('button[data-testid="select-customer-login"]', { timeout: 6000 });
       await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
       await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 6000 });
       await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', 'sample.customer.qa@vyora.invalid');

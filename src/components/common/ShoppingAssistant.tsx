@@ -21,7 +21,8 @@ const starterMessage: GuideMessage = {
 const quickPrompts = [
   'Find earrings under ₹5,000',
   'Recommend something like my recent views',
-  'Compare Banarasi silk and Polki jewellery'
+  'Compare Banarasi silk and Polki jewellery',
+  'Show brass decor & gift hampers'
 ];
 
 export const ShoppingAssistant: React.FC = () => {
