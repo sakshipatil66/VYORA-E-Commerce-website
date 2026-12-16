@@ -20,7 +20,7 @@ services:
       - key: VYORA_DEMO_MODE
         value: "1"
       - key: VYORA_AUTO_SEED_DEMO
-        value: "1"
+        value: "0"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_INITIAL_PASSWORD

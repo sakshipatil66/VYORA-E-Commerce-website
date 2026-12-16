@@ -709,7 +709,6 @@ export const AdminDashboard: React.FC = () => {
           cancelled: 0
         }));
         const outOfStockCount = summaryRes.lowStock.filter((p) => p.stockQuantity === 0).length;
-        const lowOnlyCount = summaryRes.lowStock.filter((p) => p.stockQuantity > 0).length;
         setAnalytics({
           range: overrides?.range ?? analyticsRange,
           granularity: overrides?.granularity ?? analyticsGranularity,
@@ -732,7 +731,7 @@ export const AdminDashboard: React.FC = () => {
             shippedOrders: 0,
             deliveredOrders: 0,
             cancelledOrders: 0,
-            lowStockProducts: lowOnlyCount || overviewRes.stats.lowStock,
+            lowStockProducts: overviewRes.stats.lowStock,
             outOfStockProducts: outOfStockCount,
             avgOrderValue: overviewRes.stats.orders ? Math.round(overviewRes.stats.revenue / overviewRes.stats.orders) : 0
           },
@@ -1608,6 +1607,7 @@ export const AdminDashboard: React.FC = () => {
               refundStats={refundSummary?.stats}
               canViewReturns={canAccess('manage_returns')}
               canViewRefunds={canAccess('manage_refunds')}
+              canViewReports={canAccess('view_reports')}
               onNavigateReturns={() => chooseTab('returns')}
               onNavigateRefunds={() => chooseTab('refunds')}
               auditLogs={auditLogs}

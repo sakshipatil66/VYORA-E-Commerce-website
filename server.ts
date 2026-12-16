@@ -7049,7 +7049,9 @@ app.get('/api/admin/inventory', ...authenticate(async (req, res) => {
   const activeSkus = products.filter((item) => item.isActive !== false).length;
   const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
   const lowStockCount = products.filter(
-    (item) => item.stockQuantity > 0 && item.stockQuantity <= (item.lowStockThreshold || defaultLowStockThreshold)
+    (item) =>
+      item.stockQuantity > 0 &&
+      item.stockQuantity <= (Number.isInteger(item.lowStockThreshold) ? Number(item.lowStockThreshold) : defaultLowStockThreshold)
   ).length;
   const outOfStockCount = products.filter((item) => item.stockQuantity === 0).length;
 

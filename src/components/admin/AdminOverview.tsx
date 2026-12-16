@@ -53,6 +53,7 @@ interface AdminOverviewProps {
   refundStats?: AdminRefundSummary['stats'] | null;
   canViewReturns?: boolean;
   canViewRefunds?: boolean;
+  canViewReports?: boolean;
   onNavigateReturns?: () => void;
   onNavigateRefunds?: () => void;
   auditLogs?: AuditLogEntry[];
@@ -171,6 +172,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   refundStats = null,
   canViewReturns = false,
   canViewRefunds = false,
+  canViewReports = true,
   onNavigateReturns,
   onNavigateRefunds,
   auditLogs = [],
@@ -288,15 +290,17 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     },
     {
       label: 'Collected Revenue',
-      value: money(kpis?.collectedRevenue ?? 0),
-      note: `Net ${money(kpis?.netCollectedRevenue ?? 0)} after refunds`,
+      value: canViewReports ? money(kpis?.collectedRevenue ?? 0) : '—',
+      note: canViewReports
+        ? `Net ${money(kpis?.netCollectedRevenue ?? 0)} after refunds`
+        : 'Reports access restricted',
       icon: Wallet,
       tone: 'bg-[#eaf0e9] text-[#4d7450]'
     },
     {
       label: 'Pending Payments',
-      value: money(kpis?.pendingPayments ?? 0),
-      note: 'Pending COD + awaiting payment',
+      value: canViewReports ? money(kpis?.pendingPayments ?? 0) : '—',
+      note: canViewReports ? 'Pending COD + awaiting payment' : 'Reports access restricted',
       icon: Clock,
       tone: 'bg-[#fbf0e1] text-[#a76b30]'
     },
@@ -312,7 +316,9 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     {
       label: 'Pending Orders',
       value: (kpis?.pendingOrders ?? 0).toLocaleString('en-IN'),
-      note: `${kpis?.processingOrders ?? 0} processing · ${kpis?.deliveredOrders ?? 0} delivered`,
+      note: canViewReports
+        ? `${kpis?.processingOrders ?? 0} processing · ${kpis?.deliveredOrders ?? 0} delivered`
+        : 'Active fulfillment queue',
       icon: Clock,
       tone: 'bg-[#f6e9eb] text-[#742D49]',
       onClick: canReviewOrders ? () => onNavigateOrders('placed') : undefined
@@ -353,10 +359,10 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     },
     {
       label: 'Pending Refunds',
-      value: canViewRefunds ? pendingRefundsCount.toLocaleString('en-IN') : money(kpis?.completedRefunds ?? 0),
+      value: canViewRefunds ? pendingRefundsCount.toLocaleString('en-IN') : '—',
       note: canViewRefunds
         ? `${money(refundStats?.totalRefundedAmount ?? kpis?.completedRefunds ?? 0)} settled · ${refundStats?.failedRefunds ?? 0} failed`
-        : 'Completed refunds total',
+        : 'Refunds access restricted',
       icon: Wallet,
       tone: 'bg-[#f5eee0] text-[#987235]',
       onClick: canViewRefunds && onNavigateRefunds ? onNavigateRefunds : undefined
