@@ -264,58 +264,55 @@ export const HeroCarousel: React.FC = () => {
 
         {/* Editorial Foreground Copy */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 w-full">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={slide.id}
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-              transition={{ duration: prefersReducedMotion ? 0.12 : 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-2xl space-y-5"
-            >
-              {/* Unboxed Editorial Kicker */}
-              <div className="flex items-center gap-2.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>{slide.kicker}</span>
-                <span aria-hidden="true" className="text-rose-200/50">
-                  ·
-                </span>
-                <span className="text-rose-100/80">{slide.edition}</span>
-              </div>
+          <motion.div
+            key={slide.id}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.12 : 0.38, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-2xl space-y-5"
+          >
+            {/* Unboxed Editorial Kicker */}
+            <div className="flex items-center gap-2.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>{slide.kicker}</span>
+              <span aria-hidden="true" className="text-rose-200/50">
+                ·
+              </span>
+              <span className="text-rose-100/80">{slide.edition}</span>
+            </div>
 
-              {/* Serif Display Headline */}
-              <h1 className="font-serif text-3xl sm:text-5xl lg:text-[3.5rem] font-bold text-white tracking-tight leading-[1.08] text-balance">
-                {slide.title}
-              </h1>
+            {/* Serif Display Headline */}
+            <h1 className="font-serif text-3xl sm:text-5xl lg:text-[3.5rem] font-bold text-white tracking-tight leading-[1.08] text-balance">
+              {slide.title}
+            </h1>
 
-              {/* Gold Hairline Accent */}
-              <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
+            {/* Gold Hairline Accent */}
+            <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
 
-              {/* Subtitle */}
-              <p className="text-sm sm:text-base text-rose-100/85 leading-relaxed max-w-xl font-light">
-                {slide.subtitle}
-              </p>
+            {/* Subtitle */}
+            <p className="text-sm sm:text-base text-rose-100/85 leading-relaxed max-w-xl font-light">
+              {slide.subtitle}
+            </p>
 
-              {/* Dual Functional CTAs */}
-              <div className="pt-2 flex flex-wrap items-center gap-3.5">
-                <button
-                  type="button"
-                  onClick={() => handleCta(slide.category)}
-                  className="py-3.5 px-7 text-xs sm:text-sm font-semibold text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full transition-all duration-300 shadow-lg flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
-                >
-                  <span>{slide.ctaText}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCta(slide.secondaryCategory)}
-                  className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 rounded-full transition-all duration-300 cursor-pointer"
-                >
-                  {slide.secondaryCta}
-                </button>
-              </div>
-            </motion.div>
-          </AnimatePresence>
+            {/* Dual Functional CTAs */}
+            <div className="pt-2 flex flex-wrap items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => handleCta(slide.category)}
+                className="py-3.5 px-7 text-xs sm:text-sm font-semibold text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full transition-all duration-300 shadow-lg flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
+              >
+                <span>{slide.ctaText}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCta(slide.secondaryCategory)}
+                className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 rounded-full transition-all duration-300 cursor-pointer"
+              >
+                {slide.secondaryCta}
+              </button>
+            </div>
+          </motion.div>
 
           {/* Bottom Interactive Slide Progress Indicators */}
           <div className="mt-12 sm:mt-14 flex flex-wrap items-center justify-between gap-4">

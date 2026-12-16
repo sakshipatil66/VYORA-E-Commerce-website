@@ -12,6 +12,7 @@ import {
   Award,
   ChevronRight,
   Plus,
+  Minus,
   HelpCircle,
   MapPin
 } from 'lucide-react';
@@ -100,23 +101,8 @@ export const ProductDetailPage: React.FC = () => {
     }
   };
 
-  // Reviews state
-  const [reviewsList, setReviewsList] = useState<Review[]>(
-    product?.reviews || [
-      {
-        id: 'r-seed-01',
-        userName: 'Ananya Kulkarni',
-        userCity: 'Pune, Maharashtra, India',
-        rating: 5,
-        date: '12 Oct 2026',
-        title: 'Remarkable authenticity & Pune priority delivery',
-        comment:
-          'Arrived in Pune, Maharashtra, India the very next afternoon in a protective box with authenticity certification. Exceptional craftsmanship.',
-        verifiedPurchase: true,
-        helpfulCount: 24
-      }
-    ]
-  );
+  // Reviews state (never fabricated; loaded strictly from catalog data & database API)
+  const [reviewsList, setReviewsList] = useState<Review[]>(product?.reviews || []);
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
   const [newReviewAuthor, setNewReviewAuthor] = useState(currentUser?.name || '');
   const [newReviewCity, setNewReviewCity] = useState('Pune, Maharashtra, India');
@@ -141,24 +127,7 @@ export const ProductDetailPage: React.FC = () => {
         const dbReviews = res.reviews || [];
         const dbIds = new Set(dbReviews.map((item) => item.id));
         const merged = [...dbReviews, ...baseReviews.filter((item) => !dbIds.has(item.id))];
-        setReviewsList(
-          merged.length > 0
-            ? merged
-            : [
-                {
-                  id: 'r-seed-01',
-                  userName: 'Ananya Kulkarni',
-                  userCity: 'Pune, Maharashtra, India',
-                  rating: 5,
-                  date: '12 Oct 2026',
-                  title: 'Remarkable authenticity & Pune priority delivery',
-                  comment:
-                    'Arrived in Pune, Maharashtra, India the very next afternoon in a protective box with authenticity certification. Exceptional craftsmanship.',
-                  verifiedPurchase: true,
-                  helpfulCount: 24
-                }
-              ]
-        );
+        setReviewsList(merged);
         setReviewsLoadError(null);
       })
       .catch((cause: Error) => {
@@ -198,6 +167,14 @@ export const ProductDetailPage: React.FC = () => {
 
   const isWishlisted = isInWishlist(product.id);
   const isCompared = isInCompare(product.id);
+  const maxAvailableQty = Math.max(0, product.stockQuantity || 0);
+  const isOutOfStock = product.isActive === false || !product.inStock || maxAvailableQty <= 0;
+
+  const rawGallery =
+    selectedColor && product.colorGalleries?.[selectedColor]?.length
+      ? product.colorGalleries[selectedColor]
+      : [product.primaryImage, ...(product.images || [])];
+  const dedupedGalleryImages = Array.from(new Set(rawGallery.filter(Boolean)));
 
   const handleLocationCheck = (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,17 +201,21 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
-    addToCart(product, quantity, selectedSize, selectedColor);
+    if (isOutOfStock) return;
+    const safeQty = Math.min(Math.max(1, quantity), maxAvailableQty || 1);
+    addToCart(product, safeQty, selectedSize, selectedColor);
   };
 
   const handleBuyNow = () => {
+    if (isOutOfStock) return;
     if (!currentUser) {
       setAuthReturnPage('checkout');
       setIsAuthModalOpen(true);
       addToast('Sign in to add items and proceed to checkout', 'info');
       return;
     }
-    addToCart(product, quantity, selectedSize, selectedColor);
+    const safeQty = Math.min(Math.max(1, quantity), maxAvailableQty || 1);
+    addToCart(product, safeQty, selectedSize, selectedColor);
     setActivePage('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -344,7 +325,7 @@ export const ProductDetailPage: React.FC = () => {
   const catShortLabel = resolveCategoryMeta(product.category, categories).shortLabel;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 md:pb-8">
       {/* Breadcrumb Navigation */}
       <nav className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
@@ -371,11 +352,7 @@ export const ProductDetailPage: React.FC = () => {
             category={product.category}
             badge={product.badge}
             selectedColor={selectedColor}
-            galleryImages={
-              (selectedColor && product.colorGalleries?.[selectedColor]?.length
-                ? product.colorGalleries[selectedColor]
-                : product.images) || [product.primaryImage]
-            }
+            galleryImages={dedupedGalleryImages}
             activeImage={activeImage || getVariantProductImage(product, selectedColor)}
             onSelectImage={(img) => setActiveImage(img)}
             model3dUrl={product.model3dUrl}
@@ -434,13 +411,16 @@ export const ProductDetailPage: React.FC = () => {
             <p className="text-xs text-neutral-500">{product.tagline}</p>
 
             {/* Rating Stars & Count */}
-            <div className="flex items-center gap-2 pt-1 font-mono text-xs">
+            <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
               <div className="flex items-center gap-1 bg-[#F5EFEA] px-2.5 py-1 rounded text-neutral-800 font-semibold">
                 <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                 <span>{product.rating}</span>
               </div>
               <span className="text-neutral-500">
-                {product.reviewCount} Verified Ratings & {reviewsList.length} Patron Reviews
+                {product.reviewCount} Verified {product.reviewCount === 1 ? 'Rating' : 'Ratings'}
+                {reviewsList.length > 0
+                  ? ` · ${reviewsList.length} Written ${reviewsList.length === 1 ? 'Review' : 'Reviews'}`
+                  : ''}
               </span>
             </div>
           </div>
@@ -519,30 +499,77 @@ export const ProductDetailPage: React.FC = () => {
                   </button>
                 ))}
               </div>
-              {product.stockQuantity < 15 && (
-                <p className="text-[11px] text-amber-700 font-medium">
-                  Only {product.stockQuantity} handcrafted units remaining in this allocation
-                </p>
-              )}
             </div>
           )}
+
+          {/* Live Stock & Quantity Selection */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="text-xs">
+              {isOutOfStock ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded">
+                  Currently Out of Stock
+                </span>
+              ) : product.stockQuantity < 15 ? (
+                <span className="text-[11px] text-amber-700 font-medium">
+                  Only {product.stockQuantity} handcrafted units remaining in this allocation
+                </span>
+              ) : (
+                <span className="text-[11px] text-emerald-700 font-medium">
+                  In Stock · Ready for Insured Dispatch
+                </span>
+              )}
+            </div>
+
+            {!isOutOfStock && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-neutral-700">Qty:</span>
+                <div className="inline-flex items-center border border-[#EBE4DD] rounded-md bg-white">
+                  <button
+                    type="button"
+                    aria-label="Decrease quantity"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="w-8 text-center text-xs font-mono font-bold text-neutral-900">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase quantity"
+                    onClick={() =>
+                      setQuantity((q) => Math.min(Math.max(1, maxAvailableQty), q + 1))
+                    }
+                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Primary Action Buttons: Add to Bag + Buy Now */}
           <div className="space-y-2.5 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
+                type="button"
+                disabled={isOutOfStock}
                 onClick={handleAddToCart}
-                className="py-3.5 px-4 text-xs sm:text-sm font-semibold text-neutral-900 bg-white hover:bg-[#F3ECE7] border-2 border-[#5B112B] rounded-md transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
+                className="py-3.5 px-4 text-xs sm:text-sm font-semibold text-neutral-900 bg-white hover:bg-[#F3ECE7] border-2 border-[#5B112B] rounded-md transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ShoppingBag className="w-4 h-4 text-[#5B112B]" />
-                <span>Add to Bag</span>
+                <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
               </button>
               <button
+                type="button"
+                disabled={isOutOfStock}
                 onClick={handleBuyNow}
-                className="py-3.5 px-4 text-xs sm:text-sm font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="py-3.5 px-4 text-xs sm:text-sm font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>Express Buy Now</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{isOutOfStock ? 'Unavailable' : 'Express Buy Now'}</span>
+                {!isOutOfStock && <ArrowRight className="w-4 h-4" />}
               </button>
             </div>
           </div>
@@ -949,6 +976,16 @@ export const ProductDetailPage: React.FC = () => {
                 </button>
               </div>
             )}
+            {reviewsList.length === 0 && !reviewsLoadError && (
+              <div className="p-6 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] text-center space-y-1.5">
+                <p className="font-serif text-sm font-bold text-[#4A0E17]">
+                  No written patron reviews yet for this creation
+                </p>
+                <p className="text-xs text-neutral-500">
+                  Be the first verified collector to share your experience using “Write a Review” above.
+                </p>
+              </div>
+            )}
             {reviewsList.map((rev) => (
               <div
                 key={rev.id}
@@ -1025,6 +1062,46 @@ export const ProductDetailPage: React.FC = () => {
             />
           </div>
         )}
+      </div>
+
+      {/* Compact Sticky Mobile Purchase Bar */}
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5D9CE] px-3 py-2.5 shadow-[0_-6px_24px_rgba(34,5,11,0.08)]">
+        <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+              <span className="text-base font-bold text-[#4A0E17]">
+                ₹{product.discountPrice.toLocaleString('en-IN')}
+              </span>
+              {product.originalPrice > product.discountPrice && (
+                <span className="text-[11px] text-neutral-400 line-through">
+                  ₹{product.originalPrice.toLocaleString('en-IN')}
+                </span>
+              )}
+            </div>
+            <p className="text-[10px] text-neutral-500 truncate">
+              {selectedColor || product.brand}
+              {selectedSize ? ` · Size ${selectedSize}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={handleAddToCart}
+              className="px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-white border border-[#5B112B] rounded-md cursor-pointer disabled:opacity-50"
+            >
+              {isOutOfStock ? 'Sold Out' : 'Add to Bag'}
+            </button>
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={handleBuyNow}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#5B112B] rounded-md cursor-pointer disabled:opacity-50"
+            >
+              Buy Now
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

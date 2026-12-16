@@ -4,7 +4,7 @@ import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 
 export const WishlistPage: React.FC = () => {
-  const { wishlist, products, setActivePage, setSelectedCategory } = useStore();
+  const { wishlist, products, openCategoryPage } = useStore();
 
   const wishlistedProducts = products.filter((p) => wishlist.includes(p.id));
 
@@ -12,7 +12,7 @@ export const WishlistPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       
       {/* Header */}
-      <div className="mb-8 border-b border-[#EBE4DD] pb-4 flex items-end justify-between">
+      <div className="mb-8 border-b border-[#EBE4DD] pb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
             Curated Vault
@@ -23,10 +23,7 @@ export const WishlistPage: React.FC = () => {
         </div>
         {wishlistedProducts.length > 0 && (
           <button
-            onClick={() => {
-              setSelectedCategory('all');
-              setActivePage('shop');
-            }}
+            onClick={() => openCategoryPage('all', null)}
             className="text-xs font-semibold text-[#5B112B] hover:underline cursor-pointer"
           >
             Discover More Treasures
@@ -45,10 +42,7 @@ export const WishlistPage: React.FC = () => {
             Save your favorite handcrafted sarees, polki jewels, and home accents to review them anytime.
           </p>
           <button
-            onClick={() => {
-              setSelectedCategory('all');
-              setActivePage('shop');
-            }}
+            onClick={() => openCategoryPage('all', null)}
             className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors cursor-pointer"
           >
             Explore Masterpiece Catalog

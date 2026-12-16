@@ -5,7 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 
 export const FlashSaleSection: React.FC = () => {
-  const { products, setActivePage, setSelectedCategory } = useStore();
+  const { products, setActivePage, setSelectedCategory, openCategoryPage } = useStore();
 
   const [timeLeft, setTimeLeft] = useState({
     hours: 4,
@@ -96,9 +96,18 @@ export const FlashSaleSection: React.FC = () => {
           ))}
         </div>
 
-        {/* View All Offers CTA */}
-        <div className="mt-10 text-center">
+        {/* View All Deals & Offers CTAs */}
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
           <button
+            type="button"
+            onClick={() => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })}
+            className="inline-flex items-center gap-2 py-3 px-7 text-xs sm:text-sm font-semibold text-white bg-[#4A0E17] hover:bg-[#380811] rounded-full shadow-sm transition-all duration-300 cursor-pointer"
+          >
+            <span>Shop All Vault Deals (30%+ Off)</span>
+            <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setSelectedCategory('all');
               setActivePage('offers');

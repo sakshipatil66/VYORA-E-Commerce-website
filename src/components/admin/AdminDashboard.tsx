@@ -80,6 +80,7 @@ const AdminReturns = lazy(() => import('./AdminReturns').then(m => ({ default: m
 const AdminShipping = lazy(() => import('./AdminShipping').then(m => ({ default: m.AdminShipping })));
 const AdminStoryBuilder = lazy(() => import('./AdminStoryBuilder').then(m => ({ default: m.AdminStoryBuilder })));
 const AdminMediaLibrary = lazy(() => import('./AdminMediaLibrary').then(m => ({ default: m.AdminMediaLibrary })));
+const MediaPickerModal = lazy(() => import('./AdminMediaLibrary').then(m => ({ default: m.MediaPickerModal })));
 const AdminCmsContent = lazy(() => import('./AdminCmsContent').then(m => ({ default: m.AdminCmsContent })));
 const AdminReports = lazy(() => import('./AdminReports').then(m => ({ default: m.AdminReports })));
 const AdminOperations = lazy(() => import('./AdminOperations').then(m => ({ default: m.AdminOperations })));
@@ -153,7 +154,12 @@ const emptyProduct = (categoryId: string): ProductDraft => ({
   highlights: [],
   featured: false,
   isBestseller: false,
-  isNewArrival: false
+  isNewArrival: false,
+  isTrending: false,
+  isFlashSale: false,
+  artisanOrigin: '',
+  fabricDetails: '',
+  model3dUrl: ''
 });
 
 const tabItems: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[] = [
@@ -197,12 +203,14 @@ const ProductEditor: React.FC<{
   initial: ProductDraft;
   categories: StoreCategory[];
   saving: boolean;
+  canManageMedia?: boolean;
   onSave: (product: ProductDraft) => Promise<void>;
   onClose: () => void;
-}> = ({ initial, categories, saving, onSave, onClose }) => {
+}> = ({ initial, categories, saving, canManageMedia = false, onSave, onClose }) => {
   const [draft, setDraft] = useState<ProductDraft>(initial);
   const [imageError, setImageError] = useState('');
   const [formError, setFormError] = useState('');
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
   const change = <K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -268,7 +276,12 @@ const ProductEditor: React.FC<{
       setFormError('Low-stock alert threshold must be a whole number between 0 and 10,000.');
       return;
     }
-    const images = draft.images.filter(Boolean);
+    const cleanModelUrl = (draft.model3dUrl || '').trim();
+    if (cleanModelUrl && !/^(https?:\/\/|\/).+\.gl(?:b|tf)(?:[?#].*)?$/i.test(cleanModelUrl)) {
+      setFormError('3D model URL must point to a valid .glb or .gltf asset path.');
+      return;
+    }
+    const images = Array.from(new Set(draft.images.map((item) => item.trim()).filter(Boolean)));
     const product: ProductDraft = {
       ...draft,
       sku: normalizedSku || createDraftSku(draft.category),
@@ -278,8 +291,11 @@ const ProductEditor: React.FC<{
       brand: draft.brand.trim(),
       description: draft.description.trim(),
       tagline: draft.tagline.trim(),
+      artisanOrigin: (draft.artisanOrigin || '').trim() || undefined,
+      fabricDetails: (draft.fabricDetails || '').trim() || undefined,
+      model3dUrl: cleanModelUrl || undefined,
       images,
-      primaryImage: draft.primaryImage || images[0] || '',
+      primaryImage: (draft.primaryImage && images.includes(draft.primaryImage)) ? draft.primaryImage : (images[0] || ''),
       inStock: draft.stockQuantity > 0,
       discountPercent: draft.originalPrice
         ? Math.max(0, Math.round((1 - draft.discountPrice / draft.originalPrice) * 100))
@@ -423,23 +439,47 @@ const ProductEditor: React.FC<{
           <div className="sm:col-span-2 rounded-xl border border-dashed border-[#d6c6b8] bg-[#F6F1EC] p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-semibold text-[#45312c]">Product gallery &amp; image uploads</p>
-                <p className="mt-1 text-xs text-[#887970]">Choose primary &amp; hover swap image, or upload JPG, PNG, WebP, or GIF (350 KB max)</p>
+                <p className="text-sm font-semibold text-[#45312c]">Product gallery &amp; 360° angle sequence</p>
+                <p className="mt-1 text-xs text-[#887970]">Choose primary, hover swap, reorder angle sequence, or pick from the media library (350 KB max upload).</p>
               </div>
-              <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[#d8c6b8] px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-white">
-                Choose image
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleUpload} />
-              </label>
+              <div className="flex flex-wrap gap-2">
+                {canManageMedia && (
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerOpen(true)}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#d8c6b8] bg-white px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-[#faf4ef]"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    Choose from library
+                  </button>
+                )}
+                <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[#d8c6b8] px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-white">
+                  Upload file
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleUpload} />
+                </label>
+              </div>
             </div>
             {draft.images.length > 0 && (
               <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {draft.images.map((img, idx) => {
                   const isPrimary = (draft.primaryImage || draft.images[0]) === img;
                   const isHover = (draft.secondaryImage || draft.images[1]) === img && !isPrimary;
+                  const moveImage = (delta: -1 | 1) => {
+                    const targetIdx = idx + delta;
+                    if (targetIdx < 0 || targetIdx >= draft.images.length) return;
+                    setDraft((current) => {
+                      const next = [...current.images];
+                      [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+                      return { ...current, images: next };
+                    });
+                  };
                   return (
                     <div key={`${img.slice(0, 32)}-${idx}`} className={`rounded-xl border bg-white p-2 ${isPrimary ? 'border-[#5B112B] ring-1 ring-[#5B112B]/20' : 'border-[#E8DDD5]'}`}>
                       <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-[#f5efea]">
                         <img src={img} alt={`Product media ${idx + 1}`} className="h-full w-full object-cover" />
+                        <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-semibold text-white">
+                          #{idx + 1}
+                        </span>
                         {isPrimary && (
                           <span className="absolute left-1.5 top-1.5 rounded-full bg-[#5B112B] px-2 py-0.5 text-[9px] font-bold text-white">
                             Primary
@@ -452,13 +492,33 @@ const ProductEditor: React.FC<{
                         )}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveImage(-1)}
+                            aria-label={`Move image ${idx + 1} earlier`}
+                            className="rounded border border-[#E8DDD5] p-1 text-[#5B112B] hover:bg-[#f6efe9] disabled:opacity-35"
+                          >
+                            <ChevronLeft className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === draft.images.length - 1}
+                            onClick={() => moveImage(1)}
+                            aria-label={`Move image ${idx + 1} later`}
+                            className="rounded border border-[#E8DDD5] p-1 text-[#5B112B] hover:bg-[#f6efe9] disabled:opacity-35"
+                          >
+                            <ChevronRight className="h-3 w-3" />
+                          </button>
+                        </div>
                         {!isPrimary && (
                           <button
                             type="button"
                             onClick={() => change('primaryImage', img)}
                             className="font-semibold text-[#5B112B] hover:underline"
                           >
-                            Set primary
+                            Primary
                           </button>
                         )}
                         {!isPrimary && !isHover && draft.images.length > 1 && (
@@ -467,7 +527,7 @@ const ProductEditor: React.FC<{
                             onClick={() => change('secondaryImage', img)}
                             className="font-semibold text-[#8d6a35] hover:underline"
                           >
-                            Set hover
+                            Hover
                           </button>
                         )}
                         <button
@@ -495,6 +555,15 @@ const ProductEditor: React.FC<{
             )}
             {imageError && <p className="mt-2 text-xs text-rose-700">{imageError}</p>}
           </div>
+          <label className={labelClass}>Artisan origin / provenance
+            <input maxLength={160} placeholder="Varanasi, Jaipur, Kannauj…" className={fieldClass} value={draft.artisanOrigin || ''} onChange={(event) => change('artisanOrigin', event.target.value)} />
+          </label>
+          <label className={labelClass}>Material / craft specification
+            <input maxLength={200} placeholder="100% Pure Katan Silk, 22K Gold Plated…" className={fieldClass} value={draft.fabricDetails || ''} onChange={(event) => change('fabricDetails', event.target.value)} />
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>Verified 3D model URL (.glb / .gltf · optional)
+            <input type="text" maxLength={500} placeholder="https://…/creation.glb (shows interactive 3D only when valid)" className={fieldClass} value={draft.model3dUrl || ''} onChange={(event) => change('model3dUrl', event.target.value)} />
+          </label>
           <label className={`${labelClass} sm:col-span-2`}>Product highlights (one per line)
             <textarea rows={3} className={fieldClass} value={draft.highlights.join('\n')} onChange={(event) => change('highlights', event.target.value.split('\n'))} />
           </label>
@@ -511,7 +580,9 @@ const ProductEditor: React.FC<{
             {([
               ['featured', 'Feature on storefront'],
               ['isBestseller', 'Bestseller'],
-              ['isNewArrival', 'New arrival']
+              ['isNewArrival', 'New arrival'],
+              ['isTrending', 'Trending collection'],
+              ['isFlashSale', 'Festive / Flash edit']
             ] as const).map(([key, label]) => (
               <label key={key} className="inline-flex items-center gap-2 text-xs text-[#594842]">
                 <input type="checkbox" checked={Boolean(draft[key])} onChange={(event) => change(key, event.target.checked)} className="accent-[#742D49]" />
@@ -529,6 +600,25 @@ const ProductEditor: React.FC<{
           </button>
         </div>
       </form>
+      {canManageMedia && (
+        <Suspense fallback={null}>
+          <MediaPickerModal
+            open={mediaPickerOpen}
+            onClose={() => setMediaPickerOpen(false)}
+            onSelect={(asset) => {
+              setDraft((current) => {
+                const images = Array.from(new Set([...current.images, asset.url]));
+                return {
+                  ...current,
+                  images,
+                  primaryImage: current.primaryImage || asset.url
+                };
+              });
+              setMediaPickerOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
     </Modal>
   );
 };
@@ -673,6 +763,7 @@ export const AdminDashboard: React.FC = () => {
   const [categoryDraft, setCategoryDraft] = useState<StoreCategory | null>(null);
   const [editingCategoryId, setEditingCategoryId] = useState('');
   const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryMediaPickerOpen, setCategoryMediaPickerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { type: 'product'; product: Product }
     | { type: 'category'; category: StoreCategory }
@@ -1797,13 +1888,14 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {productModal && <ProductEditor key={editingProductId || 'new-product'} initial={productModal} categories={categories}
+        canManageMedia={canAccess('manage_media')}
         saving={savingProduct} onSave={saveProduct} onClose={() => { setProductModal(null); setEditingProductId(null); }} />}
       {categoryDraft && (
-        <Modal onClose={() => setCategoryDraft(null)}>
+        <Modal onClose={() => { setCategoryDraft(null); setCategoryMediaPickerOpen(false); }}>
           <form onSubmit={(event) => void saveCategoryForm(event)} className="space-y-4">
             <div className="flex items-start justify-between">
               <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#C5A46D]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#32101E]">{editingCategoryId ? 'Edit category' : 'New category'}</h2></div>
-              <button type="button" aria-label="Close dialog" onClick={() => setCategoryDraft(null)} className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X className="h-4 w-4" /></button>
+              <button type="button" aria-label="Close dialog" onClick={() => { setCategoryDraft(null); setCategoryMediaPickerOpen(false); }} className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X className="h-4 w-4" /></button>
             </div>
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Category name *
               <input autoFocus required minLength={2} maxLength={100} value={categoryDraft.label} onChange={(event) => setCategoryDraft({ ...categoryDraft, label: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
@@ -1812,14 +1904,45 @@ export const AdminDashboard: React.FC = () => {
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Description
               <textarea rows={3} maxLength={1000} value={categoryDraft.description} onChange={(event) => setCategoryDraft({ ...categoryDraft, description: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </label>
-            <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Category image URL
-              <input type="url" maxLength={2000} value={categoryDraft.image} onChange={(event) => setCategoryDraft({ ...categoryDraft, image: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
-            </label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="category-image-url-input" className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Category image URL</label>
+                {canAccess('manage_media') && (
+                  <button
+                    type="button"
+                    onClick={() => setCategoryMediaPickerOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#E8DDD5] bg-[#fffdfa] px-3 py-1 text-[10px] font-semibold text-[#5B112B] hover:bg-[#f7f1ec]"
+                  >
+                    <ImagePlus className="h-3 w-3" />
+                    Choose from library
+                  </button>
+                )}
+              </div>
+              {categoryDraft.image && (
+                <div className="flex items-center gap-3 rounded-xl border border-[#E8DDD5] bg-[#F6F1EC] p-2">
+                  <img src={categoryDraft.image} alt={categoryDraft.label || 'Category preview'} className="h-14 w-20 rounded-lg object-cover bg-white" />
+                  <span className="min-w-0 flex-1 truncate text-[11px] text-[#6d5b54]">{categoryDraft.image}</span>
+                </div>
+              )}
+              <input id="category-image-url-input" type="url" maxLength={2000} value={categoryDraft.image} onChange={(event) => setCategoryDraft({ ...categoryDraft, image: event.target.value })} className="w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
+            </div>
             <div className="flex justify-end gap-2 border-t border-[#E8DDD5] pt-4">
-              <button type="button" onClick={() => setCategoryDraft(null)} className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]">Cancel</button>
+              <button type="button" onClick={() => { setCategoryDraft(null); setCategoryMediaPickerOpen(false); }} className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]">Cancel</button>
               <button disabled={savingCategory} type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{savingCategory ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}Save category</button>
             </div>
           </form>
+          {canAccess('manage_media') && (
+            <Suspense fallback={null}>
+              <MediaPickerModal
+                open={categoryMediaPickerOpen}
+                onClose={() => setCategoryMediaPickerOpen(false)}
+                onSelect={(asset) => {
+                  setCategoryDraft((current) => current ? { ...current, image: asset.url } : current);
+                  setCategoryMediaPickerOpen(false);
+                }}
+              />
+            </Suspense>
+          )}
         </Modal>
       )}
       <AdminConfirmModal

@@ -88,6 +88,38 @@ interface Toast {
   type?: 'success' | 'info' | 'warning';
 }
 
+export type ShopSortOption =
+  | 'popular'
+  | 'newest'
+  | 'price-asc'
+  | 'price-desc'
+  | 'featured'
+  | 'rating-desc'
+  | 'discount-desc';
+
+export type ShopCollectionPreset =
+  | 'all'
+  | 'bestsellers'
+  | 'new'
+  | 'featured'
+  | 'trending'
+  | 'deals';
+
+export type ShopPricePreset =
+  | 'all'
+  | 'under2k'
+  | '2k-5k'
+  | '5k-15k'
+  | 'above15k';
+
+export interface ShopNavigationPreset {
+  sortBy?: ShopSortOption;
+  collectionFilter?: ShopCollectionPreset;
+  priceRange?: ShopPricePreset;
+  minDiscount?: number;
+  signal?: number;
+}
+
 interface StoreContextType {
   products: Product[];
   categories: StoreCategory[];
@@ -129,7 +161,13 @@ interface StoreContextType {
   setSelectedCategory: (cat: CategoryId) => void;
   selectedSubCategory: string | null;
   setSelectedSubCategory: (sub: string | null) => void;
-  openCategoryPage: (cat: CategoryId, subCategory?: string | null) => void;
+  shopPreset: ShopNavigationPreset | null;
+  clearShopPreset: () => void;
+  openCategoryPage: (
+    cat: CategoryId,
+    subCategory?: string | null,
+    preset?: Omit<ShopNavigationPreset, 'signal'>
+  ) => void;
   isSearchModalOpen: boolean;
   setIsSearchModalOpen: (open: boolean) => void;
 
@@ -283,6 +321,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
+  const [shopPreset, setShopPreset] = useState<ShopNavigationPreset | null>(null);
 
   // Delivery Location (Default: Pune, Maharashtra, India)
   const [selectedLocation, setSelectedLocationState] = useState<DeliveryLocation>(() => {
@@ -580,9 +619,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openCategoryPage = (cat: CategoryId, subCategory: string | null = null) => {
+  const clearShopPreset = () => setShopPreset(null);
+
+  const openCategoryPage = (
+    cat: CategoryId,
+    subCategory: string | null = null,
+    preset?: Omit<ShopNavigationPreset, 'signal'>
+  ) => {
     setSelectedCategory(cat);
     setSelectedSubCategory(subCategory);
+    setShopPreset(preset ? { ...preset, signal: Date.now() } : null);
     setIsSearchModalOpen(false);
     setActivePage('shop');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1215,6 +1261,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSelectedCategory,
         selectedSubCategory,
         setSelectedSubCategory,
+        shopPreset,
+        clearShopPreset,
         openCategoryPage,
         isSearchModalOpen,
         setIsSearchModalOpen,

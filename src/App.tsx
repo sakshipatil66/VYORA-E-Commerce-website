@@ -51,12 +51,11 @@ const RoyalEntranceOverlay = lazy(() =>
 
 
 
-import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight } from 'lucide-react';
-import { CategoryId, Product } from './types';
+import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight, Eye, Layers } from 'lucide-react';
+import { CategoryId, Product, StoreCategory } from './types';
 import { resolveCategoryMeta } from './data/categories';
 import { formatEstimatedDate, formatLocationLabel } from './data/locations';
 import { rankCatalogRecommendations } from './lib/catalogIntelligence';
-import { StoreCategory } from './types';
 
 const ShopPage = lazy(() => import('./components/shop/ShopPage').then((module) => ({ default: module.ShopPage })));
 const SearchResultsPage = lazy(() => import('./components/shop/SearchResultsPage').then((module) => ({ default: module.SearchResultsPage })));
@@ -253,6 +252,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
     requestLocationPicker
   } = useStore();
   const [activeTab, setActiveTab] = useState<TrendingTabId>('all');
+  const [activePavilionId, setActivePavilionId] = useState<CategoryId>('fashion');
+  const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(false);
 
   // 1. Trending Products (Multi-slide carousel)
   const trendingShowcase = useMemo(() => {
@@ -298,9 +299,17 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
   const recommendedProductsShowcase = recommendations.products;
 
   const recentProducts = products.filter((p) => recentlyViewedIds.includes(p.id)).slice(0, 8);
+  const resolvedPavilionCategory =
+    categories.find((cat) => cat.id === activePavilionId) || categories[0];
+  const activePavilionIndex = resolvedPavilionCategory
+    ? Math.max(0, categories.findIndex((cat) => cat.id === resolvedPavilionCategory.id))
+    : 0;
 
-  const navigateToCategory = (cat: CategoryId) => {
-    openCategoryPage(cat, null);
+  const navigateToCategory = (
+    cat: CategoryId,
+    preset?: Parameters<typeof openCategoryPage>[2]
+  ) => {
+    openCategoryPage(cat, null, preset);
   };
 
   const currentTabConfig = TRENDING_TABS.find((t) => t.id === activeTab) || TRENDING_TABS[0];
@@ -376,7 +385,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
           stackedHeader
           subtitle="Smoothly slide across multi-category creations trending right now — hover any card to view its secondary angle."
           products={trendingShowcase}
-          onViewAll={() => navigateToCategory(currentTabConfig.targetCat)}
+          onViewAll={() => navigateToCategory(currentTabConfig.targetCat, { sortBy: 'popular', collectionFilter: 'trending' })}
           viewAllLabel={
             activeTab === 'all' ? 'View All Trending' : `View All ${currentTabConfig.label}`
           }
@@ -420,7 +429,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
           title="Best Sellers"
           subtitle="Our highest-rated sarees, Polki chokers, Kumkumadi elixirs, teak speakers, and handcrafted juttis."
           products={bestSellersShowcase}
-          onViewAll={() => navigateToCategory('all')}
+          onViewAll={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
           viewAllLabel="View All Best Sellers"
           bgVariant="card"
         />
@@ -439,7 +448,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
           title="Featured Products"
           subtitle="Handpicked flagship creations showcasing authentic craftsmanship across fashion, jewellery, tech, and home."
           products={featuredProductsShowcase}
-          onViewAll={() => navigateToCategory('all')}
+          onViewAll={() => navigateToCategory('all', { sortBy: 'featured', collectionFilter: 'featured' })}
           viewAllLabel="View All Featured"
           bgVariant="ivory"
         />
@@ -448,8 +457,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
       {/* 9. Curator's Seasonal Vault (Limited Drops) */}
       <FlashSaleSection />
 
-      {/* 10. Shop Every Category — Dedicated Multi-Slide Carousels for All 12 Categories */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-8 border-t border-[#EAE0D6]">
+      {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-6 border-t border-[#EAE0D6]">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
@@ -460,30 +469,89 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
               Explore Every Category Slide-by-Slide
             </h2>
             <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
-              Every department below features multiple horizontal product slides strictly belonging to that category, complete with navigation arrows, pagination dots, and a direct View All page.
+              Switch effortlessly between all {categories.length} artisan departments below — or expand every pavilion at once — with strictly scoped product slides and instant filtering.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => navigateToCategory('all')}
-            className="inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors self-start md:self-auto cursor-pointer"
-          >
-            <span>Open Complete {products.length}-Item Catalog</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={() => setExpandAllPavilions((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 py-2.5 px-4 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5 text-[#7A1438]" />
+              <span>{expandAllPavilions ? 'Single Pavilion Focus' : `Expand All ${categories.length} Pavilions`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToCategory('all')}
+              className="inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <span>Open Complete {products.length}-Item Catalog</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+            </button>
+          </div>
         </div>
 
+        {/* Interactive Pavilion Selector Tabs */}
+        {!expandAllPavilions && (
+          <div
+            role="tablist"
+            aria-label="Select marketplace pavilion"
+            className="flex items-center gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {categories.map((cat) => {
+              const meta = resolveCategoryMeta(cat.id, categories);
+              const count = products.filter((p) => p.category === cat.id).length;
+              const isSelected = resolvedPavilionCategory?.id === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActivePavilionId(cat.id)}
+                  className={`inline-flex items-center gap-2 py-2 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
+                    isSelected
+                      ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] shadow-sm'
+                      : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
+                  }`}
+                >
+                  <span>{meta.shortLabel}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
+                      isSelected ? 'bg-[#D4AF37] text-[#2D070F]' : 'bg-[#F3ECE5] text-[#6B584E]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="space-y-8">
-          {categories.map((cat, idx) => (
-            <CategoryProductSlidesBlock
-              key={cat.id}
-              categoryId={cat.id}
-              products={products}
-              categories={categories}
-              index={idx}
-              onViewAll={navigateToCategory}
-            />
-          ))}
+          {expandAllPavilions
+            ? categories.map((cat, idx) => (
+                <CategoryProductSlidesBlock
+                  key={cat.id}
+                  categoryId={cat.id}
+                  products={products}
+                  categories={categories}
+                  index={idx}
+                  onViewAll={(catId) => navigateToCategory(catId)}
+                />
+              ))
+            : resolvedPavilionCategory && (
+                <CategoryProductSlidesBlock
+                  key={resolvedPavilionCategory.id}
+                  categoryId={resolvedPavilionCategory.id}
+                  products={products}
+                  categories={categories}
+                  index={activePavilionIndex}
+                  onViewAll={(catId) => navigateToCategory(catId)}
+                />
+              )}
         </div>
       </section>
 
@@ -551,7 +619,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
           title="New Arrivals"
           subtitle="Newly inducted handloom drapes, silver filigree, smart wearables, and artisan home accents."
           products={newArrivalsShowcase}
-          onViewAll={() => navigateToCategory('all')}
+          onViewAll={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
           viewAllLabel="View All New Arrivals"
           bgVariant="card"
         />
@@ -567,7 +635,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
           title="Recommended Products"
           subtitle={recommendations.personalized ? "Ranked from your recent browsing, wishlist and purchase categories." : "A considered selection from current catalogue ratings, reviews and featured status."}
           products={recommendedProductsShowcase}
-          onViewAll={() => navigateToCategory('all')}
+          onViewAll={() => navigateToCategory('all', { sortBy: 'rating-desc' })}
           viewAllLabel="Explore All Recommendations"
           bgVariant="ivory"
         />
@@ -579,9 +647,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
       {/* 16. Verified Multi-Category Patron Testimonials */}
       <CustomerReviews />
 
-      {/* 17. Recently Viewed Creations Carousel */}
-      {recentProducts.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-[#EAE0D6]">
+      {/* 17. Recently Viewed Creations Carousel / Starter Trail */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-[#EAE0D6]">
+        {recentProducts.length > 0 ? (
           <ProductCarousel
             eyebrow="Your Personal Trail"
             title="Recently Viewed Creations"
@@ -590,8 +658,43 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
             viewAllLabel="Continue Exploring"
             compactHeader
           />
-        </section>
-      )}
+        ) : (
+          <div className="rounded-2xl border border-[#E5D7C9] bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 max-w-xl">
+              <div className="w-10 h-10 rounded-full bg-[#4A0E17]/10 text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
+                <Eye className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                  Your Personal Trail
+                </p>
+                <h2 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900 mt-0.5">
+                  Recently Viewed Creations
+                </h2>
+                <p className="text-xs sm:text-sm text-neutral-600 mt-1">
+                  Open any creation card to build your private shortlist here across sessions.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
+                className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Explore New Arrivals
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
+                className="py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Browse Best Sellers
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* 18. Dedicated Homepage Newsletter & Welcome Voucher */}
       <NewsletterSection />

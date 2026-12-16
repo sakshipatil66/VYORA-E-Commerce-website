@@ -31,7 +31,8 @@ export const ShoppingAssistant: React.FC = () => {
     orders,
     recentlyViewedIds,
     wishlist,
-    openProductDetail
+    openProductDetail,
+    activePage
   } = useStore();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -92,8 +93,13 @@ export const ShoppingAssistant: React.FC = () => {
 
   const resetConversation = () => setMessages([starterMessage]);
 
+  const positionClass =
+    activePage === 'pdp'
+      ? 'fixed bottom-20 right-3 z-40 flex flex-col items-end gap-3 md:bottom-6 md:right-6'
+      : 'fixed bottom-4 right-3 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6';
+
   return (
-    <div className="fixed bottom-4 right-3 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+    <div className={positionClass}>
       {isOpen && (
         <section
           role="dialog"

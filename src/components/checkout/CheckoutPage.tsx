@@ -726,13 +726,15 @@ export const CheckoutPage: React.FC = () => {
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingNewAddress(false)}
-                    className="py-2 px-4 text-xs text-neutral-600 hover:text-neutral-900 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
+                  {savedAddresses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingNewAddress(false)}
+                      className="py-2 px-4 text-xs text-neutral-600 hover:text-neutral-900 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
                   <button
                     type="submit"
                     className="py-2 px-5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md cursor-pointer"

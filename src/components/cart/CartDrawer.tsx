@@ -265,9 +265,10 @@ export const CartDrawer: React.FC = () => {
                       <div className="flex items-center justify-between pt-2 border-t border-[#F5EFEA]">
                         <div className="flex items-center border border-[#EBE4DD] rounded-md bg-[#FAF7F5]">
                           <button
+                            type="button"
                             onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
                             aria-label="Decrease quantity"
-                            className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-l"
+                            className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-l cursor-pointer"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
@@ -275,9 +276,11 @@ export const CartDrawer: React.FC = () => {
                             {item.quantity}
                           </span>
                           <button
+                            type="button"
+                            disabled={item.quantity >= item.product.stockQuantity}
                             onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
                             aria-label="Increase quantity"
-                            className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-r"
+                            className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-r cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -285,8 +288,9 @@ export const CartDrawer: React.FC = () => {
 
                         <div className="flex items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => saveForLater(item.id)}
-                            className="text-[10px] text-neutral-500 hover:text-[#7A1438] underline"
+                            className="text-[10px] text-neutral-500 hover:text-[#7A1438] underline cursor-pointer"
                           >
                             Save for later
                           </button>

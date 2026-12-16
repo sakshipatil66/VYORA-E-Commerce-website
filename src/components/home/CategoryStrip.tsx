@@ -150,8 +150,8 @@ export const CategoryStrip: React.FC = () => {
         </button>
       </motion.div>
 
-      {/* Quick Spotlight Category Buttons (Women, Men, Jewellery, Electronics, Beauty, Footwear, Home Decor) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-5">
+      {/* Quick Spotlight Category & Seasonal Discovery Buttons */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { label: 'Women’s Fashion', cat: 'fashion' as CategoryId, sub: '__women__' },
           { label: 'Men’s Fashion', cat: 'fashion' as CategoryId, sub: '__men__' },
@@ -159,7 +159,8 @@ export const CategoryStrip: React.FC = () => {
           { label: 'Electronics', cat: 'electronics' as CategoryId, sub: null },
           { label: 'Beauty & Skincare', cat: 'beauty' as CategoryId, sub: null },
           { label: 'Footwear', cat: 'footwear' as CategoryId, sub: null },
-          { label: 'Home Decor', cat: 'home' as CategoryId, sub: null }
+          { label: 'Home Decor', cat: 'home' as CategoryId, sub: null },
+          { label: 'Festive & Wedding Gifts', cat: 'gifting' as CategoryId, sub: null }
         ].map((btn) => (
           <button
             key={btn.label}
@@ -170,6 +171,20 @@ export const CategoryStrip: React.FC = () => {
             {btn.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => openCategoryPage('all', null, { priceRange: 'under2k', sortBy: 'popular' })}
+          className="py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+        >
+          Under ₹2,000 Finds
+        </button>
+        <button
+          type="button"
+          onClick={() => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })}
+          className="py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+        >
+          30%+ Seasonal Privileges
+        </button>
       </div>
 
       {/* Rich Portrait Image Category Grid */}

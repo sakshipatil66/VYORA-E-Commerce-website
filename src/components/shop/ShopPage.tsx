@@ -11,7 +11,7 @@ import {
   X,
   Star
 } from 'lucide-react';
-import { useStore } from '../../context/StoreContext';
+import { useStore, ShopSortOption, ShopCollectionPreset, ShopPricePreset } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 import { ProductCarousel } from '../common/ProductCarousel';
 import {
@@ -22,7 +22,24 @@ import {
 } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
-type SortOption = 'popular' | 'newest' | 'price-asc' | 'price-desc' | 'featured';
+type SortOption = ShopSortOption;
+
+const PRICE_RANGE_LABELS: Record<ShopPricePreset, string> = {
+  all: 'All Prices',
+  under2k: 'Under ₹2,000',
+  '2k-5k': '₹2,000 – ₹5,000',
+  '5k-15k': '₹5,000 – ₹15,000',
+  above15k: 'Above ₹15,000'
+};
+
+const COLLECTION_PRESET_LABELS: Record<ShopCollectionPreset, string> = {
+  all: 'All Creations',
+  bestsellers: 'Best Sellers',
+  new: 'New Arrivals',
+  featured: 'Featured Edits',
+  trending: 'Trending Now',
+  deals: 'Vault Deals'
+};
 
 export const ShopPage: React.FC = () => {
   const {
@@ -31,17 +48,20 @@ export const ShopPage: React.FC = () => {
     selectedCategory,
     selectedSubCategory,
     setSelectedSubCategory,
+    shopPreset,
     openCategoryPage,
     setActivePage,
     selectedLocation,
     requestLocationPicker
   } = useStore();
 
-  const [priceRange, setPriceRange] = useState<'all' | 'under2k' | '2k-5k' | '5k-15k' | 'above15k'>('all');
+  const [priceRange, setPriceRange] = useState<ShopPricePreset>('all');
+  const [collectionFilter, setCollectionFilter] = useState<ShopCollectionPreset>('all');
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [minRating, setMinRating] = useState<number>(0);
+  const [minDiscount, setMinDiscount] = useState<number>(0);
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -49,21 +69,24 @@ export const ShopPage: React.FC = () => {
   const pageSize = 12;
   const [visibleCount, setVisibleCount] = useState<number>(pageSize);
 
-  // Reset facet selections & pagination whenever the user switches category
+  // Reset or apply preset whenever user navigates between categories or homepage "View All" presets
   useEffect(() => {
-    setPriceRange('all');
+    setPriceRange(shopPreset?.priceRange ?? 'all');
+    setCollectionFilter(shopPreset?.collectionFilter ?? 'all');
     setSelectedBrands([]);
     setSelectedColors([]);
     setSelectedSizes([]);
     setMinRating(0);
+    setMinDiscount(shopPreset?.minDiscount ?? 0);
     setInStockOnly(false);
+    setSortBy(shopPreset?.sortBy ?? 'popular');
     setVisibleCount(pageSize);
-  }, [selectedCategory, selectedSubCategory]);
+  }, [selectedCategory, selectedSubCategory, shopPreset]);
 
   // Reset visibleCount when facets change
   useEffect(() => {
     setVisibleCount(pageSize);
-  }, [priceRange, selectedBrands, selectedColors, selectedSizes, minRating, inStockOnly, sortBy]);
+  }, [priceRange, collectionFilter, selectedBrands, selectedColors, selectedSizes, minRating, minDiscount, inStockOnly, sortBy]);
 
   // Strictly scope pool to selected category (never show unrelated products!)
   const categoryPool = useMemo(() => {
@@ -147,6 +170,12 @@ export const ShopPage: React.FC = () => {
           if (normalize(p.subCategory) !== normalize(selectedSubCategory)) return false;
         }
 
+        if (collectionFilter === 'bestsellers' && !p.isBestseller) return false;
+        if (collectionFilter === 'new' && !p.isNewArrival) return false;
+        if (collectionFilter === 'featured' && !p.featured) return false;
+        if (collectionFilter === 'trending' && !p.isTrending) return false;
+        if (collectionFilter === 'deals' && !(p.isFlashSale || p.discountPercent >= 30)) return false;
+
         if (priceRange === 'under2k' && p.discountPrice >= 2000) return false;
         if (priceRange === '2k-5k' && (p.discountPrice < 2000 || p.discountPrice >= 5000)) return false;
         if (priceRange === '5k-15k' && (p.discountPrice < 5000 || p.discountPrice > 15000)) return false;
@@ -165,6 +194,7 @@ export const ShopPage: React.FC = () => {
         }
 
         if (minRating > 0 && p.rating < minRating) return false;
+        if (minDiscount > 0 && p.discountPercent < minDiscount) return false;
 
         if (inStockOnly && !p.inStock) return false;
 
@@ -186,16 +216,24 @@ export const ShopPage: React.FC = () => {
         }
         if (sortBy === 'price-asc') return a.discountPrice - b.discountPrice;
         if (sortBy === 'price-desc') return b.discountPrice - a.discountPrice;
+        if (sortBy === 'rating-desc') {
+          return b.rating - a.rating || b.reviewCount - a.reviewCount;
+        }
+        if (sortBy === 'discount-desc') {
+          return b.discountPercent - a.discountPercent || b.rating - a.rating;
+        }
         return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || b.rating - a.rating;
       });
   }, [
     categoryPool,
     selectedSubCategory,
+    collectionFilter,
     priceRange,
     selectedBrands,
     selectedColors,
     selectedSizes,
     minRating,
+    minDiscount,
     inStockOnly,
     sortBy
   ]);
@@ -220,10 +258,12 @@ export const ShopPage: React.FC = () => {
 
   const resetFilters = () => {
     setPriceRange('all');
+    setCollectionFilter('all');
     setSelectedBrands([]);
     setSelectedColors([]);
     setSelectedSizes([]);
     setMinRating(0);
+    setMinDiscount(0);
     setInStockOnly(false);
     if (selectedSubCategory && !selectedSubCategory.startsWith('__')) {
       setSelectedSubCategory(null);
@@ -242,10 +282,12 @@ export const ShopPage: React.FC = () => {
 
   const hasActiveFilters =
     priceRange !== 'all' ||
+    collectionFilter !== 'all' ||
     selectedBrands.length > 0 ||
     selectedColors.length > 0 ||
     selectedSizes.length > 0 ||
     minRating > 0 ||
+    minDiscount > 0 ||
     inStockOnly ||
     (selectedSubCategory !== null && !selectedSubCategory.startsWith('__'));
 
@@ -421,9 +463,9 @@ export const ShopPage: React.FC = () => {
 
         {/* Subcategory Pills for Selected Category */}
         {selectedCategory !== 'all' && availableSubCategories.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 text-xs">
+          <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <span className="text-neutral-400 font-semibold uppercase text-[10px] tracking-wider shrink-0">
-              Collections:
+              Subcategories:
             </span>
             <button
               onClick={() => setSelectedSubCategory(null)}
@@ -464,10 +506,34 @@ export const ShopPage: React.FC = () => {
             ))}
           </div>
         )}
+
+        {/* Collection Quick-Slice Bar (Best Sellers, New Arrivals, Featured, Trending, Deals) */}
+        <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <span className="text-neutral-400 font-semibold uppercase text-[10px] tracking-wider shrink-0">
+            Edits:
+          </span>
+          {(Object.entries(COLLECTION_PRESET_LABELS) as [ShopCollectionPreset, string][]).map(([key, label]) => {
+            const active = collectionFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCollectionFilter(key)}
+                className={`py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer border ${
+                  active
+                    ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] font-semibold shadow-2xs'
+                    : 'bg-white text-neutral-700 border-[#E5D9CE] hover:border-[#7A1438]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* 4. Multi-Slide Horizontal Carousels Strictly Scoped to Selected Category */}
-      {categoryPool.length >= 5 && (
+      {categoryPool.length >= 5 && !hasActiveFilters && (
         <div className="space-y-6">
           <ProductCarousel
             eyebrow={`${activeMeta.shortLabel} · Slide Rail 01`}
@@ -514,6 +580,8 @@ export const ShopPage: React.FC = () => {
             >
               <option value="popular">Popularity</option>
               <option value="newest">Newest</option>
+              <option value="rating-desc">Customer Rating: High to Low</option>
+              <option value="discount-desc">Discount: High to Low</option>
               <option value="price-asc">Price: Low to High</option>
               <option value="price-desc">Price: High to Low</option>
               <option value="featured">Curated</option>
@@ -695,7 +763,37 @@ export const ShopPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 6. Availability Toggle */}
+          {/* 6. Discount Filter */}
+          <div className="space-y-2 pt-4 border-t border-[#F3ECE7]">
+            <label className="text-xs font-semibold text-neutral-800 uppercase tracking-wider block">
+              Discount Privilege
+            </label>
+            <div className="space-y-1.5 text-xs">
+              {[
+                { val: 0, label: 'Any Discount' },
+                { val: 10, label: '10% & above' },
+                { val: 20, label: '20% & above' },
+                { val: 30, label: '30% & above' },
+                { val: 40, label: '40% & above' }
+              ].map((disc) => (
+                <label
+                  key={disc.val}
+                  className="flex items-center gap-2 cursor-pointer text-neutral-700 hover:text-black"
+                >
+                  <input
+                    type="radio"
+                    name="discount"
+                    checked={minDiscount === disc.val}
+                    onChange={() => setMinDiscount(disc.val)}
+                    className="accent-[#7A1438]"
+                  />
+                  <span>{disc.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* 7. Availability Toggle */}
           <div className="pt-4 border-t border-[#F3ECE7]">
             <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-neutral-800">
               <input
@@ -738,7 +836,9 @@ export const ShopPage: React.FC = () => {
                   className="appearance-none bg-[#FAF7F5] border border-[#E5D9CE] rounded-lg py-1.5 pl-3 pr-8 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                 >
                   <option value="popular">Popularity</option>
-                  <option value="newest">Newest</option>
+                  <option value="newest">Newest Arrivals</option>
+                  <option value="rating-desc">Customer Rating: High to Low</option>
+                  <option value="discount-desc">Discount: High to Low</option>
                   <option value="price-asc">Price: Low to High</option>
                   <option value="price-desc">Price: High to Low</option>
                   <option value="featured">Featured Curations</option>
@@ -751,6 +851,24 @@ export const ShopPage: React.FC = () => {
           {/* Active Filter Chips */}
           {hasActiveFilters && (
             <div className="flex flex-wrap items-center gap-2">
+              {collectionFilter !== 'all' && (
+                <button
+                  onClick={() => setCollectionFilter('all')}
+                  className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#4A0E17] text-white text-xs font-medium cursor-pointer"
+                >
+                  <span>Edit: {COLLECTION_PRESET_LABELS[collectionFilter]}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {selectedSubCategory && !selectedSubCategory.startsWith('__') && (
+                <button
+                  onClick={() => setSelectedSubCategory(null)}
+                  className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
+                >
+                  <span>Subcategory: {selectedSubCategory}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
               {selectedBrands.map((b) => (
                 <button
                   key={b}
@@ -786,7 +904,7 @@ export const ShopPage: React.FC = () => {
                   onClick={() => setPriceRange('all')}
                   className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
                 >
-                  <span>Price filter</span>
+                  <span>{PRICE_RANGE_LABELS[priceRange]}</span>
                   <X className="w-3 h-3" />
                 </button>
               )}
@@ -796,6 +914,24 @@ export const ShopPage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
                 >
                   <span>{minRating}★+</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {minDiscount > 0 && (
+                <button
+                  onClick={() => setMinDiscount(0)}
+                  className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
+                >
+                  <span>{minDiscount}%+ Off</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {inStockOnly && (
+                <button
+                  onClick={() => setInStockOnly(false)}
+                  className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
+                >
+                  <span>In Stock Only</span>
                   <X className="w-3 h-3" />
                 </button>
               )}

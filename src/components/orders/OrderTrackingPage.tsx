@@ -122,11 +122,11 @@ export const OrderTrackingPage: React.FC = () => {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Breadcrumb */}
       <nav className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mb-6 font-medium">
-        <button onClick={() => setActivePage('home')} className="hover:text-neutral-900">
+        <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
           Home
         </button>
         <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-        <button onClick={() => setActivePage('my_orders')} className="hover:text-neutral-900">
+        <button onClick={() => setActivePage('my_orders')} className="hover:text-neutral-900 cursor-pointer">
           My Orders
         </button>
         <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
@@ -155,7 +155,7 @@ export const OrderTrackingPage: React.FC = () => {
                 type="button"
                 onClick={handleRefresh}
                 disabled={isRefreshing}
-                className="typo-btn-sm inline-flex items-center gap-1 rounded-md border border-[#EBE4DD] px-2.5 py-1 text-[#5B112B] disabled:opacity-50"
+                className="typo-btn-sm inline-flex items-center gap-1 rounded-md border border-[#EBE4DD] px-2.5 py-1 text-[#5B112B] disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
                 Refresh
@@ -170,7 +170,7 @@ export const OrderTrackingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setReturnModalOpen(true)}
-              className="typo-btn-sm inline-flex items-center justify-center gap-1.5 rounded-md bg-[#5B112B] px-4 py-2 text-white hover:bg-[#430C1F] shrink-0 w-full sm:w-auto"
+              className="typo-btn-sm inline-flex items-center justify-center gap-1.5 rounded-md bg-[#5B112B] px-4 py-2 text-white hover:bg-[#430C1F] shrink-0 w-full sm:w-auto cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Request Return
@@ -493,7 +493,7 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
           <button
             onClick={() => setActivePage('contact')}
-            className="typo-btn-sm w-full sm:w-auto py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors shrink-0"
+            className="typo-btn-sm w-full sm:w-auto py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors shrink-0 cursor-pointer"
           >
             Contact VYORA Support
           </button>

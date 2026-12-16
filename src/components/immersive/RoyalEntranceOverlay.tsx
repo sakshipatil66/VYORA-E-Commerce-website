@@ -101,8 +101,11 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x1b0409, 0.065);
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 45);
-    camera.position.set(0, 0.35, 8.6);
+    const aspect = width / height;
+    const cameraStartZ = aspect < 1 ? Math.min(15.2, 8.6 / Math.max(aspect, 0.56)) : 8.6;
+
+    const camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 45);
+    camera.position.set(0, 0.35, cameraStartZ);
 
     if (!caps.isSoftwareGl) {
       pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -367,7 +370,10 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
       rightDoorPivot.rotation.y = easedDoor * (Math.PI * 0.54);
 
       // Smooth dolly push-in toward the golden threshold
-      camera.position.z = 8.6 - easedDoor * 3.5;
+      const currentAspect = camera.aspect || 1;
+      const startZ = currentAspect < 1 ? Math.min(15.2, 8.6 / Math.max(currentAspect, 0.56)) : 8.6;
+      const pushDist = currentAspect < 1 ? 3.8 : 3.5;
+      camera.position.z = startZ - easedDoor * pushDist;
       camera.position.y = 0.35 - easedDoor * 0.12;
       camera.lookAt(0, 0.2, 0);
 

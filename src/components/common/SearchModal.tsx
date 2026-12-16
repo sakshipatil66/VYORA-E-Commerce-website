@@ -36,6 +36,24 @@ export const SearchModal: React.FC = () => {
     return searchProducts(products, term);
   }, [products, term]);
 
+  const matchedCategories = useMemo(() => {
+    const q = term.trim().toLowerCase();
+    if (!q) return [];
+    return categories
+      .filter((c) => c.label.toLowerCase().includes(q) || c.id.toLowerCase().includes(q))
+      .slice(0, 4);
+  }, [categories, term]);
+
+  const matchedBrands = useMemo(() => {
+    const q = term.trim().toLowerCase();
+    if (!q) return [];
+    const brands = new Set<string>();
+    products.forEach((p) => {
+      if (p.brand.toLowerCase().includes(q)) brands.add(p.brand);
+    });
+    return Array.from(brands).slice(0, 4);
+  }, [products, term]);
+
   if (!isSearchModalOpen) return null;
 
   const handleSelectProduct = (id: string) => {
@@ -152,6 +170,31 @@ export const SearchModal: React.FC = () => {
             </div>
           ) : (
             <div className="pt-2 space-y-3">
+              {(matchedCategories.length > 0 || matchedBrands.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                  {matchedCategories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleCategorySearch(cat.id)}
+                      className="px-2.5 py-1 rounded-full bg-white border border-[#DFD2C5] hover:border-[#7A1438] text-[11px] font-semibold text-[#4A0E17] cursor-pointer"
+                    >
+                      In {cat.label} →
+                    </button>
+                  ))}
+                  {matchedBrands.map((brand) => (
+                    <button
+                      key={brand}
+                      type="button"
+                      onClick={() => submitSearch(brand)}
+                      className="px-2.5 py-1 rounded-full bg-[#FAF2EB] border border-[#DFD2C5] hover:border-[#7A1438] text-[11px] font-medium text-[#5B112B] cursor-pointer"
+                    >
+                      Brand: {brand}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="flex items-center justify-between">
                 <p className="text-xs text-neutral-600 font-medium">
                   Found {filtered.length} {filtered.length === 1 ? 'product' : 'products'} matching “{term}”

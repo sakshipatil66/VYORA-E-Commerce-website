@@ -39,9 +39,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   const isWishlisted = isInWishlist(product.id);
   const isCompared = isInCompare(product.id);
+  const isOutOfStock = product.isActive === false || !product.inStock || product.stockQuantity <= 0;
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isOutOfStock) return;
     const defaultSize = product.sizes && product.sizes.length > 0 ? product.sizes[0] : undefined;
     addToCart(product, 1, defaultSize, selectedColorName);
     setIsAddedAnim(true);
@@ -213,14 +215,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         <div className="absolute inset-x-2.5 bottom-2.5 opacity-95 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-all duration-300 ease-out z-10">
           <button
             type="button"
+            disabled={isOutOfStock}
             onClick={handleQuickAdd}
-            className={`w-full py-2.5 px-3 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 shadow-lg transition-all cursor-pointer ${
-              isAddedAnim
-                ? 'bg-emerald-700 text-white'
-                : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs'
+            className={`w-full py-2.5 px-3 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 shadow-lg transition-all ${
+              isOutOfStock
+                ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
+                : isAddedAnim
+                  ? 'bg-emerald-700 text-white cursor-pointer'
+                  : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs cursor-pointer'
             }`}
           >
-            {isAddedAnim ? (
+            {isOutOfStock ? (
+              <span>Out of Stock</span>
+            ) : isAddedAnim ? (
               <>
                 <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>Added to Bag</span>

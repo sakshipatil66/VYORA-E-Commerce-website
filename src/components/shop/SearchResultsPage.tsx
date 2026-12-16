@@ -47,8 +47,14 @@ export const SearchResultsPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<CategoryId | 'all'>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [priceFilter, setPriceFilter] = useState<PriceFilterId>('all');
+  const [colorFilter, setColorFilter] = useState<string>('all');
+  const [sizeFilter, setSizeFilter] = useState<string>('all');
   const [minRating, setMinRating] = useState<number>(0);
-  const [sortBy, setSortBy] = useState<'relevance' | 'popular' | 'newest' | 'price-asc' | 'price-desc'>('relevance');
+  const [minDiscount, setMinDiscount] = useState<number>(0);
+  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<
+    'relevance' | 'popular' | 'newest' | 'rating-desc' | 'discount-desc' | 'price-asc' | 'price-desc'
+  >('relevance');
   const [visibleCount, setVisibleCount] = useState(16);
   const activeQuery = refineInput.trim();
 
@@ -57,7 +63,11 @@ export const SearchResultsPage: React.FC = () => {
     setCategoryFilter('all');
     setBrandFilter('all');
     setPriceFilter('all');
+    setColorFilter('all');
+    setSizeFilter('all');
     setMinRating(0);
+    setMinDiscount(0);
+    setInStockOnly(false);
     setVisibleCount(16);
   }, [searchQuery]);
 
@@ -85,17 +95,40 @@ export const SearchResultsPage: React.FC = () => {
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [rawMatchedProducts]);
 
+  // Available colors & sizes strictly within matched products
+  const matchedColors = useMemo(() => {
+    const set = new Set<string>();
+    rawMatchedProducts.forEach((p) => (p.colors || []).forEach((c) => set.add(c.name)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rawMatchedProducts]);
+
+  const matchedSizes = useMemo(() => {
+    const set = new Set<string>();
+    rawMatchedProducts.forEach((p) => (p.sizes || []).forEach((s) => {
+      if (s && s.length <= 22) set.add(s);
+    }));
+    return Array.from(set);
+  }, [rawMatchedProducts]);
+
   const hasSubFilters =
     categoryFilter !== 'all' ||
     brandFilter !== 'all' ||
     priceFilter !== 'all' ||
-    minRating > 0;
+    colorFilter !== 'all' ||
+    sizeFilter !== 'all' ||
+    minRating > 0 ||
+    minDiscount > 0 ||
+    inStockOnly;
 
   const resetSubFilters = () => {
     setCategoryFilter('all');
     setBrandFilter('all');
     setPriceFilter('all');
+    setColorFilter('all');
+    setSizeFilter('all');
     setMinRating(0);
+    setMinDiscount(0);
+    setInStockOnly(false);
     setSortBy('relevance');
     setVisibleCount(Math.max(16, rawMatchedProducts.length));
   };
@@ -108,7 +141,11 @@ export const SearchResultsPage: React.FC = () => {
       if (priceFilter === '2k-5k' && (p.discountPrice < 2000 || p.discountPrice >= 5000)) return false;
       if (priceFilter === '5k-15k' && (p.discountPrice < 5000 || p.discountPrice > 15000)) return false;
       if (priceFilter === 'above15k' && p.discountPrice <= 15000) return false;
+      if (colorFilter !== 'all' && !(p.colors || []).some((c) => c.name === colorFilter)) return false;
+      if (sizeFilter !== 'all' && !(p.sizes || []).includes(sizeFilter)) return false;
       if (minRating > 0 && p.rating < minRating) return false;
+      if (minDiscount > 0 && p.discountPercent < minDiscount) return false;
+      if (inStockOnly && !p.inStock) return false;
       return true;
     });
 
@@ -117,13 +154,17 @@ export const SearchResultsPage: React.FC = () => {
       copy.sort((a, b) => b.reviewCount - a.reviewCount || b.rating - a.rating);
     } else if (sortBy === 'newest') {
       copy.sort((a, b) => (b.isNewArrival ? 1 : 0) - (a.isNewArrival ? 1 : 0) || b.id.localeCompare(a.id));
+    } else if (sortBy === 'rating-desc') {
+      copy.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
+    } else if (sortBy === 'discount-desc') {
+      copy.sort((a, b) => b.discountPercent - a.discountPercent || b.rating - a.rating);
     } else if (sortBy === 'price-asc') {
       copy.sort((a, b) => a.discountPrice - b.discountPrice);
     } else if (sortBy === 'price-desc') {
       copy.sort((a, b) => b.discountPrice - a.discountPrice);
     }
     return copy;
-  }, [rawMatchedProducts, categoryFilter, brandFilter, priceFilter, minRating, sortBy]);
+  }, [rawMatchedProducts, categoryFilter, brandFilter, priceFilter, colorFilter, sizeFilter, minRating, minDiscount, inStockOnly, sortBy]);
 
   const handleRefineSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,7 +176,11 @@ export const SearchResultsPage: React.FC = () => {
     setCategoryFilter('all');
     setBrandFilter('all');
     setPriceFilter('all');
+    setColorFilter('all');
+    setSizeFilter('all');
     setMinRating(0);
+    setMinDiscount(0);
+    setInStockOnly(false);
     setSortBy('relevance');
     setVisibleCount(16);
   };
@@ -276,9 +321,9 @@ export const SearchResultsPage: React.FC = () => {
               )}
             </div>
 
-            {/* Secondary Filter & Sort Controls (Brand, Price, Rating, Sort) */}
+            {/* Secondary Filter & Sort Controls (Brand, Price, Color, Size, Rating, Discount, In Stock, Sort) */}
             <div className="flex flex-wrap items-center justify-between gap-3 bg-[#26060D]/70 rounded-xl p-3 border border-white/10">
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Filters:</span>
@@ -325,6 +370,52 @@ export const SearchResultsPage: React.FC = () => {
                   <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
                 </div>
 
+                {/* Color Filter */}
+                {matchedColors.length > 0 && (
+                  <div className="relative">
+                    <select
+                      aria-label="Filter search results by color"
+                      value={colorFilter}
+                      onChange={(e) => {
+                        setColorFilter(e.target.value);
+                        setVisibleCount(16);
+                      }}
+                      className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    >
+                      <option value="all">All Colors ({matchedColors.length})</option>
+                      {matchedColors.map((col) => (
+                        <option key={col} value={col}>
+                          {col}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                  </div>
+                )}
+
+                {/* Size Filter */}
+                {matchedSizes.length > 0 && (
+                  <div className="relative">
+                    <select
+                      aria-label="Filter search results by size"
+                      value={sizeFilter}
+                      onChange={(e) => {
+                        setSizeFilter(e.target.value);
+                        setVisibleCount(16);
+                      }}
+                      className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    >
+                      <option value="all">All Sizes ({matchedSizes.length})</option>
+                      {matchedSizes.map((sz) => (
+                        <option key={sz} value={sz}>
+                          {sz}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                  </div>
+                )}
+
                 {/* Rating Filter */}
                 <div className="relative">
                   <select
@@ -343,6 +434,37 @@ export const SearchResultsPage: React.FC = () => {
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
                 </div>
+
+                {/* Discount Filter */}
+                <div className="relative">
+                  <select
+                    aria-label="Filter search results by minimum discount"
+                    value={minDiscount}
+                    onChange={(e) => {
+                      setMinDiscount(Number(e.target.value));
+                      setVisibleCount(16);
+                    }}
+                    className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                  >
+                    <option value={0}>Any Discount</option>
+                    <option value={10}>10%+ Off</option>
+                    <option value={20}>20%+ Off</option>
+                    <option value={30}>30%+ Off</option>
+                    <option value={40}>40%+ Off</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                </div>
+
+                {/* In-Stock Toggle */}
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#380811] border border-white/20 text-xs text-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={inStockOnly}
+                    onChange={(e) => setInStockOnly(e.target.checked)}
+                    className="accent-[#D4AF37]"
+                  />
+                  <span>In Stock</span>
+                </label>
 
                 {hasSubFilters && (
                   <button
@@ -369,6 +491,8 @@ export const SearchResultsPage: React.FC = () => {
                     <option value="relevance">Relevance</option>
                     <option value="popular">Popularity</option>
                     <option value="newest">Newest Arrivals</option>
+                    <option value="rating-desc">Customer Rating: High to Low</option>
+                    <option value="discount-desc">Discount: High to Low</option>
                     <option value="price-asc">Price: Low to High</option>
                     <option value="price-desc">Price: High to Low</option>
                   </select>

@@ -20,12 +20,12 @@ import { api } from '../../lib/api';
 const FOOTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const POPULAR_PRODUCT_LINKS: { id: string; label: string }[] = [
-  { id: 'vyo-fash-01', label: 'Kanjivaram Zari Crimson Bridal Saree' },
-  { id: 'vyo-jewel-01', label: 'Maharani Uncut Polki Emerald Choker' },
-  { id: 'vyo-beauty-01', label: '24K Swarna Kumkumadi Night Elixir' },
-  { id: 'vyo-elec-01', label: 'Malhar Teak & Brass Bluetooth Speaker' },
-  { id: 'vyo-foot-01', label: 'Zardozi Crimson Bridal Velvet Juttis' },
-  { id: 'vyo-home-01', label: 'Moradabad Hand-Hammered Brass Urli' }
+  { id: 'vyo-fash-01', label: 'Varanasi Raw Silk Zari Embroidered Sherwani Set' },
+  { id: 'vyo-jewel-01', label: 'Padmavati Royal Polki & Zambian Emerald Choker Set' },
+  { id: 'vyo-beauty-01', label: 'Kumkumadi Tailam Miraculous Saffron Glow Elixir (30ml)' },
+  { id: 'vyo-elec-01', label: 'Acoustic Soul Teak Wood Retro Bluetooth Speaker' },
+  { id: 'vyo-foot-01', label: 'Jharokha Zardozi Handcrafted Leather Mojaris' },
+  { id: 'vyo-home-01', label: 'Moradabad Hand-Hammered Brass Urli with Floral Engravings' }
 ];
 
 export const Footer: React.FC = () => {

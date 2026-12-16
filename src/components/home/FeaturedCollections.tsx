@@ -76,13 +76,14 @@ const WORLDS: CollectionWorld[] = [
 ];
 
 export const FeaturedCollections: React.FC = () => {
-  const { setSelectedCategory, setSelectedSubCategory, setActivePage } = useStore();
+  const { openCategoryPage } = useStore();
 
-  const handleOpenWorld = (cat: CategoryId) => {
-    setSelectedCategory(cat);
-    setSelectedSubCategory(null);
-    setActivePage('shop');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleOpenWorld = (
+    cat: CategoryId,
+    sub: string | null = null,
+    preset?: Parameters<typeof openCategoryPage>[2]
+  ) => {
+    openCategoryPage(cat, sub, preset);
   };
 
   return (
@@ -160,6 +161,56 @@ export const FeaturedCollections: React.FC = () => {
               </div>
             </div>
           </motion.div>
+        ))}
+      </div>
+
+      {/* Seasonal & Festive Curations Bar */}
+      <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+        {[
+          {
+            tag: 'Seasonal Wedding Edit',
+            title: 'Shagun Boxes & Bridal Trousseau',
+            desc: 'Curated brass hampers, Kanjivaram drapes, and velvet bridal juttis.',
+            cta: 'Shop Gifting & Hampers',
+            onClick: () => handleOpenWorld('gifting')
+          },
+          {
+            tag: 'Everyday Heritage',
+            title: 'Women’s Handloom & Chanderi',
+            desc: 'Breathable weaves, Sanganer cotton kurtis, and signature zari co-ords.',
+            cta: 'Browse Women’s Edit',
+            onClick: () => handleOpenWorld('fashion', '__women__')
+          },
+          {
+            tag: 'Festive Vault Privileges',
+            title: '30%+ Off Guild Allocations',
+            desc: 'Limited seasonal markdowns across certified handloom and artisan pieces.',
+            cta: 'View Vault Markdowns',
+            onClick: () => handleOpenWorld('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })
+          }
+        ].map((item) => (
+          <button
+            key={item.title}
+            type="button"
+            onClick={item.onClick}
+            className="text-left rounded-xl bg-white hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-5 transition-all shadow-2xs hover:shadow-md flex flex-col justify-between gap-3 cursor-pointer group"
+          >
+            <div className="space-y-1">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                {item.tag}
+              </span>
+              <h3 className="font-serif text-lg font-bold text-neutral-900 group-hover:text-[#5B112B] transition-colors">
+                {item.title}
+              </h3>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                {item.desc}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B112B]">
+              <span>{item.cta}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37] transition-transform group-hover:translate-x-1" />
+            </span>
+          </button>
         ))}
       </div>
     </section>

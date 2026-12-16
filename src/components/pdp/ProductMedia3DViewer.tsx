@@ -53,7 +53,9 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
   onToggleWishlist,
   onToggleCompare
 }) => {
-  const safeImages = galleryImages.length > 0 ? galleryImages : [activeImage];
+  const safeImages = Array.from(
+    new Set((galleryImages.length > 0 ? galleryImages : [activeImage]).filter(Boolean))
+  );
   const hasMultipleAngles = safeImages.length > 1;
   const hasModel3D = Boolean(model3dUrl && /\.(glb|gltf)(\?.*)?$/i.test(model3dUrl));
 
@@ -75,12 +77,12 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
   const dragStartX = useRef<number | null>(null);
   const activeIdx = Math.max(0, safeImages.indexOf(activeImage));
 
-  // Reset mode if product changes or loses 3D asset / multi-angle support
+  // Reset zoom when switching images; reset mode if product loses 3D asset / multi-angle support
   useEffect(() => {
     if (mode === '3d' && !hasModel3D) setMode('studio');
     if (mode === 'angles' && !hasMultipleAngles) setMode('studio');
     setZoomed(false);
-  }, [hasModel3D, hasMultipleAngles, mode]);
+  }, [hasModel3D, hasMultipleAngles, mode, activeImage]);
 
   // Multi-angle auto-cycle in 'angles' mode
   useEffect(() => {
@@ -353,12 +355,20 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         onPointerMove={mode === 'studio' ? handlePointerZoomMove : handleScrubMove}
         onPointerDown={mode === 'angles' ? handleScrubStart : undefined}
         onPointerUp={mode === 'angles' ? handleScrubEnd : undefined}
+        onPointerCancel={mode === 'angles' ? handleScrubEnd : undefined}
+        onDragStart={(e) => {
+          if (mode === 'angles') e.preventDefault();
+        }}
         onPointerLeave={() => {
           handleScrubEnd();
           if (zoomed) setZoomed(false);
         }}
         className={`relative aspect-4/5 w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group ${
-          mode === 'angles' ? 'cursor-ew-resize select-none' : mode === 'studio' && zoomed ? 'cursor-zoom-out' : ''
+          mode === 'angles'
+            ? 'cursor-ew-resize touch-pan-y select-none [&_img]:pointer-events-none [&_img]:select-none'
+            : mode === 'studio' && zoomed
+              ? 'cursor-zoom-out'
+              : ''
         }`}
       >
         {mode === '3d' && hasModel3D ? (
@@ -460,54 +470,59 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           </button>
         </div>
 
-        {/* Bottom-Right Inspection Mode Controls */}
-        <div className="absolute bottom-3 right-3 z-10 flex flex-wrap items-center justify-end gap-1.5">
-          {mode === 'studio' && (
-            <button
-              type="button"
-              onClick={() => setZoomed((prev) => !prev)}
-              aria-label={zoomed ? 'Reset zoom' : 'Zoom image'}
-              className="inline-flex items-center gap-1 rounded-full bg-white/95 hover:bg-[#5B112B] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-              <span>{zoomed ? '1x View' : 'Zoom'}</span>
-            </button>
-          )}
-
+        {/* Bottom Inspection Controls & Angle Scrubber Hint (non-overlapping on mobile) */}
+        <div
+          className={`absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2 ${
+            mode === 'angles' && hasMultipleAngles ? 'justify-between' : 'justify-end'
+          }`}
+        >
           {mode === 'angles' && hasMultipleAngles && (
-            <button
-              type="button"
-              onClick={() => setAutoSpinAngles((prev) => !prev)}
-              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
-                autoSpinAngles
-                  ? 'bg-[#5B112B] text-white border-[#5B112B]'
-                  : 'bg-white/95 text-[#4A0E17] border-[#E5D9CE] hover:bg-[#FAF7F5]'
-              }`}
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>{autoSpinAngles ? 'Pause Spin' : 'Auto Cycle'}</span>
-            </button>
+            <div className="pointer-events-none rounded-full bg-[#22050B]/85 text-[#F3D77D] px-3 py-1 text-[11px] font-medium whitespace-nowrap">
+              Drag to rotate · Angle {activeIdx + 1} / {safeImages.length}
+            </div>
           )}
 
-          {mode !== '3d' && (
-            <button
-              type="button"
-              onClick={() => setIsLightboxOpen(true)}
-              aria-label="Open full-screen inspection"
-              className="inline-flex items-center gap-1 rounded-full bg-white/95 hover:bg-[#4A0E17] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              <Expand className="w-3.5 h-3.5" />
-              <span>Inspect</span>
-            </button>
-          )}
-        </div>
+          <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
+            {mode === 'studio' && (
+              <button
+                type="button"
+                onClick={() => setZoomed((prev) => !prev)}
+                aria-label={zoomed ? 'Reset zoom' : 'Zoom image'}
+                className="inline-flex items-center gap-1 rounded-full bg-white/95 hover:bg-[#5B112B] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+              >
+                {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+                <span>{zoomed ? '1x View' : 'Zoom'}</span>
+              </button>
+            )}
 
-        {/* Angle Scrubber Hint in Angles Mode */}
-        {mode === 'angles' && hasMultipleAngles && (
-          <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full bg-[#22050B]/85 text-[#F3D77D] px-3 py-1 text-[11px] font-medium">
-            Drag to rotate · Angle {activeIdx + 1} / {safeImages.length}
+            {mode === 'angles' && hasMultipleAngles && (
+              <button
+                type="button"
+                onClick={() => setAutoSpinAngles((prev) => !prev)}
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
+                  autoSpinAngles
+                    ? 'bg-[#5B112B] text-white border-[#5B112B]'
+                    : 'bg-white/95 text-[#4A0E17] border-[#E5D9CE] hover:bg-[#FAF7F5]'
+                }`}
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>{autoSpinAngles ? 'Pause Spin' : 'Auto Cycle'}</span>
+              </button>
+            )}
+
+            {mode !== '3d' && (
+              <button
+                type="button"
+                onClick={() => setIsLightboxOpen(true)}
+                aria-label="Open full-screen inspection"
+                className="inline-flex items-center gap-1 rounded-full bg-white/95 hover:bg-[#4A0E17] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+              >
+                <Expand className="w-3.5 h-3.5" />
+                <span>Inspect</span>
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Mode Switcher Bar + Thumbnails */}
@@ -620,6 +635,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
               <div>
                 <p className="text-[11px] uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
                   {brand} · Detail Inspection
+                  {safeImages.length > 1 ? ` (${activeIdx + 1} / ${safeImages.length})` : ''}
                 </p>
                 <h3 className="font-serif text-lg sm:text-xl font-bold">{productName}</h3>
               </div>

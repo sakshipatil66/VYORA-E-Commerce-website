@@ -199,7 +199,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
   return (
     <section
       aria-label="VYORA Maison Storytelling Showcase"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14"
     >
       <div className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#22050B] text-white shadow-[0_24px_60px_rgba(34,5,11,0.22)]">
         {/* Flowing Three.js Banarasi Silk Shader Backdrop */}
