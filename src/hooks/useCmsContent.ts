@@ -1,18 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, StoreCmsContent } from '../lib/api';
-import { useStore } from '../context/StoreContext';
 
 export const useCmsContentState = () => {
-  const { currentUser } = useStore();
   const [content, setContent] = useState<StoreCmsContent | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
-    if (!currentUser) {
-      setContent(null);
-      setError(null);
-      return () => {};
-    }
     let active = true;
     setError(null);
     api
@@ -24,15 +17,13 @@ export const useCmsContentState = () => {
       })
       .catch((cause: Error) => {
         if (!active) return;
-        if (cause.message !== 'Please sign in to continue') {
-          console.warn('Could not load storefront CMS content:', cause);
-          setError(cause.message || 'Unable to load storefront content.');
-        }
+        console.warn('Could not load storefront CMS content:', cause);
+        setError(cause.message || 'Unable to load storefront content.');
       });
     return () => {
       active = false;
     };
-  }, [currentUser?.id]);
+  }, []);
 
   useEffect(() => reload(), [reload]);
 

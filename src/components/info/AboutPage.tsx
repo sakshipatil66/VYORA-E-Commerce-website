@@ -7,17 +7,12 @@ import aboutArtisanHands from '../../assets/images/about_artisan_hands_179369463
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
 export const AboutPage: React.FC = () => {
-  const { setActivePage, setSelectedCategory, currentUser } = useStore();
+  const { setActivePage, setSelectedCategory } = useStore();
   const { content: cmsContent, error: cmsError, reload: reloadCms } = useCmsContentState();
   const [brandStory, setBrandStory] = useState<BrandStoryContent | null>(null);
   const [storyLoadError, setStoryLoadError] = useState<string | null>(null);
 
   const loadBrandStory = useCallback(() => {
-    if (!currentUser) {
-      setBrandStory(null);
-      setStoryLoadError(null);
-      return () => {};
-    }
     let active = true;
     setStoryLoadError(null);
     api
@@ -29,15 +24,13 @@ export const AboutPage: React.FC = () => {
       })
       .catch((cause: Error) => {
         if (!active) return;
-        if (cause.message !== 'Please sign in to continue') {
-          console.warn('Could not load brand story:', cause);
-          setStoryLoadError(cause.message || 'Unable to load brand story details.');
-        }
+        console.warn('Could not load brand story:', cause);
+        setStoryLoadError(cause.message || 'Unable to load brand story details.');
       });
     return () => {
       active = false;
     };
-  }, [currentUser?.id]);
+  }, []);
 
   useEffect(() => loadBrandStory(), [loadBrandStory]);
 

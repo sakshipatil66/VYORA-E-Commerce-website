@@ -1940,12 +1940,62 @@ const uploadNameFromRequest = (req: Request) => {
   catch { return fail(400, 'The uploaded filename is invalid'); }
 };
 
-app.get('/api/media/:id', requireAuth, asyncRoute(async (req, res) => {
+const containsMediaTarget = (value: unknown, target: string): boolean => {
+  if (typeof value === 'string') return value === target || value.endsWith(target);
+  if (Array.isArray(value)) return value.some((item) => containsMediaTarget(item, target));
+  if (!value || typeof value !== 'object') return false;
+  return Object.values(value as Record<string, unknown>).some((child) => containsMediaTarget(child, target));
+};
+
+const isPublicMediaAsset = async (id: string): Promise<boolean> => {
+  const target = mediaAssetUrl(id);
+  const now = Date.now();
+  for (const row of await database.all<{ data_json: string }>('SELECT data_json FROM home_banners')) {
+    try {
+      const banner = JSON.parse(row.data_json) as Record<string, unknown>;
+      if (banner.active !== true) continue;
+      const startsAt = typeof banner.startsAt === 'string' ? Date.parse(banner.startsAt) : Number.NaN;
+      const endsAt = typeof banner.endsAt === 'string' ? Date.parse(banner.endsAt) : Number.NaN;
+      if ((Number.isFinite(startsAt) && startsAt > now) || (Number.isFinite(endsAt) && endsAt < now)) continue;
+      if (containsMediaTarget(banner, target)) return true;
+    } catch {
+      // ignore malformed banner JSON
+    }
+  }
+  for (const row of await database.all<{ data_json: string }>('SELECT data_json FROM products WHERE COALESCE(is_active, 1) = 1')) {
+    try {
+      if (containsMediaTarget(JSON.parse(row.data_json), target)) return true;
+    } catch {
+      // ignore malformed product JSON
+    }
+  }
+  for (const row of await database.all<{ image: string }>('SELECT image FROM categories WHERE image <> ?', '')) {
+    if (row.image === target || row.image.endsWith(target)) return true;
+  }
+  const storeCms = await readStoreCmsRecord();
+  if (storeCms.published && containsMediaTarget(storeCms.published, target)) return true;
+  const brandStoryRow = await readCmsSettings('brand_story');
+  if (brandStoryRow) {
+    try {
+      const parsed = JSON.parse(brandStoryRow.content_json) as { published?: unknown };
+      if (parsed.published && containsMediaTarget(parsed.published, target)) return true;
+    } catch {
+      // ignore malformed brand story JSON
+    }
+  }
+  return false;
+};
+
+app.get('/api/media/:id', asyncRoute(async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user && !(await isPublicMediaAsset(req.params.id))) {
+    return res.status(401).json({ error: 'Please sign in to continue' });
+  }
   const row = await database.get<{ mime_type: string; content: Uint8Array }>('SELECT mime_type, content FROM media_assets WHERE id = ?', req.params.id);
   if (!row) return res.status(404).json({ error: 'Image not found' });
   res.setHeader('Content-Type', row.mime_type);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=300, must-revalidate');
+  res.setHeader('Cache-Control', user ? 'private, max-age=300, must-revalidate' : 'public, max-age=300, must-revalidate');
   return res.status(200).send(Buffer.from(row.content));
 }));
 
@@ -2096,7 +2146,7 @@ const validBrandStory = (value: unknown): value is typeof emptyBrandStory => {
   });
 };
 
-app.get('/api/content/home-banners', requireAuth, asyncRoute(async (_req, res) => {
+app.get('/api/content/home-banners', asyncRoute(async (_req, res) => {
   const rows = await database.all<{ data_json: string }>(`SELECT data_json FROM home_banners ORDER BY position ASC, ${rowidCol()} ASC`);
   const now = Date.now();
   const banners = rows.map((row) => JSON.parse(row.data_json) as Record<string, unknown>)
@@ -2109,7 +2159,7 @@ app.get('/api/content/home-banners', requireAuth, asyncRoute(async (_req, res) =
   res.json({ banners });
 }));
 
-app.get('/api/content/settings', requireAuth, asyncRoute(async (_req, res) => {
+app.get('/api/content/settings', asyncRoute(async (_req, res) => {
   const record = await readStoreCmsRecord();
   res.json({ content: record.published || defaultStoreCmsContent });
 }));
@@ -2231,7 +2281,7 @@ app.get('/api/admin/content/brand-story', ...authenticate(async (req, res) => {
   res.json(record);
 }));
 
-app.get('/api/content/brand-story', requireAuth, asyncRoute(async (_req, res) => {
+app.get('/api/content/brand-story', asyncRoute(async (_req, res) => {
   const row = await readCmsSettings('brand_story');
   if (!row) return res.json({ story: null });
   try {
@@ -3196,7 +3246,7 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.get('/api/products', requireAuth, asyncRoute(async (_req, res) => {
+app.get('/api/products', asyncRoute(async (_req, res) => {
   const rows = await database.all<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE COALESCE(is_active, 1) = 1'
   );
@@ -3250,6 +3300,23 @@ const hydrateReviewRow = (row: ReviewDbRow) => ({
   updatedAt: row.updated_at
 });
 
+const hydratePublicReviewRow = (row: ReviewDbRow) => ({
+  id: row.id,
+  productId: row.product_id,
+  ...(row.product_name ? { productName: row.product_name } : {}),
+  userName: row.user_name,
+  userCity: row.user_city,
+  rating: Number(row.rating),
+  date: formatReviewDate(row.created_at),
+  title: row.title,
+  comment: row.comment,
+  verifiedPurchase: Boolean(row.verified_purchase),
+  helpfulCount: Number(row.helpful_count || 0),
+  status: row.status,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
+});
+
 const syncProductReviewAggregates = async (productId: string): Promise<void> => {
   const prodRow = await database.get<{ data_json: string }>(
     'SELECT data_json FROM products WHERE id = ?',
@@ -3290,7 +3357,7 @@ const syncProductReviewAggregates = async (productId: string): Promise<void> => 
   await database.run('UPDATE products SET data_json = ? WHERE id = ?', JSON.stringify(parsed), productId);
 };
 
-app.get('/api/reviews', requireAuth, asyncRoute(async (req, res) => {
+app.get('/api/reviews', asyncRoute(async (req, res) => {
   const productId = typeof req.query.productId === 'string' ? req.query.productId.trim().slice(0, 100) : '';
   const rows = productId
     ? await database.all<ReviewDbRow>(
@@ -3310,7 +3377,7 @@ app.get('/api/reviews', requireAuth, asyncRoute(async (req, res) => {
          ORDER BY r.created_at DESC
          LIMIT 100`
       );
-  res.json({ reviews: rows.map(hydrateReviewRow) });
+  res.json({ reviews: rows.map(hydratePublicReviewRow) });
 }));
 
 app.post('/api/reviews', requireAuth, reviewSubmitRateLimit, asyncRoute(async (req, res) => {
@@ -3422,12 +3489,12 @@ app.post('/api/reviews/:reviewId/helpful', requireAuth, reviewHelpfulRateLimit, 
   res.json({ reviewId, helpfulCount: Number(row.helpful_count) });
 }));
 
-app.get('/api/categories', requireAuth, asyncRoute(async (_req, res) => {
+app.get('/api/categories', asyncRoute(async (_req, res) => {
   const rows = await database.all(`SELECT id, label, description, image FROM categories ORDER BY ${rowidCol()}`);
   res.json({ categories: rows });
 }));
 
-app.get('/api/coupons', requireAuth, asyncRoute(async (_req, res) => {
+app.get('/api/coupons', asyncRoute(async (_req, res) => {
   const rows = await database.all<CouponDbRow>(
     `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
      FROM coupons ORDER BY created_at DESC, ${rowidCol()} ASC`

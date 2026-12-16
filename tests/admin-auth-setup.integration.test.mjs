@@ -302,8 +302,11 @@ test('ADMIN_SETUP_TOKEN, ADMIN_EMAIL restriction, and password-verified existing
       restrictedToConfiguredEmail: true
     });
 
-    // Unauthenticated catalog reads must return 401
-    assert.equal((await apiCall(server.baseUrl, '/products')).status, 401);
+    // Public catalog read returns 200 while protected account/order/admin endpoints return 401
+    assert.equal((await apiCall(server.baseUrl, '/products')).status, 200);
+    assert.equal((await apiCall(server.baseUrl, '/auth/me')).status, 401);
+    assert.equal((await apiCall(server.baseUrl, '/orders')).status, 401);
+    assert.equal((await apiCall(server.baseUrl, '/admin/summary')).status, 401);
 
     // Create an existing customer record and check products count before promotion
     const existingPassword = 'CustomerExisting#2026';

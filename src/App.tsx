@@ -6,7 +6,8 @@ import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { SearchModal } from './components/common/SearchModal';
 import { CartDrawer } from './components/cart/CartDrawer';
-import { CustomerAuthGate } from './components/auth/CustomerAuthGate';
+import { AuthModal } from './components/auth/AuthModal';
+import { ProtectedRouteGate } from './components/auth/ProtectedRouteGate';
 import { AdminLoginPage } from './components/auth/AdminLoginPage';
 import { QuickViewModal } from './components/common/QuickViewModal';
 import { CompareDrawer } from './components/common/CompareDrawer';
@@ -593,7 +594,6 @@ const MainLayout: React.FC = () => {
     currentUser,
     isAuthLoading,
     setActivePage,
-    setIsAuthModalOpen,
     addToast
   } = useStore();
   const isAdminRoute = activePage === 'admin';
@@ -625,7 +625,7 @@ const MainLayout: React.FC = () => {
         if (currentPath !== '/admin/login') {
           window.history.replaceState({}, '', '/admin/login');
         }
-      } else if (currentPath !== '/') {
+      } else if (currentPath.startsWith('/admin')) {
         window.history.replaceState({}, '', '/');
       }
       return () => window.removeEventListener('popstate', handlePopState);
@@ -646,7 +646,6 @@ const MainLayout: React.FC = () => {
     if (isAuthLoading) return;
 
     if (!currentUser) {
-      setIsAuthModalOpen(false);
       if (activePage === 'admin') {
         setActivePage('admin_login');
       }
@@ -664,7 +663,7 @@ const MainLayout: React.FC = () => {
     } else if (activePage === 'login') {
       setActivePage('home');
     }
-  }, [activePage, currentUser, isAuthLoading, setActivePage, setIsAuthModalOpen, addToast]);
+  }, [activePage, currentUser, isAuthLoading, setActivePage, addToast]);
 
   const renderToastStack = () => (
     <div className="fixed bottom-4 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
@@ -685,7 +684,7 @@ const MainLayout: React.FC = () => {
     </div>
   );
 
-  if (isAuthLoading && !currentUser && !isAdminLoginRoute) {
+  if (isAuthLoading && !currentUser && isAdminRoute) {
     return (
       <div className="min-h-screen bg-[#FAF7F5] text-neutral-900 flex flex-col items-center justify-center gap-3 text-center px-4">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7A1438] border-t-transparent" />
@@ -695,17 +694,17 @@ const MainLayout: React.FC = () => {
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser && (isAdminRoute || isAdminLoginRoute)) {
     return (
       <div className="min-h-screen text-neutral-900">
-        {isAdminRoute || isAdminLoginRoute ? <AdminLoginPage /> : <CustomerAuthGate />}
+        <AdminLoginPage />
         {renderToastStack()}
       </div>
     );
   }
 
   const renderCurrentPage = () => {
-    if (activePage === 'admin' && currentUser.role !== 'admin') {
+    if (activePage === 'admin' && currentUser?.role !== 'admin') {
       return (
         <div className="mx-auto max-w-xl px-4 py-24 text-center">
           <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Administrator access required</h1>
@@ -714,7 +713,7 @@ const MainLayout: React.FC = () => {
       );
     }
     if (
-      currentUser.role === 'admin' &&
+      currentUser?.role === 'admin' &&
       ['checkout', 'order_confirmation', 'order_tracking', 'my_orders', 'wishlist'].includes(activePage)
     ) {
       return (
@@ -753,19 +752,67 @@ const MainLayout: React.FC = () => {
       case 'pdp':
         return <ProductDetailPage />;
       case 'checkout':
-        return <CheckoutPage />;
+        return (
+          <ProtectedRouteGate
+            targetPage="checkout"
+            title="Sign In for Secure Checkout"
+            description="Sign in with your VYORA customer account to confirm your delivery address, apply privilege codes, and complete your order."
+          >
+            <CheckoutPage />
+          </ProtectedRouteGate>
+        );
       case 'order_confirmation':
-        return <OrderConfirmationPage />;
+        return (
+          <ProtectedRouteGate
+            targetPage="order_confirmation"
+            title="Order Confirmation"
+            description="Sign in with your VYORA customer account to view your order confirmation details."
+          >
+            <OrderConfirmationPage />
+          </ProtectedRouteGate>
+        );
       case 'order_tracking':
-        return <OrderTrackingPage />;
+        return (
+          <ProtectedRouteGate
+            targetPage="order_tracking"
+            title="Live Order Tracking"
+            description="Sign in with your VYORA customer account to view live dispatch status and courier tracking."
+          >
+            <OrderTrackingPage />
+          </ProtectedRouteGate>
+        );
       case 'my_orders':
-        return <MyOrdersPage />;
+        return (
+          <ProtectedRouteGate
+            targetPage="my_orders"
+            title="My Orders & Returns"
+            description="Sign in with your VYORA customer account to view your order history, invoices, and return requests."
+          >
+            <MyOrdersPage />
+          </ProtectedRouteGate>
+        );
       case 'wishlist':
-        return <WishlistPage />;
+        return (
+          <ProtectedRouteGate
+            targetPage="wishlist"
+            title="Saved Wishlist"
+            description="Sign in with your VYORA customer account to access and manage your saved creations."
+          >
+            <WishlistPage />
+          </ProtectedRouteGate>
+        );
       case 'profile':
-        return <UserProfilePage />;
+        return (
+          <ProtectedRouteGate
+            targetPage="profile"
+            title="Customer Account & Profile"
+            description="Sign in with your VYORA customer account to manage your profile, loyalty points, and saved delivery addresses."
+          >
+            <UserProfilePage />
+          </ProtectedRouteGate>
+        );
       case 'admin':
-        return <AdminDashboard key={currentUser.id} />;
+        return currentUser ? <AdminDashboard key={currentUser.id} /> : <AdminLoginPage />;
       case 'offers':
         return <OffersPage />;
       case 'about':
@@ -793,7 +840,7 @@ const MainLayout: React.FC = () => {
       {!isAdminRoute && <Header />}
 
       {/* Main Dynamic Viewport */}
-      {isAdminRoute && currentUser.role === 'admin' ? (
+      {isAdminRoute && currentUser?.role === 'admin' ? (
         <div className="flex-1">
           <PageErrorBoundary resetKey={`${activePage}:${currentUser.id}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
@@ -801,7 +848,7 @@ const MainLayout: React.FC = () => {
         </div>
       ) : (
         <main className="flex-1">
-          <PageErrorBoundary resetKey={`${activePage}:${currentUser.id}`} onReturnHome={() => setActivePage('home')}>
+          <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || 'guest'}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>{renderCurrentPage()}</Suspense>
           </PageErrorBoundary>
         </main>
@@ -810,14 +857,15 @@ const MainLayout: React.FC = () => {
       {/* Luxury Multi-Column Footer */}
       {!isAdminRoute && <Footer />}
 
-      {/* Authenticated Interactive Overlays */}
-      {!isAdminRoute && (
+      {/* Interactive Overlays */}
+      {!isAdminRoute && !isAdminLoginRoute && (
         <>
           <SearchModal />
           <CartDrawer />
           <QuickViewModal />
           <CompareDrawer />
           <ShoppingAssistant />
+          <AuthModal />
         </>
       )}
 

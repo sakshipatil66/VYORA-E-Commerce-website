@@ -309,7 +309,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [authReturnPage, setAuthReturnPage] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const initial = resolvePageFromPath(window.location.pathname);
-    return !['home', 'login', 'admin', 'admin_login'].includes(initial) ? initial : null;
+    return ['checkout', 'order_confirmation', 'order_tracking', 'my_orders', 'wishlist', 'profile'].includes(initial)
+      ? initial
+      : null;
   });
   const authMutationSeqRef = useRef(0);
   const currentUserRef = useRef<User | null>(null);
@@ -344,13 +346,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [recentlyViewedIds, currentUser]);
 
   useEffect(() => {
-    if (!currentUser) {
-      setProducts([]);
-      setCategories([]);
-      setCoupons([]);
-      return;
+    if (currentUser) {
+      sessionExpiryHandledRef.current = false;
     }
-    sessionExpiryHandledRef.current = false;
 
     let active = true;
     Promise.all([
@@ -384,11 +382,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCoupons(serverCoupons);
     }).catch((error: Error) => {
       if (!active) return;
-      if (error.message.includes('sign in')) {
-        setCurrentUser(null);
-      } else {
-        addToast(`Could not load store catalog: ${error.message}`, 'warning');
-      }
+      addToast(`Could not load store catalog: ${error.message}`, 'warning');
     });
 
     return () => { active = false; };
@@ -409,9 +403,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const clearClientSessionState = () => {
     setCurrentUser(null);
-    setProducts([]);
-    setCategories([]);
-    setCoupons([]);
     setOrders([]);
     setReturns([]);
     setRollbackRefunds([]);
@@ -438,21 +429,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       authMutationSeqRef.current += 1;
       const wasAdmin = activeUser.role === 'admin';
       const pageBeforeExpiry = activePageRef.current;
-      if (
-        !wasAdmin &&
-        pageBeforeExpiry &&
-        !['home', 'login', 'admin', 'admin_login'].includes(pageBeforeExpiry)
-      ) {
+      const isProtectedCustomerPage = [
+        'checkout',
+        'order_confirmation',
+        'order_tracking',
+        'my_orders',
+        'wishlist',
+        'profile'
+      ].includes(pageBeforeExpiry);
+      if (!wasAdmin && isProtectedCustomerPage) {
         setAuthReturnPage(pageBeforeExpiry);
       } else {
         setAuthReturnPage(null);
       }
       clearClientSessionState();
       setIsAuthLoading(false);
-      const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
+      const nextAuthPage = wasAdmin
+        ? 'admin_login'
+        : isProtectedCustomerPage
+          ? pageBeforeExpiry
+          : 'home';
       setActivePage(nextAuthPage);
       if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : '/');
+        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : pageToPath(nextAuthPage));
       }
       addToast('Your session has expired. Please sign in again to continue.', 'warning');
     });
@@ -603,7 +602,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Cart operations
   const addToCart = (product: Product, quantity = 1, size?: string, color?: string) => {
-    if (currentUser?.role === 'admin') {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      addToast('Sign in to add items to your shopping bag', 'info');
+      return;
+    }
+    if (currentUser.role === 'admin') {
       addToast('Signed in as administrator — switch to a customer account to shop or place orders.', 'warning');
       return;
     }
@@ -617,44 +621,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     const selectedSize = size || (product.sizes && product.sizes.length > 0 ? product.sizes[0] : undefined);
     const selectedColor = color || (product.colors && product.colors.length > 0 ? product.colors[0].name : undefined);
-    const itemKey = `${product.id}-${selectedSize || 'nosize'}-${selectedColor || 'nocolor'}`;
 
-    if (currentUser) {
-      api.addCartItem(product.id, quantity, selectedSize, selectedColor)
-        .then(() => api.cart())
-        .then(({ items }) => {
-          setCart(enrichCartItems(items));
-          addToast(`Added "${product.name.slice(0, 26)}..." to bag`);
-        })
-        .catch((error: Error) => addToast(`Could not add item to bag: ${error.message}`, 'warning'));
-      return;
-    }
-
-    const existingItem = cart.find((item) => item.id === itemKey);
-    const desiredQuantity = (existingItem?.quantity || 0) + quantity;
-    if (desiredQuantity > product.stockQuantity) {
-      addToast(`Only ${product.stockQuantity} unit${product.stockQuantity === 1 ? '' : 's'} available in stock`, 'warning');
-      return;
-    }
-
-    setCart((prev) => {
-      const existing = prev.find((item) => item.id === itemKey);
-      if (existing) return prev.map((item) =>
-        item.id === itemKey ? { ...item, quantity: item.quantity + quantity } : item
-      );
-      return [...prev, {
-        id: itemKey,
-        productId: product.id,
-        product,
-        quantity,
-        selectedSize,
-        selectedColor
-      }];
-    });
-    addToast(`Added "${product.name.slice(0, 26)}..." to bag`);
+    api.addCartItem(product.id, quantity, selectedSize, selectedColor)
+      .then(() => api.cart())
+      .then(({ items }) => {
+        setCart(enrichCartItems(items));
+        addToast(`Added "${product.name.slice(0, 26)}..." to bag`);
+      })
+      .catch((error: Error) => addToast(`Could not add item to bag: ${error.message}`, 'warning'));
   };
 
   const updateCartQuantity = (itemId: string, newQuantity: number) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
     if (newQuantity <= 0) {
       removeFromCart(itemId);
       return;
@@ -666,24 +647,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     const update = () => setCart((prev) =>
       prev.map((item) => (item.id === itemId ? { ...item, quantity: newQuantity } : item)));
-    if (currentUser) {
-      api.updateCartItem(itemId, newQuantity).then(update)
-        .catch((error: Error) => addToast(`Could not update quantity: ${error.message}`, 'warning'));
-    } else update();
+    api.updateCartItem(itemId, newQuantity).then(update)
+      .catch((error: Error) => addToast(`Could not update quantity: ${error.message}`, 'warning'));
   };
 
   const removeFromCart = (itemId: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
     const remove = () => {
       setCart((prev) => prev.filter((item) => item.id !== itemId));
       addToast('Item removed from shopping bag', 'info');
     };
-    if (currentUser) {
-      api.removeCartItem(itemId).then(remove)
-        .catch((error: Error) => addToast(`Could not remove item: ${error.message}`, 'warning'));
-    } else remove();
+    api.removeCartItem(itemId).then(remove)
+      .catch((error: Error) => addToast(`Could not remove item: ${error.message}`, 'warning'));
   };
 
   const saveForLater = (itemId: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
     const item = cart.find((i) => i.id === itemId);
     if (!item) return;
     const save = () => {
@@ -691,26 +676,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSavedForLater((prev) => [...prev, item]);
       addToast('Saved for later');
     };
-    if (currentUser) {
-      api.removeCartItem(itemId).then(save)
-        .catch((error: Error) => addToast(`Could not save this item: ${error.message}`, 'warning'));
-    } else save();
+    api.removeCartItem(itemId).then(save)
+      .catch((error: Error) => addToast(`Could not save this item: ${error.message}`, 'warning'));
   };
 
   const moveToCartFromSaved = (itemId: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
     const item = savedForLater.find((i) => i.id === itemId);
     if (!item) return;
     const move = () => {
       setSavedForLater((prev) => prev.filter((i) => i.id !== itemId));
-      if (!currentUser) setCart((prev) => [...prev, item]);
-      else api.cart().then(({ items }) => setCart(enrichCartItems(items)))
+      api.cart().then(({ items }) => setCart(enrichCartItems(items)))
         .catch((error: Error) => addToast(`Could not refresh your bag: ${error.message}`, 'warning'));
       addToast('Moved back to shopping bag');
     };
-    if (currentUser) {
-      api.addCartItem(item.productId, item.quantity, item.selectedSize, item.selectedColor)
-        .then(move).catch((error: Error) => addToast(`Could not move item to bag: ${error.message}`, 'warning'));
-    } else move();
+    api.addCartItem(item.productId, item.quantity, item.selectedSize, item.selectedColor)
+      .then(move).catch((error: Error) => addToast(`Could not move item to bag: ${error.message}`, 'warning'));
   };
 
   const removeSavedForLater = (itemId: string) => {
@@ -783,6 +767,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const applyCoupon = async (code: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      const msg = 'Sign in to apply privilege codes to your bag';
+      addToast(msg, 'info');
+      return { success: false, message: msg };
+    }
     const clean = code.trim().toUpperCase();
     if (!clean) {
       const msg = 'Enter a coupon code';
@@ -1026,7 +1016,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const targetCustomerPage =
       authReturnPage && !['admin', 'admin_login', 'login'].includes(authReturnPage)
         ? authReturnPage
-        : 'home';
+        : !['admin', 'admin_login', 'login'].includes(activePageRef.current)
+          ? activePageRef.current
+          : 'home';
     const nextPage = result.user.role === 'admin' ? 'admin' : targetCustomerPage;
     setActivePage(nextPage);
     if (typeof window !== 'undefined') {
@@ -1051,7 +1043,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       clearClientSessionState();
       setAuthReturnPage(null);
-      const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
+      const nextAuthPage = wasAdmin ? 'admin_login' : 'home';
       setActivePage(nextAuthPage);
       if (typeof window !== 'undefined') {
         window.history.replaceState({}, '', wasAdmin ? '/admin/login' : '/');

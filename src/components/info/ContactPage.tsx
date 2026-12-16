@@ -6,7 +6,7 @@ import { api } from '../../lib/api';
 import { useCmsContent } from '../../hooks/useCmsContent';
 
 export const ContactPage: React.FC = () => {
-  const { addToast, selectedLocation, requestLocationPicker } = useStore();
+  const { addToast, selectedLocation, requestLocationPicker, currentUser, setIsAuthModalOpen, setAuthReturnPage } = useStore();
   const cmsContent = useCmsContent();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -18,6 +18,12 @@ export const ContactPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) {
+      setAuthReturnPage('contact');
+      setIsAuthModalOpen(true);
+      addToast('Sign in to submit an inquiry to the VYORA Concierge', 'info');
+      return;
+    }
     if (!name || !email || !message) return;
     setIsSubmitting(true);
     setSubmitError('');

@@ -97,7 +97,12 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
       return { status: response.status, headers: response.headers, payload };
     };
 
-    // 0. Mandatory authentication rejects unauthenticated calls to contact, coupon, and catalog routes
+    // 0. Safe public catalog read returns 200 while protected customer/mutation/payment routes reject unauthenticated calls (401)
+    assert.equal((await apiCall('/products', { ip: '203.0.113.11' })).status, 200);
+    assert.equal((await apiCall('/cart', { ip: '203.0.113.11' })).status, 401);
+    assert.equal((await apiCall('/wishlist', { ip: '203.0.113.11' })).status, 401);
+    assert.equal((await apiCall('/orders', { ip: '203.0.113.11' })).status, 401);
+    assert.equal((await apiCall('/payments/config', { ip: '203.0.113.11' })).status, 401);
     assert.equal((await apiCall('/contact/inquiries', {
       method: 'POST',
       ip: '203.0.113.10',
@@ -108,7 +113,6 @@ test('API rate limits, Netlify proxy forwarding/spoofing protection, and CSRF ch
       ip: '203.0.113.11',
       body: { code: 'UNKNOWN_0', items: [] }
     })).status, 401);
-    assert.equal((await apiCall('/products', { ip: '203.0.113.11' })).status, 401);
 
     // 1. Contact inquiries rate limit (5 / 15 min per IP, authenticated)
     const contactSignup = await apiCall('/auth/signup', {
@@ -612,8 +616,17 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
     assert.equal(signupViaProxy.status, 201);
     const proxySession = await signupViaProxy.json();
 
-    const unauthGetViaProxy = await netlifyApiHandler(
+    const publicProductsViaProxy = await netlifyApiHandler(
       new Request(`${allowedSiteOrigin}/api/products`, {
+        method: 'GET',
+        headers: { origin: allowedSiteOrigin }
+      }),
+      { ip: '198.51.100.88' }
+    );
+    assert.equal(publicProductsViaProxy.status, 200);
+
+    const unauthGetViaProxy = await netlifyApiHandler(
+      new Request(`${allowedSiteOrigin}/api/orders`, {
         method: 'GET',
         headers: { origin: allowedSiteOrigin }
       }),
@@ -622,7 +635,7 @@ test('Shared proxy secret, ALLOWED_ORIGINS allowlist, and anti-spoofing client I
     assert.equal(unauthGetViaProxy.status, 401);
 
     const allowedGetViaProxy = await netlifyApiHandler(
-      new Request(`${allowedSiteOrigin}/api/products`, {
+      new Request(`${allowedSiteOrigin}/api/orders`, {
         method: 'GET',
         headers: {
           origin: allowedSiteOrigin,

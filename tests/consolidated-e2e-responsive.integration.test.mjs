@@ -151,14 +151,10 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     });
     assert.equal(custAdminSub.status, 403);
 
-    // 1. Login-first & 9-Viewport overflow check on CustomerAuthGate
+    // 1. Public Homepage at / renders without login & 9-Viewport overflow check
     const authCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const authPage = await authCtx.newPage();
-    const authConsoleErrors = [];
     const authPageErrors = [];
-    authPage.on('console', (msg) => {
-      if (msg.type() === 'error') authConsoleErrors.push(msg.text());
-    });
     authPage.on('pageerror', (err) => {
       if (!err.message.includes('WebSocket closed without opened')) {
         authPageErrors.push(err.message);
@@ -166,7 +162,8 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     });
 
     await authPage.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
-    await authPage.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 8000 });
+    await authPage.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
+    assert.ok((await authPage.locator('article h3').count()) > 0, 'Public homepage must render product cards without login');
     for (const vp of VIEWPORTS) {
       await authPage.setViewportSize({ width: vp.width, height: vp.height });
       await delay(50);
@@ -176,14 +173,13 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
       }));
       assert.ok(
         overflow.scrollWidth <= overflow.innerWidth,
-        `CustomerAuthGate horizontal overflow on ${vp.name}: ${overflow.scrollWidth} > ${overflow.innerWidth}`
+        `Public Homepage horizontal overflow on ${vp.name}: ${overflow.scrollWidth} > ${overflow.innerWidth}`
       );
     }
-    // Filter out expected initial 401 console error from unauthenticated /api/auth/me probe
-    assert.equal(authPageErrors.length, 0, `Unexpected page errors on CustomerAuthGate: ${authPageErrors.join('; ')}`);
+    assert.equal(authPageErrors.length, 0, `Unexpected page errors on Public Homepage: ${authPageErrors.join('; ')}`);
     await authCtx.close();
 
-    // 2. Authenticated Customer Storefront: Hero, Newsletter UI, Modals, and 9-Viewport checks
+    // 2. Public & Authenticated Customer Storefront: Hero, Newsletter UI, Modals, and 9-Viewport checks
     const custCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const page = await custCtx.newPage();
     const consoleErrors = [];
@@ -215,13 +211,16 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     });
 
     await page.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('section[aria-labelledby="customer-auth-title"]');
-    await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', custEmail);
-    await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="current-password"]', custPassword);
+    await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
+    await page.locator('header button:has-text("Customer Login")').first().click();
+    await page.waitForSelector('section[aria-labelledby="auth-title"]');
+    await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', custEmail);
+    await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', custPassword);
     await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/auth/login') && res.status() === 200),
-      page.click('button[data-testid="customer-auth-submit-signin"]')
+      page.click('section[aria-labelledby="auth-title"] button[type="submit"]')
     ]);
+    await page.waitForSelector('header button[aria-label="My account profile"]', { timeout: 8000 });
     await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
 
     // Verify all 5 hero slides, WebP loading, dot hit targets >= 24x24px, Play/Pause, and 3s autoplay
@@ -239,7 +238,13 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     assert.ok(heroImgInfo.complete && heroImgInfo.naturalWidth > 0, 'Hero slide 1 image must load cleanly');
     assert.match(heroImgInfo.currentSrc, /\.webp/, `Hero slide 1 should load optimized WebP in Chromium (got ${heroImgInfo.currentSrc})`);
 
-    // Move mouse away from hero carousel so hover doesn't pause, confirm 3000ms autoplay advances from 01 -> 02
+    // Reset to slide 1, release focus/hover outside the hero carousel, and confirm 3000ms autoplay advances from 01 -> 02
+    await page.locator('[role="tablist"][aria-label="Hero campaign slides"] [role="tab"]').first().click();
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
     await page.mouse.move(10, 10);
     await page.waitForFunction(
       () => document.body.innerText.includes('02 / 05'),

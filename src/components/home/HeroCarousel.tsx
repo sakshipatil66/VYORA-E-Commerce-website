@@ -120,7 +120,7 @@ export const HeroCarousel: React.FC = () => {
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false
   );
-  const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
+  const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -143,11 +143,6 @@ export const HeroCarousel: React.FC = () => {
   }, []);
 
   const loadBanners = React.useCallback(() => {
-    if (!currentUser) {
-      setCampaigns([]);
-      setBannerLoadError(null);
-      return () => {};
-    }
     let active = true;
     setBannerLoadError(null);
     api.publicHomeBanners().then(({ banners }) => {
@@ -156,13 +151,11 @@ export const HeroCarousel: React.FC = () => {
       setBannerLoadError(null);
     }).catch((error: Error) => {
       if (!active) return;
-      if (error.message !== 'Please sign in to continue') {
-        console.warn('Could not load CMS home banners:', error);
-        setBannerLoadError(error.message || 'Unable to sync live hero campaigns.');
-      }
+      console.warn('Could not load CMS home banners:', error);
+      setBannerLoadError(error.message || 'Unable to sync live hero campaigns.');
     });
     return () => { active = false; };
-  }, [currentUser?.id]);
+  }, []);
 
   useEffect(() => loadBanners(), [loadBanners]);
 

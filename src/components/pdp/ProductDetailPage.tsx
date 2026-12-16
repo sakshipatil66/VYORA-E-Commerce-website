@@ -47,6 +47,8 @@ export const ProductDetailPage: React.FC = () => {
     isInCompare,
     recentlyViewedIds,
     currentUser,
+    setIsAuthModalOpen,
+    setAuthReturnPage,
     addToast
   } = useStore();
 
@@ -227,6 +229,12 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleBuyNow = () => {
+    if (!currentUser) {
+      setAuthReturnPage('checkout');
+      setIsAuthModalOpen(true);
+      addToast('Sign in to add items and proceed to checkout', 'info');
+      return;
+    }
     addToCart(product, quantity, selectedSize, selectedColor);
     setActivePage('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -315,6 +323,11 @@ export const ProductDetailPage: React.FC = () => {
   const bundlePayable = Math.max(0, bundleTotal - bundleSavings);
 
   const handleAddBundleToBag = () => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      addToast('Sign in to add items to your shopping bag', 'info');
+      return;
+    }
     addToCart(product, 1, selectedSize, selectedColor);
     bundleItems.forEach((it) => addToCart(it, 1));
     addToast('Complete ensemble bundle added to bag with ₹300 bonus savings!');
@@ -851,6 +864,11 @@ export const ProductDetailPage: React.FC = () => {
             </div>
             <button
               onClick={() => {
+                if (!currentUser) {
+                  setIsAuthModalOpen(true);
+                  addToast('Sign in to write a review', 'info');
+                  return;
+                }
                 setReviewError('');
                 setIsWriteReviewOpen(true);
               }}

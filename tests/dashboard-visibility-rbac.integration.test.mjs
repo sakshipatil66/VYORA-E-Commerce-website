@@ -246,10 +246,11 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       });
 
       await page.goto(`${server.origin}${startPath}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', { timeout: 6000 });
-      await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="username"]', email);
-      await page.fill('section[aria-labelledby="customer-auth-title"] input[autocomplete="current-password"]', password);
-      await page.click('section[aria-labelledby="customer-auth-title"] button[type="submit"]');
+      await page.locator('header button:has-text("Customer Login")').first().click();
+      await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 6000 });
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', email);
+      await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
+      await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
       await page.waitForTimeout(1200);
 
       return { apiFailures };
@@ -328,7 +329,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       await ctx.close();
     }
 
-    // 4. Customer login via CustomerAuthGate -> Storefront visible, AdminDashboard & /admin/login strictly blocked
+    // 4. Customer login via Header Customer Login modal -> Storefront visible, AdminDashboard & /admin/login strictly blocked
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
@@ -359,7 +360,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       // Customer credentials entered on /admin/login must be rejected with 403
       await page.locator('header button[aria-label="My account profile"]').click();
       await page.getByRole('button', { name: 'Sign Out' }).click();
-      await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 6000 });
+      await page.waitForSelector('header button:has-text("Customer Login")', { timeout: 6000 });
       await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
       await page.waitForSelector('section[aria-labelledby="auth-title"] input[autocomplete="username"]', { timeout: 6000 });
       await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', 'sample.customer.qa@vyora.invalid');

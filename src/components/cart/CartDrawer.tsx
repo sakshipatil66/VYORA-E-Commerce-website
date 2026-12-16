@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapPin } from 'lucide-react';
+import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapPin, Lock, LogIn } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
@@ -8,6 +8,9 @@ export const CartDrawer: React.FC = () => {
   const {
     isCartDrawerOpen,
     setIsCartDrawerOpen,
+    currentUser,
+    setIsAuthModalOpen,
+    setAuthReturnPage,
     cart,
     cartSubtotal,
     cartTotal,
@@ -150,7 +153,45 @@ export const CartDrawer: React.FC = () => {
 
           {/* Item List */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-            {cart.length === 0 ? (
+            {!currentUser ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
+                <div className="w-16 h-16 rounded-full bg-[#4A0E17] flex items-center justify-center text-[#D4AF37] shadow-sm">
+                  <Lock className="w-7 h-7" />
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                    Protected Shopping Bag
+                  </p>
+                  <h3 className="font-serif text-lg font-bold text-[#4A0E17]">
+                    Sign in to access your bag
+                  </h3>
+                  <p className="text-xs text-neutral-600 max-w-xs leading-relaxed">
+                    Your shopping bag, saved creations, and checkout are protected by your VYORA customer account.
+                  </p>
+                </div>
+                <div className="flex flex-col w-full max-w-xs gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCartDrawerOpen(false);
+                      setAuthReturnPage(null);
+                      setIsAuthModalOpen(true);
+                    }}
+                    className="py-3 px-6 text-xs font-semibold text-white bg-[#4A0E17] hover:bg-[#380811] rounded-full transition-colors inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4 text-[#D4AF37]" />
+                    <span>Sign In to Your Account</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCartDrawerOpen(false)}
+                    className="py-2.5 px-6 text-xs font-semibold text-[#4A0E17] bg-white hover:bg-[#F3ECE7] border border-[#DFD2C5] rounded-full transition-colors cursor-pointer"
+                  >
+                    Continue Browsing
+                  </button>
+                </div>
+              </div>
+            ) : cart.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-[#F3ECE7] flex items-center justify-center text-[#7A1438]">
                   <ShoppingBag className="w-8 h-8" />
@@ -260,7 +301,7 @@ export const CartDrawer: React.FC = () => {
               )}
 
               {/* Saved For Later Section */}
-              {savedForLater && savedForLater.length > 0 && (
+              {currentUser && savedForLater && savedForLater.length > 0 && (
                 <div className="pt-4 border-t border-[#EBE4DD] space-y-3">
                   <h4 className="font-serif text-xs font-bold uppercase tracking-wider text-neutral-700">
                     Saved for Later ({savedForLater.length})
@@ -303,7 +344,7 @@ export const CartDrawer: React.FC = () => {
             </div>
 
           {/* Footer with Calculations and Checkout */}
-          {cart.length > 0 && (
+          {currentUser && cart.length > 0 && (
             <div className="p-4 sm:p-5 bg-white border-t border-[#EBE4DD] space-y-3">
               {/* Promo Coupon Form */}
               <div>

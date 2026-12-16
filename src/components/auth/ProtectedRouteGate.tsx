@@ -21,7 +21,6 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
 
   const requestSignIn = () => {
     setAuthReturnPage(targetPage);
-    setActivePage('login');
     setIsAuthModalOpen(true);
   };
 

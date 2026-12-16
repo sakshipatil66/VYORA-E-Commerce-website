@@ -7,14 +7,9 @@ import { CategoryId } from '../../types';
 export const CmsStorySections: React.FC = () => {
   const [sections, setSections] = useState<StorefrontStorySection[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
+  const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
 
   const loadStorySections = useCallback(() => {
-    if (!currentUser) {
-      setSections([]);
-      setLoadError(null);
-      return () => {};
-    }
     let active = true;
     setLoadError(null);
     api.cmsContent().then(({ content }) => {
@@ -23,13 +18,11 @@ export const CmsStorySections: React.FC = () => {
       setLoadError(null);
     }).catch((error: Error) => {
       if (!active) return;
-      if (error.message !== 'Please sign in to continue') {
-        console.warn('Could not load CMS story sections:', error);
-        setLoadError(error.message || 'Unable to load curated story sections.');
-      }
+      console.warn('Could not load CMS story sections:', error);
+      setLoadError(error.message || 'Unable to load curated story sections.');
     });
     return () => { active = false; };
-  }, [currentUser?.id]);
+  }, []);
 
   useEffect(() => loadStorySections(), [loadStorySections]);
 
