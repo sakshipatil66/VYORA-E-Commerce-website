@@ -16,84 +16,84 @@ interface CategoryItem {
 export const CATEGORIES: CategoryItem[] = [
   {
     id: 'fashion',
-    name: 'Couture & Fashion',
-    subtitle: 'Sarees, Sherwanis & Lehengas',
+    name: 'Designer Fashion & Couture',
+    subtitle: 'Sarees, Sherwanis, Lehengas & Men’s Wear',
     count: '1,420+ Creations',
-    image: 'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
+    image: '/assets/hero/hero_royal_couture_1793694603599.jpg'
   },
   {
     id: 'jewellery',
-    name: 'Fine Jewellery',
+    name: 'Fine & Heritage Jewellery',
     subtitle: 'Polki, Kadas & Moissanite',
     count: '860+ Creations',
-    image: 'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
+    image: '/assets/hero/hero_polki_jewels_1793694605573.jpg'
   },
   {
     id: 'beauty',
-    name: 'Ayurveda & Beauty',
+    name: 'Beauty, Skincare & Perfumery',
     subtitle: 'Elixirs, Mists & Niche Oudh',
     count: '340+ Creations',
-    image: 'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
+    image: '/assets/hero/hero_ayurveda_atelier_1793696297589.jpg'
   },
   {
     id: 'electronics',
-    name: 'Electronics & Audio',
+    name: 'Electronics, Audio & Wearables',
     subtitle: 'Speakers, Watches & ANC',
     count: '240+ Creations',
-    image: 'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
+    image: '/assets/hero/hero_acoustic_tech_1793696284624.jpg'
   },
   {
     id: 'home',
-    name: 'Living & Decor',
+    name: 'Home Décor & Sanctuary Living',
     subtitle: 'Brass Urlis, Dohars & Lamps',
     count: '720+ Creations',
-    image: 'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
+    image: '/assets/hero/hero_brass_living_1793694607275.jpg'
   },
   {
     id: 'footwear',
-    name: 'Artisan Footwear',
+    name: 'Handcrafted Footwear',
     subtitle: 'Mojaris, Juttis & Block Heels',
     count: '490+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
   },
   {
     id: 'bags',
-    name: 'Bags & Luggage',
+    name: 'Bags, Clutches & Travel Leather',
     subtitle: 'Leather Duffles & Zari Potlis',
     count: '310+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
   },
   {
     id: 'toys',
-    name: 'Toys & Games',
+    name: 'Heritage Toys & Board Games',
     subtitle: 'Channapatna & Sheesham Chess',
     count: '190+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200'
   },
   {
     id: 'stationery',
-    name: 'Books & Stationery',
+    name: 'Fine Stationery & Leather Journals',
     subtitle: 'Hand-Bound Khadi Journals',
     count: '160+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200'
   },
   {
     id: 'fitness',
-    name: 'Sports & Fitness',
+    name: 'Mindful Fitness & Yoga Gear',
     subtitle: 'Organic Cork Yoga Gear',
     count: '140+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200'
   },
   {
     id: 'essentials',
-    name: 'Gourmet Pantry',
+    name: 'Gourmet Pantry & Artisanal Wellness',
     subtitle: 'Mongra Saffron & A2 Ghee',
     count: '280+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200'
   },
   {
     id: 'gifting',
-    name: 'Gifts & Hampers',
+    name: 'Royal Gift Hampers & Keepsakes',
     subtitle: 'Royal Brass Keepsake Trunks',
     count: '220+ Creations',
     image: 'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200'

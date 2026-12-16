@@ -27,6 +27,7 @@ const POPULAR_PRODUCT_LINKS: { id: string; label: string }[] = [
 export const Footer: React.FC = () => {
   const cmsContent = useCmsContent();
   const {
+    products,
     setActivePage,
     openCategoryPage,
     openProductDetail,
@@ -426,17 +427,20 @@ export const Footer: React.FC = () => {
                   Signature Creations
                 </span>
               </li>
-              {POPULAR_PRODUCT_LINKS.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => openProductDetail(item.id)}
-                    className="hover:text-white transition-colors cursor-pointer text-left line-clamp-1"
-                  >
-                    {item.label}
-                  </button>
-                </li>
-              ))}
+              {POPULAR_PRODUCT_LINKS.map((item) => {
+                const liveProduct = products.find((p) => p.id === item.id);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => openProductDetail(item.id)}
+                      className="hover:text-white transition-colors cursor-pointer text-left line-clamp-1"
+                    >
+                      {liveProduct?.name || item.label}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </div>
 

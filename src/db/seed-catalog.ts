@@ -52,39 +52,6 @@ export const seedCatalogDefaults = async (db: DbClient): Promise<CatalogSeedResu
     });
   }
 
-  const mensProducts = INITIAL_PRODUCTS.filter(({ id }) => id.startsWith('vyo-men-'));
-  if (mensProducts.length > 0) {
-    const nowIso = new Date().toISOString();
-    await db.transaction(async (tx) => {
-      for (const product of mensProducts) {
-        const sku = `VY-${product.id.replace(/^vyo-/i, '').toUpperCase()}`;
-        const enriched: Product = {
-          ...product,
-          sku,
-          isActive: true,
-          lowStockThreshold: 10,
-          updatedAt: nowIso
-        };
-        const res = await tx.run(
-          `INSERT INTO products (id, category, name, price, stock, sku, is_active, low_stock_threshold, updated_at, data_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO NOTHING`,
-          product.id,
-          product.category,
-          product.name,
-          product.discountPrice,
-          product.stockQuantity,
-          sku,
-          1,
-          10,
-          nowIso,
-          JSON.stringify(enriched)
-        );
-        productsInserted += Number(res.changes ?? 0);
-      }
-    });
-  }
-
   // Backfill SKUs, visibility, thresholds & updated_at cleanly for existing products
   {
     const rows = await db.all<{

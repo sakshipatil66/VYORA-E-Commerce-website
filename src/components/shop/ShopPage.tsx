@@ -263,7 +263,7 @@ export const ShopPage: React.FC = () => {
   const pageDescription = isWomenView
     ? 'Handwoven Banarasi Katan sarees, Patan Patola silks, embroidered bridal lehengas, Chanderi kurtis, velvet anarkalis, and zari linen co-ords crafted exclusively for women.'
     : isMenView
-    ? 'Hand-embroidered raw silk sherwanis, Jodhpur bandhgala Nehru jackets, mulberry silk festive kurtas, and Lucknowi Chikankari ensembles tailored for men.'
+    ? 'Hand-embroidered raw silk sherwanis, Jodhpur bandhgala Nehru jackets, mulberry silk kurtas, tailored Supima shirts, chinos, and artisan casual wear tailored for men.'
     : activeMeta.description;
 
   const estDate = formatEstimatedDate(selectedLocation.expressDays);
