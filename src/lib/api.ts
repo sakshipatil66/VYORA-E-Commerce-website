@@ -52,6 +52,7 @@ export interface HomeBanner {
   active: boolean;
   startsAt?: string;
   endsAt?: string;
+  _demoSeed?: { demoSeed?: boolean; dataset?: string };
 }
 
 export interface BrandStoryMilestone {

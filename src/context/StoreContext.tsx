@@ -21,6 +21,28 @@ const LEGACY_SHARED_BANNER_URLS = new Set<string>(
   ORDERED_CATEGORIES.map((category) => category.bannerImage)
 );
 
+const DEFAULT_CATEGORIES_INITIAL: StoreCategory[] = ORDERED_CATEGORIES.map((meta) => ({
+  id: meta.id,
+  label: meta.label,
+  description: meta.description,
+  image: meta.bannerImage
+}));
+
+const LEGACY_SEEDED_CATEGORY_LABELS: Record<string, string> = {
+  fashion: 'Couture & Fashion',
+  jewellery: 'Fine Jewellery',
+  beauty: 'Ayurveda & Beauty',
+  electronics: 'Electronics & Audio',
+  home: 'Living & Decor',
+  footwear: 'Artisan Footwear',
+  bags: 'Bags & Luggage',
+  toys: 'Toys & Games',
+  stationery: 'Books & Stationery',
+  fitness: 'Sports & Fitness',
+  essentials: 'Gourmet Pantry',
+  gifting: 'Gifts & Hampers'
+};
+
 function enrichProductImages(serverProduct: Product): Product {
   const baseline = INITIAL_PRODUCT_MAP.get(serverProduct.id);
   if (!baseline) return serverProduct;
@@ -250,7 +272,7 @@ export const pageToPath = (page: string): string => {
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<StoreCategory[]>([]);
+  const [categories, setCategories] = useState<StoreCategory[]>(DEFAULT_CATEGORIES_INITIAL);
 
   const [activePage, setActivePage] = useState<string>(() =>
     typeof window !== 'undefined' ? resolvePageFromPath(window.location.pathname) : 'home'
@@ -361,9 +383,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const mergedCategories = serverCategories.map((category) => {
         const fallback = CATEGORY_METADATA[category.id];
+        const rawLabel = (category.label || '').trim();
+        const isLegacyDefaultLabel =
+          !rawLabel || rawLabel === LEGACY_SEEDED_CATEGORY_LABELS[category.id];
         return {
           ...category,
-          label: category.label || fallback?.label || category.id,
+          label: (isLegacyDefaultLabel ? fallback?.label : rawLabel) || fallback?.label || category.id,
           description: category.description || fallback?.description || '',
           image: category.image || fallback?.bannerImage || ''
         };

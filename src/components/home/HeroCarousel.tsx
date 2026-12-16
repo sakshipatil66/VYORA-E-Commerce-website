@@ -147,7 +147,8 @@ export const HeroCarousel: React.FC = () => {
     setBannerLoadError(null);
     api.publicHomeBanners().then(({ banners }) => {
       if (!active) return;
-      if (banners.length) setCampaigns(banners);
+      const customBanners = banners.filter((banner) => !banner._demoSeed?.demoSeed);
+      setCampaigns(customBanners);
       setBannerLoadError(null);
     }).catch((error: Error) => {
       if (!active) return;

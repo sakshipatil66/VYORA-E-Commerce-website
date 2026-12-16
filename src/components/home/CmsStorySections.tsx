@@ -4,6 +4,8 @@ import { api, StorefrontStorySection } from '../../lib/api';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 
+const DEMO_SEEDED_STORY_IDS = new Set(['story-vy-loom', 'story-vy-polki']);
+
 export const CmsStorySections: React.FC = () => {
   const [sections, setSections] = useState<StorefrontStorySection[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -14,7 +16,11 @@ export const CmsStorySections: React.FC = () => {
     setLoadError(null);
     api.cmsContent().then(({ content }) => {
       if (!active) return;
-      setSections((content.storySections || []).filter((section) => section.active));
+      setSections(
+        (content.storySections || []).filter(
+          (section) => section.active && !DEMO_SEEDED_STORY_IDS.has(section.id)
+        )
+      );
       setLoadError(null);
     }).catch((error: Error) => {
       if (!active) return;
