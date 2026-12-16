@@ -103,8 +103,8 @@ export const ShoppingAssistant: React.FC = () => {
             <div className="flex min-w-0 items-start gap-2.5">
               <span className="mt-0.5 rounded-full border border-[#D4AF37]/60 bg-white/10 p-2 text-[#E7C879]"><Sparkles className="h-4 w-4"/></span>
               <div className="min-w-0">
-                <h2 className="typo-h4 font-serif text-white">VYORA Smart Guide</h2>
-                <p className="typo-caption mt-0.5 text-white/75">Rule-based catalogue matching</p>
+                <h2 className="font-serif text-base">VYORA Smart Guide</h2>
+                <p className="mt-0.5 text-[10px] leading-4 text-white/75">Rule-based catalogue matching</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
@@ -125,9 +125,9 @@ export const ShoppingAssistant: React.FC = () => {
                       <article key={product!.id} className="flex items-center gap-2.5 rounded-xl border border-[#eadfd5] bg-white p-2">
                         <ProductImage src={product!.primaryImage} alt={product!.name} category={product!.category} compact className="h-14 w-14 shrink-0 rounded-lg object-cover"/>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[#40252a]">{product!.name}</p>
-                          <p className="typo-caption mt-0.5 truncate text-[#87766e]">{product!.brand} · {product!.category}</p>
-                          <p className="typo-num mt-1 text-xs font-bold text-[#5B112B]">₹{product!.discountPrice.toLocaleString('en-IN')} <span className="font-normal text-[#927f75]">· {Number(product!.rating || 0).toFixed(1)} ★</span></p>
+                          <p className="truncate text-[11px] font-semibold text-[#40252a]">{product!.name}</p>
+                          <p className="mt-0.5 truncate text-[9px] text-[#87766e]">{product!.brand} · {product!.category}</p>
+                          <p className="mt-1 text-[11px] font-bold tabular-nums text-[#5B112B]">₹{product!.discountPrice.toLocaleString('en-IN')} <span className="font-normal text-[#927f75]">· {Number(product!.rating || 0).toFixed(1)} ★</span></p>
                         </div>
                         <button type="button" onClick={() => { setIsOpen(false); openProductDetail(product!.id); }} aria-label={`View ${product!.name}`} className="shrink-0 rounded-full border border-[#e7d8c3] p-2 text-[#7A1438] hover:bg-[#f8f0e7]"><ArrowUpRight className="h-4 w-4"/></button>
                       </article>
@@ -141,20 +141,20 @@ export const ShoppingAssistant: React.FC = () => {
           {messages.length === 1 && (
             <div className="flex flex-wrap gap-1.5 border-t border-[#eee5dc] bg-white px-3 py-2.5">
               {quickPrompts.map((prompt) => (
-                <button key={prompt} type="button" onClick={() => sendQuery(prompt)} className="typo-caption rounded-full border border-[#eadfd5] px-2.5 py-1.5 text-[#68484a] transition-colors hover:border-[#b9944b] hover:bg-[#fbf7ef]">{prompt}</button>
+                <button key={prompt} type="button" onClick={() => sendQuery(prompt)} className="rounded-full border border-[#eadfd5] px-2.5 py-1.5 text-[9px] leading-3 text-[#68484a] transition-colors hover:border-[#b9944b] hover:bg-[#fbf7ef]">{prompt}</button>
               ))}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-[#eadfd5] bg-white p-3">
             <label className="sr-only" htmlFor="vyora-guide-query">Ask the VYORA catalogue guide</label>
-            <input id="vyora-guide-query" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} maxLength={300} placeholder="Ask about a product or budget…" className="typo-input min-w-0 flex-1 rounded-full border border-[#e7dcd2] bg-[#fbf8f5] px-3.5 py-2 text-[#36262a] outline-none placeholder:text-[#998b83] focus:border-[#9b7541]"/>
+            <input id="vyora-guide-query" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} maxLength={300} placeholder="Ask about a product or budget…" className="min-w-0 flex-1 rounded-full border border-[#e7dcd2] bg-[#fbf8f5] px-3.5 py-2 text-xs text-[#36262a] outline-none placeholder:text-[#998b83] focus:border-[#9b7541]"/>
             <button type="submit" disabled={!query.trim()} aria-label="Send question" className="rounded-full bg-[#5B112B] p-2.5 text-white transition-colors hover:bg-[#741a38] disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4"/></button>
           </form>
         </section>
       )}
 
-      <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-label={isOpen ? 'Close VYORA Smart Guide' : 'Open VYORA Smart Guide'} className="typo-btn flex items-center gap-2 rounded-full border border-[#d7b968] bg-[#4A0E17] px-3.5 sm:px-4 py-2.5 sm:py-3 text-white shadow-[0_12px_32px_rgba(61,14,27,.25)] transition-transform hover:-translate-y-0.5 hover:bg-[#64172f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]">
+      <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-label={isOpen ? 'Close VYORA Smart Guide' : 'Open VYORA Smart Guide'} className="flex items-center gap-2 rounded-full border border-[#d7b968] bg-[#4A0E17] px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold text-white shadow-[0_12px_32px_rgba(61,14,27,.25)] transition-transform hover:-translate-y-0.5 hover:bg-[#64172f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]">
         {isOpen ? <X className="h-4 w-4"/> : <MessageCircle className="h-4 w-4 text-[#E7C879]"/>}
         <span>{isOpen ? 'Close guide' : 'Ask VYORA'}</span>
       </button>

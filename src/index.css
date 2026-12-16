@@ -12,8 +12,6 @@
 
   body {
     font-family: var(--font-sans);
-    font-size: 0.9375rem;
-    line-height: 1.6;
     color: #1c1917;
     background-color: #faf7f5;
     -webkit-font-smoothing: antialiased;
@@ -22,11 +20,6 @@
 
   h1, h2, h3, .font-display {
     font-family: var(--font-serif);
-    text-wrap: balance;
-  }
-
-  h4, h5, h6 {
-    font-family: var(--font-sans);
     text-wrap: balance;
   }
 }

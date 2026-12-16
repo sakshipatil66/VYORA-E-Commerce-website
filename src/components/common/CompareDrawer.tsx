@@ -17,10 +17,10 @@ export const CompareDrawer: React.FC = () => {
       <div className="fixed bottom-4 left-3 z-40 sm:bottom-6 sm:left-6 animate-in slide-in-from-bottom duration-300">
         <button
           onClick={() => setIsOpen(true)}
-          className="typo-btn flex items-center gap-2 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105"
+          className="flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105"
         >
           <Scale className="w-4 h-4 text-[#D4AF37]" />
-          <span>Compare ({compareList.length})</span>
+          <span>Compare ({compareList.length} items)</span>
         </button>
       </div>
 
@@ -33,15 +33,15 @@ export const CompareDrawer: React.FC = () => {
             <div className="p-4 sm:p-5 bg-[#FAF7F5] border-b border-[#EBE4DD] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Scale className="w-5 h-5 text-[#7A1438] shrink-0" />
-                <h3 className="typo-h3 text-[#4A0E17] truncate">
+                <h3 className="font-serif text-lg font-bold text-[#4A0E17] truncate">
                   Side-by-Side Product Comparison
                 </h3>
-                <span className="typo-caption typo-num text-neutral-500 shrink-0">({comparedProducts.length} of max 4)</span>
+                <span className="text-xs text-neutral-500 font-mono shrink-0">({comparedProducts.length} of max 4)</span>
               </div>
               <div className="flex items-center gap-3">
                 <button
                   onClick={clearCompare}
-                  className="typo-btn-sm text-rose-700 hover:underline"
+                  className="text-xs font-semibold text-rose-700 hover:underline"
                 >
                   Clear All
                 </button>
@@ -60,7 +60,7 @@ export const CompareDrawer: React.FC = () => {
               <div className="min-w-[650px] grid grid-cols-5 gap-4">
                 
                 {/* Feature Column Labels (Col 1) */}
-                <div className="typo-label space-y-6 pt-32 text-neutral-500">
+                <div className="space-y-6 pt-32 text-xs font-semibold text-neutral-500 uppercase tracking-wider">
                   <div className="h-10 flex items-center">Price (INR)</div>
                   <div className="h-8 flex items-center">Rating</div>
                   <div className="h-8 flex items-center">Department</div>

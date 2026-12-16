@@ -94,7 +94,7 @@ export const QuickViewModal: React.FC = () => {
               className="w-full h-full object-cover object-top"
             />
             {quickViewProduct.badge && (
-              <span className="typo-badge absolute top-3 left-3 bg-[#5B112B] text-white px-2.5 py-0.5 rounded shadow-xs">
+              <span className="absolute top-3 left-3 bg-[#5B112B] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-xs">
                 {quickViewProduct.badge}
               </span>
             )}
@@ -128,15 +128,15 @@ export const QuickViewModal: React.FC = () => {
           {/* Color Switch Buttons */}
           {quickViewProduct.colors && quickViewProduct.colors.length > 1 && (
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="typo-caption text-neutral-500 font-medium">Color:</span>
+              <span className="text-xs text-neutral-500 font-medium">Color:</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {quickViewProduct.colors.map((c) => (
                   <button
                     key={c.name}
                     onClick={() => handleColorChange(c.name)}
-                    className={`typo-btn-sm flex items-center gap-1.5 py-1 px-2.5 rounded-md border transition-all ${
+                    className={`flex items-center gap-1.5 py-1 px-2.5 rounded-md text-xs border transition-all ${
                       currentColor === c.name
-                        ? 'border-[#7A1438] bg-rose-50 text-[#4A0E17]'
+                        ? 'border-[#7A1438] bg-rose-50 font-semibold text-[#4A0E17]'
                         : 'border-[#EBE4DD] bg-white text-neutral-700'
                     }`}
                   >
@@ -153,13 +153,13 @@ export const QuickViewModal: React.FC = () => {
         <div className="md:w-1/2 p-4 sm:p-6 md:overflow-y-auto space-y-4 flex flex-col justify-between">
           <div className="space-y-3">
             <div>
-              <p className="typo-label text-[#8C7A70]">
+              <p className="text-[11px] text-[#8C7A70] uppercase tracking-wider font-semibold">
                 {quickViewProduct.brand} · {quickViewProduct.subCategory}
               </p>
-              <h2 className="typo-h3 text-neutral-900 mt-1">
+              <h2 className="font-serif text-xl font-bold text-neutral-900 mt-1">
                 {quickViewProduct.name}
               </h2>
-              <div className="typo-num flex items-center gap-2 mt-1.5 text-xs">
+              <div className="flex items-center gap-2 mt-1.5 text-xs font-mono tabular-nums">
                 <span className="flex items-center gap-1 bg-[#F5EFEA] px-2 py-0.5 rounded font-bold text-neutral-800">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                   {quickViewProduct.rating}
@@ -169,7 +169,7 @@ export const QuickViewModal: React.FC = () => {
             </div>
 
             {/* Price */}
-            <div className="typo-num flex items-baseline gap-2 pt-1">
+            <div className="flex items-baseline gap-2 font-mono tabular-nums pt-1">
               <span className="text-2xl font-bold text-[#4A0E17]">
                 ₹{quickViewProduct.discountPrice.toLocaleString('en-IN')}
               </span>
@@ -178,27 +178,27 @@ export const QuickViewModal: React.FC = () => {
                   <span className="text-sm text-neutral-400 line-through">
                     ₹{quickViewProduct.originalPrice.toLocaleString('en-IN')}
                   </span>
-                  <span className="typo-caption font-semibold text-emerald-700">
+                  <span className="text-xs font-semibold text-emerald-700 font-sans">
                     {quickViewProduct.discountPercent}% off
                   </span>
                 </>
               )}
             </div>
 
-            <p className="typo-body-sm text-neutral-600 line-clamp-3">
+            <p className="text-xs text-neutral-600 line-clamp-3 leading-relaxed font-light">
               {quickViewProduct.description}
             </p>
 
             {/* Sizes */}
             {quickViewProduct.sizes && quickViewProduct.sizes.length > 0 && (
               <div className="space-y-1.5">
-                <span className="typo-label text-neutral-700 block">Select Size</span>
+                <span className="text-xs font-semibold text-neutral-800 block">Select Size:</span>
                 <div className="flex flex-wrap gap-1.5">
                   {quickViewProduct.sizes.map((s) => (
                     <button
                       key={s}
                       onClick={() => setSelectedSize(s)}
-                      className={`typo-btn-sm py-1.5 px-3 rounded border transition-colors ${
+                      className={`py-1.5 px-3 text-xs font-semibold rounded border transition-colors ${
                         currentSize === s
                           ? 'bg-[#5B112B] text-white border-[#5B112B]'
                           : 'bg-white text-neutral-800 border-[#EBE4DD] hover:border-neutral-400'
@@ -217,20 +217,20 @@ export const QuickViewModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 onClick={handleAddToCart}
-                className="typo-btn py-2.5 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs"
+                className="py-2.5 px-4 text-xs font-bold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>Add to Bag</span>
               </button>
               <button
                 onClick={handleGoToPDP}
-                className="typo-btn py-2.5 px-4 text-neutral-800 bg-[#FAF7F5] hover:bg-[#F3ECE7] border border-[#EBE4DD] rounded-md transition-colors flex items-center justify-center gap-1.5"
+                className="py-2.5 px-4 text-xs font-semibold text-neutral-800 bg-[#FAF7F5] hover:bg-[#F3ECE7] border border-[#EBE4DD] rounded-md transition-colors flex items-center justify-center gap-1.5"
               >
                 <span>Full Details</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="typo-caption flex items-center justify-center gap-1.5 text-neutral-500">
+            <div className="flex items-center justify-center gap-1.5 text-[10px] text-neutral-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>Complimentary Pan-India Delivery & 7-Day Returns</span>
             </div>
