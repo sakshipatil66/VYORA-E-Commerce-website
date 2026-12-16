@@ -49,8 +49,27 @@ const SSL_QUERY_PARAM_KEYS = new Set([
 ]);
 
 const sanitizePgErrorMessage = (error: unknown): string => {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw.replace(/(postgres(?:ql)?:\/\/)([^/@\s]+@)/gi, '$1***@');
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  return raw
+    .replace(/(postgres(?:ql)?:\/\/)([^/\s]+@)/gi, '$1***@')
+    .replace(
+      /([?&](?:password|pass|pwd|sslpassword|token|secret|api_key|apikey|access_token)=)[^&\s"']+/gi,
+      '$1***'
+    )
+    .replace(/(Bearer\s+)\S+/gi, '$1***');
+};
+
+const sanitizePgError = (error: unknown): Error => {
+  const sanitized = new Error(sanitizePgErrorMessage(error));
+  if (error instanceof Error) {
+    sanitized.name = error.name;
+    const extra = error as Error & { code?: unknown; constraint?: unknown; table?: unknown };
+    const target = sanitized as Error & { code?: unknown; constraint?: unknown; table?: unknown };
+    if (typeof extra.code === 'string') target.code = extra.code;
+    if (typeof extra.constraint === 'string') target.constraint = extra.constraint;
+    if (typeof extra.table === 'string') target.table = extra.table;
+  }
+  return sanitized;
 };
 
 const getSearchParamCaseInsensitive = (
@@ -426,8 +445,12 @@ export const createPostgresAdapter = (
     ): Promise<T | undefined> {
       assertOpen();
       const { text, values } = translateSqlAndParams(sql, params);
-      const result = await target.query(text, values);
-      return result.rows[0] as T | undefined;
+      try {
+        const result = await target.query(text, values);
+        return result.rows[0] as T | undefined;
+      } catch (error) {
+        throw sanitizePgError(error);
+      }
     },
     async all<T = Record<string, unknown>>(
       sql: string,
@@ -435,20 +458,32 @@ export const createPostgresAdapter = (
     ): Promise<T[]> {
       assertOpen();
       const { text, values } = translateSqlAndParams(sql, params);
-      const result = await target.query(text, values);
-      return result.rows as T[];
+      try {
+        const result = await target.query(text, values);
+        return result.rows as T[];
+      } catch (error) {
+        throw sanitizePgError(error);
+      }
     },
     async run(sql: string, ...params: QueryParamsInput): Promise<DbRunResult> {
       assertOpen();
       const { text, values } = translateSqlAndParams(sql, params);
-      const result = await target.query(text, values);
-      return {
-        changes: result.rowCount ?? 0
-      };
+      try {
+        const result = await target.query(text, values);
+        return {
+          changes: result.rowCount ?? 0
+        };
+      } catch (error) {
+        throw sanitizePgError(error);
+      }
     },
     async exec(sql: string): Promise<void> {
       assertOpen();
-      await target.query(sql);
+      try {
+        await target.query(sql);
+      } catch (error) {
+        throw sanitizePgError(error);
+      }
     }
   });
 
@@ -498,7 +533,12 @@ export const createPostgresAdapter = (
         });
       }
 
-      const poolClient = await pool.connect();
+      let poolClient: PoolClient;
+      try {
+        poolClient = await pool.connect();
+      } catch (connectError) {
+        throw sanitizePgError(connectError);
+      }
       const txExecutor = makeExecutor(poolClient);
       let shouldDestroyClient = false;
       try {
@@ -506,7 +546,7 @@ export const createPostgresAdapter = (
           await poolClient.query('BEGIN');
         } catch (beginError) {
           shouldDestroyClient = true;
-          throw beginError;
+          throw sanitizePgError(beginError);
         }
 
         const rootFrame: PostgresTxFrame = {
@@ -526,7 +566,7 @@ export const createPostgresAdapter = (
             // Preserve original transaction failure if rollback fails
           }
         }
-        throw error;
+        throw sanitizePgError(error);
       } finally {
         if (shouldDestroyClient) {
           poolClient.release(true);

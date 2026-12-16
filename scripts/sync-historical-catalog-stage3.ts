@@ -15,6 +15,7 @@ import type { DbClient, DbExecutor } from '../src/db/types';
 import type { Product } from '../src/types';
 
 export const TARGET_RECOVERY_BRANCH = 'pre-stage3-backup-2026-12-16' as const;
+export const OFFICIAL_NEON_API_BASE_URL = 'https://console.neon.tech/api/v2' as const;
 
 export const EXPECTED_RECOVERY_BASELINE = {
   products: 35,
@@ -143,7 +144,7 @@ export interface ProductReferenceAuditReport {
   totalReferencesChecked: number;
   resolvesToDifferentProductCount: number;
   danglingMissingTargetCount: number;
-  rewrittenCount: 0;
+  rewrittenCount: number;
   items: ProductReferenceAuditItem[];
 }
 
@@ -179,9 +180,31 @@ export interface ValidatedPostgresTarget {
   productionHostCheckPerformed: boolean;
 }
 
+export interface NeonBranchVerificationInput {
+  projectId: string;
+  apiKey: string;
+  expectedBranch: string;
+  targetHost: string;
+  apiBaseUrl?: string;
+  fetchFn?: typeof fetch;
+}
+
+export interface NeonBranchVerificationResult {
+  branchIdentityIndependentlyVerified: true;
+  projectId: string;
+  branchId: string;
+  branchName: string;
+  endpointId: string;
+  matchedEndpointHost: string;
+  blockedProductionBranchHosts: string[];
+}
+
 export interface TargetVerificationReport {
   operatorConfirmedBranch: string;
-  branchIdentityIndependentlyVerified: false;
+  branchIdentityIndependentlyVerified: boolean;
+  verifiedBranchId: string | null;
+  verifiedEndpointId: string | null;
+  neonProjectId: string | null;
   endpointHostMatched: boolean;
   databaseNameMatched: boolean;
   knownProductionHostsChecked: boolean;
@@ -216,6 +239,7 @@ export interface Stage3SyncOptions {
   expectedDatabase?: string;
   confirmedBranch?: string;
   knownProductionHostsChecked?: boolean;
+  branchIdentityVerification?: NeonBranchVerificationResult | null;
   batchTimestamp?: string;
   /**
    * Internal test-only hooks for verifying idempotency and ACID mid-transaction rollback.
@@ -290,9 +314,12 @@ export interface SurgicalRollbackResult {
 export function redactSecrets(input: unknown): string {
   const raw = input instanceof Error ? input.message : String(input ?? '');
   return raw
-    .replace(/(postgres(?:ql)?:\/\/)([^/@\s]+@)/gi, '$1***@')
-    .replace(/([?&](?:password|pass|pwd|token|secret|api_key|apikey)=)[^&\s]+/gi, '$1***')
-    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1***');
+    .replace(/(postgres(?:ql)?:\/\/)([^/\s]+@)/gi, '$1***@')
+    .replace(
+      /([?&](?:password|pass|pwd|sslpassword|token|secret|api_key|apikey|access_token)=)[^&\s"']+/gi,
+      '$1***'
+    )
+    .replace(/(Bearer\s+)\S+/gi, '$1***');
 }
 
 const normalizeLower = (value: string | null | undefined): string =>
@@ -301,8 +328,28 @@ const normalizeLower = (value: string | null | undefined): string =>
 const normalizeUpper = (value: string | null | undefined): string =>
   (value || '').trim().toUpperCase();
 
+export const normalizeHostname = (host: string | null | undefined): string =>
+  (host || '').trim().toLowerCase().replace(/\.+$/, '');
+
+export const expandNeonHostVariants = (host: string | null | undefined): string[] => {
+  const normalized = normalizeHostname(host);
+  if (!normalized) return [];
+  const variants = new Set<string>([normalized]);
+  const firstDot = normalized.indexOf('.');
+  if (firstDot > 0) {
+    const firstLabel = normalized.slice(0, firstDot);
+    const rest = normalized.slice(firstDot);
+    if (firstLabel.endsWith('-pooler')) {
+      variants.add(`${firstLabel.slice(0, -'-pooler'.length)}${rest}`);
+    } else {
+      variants.add(`${firstLabel}-pooler${rest}`);
+    }
+  }
+  return Array.from(variants);
+};
+
 const isLocalhostHost = (host: string): boolean => {
-  const lower = host.trim().toLowerCase();
+  const lower = normalizeHostname(host);
   return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1';
 };
 
@@ -314,11 +361,12 @@ const SUSPECTED_PROD_HOST_LABELS = new Set([
   'primary'
 ]);
 
-const isSuspectedProductionHost = (host: string): boolean => {
-  const lower = host.trim().toLowerCase();
+export const isSuspectedProductionHost = (host: string): boolean => {
+  const lower = normalizeHostname(host);
+  if (!lower) return false;
   if (SUSPECTED_PROD_HOST_LABELS.has(lower)) return true;
-  const parts = lower.split(/[.-]/).filter(Boolean);
-  return parts.some((part) => part === 'prod' || part === 'production');
+  const parts = lower.split(/[.-]+/).filter(Boolean);
+  return parts.some((part) => SUSPECTED_PROD_HOST_LABELS.has(part));
 };
 
 export function validatePostgresTargetSafety(
@@ -331,23 +379,24 @@ export function validatePostgresTargetSafety(
     );
   }
 
-  const expectedEndpointRaw = (input.expectedEndpoint || '').trim().toLowerCase();
-  if (!expectedEndpointRaw) {
+  const rawExpected = (input.expectedEndpoint || '').trim().toLowerCase();
+  if (!rawExpected) {
     throw new Error(
       'Explicit recovery endpoint verification is required (--expected-endpoint=<neon-host> or VYORA_EXPECTED_PG_HOST). Branch-name confirmation alone is not sufficient.'
     );
   }
   if (
-    expectedEndpointRaw.includes('://') ||
-    expectedEndpointRaw.includes('@') ||
-    expectedEndpointRaw.includes('/') ||
-    expectedEndpointRaw.includes(':') ||
-    /\s/.test(expectedEndpointRaw)
+    rawExpected.includes('://') ||
+    rawExpected.includes('@') ||
+    rawExpected.includes('/') ||
+    rawExpected.includes(':') ||
+    /\s/.test(rawExpected)
   ) {
     throw new Error(
       'Expected endpoint must be a bare PostgreSQL hostname without protocol, credentials, port, or path.'
     );
   }
+  const expectedEndpointRaw = normalizeHostname(rawExpected);
 
   const expectedDb = (input.expectedDatabase || '').trim();
   if (!expectedDb) {
@@ -369,24 +418,28 @@ export function validatePostgresTargetSafety(
     );
   }
 
-  const targetHost = parsed.hostname.trim().toLowerCase();
+  const targetHost = normalizeHostname(parsed.hostname);
   if (!targetHost) {
     throw new Error('DATABASE_URL is missing a target hostname.');
   }
 
   if (targetHost !== expectedEndpointRaw) {
     throw new Error(
-      `PostgreSQL endpoint mismatch: DATABASE_URL host "${targetHost}" does not match expected recovery endpoint "${expectedEndpointRaw}". Note: hostname matching alone cannot independently prove Neon branch identity.`
+      `PostgreSQL endpoint mismatch: DATABASE_URL host "${targetHost}" does not match expected recovery endpoint "${expectedEndpointRaw}".`
     );
   }
 
-  const forbiddenHosts = (input.forbiddenProductionHosts || [])
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean);
+  const expandedForbiddenHosts = new Set<string>();
+  for (const rawForbidden of input.forbiddenProductionHosts || []) {
+    for (const variant of expandNeonHostVariants(rawForbidden)) {
+      expandedForbiddenHosts.add(variant);
+    }
+  }
 
-  if (forbiddenHosts.includes(targetHost)) {
+  const targetVariants = expandNeonHostVariants(targetHost);
+  if (targetVariants.some((variant) => expandedForbiddenHosts.has(variant))) {
     throw new Error(
-      `Refusing operation against known production endpoint "${targetHost}".`
+      `Refusing operation against known production endpoint "${targetHost}" (direct and pooler variants blocked).`
     );
   }
 
@@ -420,7 +473,171 @@ export function validatePostgresTargetSafety(
     targetHost,
     databaseName,
     operatorConfirmedBranch: branch,
-    productionHostCheckPerformed: forbiddenHosts.length > 0
+    productionHostCheckPerformed: expandedForbiddenHosts.size > 0
+  };
+}
+
+interface NeonBranchApiRecord {
+  id: string;
+  name: string;
+  primary?: boolean;
+  default?: boolean;
+  protected?: boolean;
+}
+
+interface NeonEndpointApiRecord {
+  id: string;
+  host: string;
+  branch_id: string;
+  type?: string;
+}
+
+export async function verifyNeonBranchIdentityViaApi(
+  input: NeonBranchVerificationInput
+): Promise<NeonBranchVerificationResult> {
+  const projectId = (input.projectId || '').trim();
+  const apiKey = (input.apiKey || '').trim();
+  const expectedBranch = (input.expectedBranch || '').trim();
+  const targetHost = normalizeHostname(input.targetHost);
+  const hasInjectedMockFetch = Boolean(input.fetchFn && input.fetchFn !== fetch);
+  const requestedBaseUrl = (input.apiBaseUrl || '').trim().replace(/\/+$/, '');
+  if (requestedBaseUrl && requestedBaseUrl !== OFFICIAL_NEON_API_BASE_URL && !hasInjectedMockFetch) {
+    throw new Error(
+      `Refusing non-official Neon API base URL "${redactSecrets(requestedBaseUrl)}": real runs must use "${OFFICIAL_NEON_API_BASE_URL}".`
+    );
+  }
+  const apiBaseUrl = hasInjectedMockFetch && requestedBaseUrl
+    ? requestedBaseUrl
+    : OFFICIAL_NEON_API_BASE_URL;
+  const fetchFn = input.fetchFn ?? fetch;
+
+  if (!projectId) {
+    throw new Error(
+      'Independent Neon branch verification failed: NEON_PROJECT_ID (--neon-project-id=<id> or NEON_PROJECT_ID env var) is required.'
+    );
+  }
+  if (!apiKey) {
+    throw new Error(
+      'Independent Neon branch verification failed: NEON_API_KEY environment variable is required (never pass API keys on CLI args).'
+    );
+  }
+  if (!expectedBranch) {
+    throw new Error('Independent Neon branch verification failed: expectedBranch is required.');
+  }
+  if (!targetHost) {
+    throw new Error('Independent Neon branch verification failed: targetHost is required.');
+  }
+
+  const fetchNeonJson = async <T>(path: string): Promise<T> => {
+    const url = `${apiBaseUrl}/projects/${encodeURIComponent(projectId)}${path}`;
+    let response: Response;
+    try {
+      response = await fetchFn(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(15_000)
+      });
+    } catch (error) {
+      throw new Error(
+        `Independent Neon API request failed (${path}): ${redactSecrets(error)}`
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `Independent Neon API verification failed (${path}): HTTP ${response.status} ${response.statusText || 'Error'}.`
+      );
+    }
+
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      throw new Error(
+        `Independent Neon API returned invalid JSON (${path}): ${redactSecrets(error)}`
+      );
+    }
+  };
+
+  const branchesPayload = await fetchNeonJson<{ branches?: NeonBranchApiRecord[] }>('/branches');
+  const endpointsPayload = await fetchNeonJson<{ endpoints?: NeonEndpointApiRecord[] }>('/endpoints');
+
+  const branches = Array.isArray(branchesPayload?.branches) ? branchesPayload.branches : [];
+  const endpoints = Array.isArray(endpointsPayload?.endpoints) ? endpointsPayload.endpoints : [];
+
+  const matchingBranches = branches.filter((b) => (b.name || '').trim() === expectedBranch);
+  if (matchingBranches.length !== 1) {
+    throw new Error(
+      `Independent Neon branch verification failed: expected exactly 1 branch named "${expectedBranch}" in project "${projectId}", found ${matchingBranches.length}.`
+    );
+  }
+  const targetBranch = matchingBranches[0];
+
+  if (
+    targetBranch.primary === true ||
+    targetBranch.default === true ||
+    SUSPECTED_PROD_HOST_LABELS.has(normalizeLower(targetBranch.name))
+  ) {
+    throw new Error(
+      `Independent Neon branch verification refused primary/default/production branch "${targetBranch.name}" (${targetBranch.id}).`
+    );
+  }
+
+  const productionBranchIds = new Set<string>(
+    branches
+      .filter(
+        (b) =>
+          b.primary === true ||
+          b.default === true ||
+          SUSPECTED_PROD_HOST_LABELS.has(normalizeLower(b.name))
+      )
+      .map((b) => b.id)
+  );
+
+  const blockedProductionHostsSet = new Set<string>();
+  for (const ep of endpoints) {
+    if (productionBranchIds.has(ep.branch_id)) {
+      for (const variant of expandNeonHostVariants(ep.host)) {
+        blockedProductionHostsSet.add(variant);
+      }
+    }
+  }
+
+  const targetVariants = expandNeonHostVariants(targetHost);
+  if (targetVariants.some((variant) => blockedProductionHostsSet.has(variant))) {
+    throw new Error(
+      `Independent Neon branch verification refused endpoint "${targetHost}": it belongs to a primary/default/production Neon branch.`
+    );
+  }
+
+  const matchingEndpoints = endpoints.filter((ep) =>
+    expandNeonHostVariants(ep.host).includes(targetHost)
+  );
+  if (matchingEndpoints.length === 0) {
+    throw new Error(
+      `Independent Neon branch verification failed: endpoint host "${targetHost}" does not exist in Neon project "${projectId}".`
+    );
+  }
+
+  const matchedEndpoint = matchingEndpoints.find((ep) => ep.branch_id === targetBranch.id);
+  if (!matchedEndpoint) {
+    const ownerBranchId = matchingEndpoints[0].branch_id;
+    const ownerBranch = branches.find((b) => b.id === ownerBranchId);
+    throw new Error(
+      `Independent Neon branch verification failed: endpoint "${targetHost}" belongs to branch "${ownerBranch?.name || ownerBranchId}" (${ownerBranchId}), not "${expectedBranch}" (${targetBranch.id}).`
+    );
+  }
+
+  return {
+    branchIdentityIndependentlyVerified: true,
+    projectId,
+    branchId: targetBranch.id,
+    branchName: targetBranch.name,
+    endpointId: matchedEndpoint.id,
+    matchedEndpointHost: normalizeHostname(matchedEndpoint.host),
+    blockedProductionBranchHosts: Array.from(blockedProductionHostsSet)
   };
 }
 
@@ -502,6 +719,9 @@ export function prepareSyncProductRecords(
   archivedTargetIds: ReadonlySet<string> = APPROVED_ARCHIVED_TARGET_IDS
 ): PreparedSyncProductRecord[] {
   const sourceById = new Map<string, Product>(sourceProducts.map((p) => [p.id, p]));
+  const remappedIdByOriginal = new Map<string, string>(
+    plan.collisionRemappedInserts.map((item) => [item.originalHistoricalId, item.targetId])
+  );
   const allPlanned = [...plan.directInserts, ...plan.collisionRemappedInserts];
 
   return allPlanned.map((planItem) => {
@@ -517,16 +737,22 @@ export function prepareSyncProductRecords(
     const isActiveBool = !shouldArchive;
     const isActiveSql: 0 | 1 = isActiveBool ? 1 : 0;
     const lowStockThreshold = sourceProduct.lowStockThreshold ?? 10;
+    const remappedFbt = Array.isArray(sourceProduct.frequentlyBoughtTogetherIds)
+      ? sourceProduct.frequentlyBoughtTogetherIds.map(
+          (refId) => remappedIdByOriginal.get(refId) ?? refId
+        )
+      : undefined;
 
     // Preserve every field of sourceProduct verbatim, updating only target ID, target SKU,
-    // initial archive visibility flag, threshold default, and sync timestamp.
+    // initial archive visibility flag, threshold default, sync timestamp, and remapped FBT IDs.
     const preparedProduct: Product = {
       ...sourceProduct,
       id: planItem.targetId,
       sku: planItem.targetSku,
       isActive: isActiveBool,
       lowStockThreshold,
-      updatedAt: batchTimestamp
+      updatedAt: batchTimestamp,
+      ...(remappedFbt !== undefined ? { frequentlyBoughtTogetherIds: remappedFbt } : {})
     };
 
     const sqlRow = {
@@ -550,12 +776,15 @@ export function prepareSyncProductRecords(
       archiveReason: archiveMeta ? archiveMeta.reason : null
     };
 
-    validatePreparedProductRecord(record);
+    validatePreparedProductRecord(record, remappedIdByOriginal);
     return record;
   });
 }
 
-export function validatePreparedProductRecord(record: PreparedSyncProductRecord): void {
+export function validatePreparedProductRecord(
+  record: PreparedSyncProductRecord,
+  remappedIdByOriginal: ReadonlyMap<string, string> = new Map()
+): void {
   const { sourceProduct, parsedProduct, sqlRow, planItem } = record;
   const reparsed = JSON.parse(sqlRow.data_json) as Product;
 
@@ -597,9 +826,30 @@ export function validatePreparedProductRecord(record: PreparedSyncProductRecord)
     throw new Error(`Missing product images for ${planItem.targetId}`);
   }
 
-  // Verify all historical fields (images, description, variants, metadata, FBT, reviews, etc.)
+  const expectedFbt = Array.isArray(sourceProduct.frequentlyBoughtTogetherIds)
+    ? sourceProduct.frequentlyBoughtTogetherIds.map(
+        (refId) => remappedIdByOriginal.get(refId) ?? refId
+      )
+    : undefined;
+  if (
+    !isDeepStrictEqual(parsedProduct.frequentlyBoughtTogetherIds, expectedFbt) ||
+    !isDeepStrictEqual(reparsed.frequentlyBoughtTogetherIds, expectedFbt)
+  ) {
+    throw new Error(
+      `Remapped frequentlyBoughtTogetherIds mismatch for ${planItem.targetId}.`
+    );
+  }
+
+  // Verify all other historical fields (images, description, variants, metadata, reviews, etc.)
   // were preserved byte-for-byte relative to sourceProduct.
-  const excludedKeys = new Set(['id', 'sku', 'isActive', 'lowStockThreshold', 'updatedAt']);
+  const excludedKeys = new Set([
+    'id',
+    'sku',
+    'isActive',
+    'lowStockThreshold',
+    'updatedAt',
+    'frequentlyBoughtTogetherIds'
+  ]);
   for (const key of Object.keys(sourceProduct) as (keyof Product)[]) {
     if (excludedKeys.has(String(key))) continue;
     if (!isDeepStrictEqual(sourceProduct[key], parsedProduct[key])) {
@@ -739,17 +989,25 @@ export function auditProductReferences(
     }
   }
 
-  // 2. Check all planned historical products' frequentlyBoughtTogetherIds without rewriting them
+  // 2. Check all planned historical products' frequentlyBoughtTogetherIds (after collision remapping)
+  let rewrittenCount = 0;
   for (const record of preparedRecords) {
     const fbt = record.parsedProduct.frequentlyBoughtTogetherIds;
     if (!Array.isArray(fbt) || fbt.length === 0) continue;
+    const sourceFbt = Array.isArray(record.sourceProduct.frequentlyBoughtTogetherIds)
+      ? record.sourceProduct.frequentlyBoughtTogetherIds
+      : [];
 
     const originType =
       record.planItem.strategy === 'remapped_collision'
         ? 'historical_remapped'
         : 'historical_direct';
 
-    for (const refId of fbt) {
+    for (let idx = 0; idx < fbt.length; idx += 1) {
+      const refId = fbt[idx];
+      if (sourceFbt[idx] !== undefined && sourceFbt[idx] !== refId) {
+        rewrittenCount += 1;
+      }
       const resolved = resolvePostSyncTarget(refId);
       const remappedIntended = remappedByOriginalId.get(refId);
 
@@ -767,7 +1025,7 @@ export function auditProductReferences(
           resolvedTargetName: null,
           intendedHistoricalTargetId: remappedIntended?.sqlRow.id ?? null,
           intendedHistoricalName: remappedIntended?.sqlRow.name ?? null,
-          note: `Reference "${refId}" does not exist in post-sync catalog; preserved verbatim without silent rewrite.`
+          note: `Reference "${refId}" does not exist in post-sync catalog.`
         });
         continue;
       }
@@ -786,7 +1044,7 @@ export function auditProductReferences(
           resolvedTargetName: resolved.name,
           intendedHistoricalTargetId: remappedIntended.sqlRow.id,
           intendedHistoricalName: remappedIntended.sqlRow.name,
-          note: `Unmodified "${refId}" resolves to existing Neon product "${resolved.name}" (${resolved.id}) instead of remapped historical product "${remappedIntended.sqlRow.name}" (${remappedIntended.sqlRow.id}). Preserved verbatim per policy.`
+          note: `Unmodified "${refId}" resolves to existing Neon product "${resolved.name}" (${resolved.id}) instead of remapped historical product "${remappedIntended.sqlRow.name}" (${remappedIntended.sqlRow.id}).`
         });
       } else {
         items.push({
@@ -802,7 +1060,7 @@ export function auditProductReferences(
           resolvedTargetName: resolved.name,
           intendedHistoricalTargetId: resolved.id,
           intendedHistoricalName: resolved.name,
-          note: `Resolves directly to "${resolved.name}" (${resolved.id}).`
+          note: `Resolves cleanly to intended historical product "${resolved.name}" (${resolved.id}).`
         });
       }
     }
@@ -819,7 +1077,7 @@ export function auditProductReferences(
     danglingMissingTargetCount: items.filter(
       (i) => i.resolutionStatus === 'dangling_missing_target'
     ).length,
-    rewrittenCount: 0,
+    rewrittenCount,
     items
   };
 }
@@ -1348,6 +1606,29 @@ export async function runStage3HistoricalCatalogSync(
     throw new Error('No database client or offline snapshot supplied.');
   }
 
+  if (options.db?.dialect === 'postgres') {
+    const endpointNorm = normalizeHostname(options.expectedEndpoint);
+    if (!endpointNorm || !isLocalhostHost(endpointNorm)) {
+      const verification = options.branchIdentityVerification;
+      if (!verification || verification.branchIdentityIndependentlyVerified !== true) {
+        throw new Error(
+          'Independent Neon branch identity verification is required for remote PostgreSQL connections. Supply verified Neon control-plane proof via verifyNeonBranchIdentityViaApi().'
+        );
+      }
+      const expectedBranch = (options.confirmedBranch || TARGET_RECOVERY_BRANCH).trim();
+      if (verification.branchName !== expectedBranch) {
+        throw new Error(
+          `Verified Neon branch "${verification.branchName}" does not match confirmed branch "${expectedBranch}".`
+        );
+      }
+      if (!endpointNorm || !expandNeonHostVariants(verification.matchedEndpointHost).includes(endpointNorm)) {
+        throw new Error(
+          `Verified Neon endpoint "${verification.matchedEndpointHost}" does not match target host "${endpointNorm || '(missing)'}".`
+        );
+      }
+    }
+  }
+
   let existingRows: ExistingProductRowSnapshot[];
   let existingCategoryIds: string[];
   let fingerprint: DatabaseFingerprint;
@@ -1601,9 +1882,17 @@ export async function runStage3HistoricalCatalogSync(
   const activeInsertCount = preparedRecords.filter((r) => r.sqlRow.is_active === 1).length;
   const archivedInsertCount = preparedRecords.filter((r) => r.sqlRow.is_active === 0).length;
   const confirmedBranch = options.confirmedBranch || TARGET_RECOVERY_BRANCH;
-  const targetHost = options.expectedEndpoint ? options.expectedEndpoint.trim().toLowerCase() : null;
+  const targetHost = options.expectedEndpoint ? normalizeHostname(options.expectedEndpoint) : null;
   const endpointHostMatched = Boolean(targetHost);
-  const databaseNameMatched = Boolean(detectedDatabaseName && options.expectedDatabase && detectedDatabaseName === options.expectedDatabase.trim());
+  const databaseNameMatched = Boolean(
+    detectedDatabaseName &&
+      options.expectedDatabase &&
+      detectedDatabaseName === options.expectedDatabase.trim()
+  );
+  const apiVerification = options.branchIdentityVerification;
+  const branchIdentityIndependentlyVerified = Boolean(
+    apiVerification && apiVerification.branchIdentityIndependentlyVerified === true
+  );
 
   return {
     ok: postSyncAudit ? postSyncAudit.clean : true,
@@ -1615,12 +1904,18 @@ export async function runStage3HistoricalCatalogSync(
     databaseName: detectedDatabaseName,
     targetVerification: {
       operatorConfirmedBranch: confirmedBranch,
-      branchIdentityIndependentlyVerified: false,
+      branchIdentityIndependentlyVerified,
+      verifiedBranchId: apiVerification?.branchId ?? null,
+      verifiedEndpointId: apiVerification?.endpointId ?? null,
+      neonProjectId: apiVerification?.projectId ?? null,
       endpointHostMatched,
       databaseNameMatched,
       knownProductionHostsChecked: Boolean(options.knownProductionHostsChecked),
-      limitationNote:
-        'Hostname and database name matching confirm only that the URI matches the operator-supplied --expected-endpoint and --expected-db; SQL/hostname checks alone cannot independently prove Neon branch identity without a Neon control-plane API lookup.'
+      limitationNote: branchIdentityIndependentlyVerified
+        ? `Branch "${confirmedBranch}" (${apiVerification?.branchId}) and endpoint "${targetHost}" (${apiVerification?.endpointId}) independently verified via Neon control-plane API.`
+        : options.snapshot
+          ? 'Offline snapshot dry-run; no live Neon database connection opened.'
+          : 'Local database test run; Neon control-plane API verification applies to remote Neon PostgreSQL connections.'
     },
     fingerprint,
     planSummary: {
@@ -1647,6 +1942,83 @@ export async function runStage3HistoricalCatalogSync(
   };
 }
 
+const ALLOWED_BOOLEAN_FLAGS = new Set(['--dry-run', '--apply', '--post-sync-check']);
+const ALLOWED_VALUE_FLAGS = new Set([
+  '--snapshot',
+  '--confirm-branch',
+  '--expected-endpoint',
+  '--expected-db',
+  '--forbidden-prod-hosts',
+  '--neon-project-id'
+]);
+const FORBIDDEN_CREDENTIAL_FLAGS = new Set([
+  '--database-url',
+  '--db-url',
+  '--password',
+  '--pass',
+  '--pwd',
+  '--neon-api-key',
+  '--api-key',
+  '--token',
+  '--secret'
+]);
+
+export function validateCliArgs(args: readonly string[]): void {
+  const seenFlags = new Set<string>();
+
+  for (const rawArg of args) {
+    const arg = rawArg.trim();
+    if (!arg) continue;
+
+    if (!arg.startsWith('--')) {
+      throw new Error(
+        `Unknown or invalid CLI argument: "${redactSecrets(arg)}". All options must use --flag or --flag=value syntax.`
+      );
+    }
+
+    const eqIdx = arg.indexOf('=');
+    const flagName = (eqIdx === -1 ? arg : arg.slice(0, eqIdx)).toLowerCase();
+
+    if (FORBIDDEN_CREDENTIAL_FLAGS.has(flagName)) {
+      throw new Error(
+        `Refusing secret flag "${flagName}" on command line. Credentials must never appear in CLI arguments or shell history; use DATABASE_URL / NEON_API_KEY via secure environment variables or Read-Host -AsSecureString.`
+      );
+    }
+
+    if (eqIdx === -1) {
+      if (ALLOWED_BOOLEAN_FLAGS.has(flagName)) {
+        if (seenFlags.has(flagName)) {
+          throw new Error(`Duplicate CLI flag: "${flagName}".`);
+        }
+        seenFlags.add(flagName);
+        continue;
+      }
+      if (ALLOWED_VALUE_FLAGS.has(flagName)) {
+        throw new Error(
+          `CLI flag "${flagName}" requires "=" syntax (${flagName}=<value>).`
+        );
+      }
+      throw new Error(`Unknown CLI flag: "${redactSecrets(arg)}".`);
+    }
+
+    if (!ALLOWED_VALUE_FLAGS.has(flagName)) {
+      if (ALLOWED_BOOLEAN_FLAGS.has(flagName)) {
+        throw new Error(`Boolean CLI flag "${flagName}" does not accept a value.`);
+      }
+      throw new Error(`Unknown CLI flag: "${redactSecrets(flagName)}".`);
+    }
+
+    if (seenFlags.has(flagName)) {
+      throw new Error(`Duplicate CLI flag: "${flagName}".`);
+    }
+    const val = arg.slice(eqIdx + 1).trim();
+    if (!val) {
+      throw new Error(`CLI flag "${flagName}" cannot have an empty value.`);
+    }
+    seenFlags.add(flagName);
+  }
+}
+
 const parseFlagValue = (args: string[], prefix: string): string => {
   const match = args.find((arg) => arg.startsWith(prefix));
   return match ? match.slice(prefix.length).trim() : '';
@@ -1659,15 +2031,20 @@ const collectForbiddenProductionHosts = (
   const hosts = new Set<string>();
   const addHostList = (raw: string) => {
     for (const part of raw.split(',')) {
-      const cleaned = part.trim().toLowerCase();
-      if (cleaned) hosts.add(cleaned);
+      for (const variant of expandNeonHostVariants(part)) {
+        hosts.add(variant);
+      }
     }
   };
   const addHostFromUrl = (rawUrl: string) => {
     if (!rawUrl) return;
     try {
       const parsed = new URL(rawUrl.trim());
-      if (parsed.hostname) hosts.add(parsed.hostname.trim().toLowerCase());
+      if (parsed.hostname) {
+        for (const variant of expandNeonHostVariants(parsed.hostname)) {
+          hosts.add(variant);
+        }
+      }
     } catch {
       // Ignore unparseable env URLs
     }
@@ -1684,6 +2061,8 @@ const collectForbiddenProductionHosts = (
 
 async function runCli(): Promise<void> {
   const args = process.argv.slice(2);
+  validateCliArgs(args);
+
   const hasDryRun = args.includes('--dry-run');
   const hasApply = args.includes('--apply');
   const hasPostSyncCheck = args.includes('--post-sync-check');
@@ -1704,6 +2083,7 @@ async function runCli(): Promise<void> {
   const cliExpectedEndpoint = parseFlagValue(args, '--expected-endpoint=');
   const cliExpectedDatabase = parseFlagValue(args, '--expected-db=');
   const cliForbiddenProdHosts = parseFlagValue(args, '--forbidden-prod-hosts=');
+  const cliNeonProjectId = parseFlagValue(args, '--neon-project-id=');
 
   if (apply) {
     if (!cliConfirmBranch) {
@@ -1766,6 +2146,25 @@ async function runCli(): Promise<void> {
     forbiddenProductionHosts
   });
 
+  let branchIdentityVerification: NeonBranchVerificationResult | null = null;
+  if (!isLocalhostHost(validatedTarget.targetHost)) {
+    const forbiddenApiBaseOverride = readEnv('NEON_API_BASE_URL');
+    if (forbiddenApiBaseOverride) {
+      throw new Error(
+        `Refusing NEON_API_BASE_URL override in real CLI runs ("${redactSecrets(forbiddenApiBaseOverride)}"): real runs must always use "${OFFICIAL_NEON_API_BASE_URL}".`
+      );
+    }
+    const neonProjectId = cliNeonProjectId || readEnv('NEON_PROJECT_ID');
+    const neonApiKey = readEnv('NEON_API_KEY');
+    branchIdentityVerification = await verifyNeonBranchIdentityViaApi({
+      projectId: neonProjectId,
+      apiKey: neonApiKey,
+      expectedBranch: validatedTarget.operatorConfirmedBranch,
+      targetHost: validatedTarget.targetHost,
+      apiBaseUrl: OFFICIAL_NEON_API_BASE_URL
+    });
+  }
+
   const rawSslMode = readEnv('DATABASE_SSL_MODE') || readEnv('PGSSLMODE');
   const db = createPostgresAdapter({
     connectionString: databaseUrl,
@@ -1781,7 +2180,10 @@ async function runCli(): Promise<void> {
       expectedEndpoint: validatedTarget.targetHost,
       expectedDatabase: validatedTarget.databaseName,
       confirmedBranch: validatedTarget.operatorConfirmedBranch,
-      knownProductionHostsChecked: validatedTarget.productionHostCheckPerformed
+      knownProductionHostsChecked:
+        validatedTarget.productionHostCheckPerformed ||
+        Boolean(branchIdentityVerification?.blockedProductionBranchHosts.length),
+      branchIdentityVerification
     });
     report.targetHost = validatedTarget.targetHost;
     report.databaseName = validatedTarget.databaseName;

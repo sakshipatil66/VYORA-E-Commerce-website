@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -273,7 +274,7 @@ test('CLI guardrails enforce explicit flags, endpoint match, dry-run default, an
   assert.equal(guardReport.okTarget.databaseName, 'neondb');
   assert.equal(guardReport.okTarget.productionHostCheckPerformed, true);
   assert.match(guardReport.failures.wrong_branch, /Target branch confirmation mismatch/);
-  assert.match(guardReport.failures.endpoint_mismatch, /cannot independently prove Neon branch identity/);
+  assert.match(guardReport.failures.endpoint_mismatch, /does not match expected recovery endpoint/);
   assert.match(guardReport.failures.missing_expected_db, /Explicit expected database name is required/);
   assert.match(guardReport.failures.wrong_expected_db, /PostgreSQL database mismatch/);
   assert.match(guardReport.failures.known_prod_host, /known production endpoint/);
@@ -325,9 +326,19 @@ test('CLI guardrails enforce explicit flags, endpoint match, dry-run default, an
       parsed.archivedInsertedIds.map((x) => x.targetId).sort(),
       EXPECTED_ARCHIVED_IDS
     );
-    assert.equal(parsed.referenceAudit.rewrittenCount, 0);
+    assert.equal(parsed.referenceAudit.rewrittenCount, 15);
     assert.equal(parsed.referenceAudit.totalReferencesChecked, 15);
-    assert.equal(parsed.referenceAudit.resolvesToDifferentProductCount, 15);
+    assert.equal(parsed.referenceAudit.danglingMissingTargetCount, 0);
+    assert.equal(parsed.referenceAudit.resolvesToDifferentProductCount, 0);
+    assert.equal(
+      parsed.referenceAudit.items.every(
+        (item) =>
+          item.resolutionStatus === 'resolves_to_direct_historical_product' &&
+          item.referencedId.startsWith('vyo-hist-') &&
+          item.resolvedTargetId === item.referencedId
+      ),
+      true
+    );
     assert.equal(parsed.rollbackPlan.expectedPostRollbackProductCount, 35);
     assert.equal(parsed.targetVerification.branchIdentityIndependentlyVerified, false);
     assert.match(parsed.rollbackPlan.precheckSql, /payment_intents/);
@@ -487,13 +498,19 @@ test('apply preserves all 35 original rows, inserts 79 direct + 33 remapped, arc
           if (postHash === hash) originalPreserved += 1;
         }
 
-        // Verify all 33 remapped rows have matching SQL + JSON fields and preserve source metadata verbatim
+        // Verify all 33 remapped rows have matching SQL + JSON fields and preserve source metadata (with FBT IDs remapped to vyo-hist-*)
         const sourceById = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
+        const remappedFbtMap = new Map(
+          applyReport.remappedInsertedIds.map((r) => [r.originalHistoricalId, r.targetId])
+        );
         let remappedFieldsIntact = 0;
         for (const remapped of applyReport.remappedInsertedIds) {
           const row = postById.get(remapped.targetId);
           const parsed = JSON.parse(row.data_json);
           const source = sourceById.get(remapped.originalHistoricalId);
+          const expectedFbt = Array.isArray(source.frequentlyBoughtTogetherIds)
+            ? source.frequentlyBoughtTogetherIds.map((id) => remappedFbtMap.get(id) ?? id)
+            : undefined;
           const sqlJsonMatch =
             row.id === remapped.targetId &&
             parsed.id === remapped.targetId &&
@@ -511,7 +528,7 @@ test('apply preserves all 35 original rows, inserts 79 direct + 33 remapped, arc
             isDeepStrictEqual(parsed.sizes, source.sizes) &&
             isDeepStrictEqual(parsed.highlights, source.highlights) &&
             isDeepStrictEqual(parsed.qaList, source.qaList) &&
-            isDeepStrictEqual(parsed.frequentlyBoughtTogetherIds, source.frequentlyBoughtTogetherIds);
+            isDeepStrictEqual(parsed.frequentlyBoughtTogetherIds, expectedFbt);
           if (sqlJsonMatch && imagesMatch && metaMatch) remappedFieldsIntact += 1;
         }
 
@@ -569,6 +586,7 @@ test('apply preserves all 35 original rows, inserts 79 direct + 33 remapped, arc
             targetVerification: applyReport.targetVerification,
             referenceAuditSummary: {
               total: applyReport.referenceAudit.totalReferencesChecked,
+              dangling: applyReport.referenceAudit.danglingMissingTargetCount,
               different: applyReport.referenceAudit.resolvesToDifferentProductCount,
               rewritten: applyReport.referenceAudit.rewrittenCount
             }
@@ -622,8 +640,9 @@ test('apply preserves all 35 original rows, inserts 79 direct + 33 remapped, arc
       true
     );
     assert.equal(out.applyReport.referenceAuditSummary.total, 15);
-    assert.equal(out.applyReport.referenceAuditSummary.different, 15);
-    assert.equal(out.applyReport.referenceAuditSummary.rewritten, 0);
+    assert.equal(out.applyReport.referenceAuditSummary.dangling, 0);
+    assert.equal(out.applyReport.referenceAuditSummary.different, 0);
+    assert.equal(out.applyReport.referenceAuditSummary.rewritten, 15);
     assert.match(out.secondStrictApplyMsg, /products=147 \(expected 35\)/);
     assert.equal(out.postSyncCheckClean.ok, true);
     assert.equal(out.postSyncCheckClean.mode, 'dry-run');
@@ -814,5 +833,478 @@ test('ACID transaction rolls back completely on mid-batch error and surgical rol
     assert.equal(out.preEqualsAfterSurgicalRollback, true);
   } finally {
     cleanupSqliteFiles(dbPath);
+  }
+});
+
+test('FBT remapping resolves all 15 historical references to intended vyo-hist-* IDs with zero dangling/unintended targets and preserves existing Neon FBT references', () => {
+  const out = runTsxJson(`
+    import { ORDERED_CATEGORIES } from './src/data/categories.ts';
+    import { runStage3HistoricalCatalogSync } from './scripts/sync-historical-catalog-stage3.ts';
+
+    const existingRows = ${JSON.stringify(EXISTING_35_SNAPSHOT_ROWS)};
+    const snapshotProducts = existingRows.map((p, idx) => {
+      const payload = {
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        ...(p.id === 'vyo-fash-01' ? { frequentlyBoughtTogetherIds: ['vyo-jewel-01', 'vyo-ess-02'] } : {})
+      };
+      return {
+        id: p.id,
+        category: p.category,
+        name: p.name,
+        price: 1000 + idx,
+        stock: 10,
+        sku: p.sku,
+        is_active: 1,
+        low_stock_threshold: 10,
+        updated_at: '2026-12-01T00:00:00.000Z',
+        data_json: JSON.stringify(payload)
+      };
+    });
+
+    (async () => {
+      const report = await runStage3HistoricalCatalogSync({
+        apply: false,
+        snapshot: {
+          products: snapshotProducts,
+          categories: ORDERED_CATEGORIES.map((c) => c.id),
+          usersCount: 11,
+          ordersCount: 14
+        }
+      });
+      console.log(JSON.stringify({
+        totalReferencesChecked: report.referenceAudit.totalReferencesChecked,
+        danglingMissingTargetCount: report.referenceAudit.danglingMissingTargetCount,
+        resolvesToDifferentProductCount: report.referenceAudit.resolvesToDifferentProductCount,
+        rewrittenCount: report.referenceAudit.rewrittenCount,
+        existingItems: report.referenceAudit.items.filter((i) => i.sourceProductOrigin === 'existing'),
+        historicalItems: report.referenceAudit.items.filter((i) => i.sourceProductOrigin !== 'existing')
+      }));
+    })().catch((err) => { console.error(err); process.exit(1); });
+  `);
+
+  assert.equal(out.totalReferencesChecked, 17);
+  assert.equal(out.danglingMissingTargetCount, 0);
+  assert.equal(out.resolvesToDifferentProductCount, 0);
+  assert.equal(out.rewrittenCount, 15);
+  assert.equal(out.existingItems.length, 2);
+  assert.deepEqual(
+    out.existingItems.map((i) => [i.referencedId, i.resolutionStatus, i.resolvedTargetId]),
+    [
+      ['vyo-jewel-01', 'resolves_to_same_existing_product', 'vyo-jewel-01'],
+      ['vyo-ess-02', 'resolves_to_same_existing_product', 'vyo-ess-02']
+    ]
+  );
+  assert.equal(out.historicalItems.length, 15);
+  assert.equal(
+    out.historicalItems.every(
+      (i) =>
+        i.resolutionStatus === 'resolves_to_direct_historical_product' &&
+        i.referencedId.startsWith('vyo-hist-') &&
+        i.resolvedTargetId === i.referencedId
+    ),
+    true
+  );
+});
+
+test('Stage 3 preflight enforces strict CLI flags, blocks credentials in argv, blocks direct+pooler prod hosts, redacts query params, and verifies Neon branch identity via API', () => {
+  // 1. CLI rejects unknown flags, space-separated value flags, positional args, and secret flags in argv
+  const unknownFlagRes = runCliArgs(['--dry-run', '--bogus-flag']);
+  assert.notEqual(unknownFlagRes.status, 0);
+  assert.match(unknownFlagRes.stderr, /Unknown CLI flag: "--bogus-flag"/);
+
+  const positionalRes = runCliArgs(['--dry-run', 'extra-arg']);
+  assert.notEqual(positionalRes.status, 0);
+  assert.match(positionalRes.stderr, /Unknown or invalid CLI argument/);
+
+  const missingEqualsRes = runCliArgs(['--dry-run', '--confirm-branch', 'pre-stage3-backup-2026-12-16']);
+  assert.notEqual(missingEqualsRes.status, 0);
+  assert.match(missingEqualsRes.stderr, /requires "=" syntax/);
+
+  const secretFlagRes = runCliArgs(['--dry-run', '--neon-api-key=napi_SuperSecretKey_123']);
+  assert.notEqual(secretFlagRes.status, 0);
+  assert.match(secretFlagRes.stderr, /Refusing secret flag "--neon-api-key" on command line/);
+  assert.doesNotMatch(secretFlagRes.stderr, /napi_SuperSecretKey_123/);
+
+  const dbUrlFlagRes = runCliArgs(['--dry-run', '--database-url=postgresql://u:MyPass@host/neondb']);
+  assert.notEqual(dbUrlFlagRes.status, 0);
+  assert.match(dbUrlFlagRes.stderr, /Refusing secret flag "--database-url" on command line/);
+  assert.doesNotMatch(dbUrlFlagRes.stderr, /MyPass/);
+
+  // 2. Remote Postgres fails closed when NEON_API_KEY / NEON_PROJECT_ID are missing (before any DB connect)
+  const missingNeonProjectRes = runCliArgs(
+    [
+      '--dry-run',
+      '--confirm-branch=pre-stage3-backup-2026-12-16',
+      '--expected-endpoint=ep-recovery-123.us-east-2.aws.neon.tech',
+      '--expected-db=neondb'
+    ],
+    {
+      DATABASE_URL: 'postgresql://neondb_owner:SecretPass99@ep-recovery-123.us-east-2.aws.neon.tech/neondb?sslmode=require&password=QuerySecret99',
+      NEON_PROJECT_ID: '',
+      NEON_API_KEY: ''
+    }
+  );
+  assert.notEqual(missingNeonProjectRes.status, 0);
+  assert.match(missingNeonProjectRes.stderr, /NEON_PROJECT_ID.*is required/);
+  assert.doesNotMatch(missingNeonProjectRes.stderr, /SecretPass99|QuerySecret99/);
+
+  const missingNeonKeyRes = runCliArgs(
+    [
+      '--dry-run',
+      '--confirm-branch=pre-stage3-backup-2026-12-16',
+      '--expected-endpoint=ep-recovery-123.us-east-2.aws.neon.tech',
+      '--expected-db=neondb',
+      '--neon-project-id=proj-123'
+    ],
+    {
+      DATABASE_URL: 'postgresql://neondb_owner:SecretPass99@ep-recovery-123.us-east-2.aws.neon.tech/neondb?sslmode=require',
+      NEON_API_KEY: ''
+    }
+  );
+  assert.notEqual(missingNeonKeyRes.status, 0);
+  assert.match(missingNeonKeyRes.stderr, /NEON_API_KEY environment variable is required/);
+  assert.doesNotMatch(missingNeonKeyRes.stderr, /SecretPass99/);
+
+  // 3. Direct + pooler blocking, hostname normalization, suspected prod segments, query-param redaction, and authoritative Neon API verification
+  const report = runTsxJson(`
+    import {
+      expandNeonHostVariants,
+      isSuspectedProductionHost,
+      validatePostgresTargetSafety,
+      verifyNeonBranchIdentityViaApi,
+      redactSecrets
+    } from './scripts/sync-historical-catalog-stage3.ts';
+
+    (async () => {
+      const variants = expandNeonHostVariants('EP-Alpha-123.US-EAST-2.AWS.NEON.TECH.');
+      const poolerVariants = expandNeonHostVariants('ep-alpha-123-pooler.us-east-2.aws.neon.tech');
+
+      const suspectedChecks = {
+        prodSeg: isSuspectedProductionHost('ep-prod-123.us-east-2.aws.neon.tech'),
+        productionSeg: isSuspectedProductionHost('ep-production-123.us-east-2.aws.neon.tech'),
+        mainSeg: isSuspectedProductionHost('ep-main-123.us-east-2.aws.neon.tech'),
+        liveSeg: isSuspectedProductionHost('ep-live-123.us-east-2.aws.neon.tech'),
+        primarySeg: isSuspectedProductionHost('ep-primary-123.us-east-2.aws.neon.tech'),
+        backupAllowed: isSuspectedProductionHost('ep-backup-stage3-123.us-east-2.aws.neon.tech')
+      };
+
+      const failures = {};
+      const expectFail = async (label, fn) => {
+        try {
+          await fn();
+          failures[label] = 'expected failure';
+        } catch (err) {
+          failures[label] = err.message;
+        }
+      };
+
+      // Passing direct prod host must block -pooler target too
+      await expectFail('direct_forbids_pooler', () => validatePostgresTargetSafety({
+        databaseUrl: 'postgresql://u:sec@ep-alpha-999-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require',
+        confirmBranch: 'pre-stage3-backup-2026-12-16',
+        expectedEndpoint: 'ep-alpha-999-pooler.us-east-2.aws.neon.tech.',
+        expectedDatabase: 'neondb',
+        forbiddenProductionHosts: ['ep-alpha-999.us-east-2.aws.neon.tech']
+      }));
+
+      // Passing -pooler prod host must block direct target too
+      await expectFail('pooler_forbids_direct', () => validatePostgresTargetSafety({
+        databaseUrl: 'postgresql://u:sec@ep-alpha-999.us-east-2.aws.neon.tech/neondb?sslmode=require',
+        confirmBranch: 'pre-stage3-backup-2026-12-16',
+        expectedEndpoint: 'ep-alpha-999.us-east-2.aws.neon.tech',
+        expectedDatabase: 'neondb',
+        forbiddenProductionHosts: ['ep-alpha-999-pooler.us-east-2.aws.neon.tech']
+      }));
+
+      // Mock Neon API returning main + backup branch & endpoints
+      const mockApiFetch = async (url) => {
+        const makeResp = (ok, status, statusText, body) => ({
+          ok,
+          status,
+          statusText,
+          json: async () => body
+        });
+        if (String(url).endsWith('/branches')) {
+          return makeResp(true, 200, 'OK', {
+            branches: [
+              { id: 'br-main-1', name: 'main', primary: true, default: true },
+              { id: 'br-bak-2', name: 'pre-stage3-backup-2026-12-16', primary: false, default: false }
+            ]
+          });
+        }
+        if (String(url).endsWith('/endpoints')) {
+          return makeResp(true, 200, 'OK', {
+            endpoints: [
+              { id: 'ep-main-id', host: 'ep-autumn-pond-111.us-east-2.aws.neon.tech', branch_id: 'br-main-1' },
+              { id: 'ep-bak-id', host: 'ep-spring-meadow-222.us-east-2.aws.neon.tech', branch_id: 'br-bak-2' }
+            ]
+          });
+        }
+        return makeResp(false, 404, 'Not Found', {});
+      };
+
+      const verifiedDirect = await verifyNeonBranchIdentityViaApi({
+        projectId: 'proj-abc',
+        apiKey: 'napi_SecretToken_XYZ',
+        expectedBranch: 'pre-stage3-backup-2026-12-16',
+        targetHost: 'EP-Spring-Meadow-222.us-east-2.aws.neon.tech.',
+        fetchFn: mockApiFetch
+      });
+
+      const verifiedPooler = await verifyNeonBranchIdentityViaApi({
+        projectId: 'proj-abc',
+        apiKey: 'napi_SecretToken_XYZ',
+        expectedBranch: 'pre-stage3-backup-2026-12-16',
+        targetHost: 'ep-spring-meadow-222-pooler.us-east-2.aws.neon.tech',
+        fetchFn: mockApiFetch
+      });
+
+      await expectFail('api_blocks_main_direct', () => verifyNeonBranchIdentityViaApi({
+        projectId: 'proj-abc',
+        apiKey: 'napi_SecretToken_XYZ',
+        expectedBranch: 'pre-stage3-backup-2026-12-16',
+        targetHost: 'ep-autumn-pond-111.us-east-2.aws.neon.tech',
+        fetchFn: mockApiFetch
+      }));
+
+      await expectFail('api_blocks_main_pooler', () => verifyNeonBranchIdentityViaApi({
+        projectId: 'proj-abc',
+        apiKey: 'napi_SecretToken_XYZ',
+        expectedBranch: 'pre-stage3-backup-2026-12-16',
+        targetHost: 'ep-autumn-pond-111-pooler.us-east-2.aws.neon.tech',
+        fetchFn: mockApiFetch
+      }));
+
+      await expectFail('api_unavailable_fails_closed', () => verifyNeonBranchIdentityViaApi({
+        projectId: 'proj-abc',
+        apiKey: 'napi_SecretToken_XYZ',
+        expectedBranch: 'pre-stage3-backup-2026-12-16',
+        targetHost: 'ep-spring-meadow-222.us-east-2.aws.neon.tech',
+        fetchFn: async () => ({ ok: false, status: 503, statusText: 'Service Unavailable', json: async () => ({}) })
+      }));
+
+      const redactedQuery = redactSecrets(
+        'err postgresql://neondb_owner:p@ss@ep-h.neon.tech/neondb?sslmode=require&password=pw_123&sslpassword=ssl_456&token=tok_789 Bearer napi_SecretToken_XYZ'
+      );
+
+      console.log(JSON.stringify({
+        variants,
+        poolerVariants,
+        suspectedChecks,
+        failures,
+        verifiedDirect,
+        verifiedPooler,
+        redactedQuery
+      }));
+    })().catch((err) => { console.error(err); process.exit(1); });
+  `);
+
+  assert.deepEqual(report.variants.sort(), [
+    'ep-alpha-123-pooler.us-east-2.aws.neon.tech',
+    'ep-alpha-123.us-east-2.aws.neon.tech'
+  ]);
+  assert.deepEqual(report.poolerVariants.sort(), [
+    'ep-alpha-123-pooler.us-east-2.aws.neon.tech',
+    'ep-alpha-123.us-east-2.aws.neon.tech'
+  ]);
+  assert.deepEqual(report.suspectedChecks, {
+    prodSeg: true,
+    productionSeg: true,
+    mainSeg: true,
+    liveSeg: true,
+    primarySeg: true,
+    backupAllowed: false
+  });
+  assert.match(report.failures.direct_forbids_pooler, /direct and pooler variants blocked/);
+  assert.match(report.failures.pooler_forbids_direct, /direct and pooler variants blocked/);
+  assert.equal(report.verifiedDirect.branchIdentityIndependentlyVerified, true);
+  assert.equal(report.verifiedDirect.branchId, 'br-bak-2');
+  assert.equal(report.verifiedDirect.endpointId, 'ep-bak-id');
+  assert.equal(report.verifiedPooler.branchIdentityIndependentlyVerified, true);
+  assert.match(report.failures.api_blocks_main_direct, /primary\/default\/production Neon branch/);
+  assert.match(report.failures.api_blocks_main_pooler, /primary\/default\/production Neon branch/);
+  assert.match(report.failures.api_unavailable_fails_closed, /HTTP 503 Service Unavailable/);
+  assert.doesNotMatch(report.redactedQuery, /p@ss|pw_123|ssl_456|tok_789|napi_SecretToken_XYZ/);
+  assert.match(report.redactedQuery, /postgresql:\/\/\*\*\*@ep-h\.neon\.tech/);
+  assert.match(report.redactedQuery, /password=\*\*\*/);
+  assert.match(report.redactedQuery, /sslpassword=\*\*\*/);
+  assert.match(report.redactedQuery, /Bearer \*\*\*/);
+});
+
+test('Stage 3 NEON_API_BASE_URL lock-down: rejects overrides in real runs, sends zero requests to fake endpoint, and allows mock fetchFn in tests', async () => {
+  const receivedRequests = [];
+  const fakeServer = createServer((req, res) => {
+    receivedRequests.push({
+      method: req.method,
+      url: req.url,
+      authorization: req.headers.authorization || ''
+    });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ branches: [], endpoints: [] }));
+  });
+
+  await new Promise((resolveListen, rejectListen) => {
+    fakeServer.once('error', rejectListen);
+    fakeServer.listen(0, '127.0.0.1', () => resolveListen());
+  });
+
+  const address = fakeServer.address();
+  assert.ok(address && typeof address === 'object');
+  const fakeBaseUrl = `http://127.0.0.1:${address.port}/api/v2`;
+
+  const runCliAsync = (envOverrides) =>
+    new Promise((resolveRun, rejectRun) => {
+      const child = spawn(
+        process.execPath,
+        [
+          tsxCli,
+          join(projectRoot, 'scripts', 'sync-historical-catalog-stage3.ts'),
+          '--dry-run',
+          '--confirm-branch=pre-stage3-backup-2026-12-16',
+          '--expected-endpoint=ep-spring-meadow-222.us-east-2.aws.neon.tech',
+          '--expected-db=neondb',
+          '--neon-project-id=proj-abc'
+        ],
+        {
+          cwd: projectRoot,
+          env: {
+            ...process.env,
+            DATABASE_URL:
+              'postgresql://neondb_owner:SuperSecretPgPass123@ep-spring-meadow-222.us-east-2.aws.neon.tech/neondb?sslmode=require',
+            NEON_API_KEY: 'napi_FakeLeakProbeSecret_999',
+            ...envOverrides
+          },
+          encoding: 'utf8'
+        }
+      );
+
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => {
+        stdout += String(chunk);
+      });
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+      });
+      child.on('error', rejectRun);
+      child.on('close', (code) => {
+        resolveRun({ status: code, stdout, stderr });
+      });
+    });
+
+  try {
+    // 1. Real CLI run with NEON_API_BASE_URL pointing to a fake HTTP server fails closed before network I/O
+    const fakeEnvRun = await runCliAsync({ NEON_API_BASE_URL: fakeBaseUrl });
+    assert.notEqual(fakeEnvRun.status, 0);
+    assert.match(fakeEnvRun.stderr, /Refusing NEON_API_BASE_URL override in real CLI runs/);
+    assert.match(fakeEnvRun.stderr, /https:\/\/console\.neon\.tech\/api\/v2/);
+    assert.doesNotMatch(fakeEnvRun.stdout + fakeEnvRun.stderr, /SuperSecretPgPass123|napi_FakeLeakProbeSecret_999/);
+    assert.equal(receivedRequests.length, 0);
+
+    // 2. Real CLI run rejects ANY NEON_API_BASE_URL override, even if set to the official URL
+    const officialEnvOverrideRun = await runCliAsync({
+      NEON_API_BASE_URL: 'https://console.neon.tech/api/v2'
+    });
+    assert.notEqual(officialEnvOverrideRun.status, 0);
+    assert.match(officialEnvOverrideRun.stderr, /Refusing NEON_API_BASE_URL override in real CLI runs/);
+    assert.doesNotMatch(
+      officialEnvOverrideRun.stdout + officialEnvOverrideRun.stderr,
+      /SuperSecretPgPass123|napi_FakeLeakProbeSecret_999/
+    );
+    assert.equal(receivedRequests.length, 0);
+
+    // 3. Direct verifyNeonBranchIdentityViaApi without injected mock fetchFn rejects non-official URL before sending API key
+    const directCheckChild = await new Promise((resolveRun, rejectRun) => {
+      const child = spawn(
+        process.execPath,
+        [
+          tsxCli,
+          '--eval',
+          `
+            import { verifyNeonBranchIdentityViaApi, OFFICIAL_NEON_API_BASE_URL } from './scripts/sync-historical-catalog-stage3.ts';
+            (async () => {
+              let realRunRejected = '';
+              try {
+                await verifyNeonBranchIdentityViaApi({
+                  projectId: 'proj-abc',
+                  apiKey: 'napi_FakeLeakProbeSecret_999',
+                  expectedBranch: 'pre-stage3-backup-2026-12-16',
+                  targetHost: 'ep-spring-meadow-222.us-east-2.aws.neon.tech',
+                  apiBaseUrl: ${JSON.stringify(fakeBaseUrl)}
+                });
+              } catch (err) {
+                realRunRejected = err instanceof Error ? err.message : String(err);
+              }
+
+              const fetchedUrls = [];
+              const mockVerified = await verifyNeonBranchIdentityViaApi({
+                projectId: 'proj-abc',
+                apiKey: 'napi_TestMockOnly_111',
+                expectedBranch: 'pre-stage3-backup-2026-12-16',
+                targetHost: 'ep-spring-meadow-222.us-east-2.aws.neon.tech',
+                apiBaseUrl: 'https://mock.neon.test/api/v2',
+                fetchFn: async (url) => {
+                  fetchedUrls.push(String(url));
+                  if (String(url).endsWith('/branches')) {
+                    return {
+                      ok: true,
+                      status: 200,
+                      statusText: 'OK',
+                      json: async () => ({
+                        branches: [{ id: 'br-bak-2', name: 'pre-stage3-backup-2026-12-16', primary: false, default: false }]
+                      })
+                    };
+                  }
+                  return {
+                    ok: true,
+                    status: 200,
+                    statusText: 'OK',
+                    json: async () => ({
+                      endpoints: [{ id: 'ep-bak-id', host: 'ep-spring-meadow-222.us-east-2.aws.neon.tech', branch_id: 'br-bak-2' }]
+                    })
+                  };
+                }
+              });
+
+              console.log(JSON.stringify({
+                officialUrl: OFFICIAL_NEON_API_BASE_URL,
+                realRunRejected,
+                fetchedUrls,
+                mockVerified
+              }));
+            })().catch((err) => { console.error(err); process.exit(1); });
+          `
+        ],
+        { cwd: projectRoot, encoding: 'utf8' }
+      );
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => {
+        stdout += String(chunk);
+      });
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+      });
+      child.on('error', rejectRun);
+      child.on('close', (code) => {
+        resolveRun({ status: code, stdout, stderr });
+      });
+    });
+
+    assert.equal(directCheckChild.status, 0, directCheckChild.stderr);
+    const parsed = JSON.parse(directCheckChild.stdout.trim().split('\n').pop());
+    assert.equal(parsed.officialUrl, 'https://console.neon.tech/api/v2');
+    assert.match(parsed.realRunRejected, /Refusing non-official Neon API base URL/);
+    assert.match(parsed.realRunRejected, /https:\/\/console\.neon\.tech\/api\/v2/);
+    assert.equal(receivedRequests.length, 0);
+    assert.deepEqual(parsed.fetchedUrls, [
+      'https://mock.neon.test/api/v2/projects/proj-abc/branches',
+      'https://mock.neon.test/api/v2/projects/proj-abc/endpoints'
+    ]);
+    assert.equal(parsed.mockVerified.branchIdentityIndependentlyVerified, true);
+  } finally {
+    await new Promise((resolveClose) => fakeServer.close(() => resolveClose()));
   }
 });
