@@ -598,13 +598,30 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('response', recordBadApi);
 
-      // Logged-out visitor on / or /products must see ONLY CustomerAuthGate (no homepage, no catalog, no admin links)
+      // Logged-out visitor on / or /products must see ONLY CustomerAuthGate (no homepage, no catalog, no unintended demo/admin UI)
       await page.goto(`${server.origin}/products`, { waitUntil: 'networkidle' });
       await page.waitForSelector('section[aria-labelledby="customer-auth-title"]', { timeout: 8000 });
       assert.equal(new URL(page.url()).pathname, '/');
       assert.equal(await page.locator('article').count(), 0, 'Logged-out visitor must see zero product cards');
       const gateText = await page.locator('body').innerText();
-      assert.equal(/\b(DEMO|TEST MODE|QA BUILD|Admin Login)\b/i.test(gateText), false, 'Customer login gate must not display demo pills or admin links');
+      assert.equal(/\b(DEMO|TEST MODE|QA BUILD)\b/i.test(gateText), false, 'Customer login gate must not display demo pills');
+      assert.equal(
+        /\b(Admin Console|Admin Dashboard|Super Admin|Store Overview|Audit Log|Operations & Roles)\b/i.test(gateText),
+        false,
+        'Customer login gate must not expose admin-only functionality'
+      );
+      const adminGateLinks = await page.locator('a[href*="/admin"]').evaluateAll((links) =>
+        links.map((el) => ({
+          href: el.getAttribute('href'),
+          testId: el.getAttribute('data-testid'),
+          text: el.textContent?.trim()
+        }))
+      );
+      assert.deepEqual(
+        adminGateLinks,
+        [{ href: '/admin/login', testId: 'customer-gate-admin-login', text: 'Admin Login' }],
+        'Customer login gate may only expose the intentional Admin Login link to /admin/login'
+      );
       assert.equal(/₹/.test(gateText), false, 'Logged-out visitor must not see product prices');
 
       // Log in via CustomerAuthGate UI and confirm homepage loads cleanly
@@ -697,8 +714,27 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       assert.match(overviewText, /Total Products/i, 'Overview Total Products KPI must render');
       for (const label of expectedAdminModules) {
         assert.ok(sidebarLabels.some((t) => t.includes(label)), `Missing Admin module in sidebar: ${label}`);
+        const publicationsResponsePromise =
+          label === 'Publishing workflow'
+            ? adminPage.waitForResponse(
+                (res) =>
+                  res.url().includes('/api/admin/content/publications') &&
+                  res.request().method() === 'GET',
+                { timeout: 8000 }
+              )
+            : null;
         await adminPage.locator(`.vyora-admin-shell .admin-sidebar nav button:has-text("${label}")`).first().click();
-        await adminPage.waitForTimeout(250);
+        if (publicationsResponsePromise) {
+          const publicationsResponse = await publicationsResponsePromise;
+          assert.equal(
+            publicationsResponse.status(),
+            200,
+            'Publishing workflow API request should complete with 200 before sign out'
+          );
+          await adminPage.getByRole('heading', { name: 'Storefront publishing workflow' }).waitFor({ timeout: 8000 });
+        } else {
+          await adminPage.waitForTimeout(250);
+        }
       }
 
       // Admin logout redirects to /admin/login

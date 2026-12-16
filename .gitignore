@@ -18,3 +18,8 @@ server.js
 *.log
 .env*
 !.env.example
+*.zip
+VYORA-final-login-fix.zip
+vyora-deployment-package.zip
+public/downloads/vyora-stage3a-project.zip
+bun.lock
