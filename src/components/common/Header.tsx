@@ -15,7 +15,7 @@ import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { LocationSelector } from './LocationSelector';
 import { ProductImage } from './ProductImage';
-import { resolveCategoryMeta, searchProducts } from '../../data/categories';
+import { CATEGORY_METADATA, resolveCategoryMeta, searchProducts } from '../../data/categories';
 
 const PRIMARY_CATEGORY_IDS = ['jewellery', 'beauty', 'electronics', 'footwear', 'home', 'bags'];
 
@@ -296,18 +296,18 @@ export const Header: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-[#FAF7F5]/95 backdrop-blur-md border-b border-[#E6DBD1] transition-all">
       {/* Row 1: Brand Wordmark + Pune Location Selector + Modern Inline Search Bar + Actions */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-3 lg:gap-5">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
         {/* Zone 1: Brand + Desktop Location Selector */}
-        <div className="flex items-center gap-3 lg:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0 shrink-0">
           <button
             onClick={() => handleNavClick('home')}
-            className="group flex items-center gap-2.5 text-left focus:outline-none cursor-pointer"
+            className="group flex items-center gap-2 sm:gap-2.5 text-left focus:outline-none cursor-pointer"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-gradient-to-br from-[#5B112B] to-[#380811] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] font-serif text-xl font-bold shadow-xs transition-transform duration-300 group-hover:scale-105">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-md bg-gradient-to-br from-[#5B112B] to-[#380811] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] font-serif text-lg sm:text-xl font-bold shadow-xs transition-transform duration-300 group-hover:scale-105 shrink-0">
               V
             </div>
             <div className="flex flex-col">
-              <span className="font-serif text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
+              <span className="font-serif text-lg sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
                 VYORA
               </span>
               <span className="text-[9px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 hidden sm:block">
@@ -316,14 +316,14 @@ export const Header: React.FC = () => {
             </div>
           </button>
 
-          {/* Desktop Pune Location Selector */}
-          <div className="hidden md:block">
+          {/* Desktop Location Selector */}
+          <div className="hidden lg:block">
             <LocationSelector />
           </div>
         </div>
 
-        {/* Zone 2: Modern Inline Search Bar (Desktop & Tablet) */}
-        <div ref={searchDesktopRef} className="hidden md:block flex-1 max-w-xl relative">
+        {/* Zone 2: Modern Inline Search Bar (Desktop >= 1024px) */}
+        <div ref={searchDesktopRef} className="hidden lg:block flex-1 max-w-xl relative">
           <form
             onSubmit={handleSearchFormSubmit}
             role="search"
@@ -366,11 +366,11 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Zone 3: Wishlist, Bag, Account, Mobile Menu */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           <button
             onClick={() => handleNavClick('wishlist')}
             aria-label="Saved wishlist"
-            className="relative p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
+            className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
           >
             <Heart className="w-5 h-5" />
             {wishlist.length > 0 && (
@@ -383,7 +383,7 @@ export const Header: React.FC = () => {
           <button
             onClick={() => setIsCartDrawerOpen(true)}
             aria-label="Shopping bag"
-            className="relative p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
+            className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
           >
             <ShoppingBag className="w-5 h-5" />
             {cartCount > 0 && (
@@ -415,7 +415,7 @@ export const Header: React.FC = () => {
                   setAuthReturnPage(null);
                   setIsAuthModalOpen(true);
                 }}
-                className="py-2 px-3 sm:px-3.5 text-xs font-semibold text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
+                className="py-1.5 px-2.5 sm:py-2 sm:px-3.5 text-[11px] sm:text-xs font-semibold text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
               >
                 Customer Login
               </button>
@@ -443,15 +443,15 @@ export const Header: React.FC = () => {
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation menu"
-            className="lg:hidden p-2 text-[#4A3E39] hover:text-[#7A1438] cursor-pointer"
+            className="lg:hidden p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] shrink-0 cursor-pointer"
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Search & Pune Location Strip (< md) */}
-      <div className="md:hidden px-4 pb-3 space-y-2 border-t border-[#EFE5DC] pt-2.5 bg-[#FAF7F5]">
+      {/* Mobile & Tablet Search & Pune Location Strip (< lg) */}
+      <div className="lg:hidden px-3 sm:px-6 pb-3 space-y-2 border-t border-[#EFE5DC] pt-2.5 bg-[#FAF7F5]">
         <div className="flex items-center justify-between gap-2">
           <LocationSelector compact />
           <button
@@ -509,9 +509,9 @@ export const Header: React.FC = () => {
       <div className="hidden lg:block border-t border-[#EDE3DA] bg-[#F7F1EB]/90">
         <nav
           aria-label="Marketplace categories"
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-5 h-11"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 h-11"
         >
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4 xl:gap-6 min-w-0">
             <button
               onClick={() => handleNavClick('shop', 'all', null)}
               className={navLinkClass(activePage === 'shop' && selectedCategory === 'all')}
@@ -538,15 +538,20 @@ export const Header: React.FC = () => {
             >
               Men
             </button>
-            {categories.filter((category) => PRIMARY_CATEGORY_IDS.includes(category.id)).map((category) => (
-              <button
-                key={category.id}
-                onClick={() => handleNavClick('shop', category.id, null)}
-                className={navLinkClass(activePage === 'shop' && selectedCategory === category.id)}
-              >
-                {category.label}
-              </button>
-            ))}
+            {categories.filter((category) => PRIMARY_CATEGORY_IDS.includes(category.id)).map((category) => {
+              const meta = CATEGORY_METADATA[category.id];
+              const isDefaultLabel = !meta || category.label === meta.label;
+              const navLabel = isDefaultLabel && meta?.shortLabel ? meta.shortLabel : category.label;
+              return (
+                <button
+                  key={category.id}
+                  onClick={() => handleNavClick('shop', category.id, null)}
+                  className={navLinkClass(activePage === 'shop' && selectedCategory === category.id)}
+                >
+                  {navLabel}
+                </button>
+              );
+            })}
 
             {/* More Categories Mega Popover */}
             <div className="relative group">

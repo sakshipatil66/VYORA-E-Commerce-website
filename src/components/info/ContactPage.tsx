@@ -154,7 +154,22 @@ export const ContactPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate={!currentUser} className="space-y-4">
+              {!currentUser && (
+                <div className="rounded-xl border border-[#E5D9CE] bg-[#FAF2EB] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4A0E17]">
+                  <span>Sign in to your VYORA customer account to send an inquiry to our Concierge desk.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthReturnPage('contact');
+                      setIsAuthModalOpen(true);
+                    }}
+                    className="rounded-full bg-[#5B112B] hover:bg-[#430C1F] px-3.5 py-1.5 text-[11px] font-semibold text-white transition-colors cursor-pointer shrink-0"
+                  >
+                    Sign In to Continue
+                  </button>
+                </div>
+              )}
               {submitError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{submitError}</p>}
               <h3 className="font-serif text-lg font-bold text-neutral-900 mb-2">
                 Send an Inquiry to the Atelier
