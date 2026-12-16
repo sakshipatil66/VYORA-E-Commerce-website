@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Heart,
   ShoppingBag,
@@ -124,13 +124,15 @@ export const ProductDetailPage: React.FC = () => {
   const [newReviewText, setNewReviewText] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
+  const [reviewsLoadError, setReviewsLoadError] = useState<string | null>(null);
   const [helpfulVotedIds, setHelpfulVotedIds] = useState<string[]>([]);
 
-  useEffect(() => {
-    if (!product?.id) return;
+  const loadProductReviews = useCallback(() => {
+    if (!product?.id) return () => {};
     let active = true;
     const baseReviews = product.reviews && product.reviews.length > 0 ? product.reviews : [];
     setReviewsList(baseReviews);
+    setReviewsLoadError(null);
     api
       .productReviews(product.id)
       .then((res) => {
@@ -156,14 +158,22 @@ export const ProductDetailPage: React.FC = () => {
                 }
               ]
         );
+        setReviewsLoadError(null);
       })
-      .catch(() => {
-        // Keep bundled curated reviews when API returns no extra entries
+      .catch((cause: Error) => {
+        if (!active) return;
+        // Keep bundled curated reviews when API fails, while exposing non-401 error
+        if (cause.message !== 'Please sign in to continue') {
+          console.warn('Could not load live product reviews:', cause);
+          setReviewsLoadError(cause.message || 'Unable to load latest patron reviews. Showing curated reviews.');
+        }
       });
     return () => {
       active = false;
     };
-  }, [product?.id]);
+  }, [product?.id, product?.reviews]);
+
+  useEffect(() => loadProductReviews(), [loadProductReviews]);
 
   useEffect(() => {
     if (currentUser?.name && !newReviewAuthor) {
@@ -955,6 +965,21 @@ export const ProductDetailPage: React.FC = () => {
           )}
 
           <div className="space-y-4">
+            {reviewsLoadError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-[#4A0E17]"
+              >
+                <span>{reviewsLoadError}</span>
+                <button
+                  type="button"
+                  onClick={() => loadProductReviews()}
+                  className="rounded-md border border-[#4A0E17]/20 bg-white px-3 py-1 text-[11px] font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             {reviewsList.map((rev) => (
               <div
                 key={rev.id}

@@ -146,7 +146,7 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
 
     await page.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
     await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
-    await page.waitForSelector('h2#auth-title:has-text("Initialize Super Admin")', { timeout: 6000 });
+    await page.waitForSelector('h1#auth-title:has-text("Initialize Super Admin")', { timeout: 6000 });
     assert.equal(new URL(page.url()).pathname, '/admin/login');
 
     const pageErrors = [];
@@ -263,8 +263,8 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     await loginPage.goto(`${server.origin}/admin`, { waitUntil: 'networkidle' });
     await loginPage.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
     assert.equal(new URL(loginPage.url()).pathname, '/admin/login');
-    assert.equal(await loginPage.locator('h2#auth-title:has-text("Initialize Super Admin")').count(), 0);
-    assert.equal(await loginPage.locator('h2#auth-title:has-text("Administrator Sign In")').count(), 1);
+    assert.equal(await loginPage.locator('h1#auth-title:has-text("Initialize Super Admin")').count(), 0);
+    assert.equal(await loginPage.locator('h1#auth-title:has-text("Administrator Sign In")').count(), 1);
 
     await loginPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', ownerEmail);
     await loginPage.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', 'WrongPassword#2026');

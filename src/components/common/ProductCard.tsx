@@ -124,6 +124,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           category={product.category}
           label={product.brand}
           loading="lazy"
+          decoding="async"
           className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
             canShowHoverSwap
               ? showHoverImage
@@ -150,6 +151,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               category={product.category}
               label={product.brand}
               loading={isHovered ? 'eager' : 'lazy'}
+              decoding="async"
               onError={() => setHoverImgFailed(true)}
               className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out ${
                 showHoverImage ? 'scale-105' : 'scale-100'
@@ -170,6 +172,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         {/* Top-Right Action Stack */}
         <div className="absolute top-3 right-3 flex flex-col gap-1.5 z-10">
           <button
+            type="button"
             onClick={handleWishlistToggle}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
             className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-xs cursor-pointer"
@@ -182,20 +185,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </button>
 
           <button
+            type="button"
             onClick={handleQuickView}
             title="Quick View"
-            aria-label="Quick View"
-            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-95 transition-all shadow-xs opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 duration-200 cursor-pointer"
+            aria-label={`Quick view ${product.name}`}
+            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-95 transition-all shadow-xs opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0 duration-200 cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
 
           <button
+            type="button"
             onClick={handleCompareToggle}
             title={isCompared ? 'Remove from comparison' : 'Compare creation'}
-            aria-label="Compare"
-            className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xs opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 duration-300 cursor-pointer ${
-              isCompared ? 'bg-[#5B112B] text-white opacity-100 translate-x-0' : 'bg-white/92 text-neutral-600 hover:text-[#7A1438]'
+            aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
+            className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xs duration-300 cursor-pointer ${
+              isCompared
+                ? 'bg-[#5B112B] text-white opacity-100 translate-x-0'
+                : 'bg-white/92 text-neutral-600 hover:text-[#7A1438] opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0'
             }`}
           >
             <Scale className="w-3.5 h-3.5" />
@@ -203,8 +210,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         </div>
 
         {/* Slide-Up Quick Add Bar */}
-        <div className="absolute inset-x-2.5 bottom-2.5 opacity-95 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 transition-all duration-300 ease-out z-10">
+        <div className="absolute inset-x-2.5 bottom-2.5 opacity-95 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-all duration-300 ease-out z-10">
           <button
+            type="button"
             onClick={handleQuickAdd}
             className={`w-full py-2.5 px-3 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 shadow-lg transition-all cursor-pointer ${
               isAddedAnim

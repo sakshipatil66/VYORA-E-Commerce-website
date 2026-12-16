@@ -492,6 +492,15 @@ export const ensureSqliteSchema = async (db: DbClient): Promise<SqliteSchemaInit
     );
     CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status ON product_reviews(product_id, status, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_product_reviews_status ON product_reviews(status, created_at DESC);
+    CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      source TEXT NOT NULL DEFAULT 'homepage',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_newsletter_subscribers_email_lower ON newsletter_subscribers(LOWER(email));
+    CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_created ON newsletter_subscribers(created_at DESC);
   `);
 
   const cmsSettingsColumns = new Set(await db.getTableColumns('cms_settings'));

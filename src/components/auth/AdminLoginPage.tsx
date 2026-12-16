@@ -165,9 +165,9 @@ export const AdminLoginPage: React.FC = () => {
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E4C986]">
             {mode === 'admin_setup' ? 'First-Run Store Setup' : 'Restricted Store Management'}
           </p>
-          <h2 id="auth-title" className="font-serif text-2xl font-bold text-white">
+          <h1 id="auth-title" className="font-serif text-2xl font-bold text-white">
             {mode === 'admin_setup' ? 'Initialize Super Admin' : 'Administrator Sign In'}
-          </h2>
+          </h1>
           <p className="mt-2 text-sm leading-relaxed text-rose-100/80">
             {mode === 'admin_setup'
               ? 'No store administrator exists yet. Set up your initial Super Admin credentials to unlock the Admin Console.'
@@ -307,7 +307,7 @@ export const AdminLoginPage: React.FC = () => {
                 type="button"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPassword((visible) => !visible)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex min-h-6 min-w-6 items-center justify-center p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -383,7 +383,7 @@ export const AdminLoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => switchMode('admin_signin')}
-                className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                className="ml-1 inline-flex min-h-6 items-center px-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
               >
                 Sign in
               </button>
@@ -399,7 +399,7 @@ export const AdminLoginPage: React.FC = () => {
                 }
                 setActivePage('home');
               }}
-              className="inline-flex items-center gap-1.5 font-medium text-[#5B112B] hover:underline cursor-pointer"
+              className="inline-flex min-h-6 items-center gap-1.5 px-1 py-1 font-medium text-[#5B112B] hover:underline cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Customer Storefront Login</span>

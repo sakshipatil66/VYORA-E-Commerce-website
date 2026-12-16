@@ -22,6 +22,15 @@
     font-family: var(--font-serif);
     text-wrap: balance;
   }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #7A1438;
+    outline-offset: 2px;
+  }
+
+  footer :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline-color: #D4AF37;
+  }
 }
 
 @layer components {

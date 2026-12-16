@@ -1,21 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api, StoreCmsContent } from '../lib/api';
 import { useStore } from '../context/StoreContext';
 
-export const useCmsContent = () => {
+export const useCmsContentState = () => {
   const { currentUser } = useStore();
   const [content, setContent] = useState<StoreCmsContent | null>(null);
-  useEffect(() => {
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(() => {
     if (!currentUser) {
       setContent(null);
-      return;
+      setError(null);
+      return () => {};
     }
     let active = true;
-    api.cmsContent().then(({ content: saved }) => { if (active) setContent(saved); }).catch(() => {});
-    return () => { active = false; };
+    setError(null);
+    api
+      .cmsContent()
+      .then(({ content: saved }) => {
+        if (!active) return;
+        setContent(saved);
+        setError(null);
+      })
+      .catch((cause: Error) => {
+        if (!active) return;
+        if (cause.message !== 'Please sign in to continue') {
+          console.warn('Could not load storefront CMS content:', cause);
+          setError(cause.message || 'Unable to load storefront content.');
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [currentUser?.id]);
-  return content;
+
+  useEffect(() => reload(), [reload]);
+
+  return { content, error, reload };
 };
+
+export const useCmsContent = () => useCmsContentState().content;
 
 export const CmsMetadata: React.FC = () => {
   const content = useCmsContent();

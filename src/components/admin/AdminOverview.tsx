@@ -57,6 +57,8 @@ interface AdminOverviewProps {
   onNavigateRefunds?: () => void;
   auditLogs?: AuditLogEntry[];
   auditLogsLoading?: boolean;
+  auditLogsError?: string | null;
+  onRetryAuditLogs?: () => void;
   canViewAuditLogs?: boolean;
   onNavigateActivity?: () => void;
   recentActivity?: React.ReactNode;
@@ -173,6 +175,8 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   onNavigateRefunds,
   auditLogs = [],
   auditLogsLoading = false,
+  auditLogsError = null,
+  onRetryAuditLogs,
   canViewAuditLogs = false,
   onNavigateActivity,
   recentActivity
@@ -775,6 +779,20 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 {[1, 2, 3].map((idx) => (
                   <div key={idx} className="h-10 animate-pulse rounded-lg bg-[#f3ebe4]" />
                 ))}
+              </div>
+            ) : auditLogsError ? (
+              <div role="alert" className="m-4 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-3 text-xs text-rose-800 space-y-2">
+                <p className="font-semibold">Unable to load activity log</p>
+                <p className="text-[11px] leading-relaxed">{auditLogsError}</p>
+                {onRetryAuditLogs && (
+                  <button
+                    type="button"
+                    onClick={onRetryAuditLogs}
+                    className="rounded-full border border-rose-300 bg-white px-3 py-1 text-[10px] font-semibold text-rose-800 hover:bg-rose-50 cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             ) : auditLogs.length === 0 ? (
               <p className="px-4 py-6 text-center text-xs text-[#928178]">

@@ -1253,12 +1253,10 @@ export const INITIAL_PRODUCTS: Product[] = [
     "rating": 4.83,
     "reviewCount": 76,
     "images": [
-      "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/FreistellerBaukasten20.Junie.webp?width=1200",
-      "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/VorschaubilderLeer.png?width=1200",
       "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MultibaseProHELLMONEY.webp?width=1200",
       "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MobilKompatibel_f905d902-9fc8-42e2-82a7-6142d5f73222.gif?width=1200"
     ],
-    "primaryImage": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/FreistellerBaukasten20.Junie.webp?width=1200",
+    "primaryImage": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MultibaseProHELLMONEY.webp?width=1200",
     "badge": "Minimal Tech",
     "sizes": [
       "3-in-1 Station",
@@ -1268,7 +1266,7 @@ export const INITIAL_PRODUCTS: Product[] = [
       {
         "name": "Deep Walnut",
         "hex": "#3E2723",
-        "image": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/FreistellerBaukasten20.Junie.webp?width=1200"
+        "image": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MultibaseProHELLMONEY.webp?width=1200"
       }
     ],
     "inStock": true,
@@ -1281,17 +1279,15 @@ export const INITIAL_PRODUCTS: Product[] = [
       "15W peak Qi fast charge delivery"
     ],
     "warranty": "1-Year Warranty",
-    "secondaryImage": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/VorschaubilderLeer.png?width=1200",
+    "secondaryImage": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MobilKompatibel_f905d902-9fc8-42e2-82a7-6142d5f73222.gif?width=1200",
     "colorImages": {
-      "Deep Walnut": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/FreistellerBaukasten20.Junie.webp?width=1200"
+      "Deep Walnut": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MultibaseProHELLMONEY.webp?width=1200"
     },
     "colorHoverImages": {
-      "Deep Walnut": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/VorschaubilderLeer.png?width=1200"
+      "Deep Walnut": "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MobilKompatibel_f905d902-9fc8-42e2-82a7-6142d5f73222.gif?width=1200"
     },
     "colorGalleries": {
       "Deep Walnut": [
-        "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/FreistellerBaukasten20.Junie.webp?width=1200",
-        "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/VorschaubilderLeer.png?width=1200",
         "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MultibaseProHELLMONEY.webp?width=1200",
         "https://cdn.shopify.com/s/files/1/0747/2359/0424/files/MobilKompatibel_f905d902-9fc8-42e2-82a7-6142d5f73222.gif?width=1200"
       ]
@@ -5712,8 +5708,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     "images": [
       "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimagesmain_1d84c75f-a2f2-4052-9254-cf12dafb366e.png?width=1200",
       "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages1_dfce961c-e121-413d-a689-3141049a3485.png?width=1200",
-      "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages2_e761fbf6-06ca-4065-9d26-68b126f05ead.png?width=1200",
-      "https://cdn.shopify.com/s/files/1/0696/9637/files/jungle_gym_dimesnions_images.jpg?width=1200"
+      "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages2_e761fbf6-06ca-4065-9d26-68b126f05ead.png?width=1200"
     ],
     "primaryImage": "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimagesmain_1d84c75f-a2f2-4052-9254-cf12dafb366e.png?width=1200",
     "secondaryImage": "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages1_dfce961c-e121-413d-a689-3141049a3485.png?width=1200",
@@ -5727,8 +5722,7 @@ export const INITIAL_PRODUCTS: Product[] = [
       "Blonde Birchwood": [
         "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimagesmain_1d84c75f-a2f2-4052-9254-cf12dafb366e.png?width=1200",
         "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages1_dfce961c-e121-413d-a689-3141049a3485.png?width=1200",
-        "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages2_e761fbf6-06ca-4065-9d26-68b126f05ead.png?width=1200",
-        "https://cdn.shopify.com/s/files/1/0696/9637/files/jungle_gym_dimesnions_images.jpg?width=1200"
+        "https://cdn.shopify.com/s/files/1/0696/9637/files/withoutringjunglegymwebsiteimages2_e761fbf6-06ca-4065-9d26-68b126f05ead.png?width=1200"
       ]
     },
     "badge": "Playroom Heirloom",

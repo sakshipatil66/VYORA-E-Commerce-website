@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Quote } from 'lucide-react';
 import { api, StorefrontStorySection } from '../../lib/api';
 import { useStore } from '../../context/StoreContext';
@@ -6,19 +6,32 @@ import { CategoryId } from '../../types';
 
 export const CmsStorySections: React.FC = () => {
   const [sections, setSections] = useState<StorefrontStorySection[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
 
-  useEffect(() => {
+  const loadStorySections = useCallback(() => {
     if (!currentUser) {
       setSections([]);
-      return;
+      setLoadError(null);
+      return () => {};
     }
     let active = true;
+    setLoadError(null);
     api.cmsContent().then(({ content }) => {
-      if (active) setSections((content.storySections || []).filter((section) => section.active));
-    }).catch(() => {});
+      if (!active) return;
+      setSections((content.storySections || []).filter((section) => section.active));
+      setLoadError(null);
+    }).catch((error: Error) => {
+      if (!active) return;
+      if (error.message !== 'Please sign in to continue') {
+        console.warn('Could not load CMS story sections:', error);
+        setLoadError(error.message || 'Unable to load curated story sections.');
+      }
+    });
     return () => { active = false; };
   }, [currentUser?.id]);
+
+  useEffect(() => loadStorySections(), [loadStorySections]);
 
   const visitCategory = (category: string) => {
     setSelectedCategory(category as CategoryId);
@@ -27,9 +40,25 @@ export const CmsStorySections: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (!sections.length) return null;
+  if (!sections.length && !loadError) return null;
 
   return <div className="space-y-8 py-8 sm:space-y-12 sm:py-12">
+    {loadError && !sections.length && (
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-[#FAF2EB] px-5 py-3.5 text-xs text-[#4A0E17]">
+          <span>Unable to load editorial story sections: {loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              loadStorySections();
+            }}
+            className="rounded-full border border-[#D8C7B8] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#5B112B] hover:bg-[#F3ECE7] cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    )}
     {sections.map((section) => <section key={section.id} className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
       {section.kind === 'testimonial' ? <figure className="relative overflow-hidden rounded-2xl border border-[#e9dfd6] bg-[#fbf7f2] px-6 py-10 text-center sm:px-12 sm:py-14"><Quote className="mx-auto h-6 w-6 text-[#bd9d63]"/><p className="mx-auto mt-4 max-w-3xl font-serif text-xl leading-relaxed text-[#401823] sm:text-3xl">“{section.description}”</p><figcaption className="mt-5 text-[10px] font-bold uppercase tracking-[.18em] text-[#8d6d4c]">{section.eyebrow || section.heading}</figcaption></figure> : <div className={`grid overflow-hidden rounded-2xl border border-[#e9dfd6] bg-white shadow-[0_8px_24px_rgba(47,20,20,.04)] ${section.image ? 'lg:grid-cols-2' : ''}`}>
         {section.image && <img src={section.image} alt={section.imageAlt || section.heading} loading="lazy" className="h-56 w-full object-cover sm:h-72 lg:h-full lg:min-h-[300px]"/>}

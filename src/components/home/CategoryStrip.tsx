@@ -18,84 +18,84 @@ export const CATEGORIES: CategoryItem[] = [
     id: 'fashion',
     name: 'Couture & Fashion',
     subtitle: 'Sarees, Sherwanis & Lehengas',
-    count: '1,420+ Creations',
+    count: '19 Creations',
     image: 'https://cdn.shopify.com/s/files/1/1224/2138/products/RoohiRS0002RedPureKatanSilkShikaargahSaree19.jpg?width=1200'
   },
   {
     id: 'jewellery',
     name: 'Fine Jewellery',
     subtitle: 'Polki, Kadas & Moissanite',
-    count: '860+ Creations',
+    count: '9 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0971/4060/5203/files/DSCF0577.webp?width=1200'
   },
   {
     id: 'beauty',
     name: 'Ayurveda & Beauty',
     subtitle: 'Elixirs, Mists & Niche Oudh',
-    count: '340+ Creations',
+    count: '9 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0618/3246/2410/files/1SADHEV_Aloe_Vera_and_Saffron_Gel_with_Kumkumadi_Tailam1.jpg?width=1200'
   },
   {
     id: 'electronics',
     name: 'Electronics & Audio',
     subtitle: 'Speakers, Watches & ANC',
-    count: '240+ Creations',
+    count: '9 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0916/7034/8143/files/Get-Together-2-XL_3__32069__45611__33782.jpg?width=1200'
   },
   {
     id: 'home',
     name: 'Living & Decor',
     subtitle: 'Brass Urlis, Dohars & Lamps',
-    count: '720+ Creations',
+    count: '9 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0030/9759/1872/products/EL-003-194_B.jpg?width=1200'
   },
   {
     id: 'footwear',
     name: 'Artisan Footwear',
     subtitle: 'Mojaris, Juttis & Block Heels',
-    count: '490+ Creations',
+    count: '9 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/2_71738d72-8925-4a8d-bb9c-42eb2d16ceff.jpg?width=1200'
   },
   {
     id: 'bags',
     name: 'Bags & Luggage',
     subtitle: 'Leather Duffles & Zari Potlis',
-    count: '310+ Creations',
+    count: '8 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0467/1573/2136/files/DSC0035.jpg?width=1200'
   },
   {
     id: 'toys',
     name: 'Toys & Games',
     subtitle: 'Channapatna & Sheesham Chess',
-    count: '190+ Creations',
+    count: '8 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0276/7139/6412/files/snugglestacking7.png?width=1200'
   },
   {
     id: 'stationery',
     name: 'Books & Stationery',
     subtitle: 'Hand-Bound Khadi Journals',
-    count: '160+ Creations',
+    count: '8 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0593/5706/9369/files/Pocket-Journal-Navy-Blue-front.jpg?width=1200'
   },
   {
     id: 'fitness',
     name: 'Sports & Fitness',
     subtitle: 'Organic Cork Yoga Gear',
-    count: '140+ Creations',
+    count: '8 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0615/5606/4462/files/1_cf434c31-3d40-4fee-9d35-f12d9f5257e8.jpg?width=1200'
   },
   {
     id: 'essentials',
     name: 'Gourmet Pantry',
     subtitle: 'Mongra Saffron & A2 Ghee',
-    count: '280+ Creations',
+    count: '8 Creations',
     image: 'https://cdn.shopify.com/s/files/1/2598/1404/files/AshwagandhaGheeFOP.jpg?width=1200'
   },
   {
     id: 'gifting',
     name: 'Gifts & Hampers',
     subtitle: 'Royal Brass Keepsake Trunks',
-    count: '220+ Creations',
+    count: '8 Creations',
     image: 'https://cdn.shopify.com/s/files/1/0017/0639/3644/files/Pro-CaptureOne0129copy2.webp?width=1200'
   }
 ];
@@ -190,6 +190,7 @@ export const CategoryStrip: React.FC = () => {
               alt={cat.name}
               category={cat.id}
               loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-108"
             />
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Scale, X, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage } from './ProductImage';
@@ -6,6 +6,17 @@ import { ProductImage } from './ProductImage';
 export const CompareDrawer: React.FC = () => {
   const { compareList, toggleCompare, clearCompare, products, addToCart, openProductDetail } = useStore();
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   if (compareList.length === 0) return null;
 
@@ -16,8 +27,9 @@ export const CompareDrawer: React.FC = () => {
       {/* Floating Bottom Pill Trigger */}
       <div className="fixed bottom-4 left-3 z-40 sm:bottom-6 sm:left-6 animate-in slide-in-from-bottom duration-300">
         <button
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105"
+          className="flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105 cursor-pointer"
         >
           <Scale className="w-4 h-4 text-[#D4AF37]" />
           <span>Compare ({compareList.length} items)</span>
@@ -26,7 +38,15 @@ export const CompareDrawer: React.FC = () => {
 
       {/* Comparison Modal Overlay */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Side-by-Side Product Comparison"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200"
+        >
           <div className="w-full max-w-5xl bg-white rounded-2xl border border-[#EBE4DD] overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]">
             
             {/* Header */}

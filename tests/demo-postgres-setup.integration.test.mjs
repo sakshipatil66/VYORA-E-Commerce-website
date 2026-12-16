@@ -200,7 +200,7 @@ const apiCall = async (baseUrl, path, { method = 'GET', token, body, origin } = 
   return { status: response.status, payload };
 };
 
-test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 32-table DDL parity', async () => {
+test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-table DDL parity', async () => {
   const { preparePostgresConnection, resolvePostgresSslConfig, translateSqlAndParams } = await import('../src/db/postgres-adapter.ts');
   const {
     VYORA_CORE_TABLES,
@@ -238,10 +238,11 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 32-tab
   assert.equal(named.text, 'SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR (id = $2 AND role <> $3 AND updated_at = $1)');
   assert.deepEqual(named.values, ['owner@vyora.in', 'u1', 'customer']);
 
-  // 32 tables & 38 indexes + checksum stability
-  assert.equal(VYORA_CORE_TABLES.length, 32);
-  assert.equal(VYORA_EXPECTED_INDEXES.length, 38);
-  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 1);
+  // 33 tables & 40 indexes + 2 immutable migrations checksum stability
+  assert.equal(VYORA_CORE_TABLES.length, 33);
+  assert.equal(VYORA_EXPECTED_INDEXES.length, 40);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 2);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS[1].version, '002_newsletter_subscribers');
   const checksum1 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
   const checksum2 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
   assert.equal(checksum1, checksum2);
@@ -259,7 +260,7 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 32-tab
     assert.equal(/\bORDER\s+BY\s+rowid\b/i.test(content), false, `${relPath} must not reference SQLite rowid`);
   }
 
-  // Mock PG verifyPostgresSchema check for all 32 tables & 38 indexes
+  // Mock PG verifyPostgresSchema check for all 33 tables & 40 indexes
   const mockPgDb = {
     dialect: 'postgres',
     async get() { return undefined; },
@@ -278,7 +279,7 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 32-tab
     isInTransaction() { return false; },
     async getTableColumns() { return []; },
     async getTableCount() { return VYORA_CORE_TABLES.length; },
-    async healthCheck() { return { provider: 'postgres', status: 'connected', tableCount: 32 }; },
+    async healthCheck() { return { provider: 'postgres', status: 'connected', tableCount: 33 }; },
     async close() {}
   };
   const pgCheck = await verifyPostgresSchema(mockPgDb);
@@ -426,7 +427,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       assert.equal(verifyCli.status, 0, `db-verify failed:\n${verifyCli.stderr}\n${verifyCli.stdout}`);
       const verifyReport = JSON.parse(verifyCli.stdout);
       assert.equal(verifyReport.ok, true);
-      assert.equal(verifyReport.coreTablesExpected, 32);
+      assert.equal(verifyReport.coreTablesExpected, 33);
       assert.deepEqual(verifyReport.issues, []);
       assert.equal(Object.keys(verifyReport.moduleCounts).length, 25);
       for (const [moduleKey, metrics] of Object.entries(verifyReport.moduleCounts)) {
@@ -998,7 +999,7 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
   }
 });
 
-test('Safe SQLite-to-PostgreSQL migration preserves all 32 tables in FK order without duplicates', async () => {
+test('Safe SQLite-to-PostgreSQL migration preserves all 33 tables in FK order without duplicates', async () => {
   const srcDbPath = join(tmpdir(), `vyora-mig-src-${process.pid}-${Date.now()}.sqlite`);
   const tgtDbPath = join(tmpdir(), `vyora-mig-tgt-${process.pid}-${Date.now()}.sqlite`);
   const backupDir = join(tmpdir(), `vyora-mig-bak-${process.pid}-${Date.now()}`);
@@ -1058,7 +1059,7 @@ test('Safe SQLite-to-PostgreSQL migration preserves all 32 tables in FK order wi
           skipSchemaSetup: true
         });
         assert.equal(report1.ok, true);
-        assert.equal(report1.tablesChecked, 32);
+        assert.equal(report1.tablesChecked, 33);
         assert.ok(report1.totalSourceRows > 100);
         assert.equal(report1.totalTargetRows, report1.totalSourceRows);
         assert.ok(existsSync(report1.backupArtifact));
@@ -1089,7 +1090,7 @@ test('Safe SQLite-to-PostgreSQL migration preserves all 32 tables in FK order wi
     assert.equal(res.status, 0, `Migration verification failed:\n${res.stderr}\n${res.stdout}`);
     const parsed = JSON.parse(res.stdout.trim());
     assert.equal(parsed.ok, true);
-    assert.equal(parsed.tablesChecked, 32);
+    assert.equal(parsed.tablesChecked, 33);
     assert.ok(parsed.totalRows > 100);
   } finally {
     await cleanupSqliteFiles(srcDbPath);

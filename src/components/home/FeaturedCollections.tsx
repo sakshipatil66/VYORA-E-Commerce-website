@@ -4,9 +4,13 @@ import { ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
+import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroAcousticTech from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
+import heroAcousticTechWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
 import heroAyurvedaAtelier from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
+import heroAyurvedaAtelierWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
 import heroBrassLiving from '../../assets/images/hero_brass_living_1793694607275.jpg';
+import heroBrassLivingWebp from '../../assets/images/hero_brass_living_1793694607275.webp';
 
 interface CollectionWorld {
   id: string;
@@ -14,6 +18,7 @@ interface CollectionWorld {
   title: string;
   description: string;
   image: string;
+  webpImage: string;
   category: CategoryId;
   cta: string;
   spanClass: string;
@@ -27,6 +32,7 @@ const WORLDS: CollectionWorld[] = [
     description:
       'Kadhua Banarasi silks, raw silk sherwanis, Jaipur Polki chokers, and velvet bridal juttis curated for milestone celebrations.',
     image: heroRoyalCouture,
+    webpImage: heroRoyalCoutureWebp,
     category: 'fashion',
     cta: 'Shop Couture Edit',
     spanClass: 'lg:col-span-7 lg:row-span-2 min-h-[380px] lg:min-h-[520px]'
@@ -38,6 +44,7 @@ const WORLDS: CollectionWorld[] = [
     description:
       'Handcrafted walnut speakers, leather AMOLED chronographs, and MagSafe desk stations.',
     image: heroAcousticTech,
+    webpImage: heroAcousticTechWebp,
     category: 'electronics',
     cta: 'Explore Tech Atelier',
     spanClass: 'lg:col-span-5 min-h-[250px]'
@@ -49,6 +56,7 @@ const WORLDS: CollectionWorld[] = [
     description:
       '26-herb Kumkumadi elixirs, aged Assam oudh extraits, and full-grain weekender duffles.',
     image: heroAyurvedaAtelier,
+    webpImage: heroAyurvedaAtelierWebp,
     category: 'beauty',
     cta: 'Explore Apothecary',
     spanClass: 'lg:col-span-5 min-h-[250px]'
@@ -60,6 +68,7 @@ const WORLDS: CollectionWorld[] = [
     description:
       'Moradabad solid brass urlis, carved Sheesham diffuser lamps, block-printed mulmul quilts, and heirloom festive trunks.',
     image: heroBrassLiving,
+    webpImage: heroBrassLivingWebp,
     category: 'home',
     cta: 'Shop Living & Gifting',
     spanClass: 'lg:col-span-12 min-h-[260px]'
@@ -117,13 +126,19 @@ export const FeaturedCollections: React.FC = () => {
             onClick={() => handleOpenWorld(world.category)}
             className={`group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm hover:shadow-xl cursor-pointer flex items-end ${world.spanClass}`}
           >
-            <img
-              src={world.image}
-              alt={world.title}
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-            />
+            <picture className="contents">
+              <source srcSet={world.webpImage} type="image/webp" />
+              <img
+                src={world.image}
+                alt={world.title}
+                width={1376}
+                height={768}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+            </picture>
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/45 to-transparent" />
             <div className="absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/40 transition-colors duration-300 pointer-events-none" />
 

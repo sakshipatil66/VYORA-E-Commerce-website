@@ -54,7 +54,8 @@ const TABLE_PRIMARY_KEYS: Record<(typeof VYORA_CORE_TABLES)[number], readonly st
   order_cancellation_requests: ['id'],
   shipment_history: ['id'],
   return_items: ['id'],
-  refund_records: ['id']
+  refund_records: ['id'],
+  newsletter_subscribers: ['id']
 };
 
 export interface MigrateSqliteToPostgresOptions {

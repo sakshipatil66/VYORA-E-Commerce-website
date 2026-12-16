@@ -1756,6 +1756,7 @@ const requestPermission = (path: string): CmsPermission | null => {
   if (route.startsWith('/content/home-banners')) return 'manage_banners';
   if (route.startsWith('/media')) return 'manage_media';
   if (route.startsWith('/content')) return 'manage_cms';
+  if (route.startsWith('/newsletter')) return 'manage_cms';
   if (route.startsWith('/settings')) return 'manage_settings';
   if (route.startsWith('/contact-inquiries')) return 'manage_contact';
   if (route.startsWith('/products')) return 'manage_products';
@@ -2302,6 +2303,99 @@ app.patch('/api/admin/contact-inquiries/:inquiryId', ...authenticate(async (req,
   await recordAdminActivity(req, 'contact_inquiry.status_updated', 'contact_inquiry', req.params.inquiryId, { status });
   const inquiry = await database.get('SELECT id, name, email, subject, message, status, created_at AS "createdAt" FROM contact_inquiries WHERE id = ?', req.params.inquiryId);
   res.json({ inquiry });
+}));
+
+app.post('/api/newsletter/subscribe', (req, res, next) => newsletterSubscribeRateLimit(req, res, next), asyncRoute(async (req, res) => {
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const email = rawEmail.toLowerCase();
+  if (!email || email.length > 254 || /[\r\n]/.test(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    fail(400, 'Please enter a valid email address.');
+  }
+  const rawSource = typeof req.body?.source === 'string' ? req.body.source.trim().toLowerCase() : 'homepage';
+  const source = /^[a-z0-9_-]{1,40}$/.test(rawSource) ? rawSource : 'homepage';
+  const sessionUser = await getSessionUser(req);
+  const existing = await database.get<{ id: string; email: string }>(
+    `SELECT id, email FROM newsletter_subscribers WHERE ${eqNoCase('email')}`,
+    email
+  );
+  if (existing) {
+    return res.status(409).json({
+      subscribed: false,
+      duplicate: true,
+      error: 'This email address is already subscribed to the VYORA dispatch.',
+      message: 'This email address is already subscribed to the VYORA dispatch.'
+    });
+  }
+  const id = randomUUID();
+  const createdAt = new Date().toISOString();
+  try {
+    await database.run(
+      'INSERT INTO newsletter_subscribers (id, email, user_id, source, created_at) VALUES (?, ?, ?, ?, ?)',
+      id,
+      email,
+      sessionUser?.id ?? null,
+      source,
+      createdAt
+    );
+  } catch (error) {
+    if (isUniqueViolationError(error)) {
+      return res.status(409).json({
+        subscribed: false,
+        duplicate: true,
+        error: 'This email address is already subscribed to the VYORA dispatch.',
+        message: 'This email address is already subscribed to the VYORA dispatch.'
+      });
+    }
+    throw error;
+  }
+
+  let couponEligible = false;
+  let couponCode: string | null = null;
+  const firstCouponRow = await database.get<CouponDbRow>(
+    `SELECT code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at
+     FROM coupons WHERE ${eqNoCase('code')}`,
+    'FIRST500'
+  );
+  if (firstCouponRow) {
+    const coupon = hydrateCouponRow(firstCouponRow);
+    const totalUsed = Number(coupon.usedCount ?? 0);
+    const underGlobalLimit = !coupon.usageLimit || totalUsed < coupon.usageLimit;
+    let underUserLimit = true;
+    if (sessionUser?.id && coupon.perUserLimit) {
+      const usageRow = await database.get<{ count: number | string }>(
+        `SELECT COUNT(*) AS count FROM coupon_usages WHERE ${eqNoCase('coupon_code')} AND user_id = ?`,
+        'FIRST500',
+        sessionUser.id
+      );
+      underUserLimit = Number(usageRow?.count ?? 0) < coupon.perUserLimit;
+    }
+    if (isCouponCurrentlyOfferValid(coupon) && underGlobalLimit && underUserLimit) {
+      couponEligible = true;
+      couponCode = coupon.code;
+    }
+  }
+
+  res.status(201).json({
+    subscribed: true,
+    duplicate: false,
+    subscriber: { id, email, source, createdAt },
+    couponEligible,
+    couponCode,
+    message: 'Welcome to The Vyora Inner Circle.'
+  });
+}));
+
+app.get('/api/admin/newsletter/subscribers', ...authenticate(async (req, res) => {
+  assertStaffPermission(req, 'manage_cms');
+  const subscribers = await database.all<{
+    id: string;
+    email: string;
+    userId: string | null;
+    source: string;
+    createdAt: string;
+  }>('SELECT id, email, user_id AS "userId", source, created_at AS "createdAt" FROM newsletter_subscribers ORDER BY created_at DESC LIMIT 200');
+  const countRow = await database.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM newsletter_subscribers');
+  res.json({ subscribers, totalCount: Number(countRow?.count ?? subscribers.length) });
 }));
 
 const staffMemberFromRow = (row: Record<string, unknown>) => {
@@ -2931,6 +3025,12 @@ const contactInquiryRateLimit = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 5,
   message: 'Too many contact inquiries submitted. Please wait a few minutes and try again.'
+});
+
+const newsletterSubscribeRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
+  message: 'Too many newsletter subscription attempts. Please wait a few minutes and try again.'
 });
 
 const couponValidateRateLimit = createRateLimiter({

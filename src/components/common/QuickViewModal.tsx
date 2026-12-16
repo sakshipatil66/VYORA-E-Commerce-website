@@ -33,6 +33,17 @@ export const QuickViewModal: React.FC = () => {
     }
   }, [quickViewProduct?.id]);
 
+  useEffect(() => {
+    if (!quickViewProduct) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setQuickViewProduct(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [quickViewProduct, setQuickViewProduct]);
+
   if (!quickViewProduct) return null;
 
   const currentSize =
@@ -72,13 +83,22 @@ export const QuickViewModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Quick view: ${quickViewProduct.name}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setQuickViewProduct(null);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+    >
       <div className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#EBE4DD] overflow-y-auto md:overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[90dvh]">
         {/* Close Button */}
         <button
+          type="button"
           onClick={() => setQuickViewProduct(null)}
-          aria-label="Close"
-          className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-neutral-600 hover:text-black transition-colors"
+          aria-label="Close quick view"
+          className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-neutral-600 hover:text-black transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>

@@ -21,7 +21,7 @@ export const AdminGlobalSearch: React.FC<{ user: User|null; onSelect: (result: {
   if(!canSearch)return null;
   return <>
     {mobileOpen&&<button type="button" aria-label="Close search" onClick={()=>{setMobileOpen(false);setOpen(false);}} className="fixed inset-x-0 bottom-0 top-[68px] z-40 bg-[#32101E]/10 sm:hidden"/>}
-    <div ref={wrapper} className={`relative block ${mobileOpen?'fixed left-4 right-4 top-[76px] z-50 sm:static sm:left-auto sm:right-auto sm:top-auto':''}`}>
+    <div ref={wrapper} className={mobileOpen ? 'fixed left-4 right-4 top-[76px] z-50 sm:relative sm:left-auto sm:right-auto sm:top-auto' : 'relative block'}>
       {!mobileOpen&&<button type="button" aria-label="Open admin search" onClick={()=>setMobileOpen(true)} className="grid h-9 w-9 place-items-center rounded-full border border-[#E8DDD5] bg-white text-[#5B112B] sm:hidden"><Search className="h-4 w-4"/></button>}
       <div className={`flex items-center gap-2 rounded-full border border-[#e9ded5] bg-white px-3 py-2 focus-within:border-[#C5A46D] ${mobileOpen?'w-full sm:w-52 lg:w-64':'hidden sm:flex sm:w-52 lg:w-64'}`}>
         <Search className="h-3.5 w-3.5 shrink-0 text-[#9a897f]"/><input ref={input} value={query} onFocus={()=>results.length&&setOpen(true)} onChange={(e)=>setQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==='Escape'){setOpen(false);setMobileOpen(false);}if(e.key==='Enter'&&results[0]){onSelect(results[0]);setOpen(false);setMobileOpen(false);}}} placeholder="Search admin records…" aria-label="Search admin records" className="w-full min-w-0 bg-transparent text-[11px] outline-none placeholder:text-[#a08e83]"/>

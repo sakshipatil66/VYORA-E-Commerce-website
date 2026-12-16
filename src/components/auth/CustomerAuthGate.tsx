@@ -12,13 +12,13 @@ import {
   Sparkles,
   UserRound
 } from 'lucide-react';
-import { useStore } from '../../context/StoreContext';
+import { pageToPath, useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 
 type CustomerAuthMode = 'signin' | 'signup' | 'forgot_password';
 
 export const CustomerAuthGate: React.FC = () => {
-  const { authenticateUser, setCurrentUser, setActivePage, setAuthReturnPage, addToast } = useStore();
+  const { authenticateUser, setCurrentUser, setActivePage, authReturnPage, setAuthReturnPage, addToast } = useStore();
   const [mode, setMode] = useState<CustomerAuthMode>('signin');
   const [identity, setIdentity] = useState('');
   const [name, setName] = useState('');
@@ -89,11 +89,18 @@ export const CustomerAuthGate: React.FC = () => {
       setIsSubmitting(true);
       try {
         const result = await api.resetPassword(cleanIdentity, resetCode.trim(), password);
+        const targetPage =
+          authReturnPage && !['admin', 'admin_login', 'login'].includes(authReturnPage)
+            ? authReturnPage
+            : 'home';
         setCurrentUser(result.user);
         setAuthReturnPage(null);
-        setActivePage('home');
-        if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-          window.history.replaceState({}, '', '/');
+        setActivePage(targetPage);
+        if (typeof window !== 'undefined') {
+          const targetUrl = pageToPath(targetPage);
+          if (window.location.pathname !== targetUrl) {
+            window.history.replaceState({}, '', targetUrl);
+          }
         }
         addToast('Your password has been updated and you are now signed in.');
       } catch (resetError) {
@@ -345,7 +352,7 @@ export const CustomerAuthGate: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => switchMode('forgot_password')}
-                        className="text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                        className="inline-flex min-h-6 items-center px-1 text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -369,7 +376,7 @@ export const CustomerAuthGate: React.FC = () => {
                       type="button"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       onClick={() => setShowPassword((visible) => !visible)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex min-h-6 min-w-6 items-center justify-center p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -430,7 +437,7 @@ export const CustomerAuthGate: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                    className="ml-1 inline-flex min-h-6 items-center px-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
                   >
                     Back to Sign in
                   </button>
@@ -441,7 +448,7 @@ export const CustomerAuthGate: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                    className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                    className="ml-1 inline-flex min-h-6 items-center px-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
                   >
                     {mode === 'signin' ? 'Create an account' : 'Sign in'}
                   </button>

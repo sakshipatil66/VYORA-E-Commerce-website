@@ -33,7 +33,8 @@ export const VYORA_CORE_TABLES = [
   'order_cancellation_requests',
   'shipment_history',
   'return_items',
-  'refund_records'
+  'refund_records',
+  'newsletter_subscribers'
 ] as const;
 
 export type VyoraCoreTableName = (typeof VYORA_CORE_TABLES)[number];
@@ -632,8 +633,25 @@ export const VYORA_EXPECTED_INDEXES: readonly string[] = [
   'idx_return_items_order',
   'idx_refund_records_order',
   'idx_refund_records_return',
-  'idx_refund_records_status'
+  'idx_refund_records_status',
+  'idx_newsletter_subscribers_email_lower',
+  'idx_newsletter_subscribers_created'
 ] as const;
+
+/**
+ * Migration 002: Persistent newsletter subscribers with case-insensitive unique email index.
+ */
+const MIGRATION_002_NEWSLETTER_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    source TEXT NOT NULL DEFAULT 'homepage',
+    created_at TEXT NOT NULL DEFAULT ${UTC_ISO_TEXT_DEFAULT}
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_newsletter_subscribers_email_lower ON newsletter_subscribers (LOWER(email))`,
+  `CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_created ON newsletter_subscribers (created_at DESC)`
+];
 
 export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] = [
   {
@@ -641,6 +659,12 @@ export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] 
     description:
       'Idempotent PostgreSQL schema covering all 32 VYORA tables, historical column upgrades, foreign keys, and indexes',
     statements: MIGRATION_001_STATEMENTS
+  },
+  {
+    version: '002_newsletter_subscribers',
+    description:
+      'Add newsletter_subscribers table with case-insensitive unique email index',
+    statements: MIGRATION_002_NEWSLETTER_STATEMENTS
   }
 ];
 

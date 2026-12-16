@@ -1,14 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api, HomeBanner } from '../../lib/api';
 import { CategoryId } from '../../types';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
+import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
+import heroPolkiJewelsWebp from '../../assets/images/hero_polki_jewels_1793694605573.webp';
 import heroBrassLiving from '../../assets/images/hero_brass_living_1793694607275.jpg';
+import heroBrassLivingWebp from '../../assets/images/hero_brass_living_1793694607275.webp';
 import heroAcousticTech from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
+import heroAcousticTechWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
 import heroAyurvedaAtelier from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
+import heroAyurvedaAtelierWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
+
+const HERO_AUTOPLAY_INTERVAL_MS = 3000;
 
 interface Slide {
   id: string;
@@ -17,6 +24,7 @@ interface Slide {
   title: string;
   subtitle: string;
   image: string;
+  webpImage?: string;
   imageAlt?: string;
   category: CategoryId;
   ctaText: string;
@@ -33,6 +41,7 @@ const SLIDES: Slide[] = [
     subtitle:
       'Pure Katan silk Banarasi sarees, hand-embroidered raw silk sherwanis, and gossamer organza lehengas woven by generational master looms.',
     image: heroRoyalCouture,
+    webpImage: heroRoyalCoutureWebp,
     category: 'fashion',
     ctaText: 'Explore Couture & Sarees',
     secondaryCta: 'Shop All 12 Departments',
@@ -46,6 +55,7 @@ const SLIDES: Slide[] = [
     subtitle:
       'Hallmarked 925 sterling silver and 22K gold vermeil chokers, Navratna kadas, and baroque pearl jhumkas crafted with lifetime plating assurance.',
     image: heroPolkiJewels,
+    webpImage: heroPolkiJewelsWebp,
     category: 'jewellery',
     ctaText: 'Discover Fine Jewellery',
     secondaryCta: 'Bridal Potlis & Footwear',
@@ -59,6 +69,7 @@ const SLIDES: Slide[] = [
     subtitle:
       'Hand-finished walnut & spun-brass Bluetooth speakers, leather-strap smartwatches, MagSafe walnut chargers, and hybrid ANC audio.',
     image: heroAcousticTech,
+    webpImage: heroAcousticTechWebp,
     category: 'electronics',
     ctaText: 'Explore Electronics & Audio',
     secondaryCta: 'Leather Travel & Desk',
@@ -72,6 +83,7 @@ const SLIDES: Slide[] = [
     subtitle:
       '26-herb Kumkumadi facial oils, copper-distilled Damask rose mists, aged Assam oudh extraits, and hand-burnished leather companions.',
     image: heroAyurvedaAtelier,
+    webpImage: heroAyurvedaAtelierWebp,
     category: 'beauty',
     ctaText: 'Shop Beauty & Perfumery',
     secondaryCta: 'Explore Gourmet Pantry',
@@ -85,6 +97,7 @@ const SLIDES: Slide[] = [
     subtitle:
       'Moradabad solid peetal urlis, Sanganer mulmul cotton dohars, carved Sheesham diffuser lamps, and bespoke festive gift trunks.',
     image: heroBrassLiving,
+    webpImage: heroBrassLivingWebp,
     category: 'home',
     ctaText: 'Shop Home & Living',
     secondaryCta: 'Royal Gift Hampers',
@@ -95,35 +108,103 @@ const SLIDES: Slide[] = [
 export const HeroCarousel: React.FC = () => {
   const [current, setCurrent] = useState(0);
   const [campaigns, setCampaigns] = useState<HomeBanner[]>([]);
+  const [bannerLoadError, setBannerLoadError] = useState<string | null>(null);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocusWithin, setIsFocusWithin] = useState(false);
+  const [isUserPaused, setIsUserPaused] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
+  );
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
   const { setActivePage, setSelectedCategory, setSelectedSubCategory, currentUser } = useStore();
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      setIsTabHidden(document.visibilityState === 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleMotionChange = (event: MediaQueryListEvent) => {
+      setPrefersReducedMotion(event.matches);
+    };
+    setPrefersReducedMotion(mediaQuery.matches);
+    mediaQuery.addEventListener('change', handleMotionChange);
+    return () => mediaQuery.removeEventListener('change', handleMotionChange);
+  }, []);
+
+  const loadBanners = React.useCallback(() => {
     if (!currentUser) {
       setCampaigns([]);
-      return;
+      setBannerLoadError(null);
+      return () => {};
     }
     let active = true;
+    setBannerLoadError(null);
     api.publicHomeBanners().then(({ banners }) => {
-      if (active && banners.length) setCampaigns(banners);
-    }).catch(() => {
-      // Keep the curated built-in slides available if the CMS service is unavailable.
+      if (!active) return;
+      if (banners.length) setCampaigns(banners);
+      setBannerLoadError(null);
+    }).catch((error: Error) => {
+      if (!active) return;
+      if (error.message !== 'Please sign in to continue') {
+        console.warn('Could not load CMS home banners:', error);
+        setBannerLoadError(error.message || 'Unable to sync live hero campaigns.');
+      }
     });
     return () => { active = false; };
   }, [currentUser?.id]);
+
+  useEffect(() => loadBanners(), [loadBanners]);
 
   const slides: Slide[] = campaigns.length
     ? campaigns.map((banner) => ({ ...banner, category: banner.category as CategoryId, secondaryCategory: banner.secondaryCategory as CategoryId }))
     : SLIDES;
 
+  const isAutoplayPaused = isHovered || isFocusWithin || isUserPaused || isTabHidden || prefersReducedMotion;
+
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || isAutoplayPaused) return;
     const timer = window.setInterval(() => {
       setCurrent((prev) => (prev + 1) % slides.length);
-    }, 3000);
+    }, HERO_AUTOPLAY_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [slides.length]);
+  }, [slides.length, isAutoplayPaused]);
 
-  const slide = slides[current % slides.length];
+  const slideIndex = current % slides.length;
+  const slide = slides[slideIndex];
+  const nextSlide = slides[(slideIndex + 1) % slides.length];
+
+  // Preload first hero frame via link hint and quietly prime the next slide to avoid crossfade flashes
+  useEffect(() => {
+    const firstSrc = slides[0]?.webpImage || slides[0]?.image;
+    if (typeof document === 'undefined' || !firstSrc) return;
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'image';
+    link.href = firstSrc;
+    document.head.appendChild(link);
+    return () => {
+      link.remove();
+    };
+  }, [slides[0]?.webpImage, slides[0]?.image]);
+
+  useEffect(() => {
+    const nextSrc = nextSlide?.webpImage || nextSlide?.image;
+    const currentSrc = slide?.webpImage || slide?.image;
+    if (typeof window === 'undefined' || !nextSrc || nextSrc === currentSrc) return;
+    const preload = new window.Image();
+    preload.src = nextSrc;
+  }, [nextSlide?.webpImage, nextSlide?.image, slide?.webpImage, slide?.image]);
 
   const handleCta = (cat: CategoryId) => {
     setSelectedCategory(cat);
@@ -133,25 +214,46 @@ export const HeroCarousel: React.FC = () => {
   };
 
   return (
-    <section className="relative overflow-hidden bg-[#22050B]">
+    <section
+      aria-roledescription="carousel"
+      aria-label="Featured marketplace campaigns"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onTouchStart={() => setIsHovered(false)}
+      onFocusCapture={() => setIsFocusWithin(true)}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsFocusWithin(false);
+        }
+      }}
+      className="relative overflow-hidden bg-[#22050B]"
+    >
       {/* Main Hero Canvas */}
       <div className="relative min-h-[540px] sm:min-h-[600px] lg:min-h-[640px] flex items-center">
         {/* Crossfading Background Photography */}
-        <AnimatePresence mode="sync">
+        <AnimatePresence mode="sync" initial={false}>
           <motion.div
             key={slide.id}
-            initial={{ opacity: 0, scale: 1.05 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.05 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: prefersReducedMotion ? 0.15 : 0.9, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0"
           >
-            <img
-              src={slide.image}
-              alt={slide.imageAlt || slide.title}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-center"
-            />
+            <picture className="block w-full h-full">
+              {slide.webpImage && <source srcSet={slide.webpImage} type="image/webp" />}
+              <img
+                src={slide.image}
+                alt={slide.imageAlt || slide.title}
+                width={1600}
+                height={900}
+                sizes="100vw"
+                decoding={slideIndex === 0 ? 'sync' : 'async'}
+                fetchPriority={slideIndex === 0 ? 'high' : 'auto'}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+            </picture>
             <div className="absolute inset-0 bg-gradient-to-r from-[#1E040A]/92 via-[#2A0710]/72 to-[#1E040A]/25" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/80 via-transparent to-transparent" />
           </motion.div>
@@ -159,13 +261,13 @@ export const HeroCarousel: React.FC = () => {
 
         {/* Editorial Foreground Copy */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 w-full">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={slide.id}
-              initial={{ opacity: 0, y: 18 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
+              transition={{ duration: prefersReducedMotion ? 0.12 : 0.5, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-2xl space-y-5"
             >
               {/* Unboxed Editorial Kicker */}
@@ -194,6 +296,7 @@ export const HeroCarousel: React.FC = () => {
               {/* Dual Functional CTAs */}
               <div className="pt-2 flex flex-wrap items-center gap-3.5">
                 <button
+                  type="button"
                   onClick={() => handleCta(slide.category)}
                   className="py-3.5 px-7 text-xs sm:text-sm font-semibold text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full transition-all duration-300 shadow-lg flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
                 >
@@ -201,6 +304,7 @@ export const HeroCarousel: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleCta(slide.secondaryCategory)}
                   className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/30 rounded-full transition-all duration-300 backdrop-blur-xs cursor-pointer"
                 >
@@ -211,29 +315,49 @@ export const HeroCarousel: React.FC = () => {
           </AnimatePresence>
 
           {/* Bottom Interactive Slide Progress Indicators */}
-          <div className="mt-12 sm:mt-14 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5" role="tablist" aria-label="Hero campaign slides">
+          <div className="mt-12 sm:mt-14 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-1" role="tablist" aria-label="Hero campaign slides">
               {slides.map((s, idx) => {
-                const active = idx === current;
+                const active = idx === slideIndex;
                 return (
                   <button
                     key={s.id}
+                    type="button"
                     role="tab"
                     aria-selected={active}
                     aria-label={`Slide ${idx + 1}: ${s.kicker}`}
                     onClick={() => setCurrent(idx)}
-                    className={`h-1.5 rounded-full transition-all duration-500 cursor-pointer ${
-                      active
-                        ? 'w-10 bg-[#D4AF37]'
-                        : 'w-2.5 bg-white/35 hover:bg-white/65'
-                    }`}
-                  />
+                    className="min-h-6 min-w-6 px-1 py-2 flex items-center justify-center cursor-pointer group"
+                  >
+                    <span
+                      className={`block h-1.5 rounded-full transition-all duration-500 ${
+                        active
+                          ? 'w-10 bg-[#D4AF37]'
+                          : 'w-2.5 bg-white/35 group-hover:bg-white/65'
+                      }`}
+                    />
+                  </button>
                 );
               })}
             </div>
 
             <div className="flex items-center gap-2">
               <button
+                type="button"
+                onClick={() => setIsUserPaused((prev) => !prev)}
+                aria-label={isUserPaused ? 'Resume slide autoplay' : 'Pause slide autoplay'}
+                aria-pressed={isUserPaused}
+                title={isUserPaused ? 'Resume slide autoplay' : 'Pause slide autoplay'}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center border border-white/20 hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+              >
+                {isUserPaused ? (
+                  <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
+                ) : (
+                  <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={() => setCurrent((prev) => (prev - 1 + slides.length) % slides.length)}
                 aria-label="Previous campaign slide"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center border border-white/20 hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
@@ -241,9 +365,10 @@ export const HeroCarousel: React.FC = () => {
                 <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
               <span className="px-3 py-1 bg-black/35 backdrop-blur-xs rounded-full border border-white/15 text-[11px] text-rose-100 font-mono tabular-nums">
-                0{current + 1} / 0{slides.length}
+                0{slideIndex + 1} / 0{slides.length}
               </span>
               <button
+                type="button"
                 onClick={() => setCurrent((prev) => (prev + 1) % slides.length)}
                 aria-label="Next campaign slide"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center border border-white/20 hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
@@ -252,7 +377,44 @@ export const HeroCarousel: React.FC = () => {
               </button>
             </div>
           </div>
+          {bannerLoadError && (
+            <div
+              role="status"
+              className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-lg border border-white/20 bg-black/45 px-3 py-1.5 text-[11px] text-rose-100/90 backdrop-blur-xs"
+            >
+              <span>Showing curated campaign slides while live banner sync retries ({bannerLoadError}).</span>
+              <button
+                type="button"
+                onClick={() => {
+                  loadBanners();
+                }}
+                className="font-semibold text-[#D4AF37] underline underline-offset-2 hover:text-white cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* Subtle Slide Progress Indicator */}
+        {slides.length > 1 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px] bg-white/10 overflow-hidden" aria-hidden="true">
+            {isAutoplayPaused ? (
+              <div
+                className="h-full bg-[#D4AF37]/70 transition-all duration-300"
+                style={{ width: `${((slideIndex + 1) / slides.length) * 100}%` }}
+              />
+            ) : (
+              <motion.div
+                key={`progress-${slide.id}-${slideIndex}`}
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: HERO_AUTOPLAY_INTERVAL_MS / 1000, ease: 'linear' }}
+                className="h-full w-full origin-left bg-[#D4AF37]"
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {/* 4-Column Marketplace Provenance Strip */}

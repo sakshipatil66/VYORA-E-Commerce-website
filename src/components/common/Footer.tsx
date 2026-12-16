@@ -8,12 +8,16 @@ import {
   Check,
   MapPin,
   Mail,
-  Sparkles
+  Sparkles,
+  LoaderCircle
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
+import { api } from '../../lib/api';
+
+const FOOTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const POPULAR_PRODUCT_LINKS: { id: string; label: string }[] = [
   { id: 'vyo-fash-01', label: 'Kanjivaram Zari Crimson Bridal Saree' },
@@ -32,6 +36,10 @@ export const Footer: React.FC = () => {
     openCategoryPage,
     openProductDetail,
     applyCoupon,
+    appliedCoupon,
+    cart,
+    cartSubtotal,
+    currentUser,
     addToast,
     selectedLocation,
     requestLocationPicker
@@ -39,18 +47,58 @@ export const Footer: React.FC = () => {
 
   const [emailInput, setEmailInput] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [subscribing, setSubscribing] = useState(false);
+  const [subscriptionNote, setSubscriptionNote] = useState<{ text: string; tone: 'error' | 'info' | 'success' } | null>(null);
 
   const activeLocationText = formatLocationLabel(selectedLocation);
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!emailInput.trim() || !emailInput.includes('@')) {
-      addToast('Please enter a valid email address to subscribe.', 'warning');
+    const trimmed = emailInput.trim().toLowerCase();
+    if (!trimmed || trimmed.length > 254 || !FOOTER_EMAIL_PATTERN.test(trimmed)) {
+      const msg = 'Please enter a valid email address to subscribe.';
+      setSubscriptionNote({ text: msg, tone: 'error' });
+      addToast(msg, 'warning');
       return;
     }
-    setSubscribed(true);
-    applyCoupon('FIRST500');
-    setEmailInput('');
+
+    setSubscribing(true);
+    setSubscriptionNote(null);
+    try {
+      const result = await api.subscribeNewsletter(trimmed, 'footer');
+      if (result.duplicate) {
+        setSubscriptionNote({ text: result.message, tone: 'info' });
+        addToast(result.message, 'info');
+        return;
+      }
+
+      setSubscribed(true);
+      setEmailInput('');
+
+      const canAutoApplyFirst500 =
+        result.couponEligible &&
+        currentUser?.role !== 'admin' &&
+        !appliedCoupon &&
+        cart.length > 0 &&
+        cartSubtotal >= 2000;
+
+      if (canAutoApplyFirst500) {
+        await applyCoupon(result.couponCode || 'FIRST500');
+        setSubscriptionNote({ text: 'Subscribed and FIRST500 applied to your cart.', tone: 'success' });
+      } else if (result.couponEligible) {
+        setSubscriptionNote({ text: 'Subscribed! Use code FIRST500 on orders ₹2,000+.', tone: 'success' });
+        addToast('Subscribed to VYORA dispatch. Use code FIRST500 on orders ₹2,000+.', 'success');
+      } else {
+        setSubscriptionNote({ text: 'Welcome to The Vyora Inner Circle.', tone: 'success' });
+        addToast('Welcome to The Vyora Inner Circle.', 'success');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to subscribe right now. Please try again.';
+      setSubscriptionNote({ text: message, tone: 'error' });
+      addToast(message, 'warning');
+    } finally {
+      setSubscribing(false);
+    }
   };
 
   const handleNav = (page: string, category?: CategoryId, subCategory?: string | null) => {
@@ -152,23 +200,55 @@ export const Footer: React.FC = () => {
             </p>
           </div>
 
-          <form onSubmit={handleSubscribe} className="w-full min-w-0 lg:w-[440px] flex flex-col sm:flex-row gap-2.5">
-            <input
-              type="email"
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              placeholder="Enter your email address"
-              aria-label="Subscribe to VYORA newsletter"
-              className="flex-1 min-w-0 py-2.5 px-4 text-xs sm:text-sm bg-[#1A0308] border border-[#6E1733] rounded-full text-white placeholder:text-rose-200/45 focus:outline-none focus:border-[#D4AF37]"
-            />
-            <button
-              type="submit"
-              className="py-2.5 px-6 text-xs sm:text-sm font-semibold bg-[#D4AF37] hover:bg-[#C69F26] text-neutral-950 rounded-full transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              {subscribed ? <Check className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-              <span>{subscribed ? 'Subscribed' : 'Subscribe'}</span>
-            </button>
-          </form>
+          <div className="w-full min-w-0 lg:w-[440px] space-y-2">
+            <form onSubmit={(e) => { void handleSubscribe(e); }} noValidate className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="email"
+                value={emailInput}
+                onChange={(e) => {
+                  setEmailInput(e.target.value);
+                  if (subscriptionNote) setSubscriptionNote(null);
+                  if (subscribed) setSubscribed(false);
+                }}
+                disabled={subscribing}
+                placeholder="Enter your email address"
+                aria-label="Subscribe to VYORA newsletter"
+                aria-invalid={subscriptionNote?.tone === 'error' ? true : undefined}
+                className="flex-1 min-w-0 py-2.5 px-4 text-xs sm:text-sm bg-[#1A0308] border border-[#6E1733] rounded-full text-white placeholder:text-rose-200/45 focus:outline-none focus:border-[#D4AF37] disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={subscribing}
+                className="py-2.5 px-6 text-xs sm:text-sm font-semibold bg-[#D4AF37] hover:bg-[#C69F26] text-neutral-950 rounded-full transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                {subscribing ? (
+                  <>
+                    <LoaderCircle className="w-4 h-4 animate-spin" />
+                    <span>Saving…</span>
+                  </>
+                ) : (
+                  <>
+                    {subscribed ? <Check className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                    <span>{subscribed ? 'Subscribed' : 'Subscribe'}</span>
+                  </>
+                )}
+              </button>
+            </form>
+            {subscriptionNote && (
+              <p
+                role={subscriptionNote.tone === 'error' ? 'alert' : 'status'}
+                className={`px-2 text-xs ${
+                  subscriptionNote.tone === 'error'
+                    ? 'text-rose-300'
+                    : subscriptionNote.tone === 'success'
+                      ? 'text-emerald-300'
+                      : 'text-[#F3D77D]'
+                }`}
+              >
+                {subscriptionNote.text}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 

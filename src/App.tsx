@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
-import { motion } from 'motion/react';
-import { StoreProvider, useStore } from './context/StoreContext';
+import { motion, MotionConfig } from 'motion/react';
+import { StoreProvider, resolvePageFromPath, useStore } from './context/StoreContext';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
@@ -585,14 +585,6 @@ const HomePageContent: React.FC = () => {
   );
 };
 
-const resolvePageFromPath = (pathname: string): string => {
-  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
-  if (normalized === '/admin/login') return 'admin_login';
-  if (normalized === '/admin') return 'admin';
-  if (normalized === '/products' || normalized === '/shop') return 'shop';
-  return 'home';
-};
-
 const MainLayout: React.FC = () => {
   const {
     activePage,
@@ -600,7 +592,6 @@ const MainLayout: React.FC = () => {
     removeToast,
     currentUser,
     isAuthLoading,
-    setAuthReturnPage,
     setActivePage,
     setIsAuthModalOpen,
     addToast
@@ -656,7 +647,6 @@ const MainLayout: React.FC = () => {
 
     if (!currentUser) {
       setIsAuthModalOpen(false);
-      setAuthReturnPage(null);
       if (activePage === 'admin') {
         setActivePage('admin_login');
       }
@@ -674,7 +664,7 @@ const MainLayout: React.FC = () => {
     } else if (activePage === 'login') {
       setActivePage('home');
     }
-  }, [activePage, currentUser, isAuthLoading, setAuthReturnPage, setActivePage, setIsAuthModalOpen, addToast]);
+  }, [activePage, currentUser, isAuthLoading, setActivePage, setIsAuthModalOpen, addToast]);
 
   const renderToastStack = () => (
     <div className="fixed bottom-4 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
@@ -839,9 +829,11 @@ const MainLayout: React.FC = () => {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <CmsMetadata />
-      <MainLayout />
-    </StoreProvider>
+    <MotionConfig reducedMotion="user">
+      <StoreProvider>
+        <CmsMetadata />
+        <MainLayout />
+      </StoreProvider>
+    </MotionConfig>
   );
 }

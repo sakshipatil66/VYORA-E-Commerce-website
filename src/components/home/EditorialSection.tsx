@@ -3,7 +3,9 @@ import { motion } from 'motion/react';
 import { ArrowRight, Sparkles, Award } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
+import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
+import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
 const MILESTONES = [
   { value: '12', label: 'Curated Lifestyle Pavilions' },
@@ -39,24 +41,36 @@ export const EditorialSection: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Editorial Visual Collage (5 Cols) */}
           <div className="lg:col-span-5 relative min-h-[380px] lg:min-h-[560px] bg-[#22050B]">
-            <img
-              src={editorialSilkLoom}
-              alt="Master Indian craftsperson weaving silk brocade"
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              className="w-full h-full object-cover object-center"
-            />
+            <picture className="block w-full h-full">
+              <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+              <img
+                src={editorialSilkLoom}
+                alt="Master Indian craftsperson weaving silk brocade"
+                width={896}
+                height={1200}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                className="w-full h-full object-cover object-center"
+              />
+            </picture>
             <div className="absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
 
             {/* Secondary Framed Craft Inset */}
             <div className="hidden sm:block absolute bottom-5 right-5 w-44 rounded-xl overflow-hidden border-2 border-[#D4AF37]/60 shadow-2xl bg-[#22050B]">
-              <img
-                src={aboutArtisanHands}
-                alt="Fine metalwork and detail craftsmanship"
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                className="w-full h-28 object-cover"
-              />
+              <picture className="block w-full h-28">
+                <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+                <img
+                  src={aboutArtisanHands}
+                  alt="Fine metalwork and detail craftsmanship"
+                  width={1376}
+                  height={768}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  className="w-full h-28 object-cover"
+                />
+              </picture>
               <div className="px-3 py-2 bg-[#22050B]/95 text-[10px] text-rose-100/90 leading-snug">
                 <span className="text-[#D4AF37] font-semibold block">Zero Middlemen</span>
                 Direct from 180+ ateliers

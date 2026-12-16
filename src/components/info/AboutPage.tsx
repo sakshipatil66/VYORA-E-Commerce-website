@@ -1,24 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Award, ShieldCheck, HeartHandshake, Sparkles, ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api, BrandStoryContent } from '../../lib/api';
-import { useCmsContent } from '../../hooks/useCmsContent';
+import { useCmsContentState } from '../../hooks/useCmsContent';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
+import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
 export const AboutPage: React.FC = () => {
   const { setActivePage, setSelectedCategory, currentUser } = useStore();
-  const cmsContent = useCmsContent();
+  const { content: cmsContent, error: cmsError, reload: reloadCms } = useCmsContentState();
   const [brandStory, setBrandStory] = useState<BrandStoryContent | null>(null);
+  const [storyLoadError, setStoryLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadBrandStory = useCallback(() => {
     if (!currentUser) {
       setBrandStory(null);
-      return;
+      setStoryLoadError(null);
+      return () => {};
     }
     let active = true;
-    api.publicBrandStory().then(({ story }) => { if (active) setBrandStory(story); }).catch(() => {});
-    return () => { active = false; };
+    setStoryLoadError(null);
+    api
+      .publicBrandStory()
+      .then(({ story }) => {
+        if (!active) return;
+        setBrandStory(story);
+        setStoryLoadError(null);
+      })
+      .catch((cause: Error) => {
+        if (!active) return;
+        if (cause.message !== 'Please sign in to continue') {
+          console.warn('Could not load brand story:', cause);
+          setStoryLoadError(cause.message || 'Unable to load brand story details.');
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [currentUser?.id]);
+
+  useEffect(() => loadBrandStory(), [loadBrandStory]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
@@ -37,6 +58,25 @@ export const AboutPage: React.FC = () => {
         </p>
       </div>
 
+      {(cmsError || storyLoadError) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-[#4A0E17]"
+        >
+          <span>{storyLoadError || cmsError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (cmsError) reloadCms();
+              if (storyLoadError) loadBrandStory();
+            }}
+            className="rounded-md border border-[#4A0E17]/20 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {brandStory && (brandStory.mission || brandStory.vision || brandStory.values.length > 0 || brandStory.milestones.length > 0) && <section className="space-y-8 rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] p-5 sm:p-8">
         {(brandStory.mission || brandStory.vision) && <div className="grid gap-4 md:grid-cols-2">{brandStory.mission && <article className="rounded-xl border border-[#EBE4DD] bg-white p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our mission</p><p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.mission}</p></article>}{brandStory.vision && <article className="rounded-xl border border-[#EBE4DD] bg-white p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our vision</p><p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.vision}</p></article>}</div>}
         {brandStory.values.length > 0 && <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Values we carry</p><div className="mt-3 flex flex-wrap gap-2">{brandStory.values.map((value) => <span key={value} className="rounded-full border border-[#decdb4] bg-white px-3 py-2 text-xs font-medium text-[#54353a]">{value}</span>)}</div></div>}
@@ -45,12 +85,18 @@ export const AboutPage: React.FC = () => {
 
       {/* Visual Editorial Banner */}
       <div className="relative rounded-2xl overflow-hidden aspect-16/9 bg-[#2D0A11] border border-[#EBE4DD] shadow-lg">
-        <img
-          src={aboutArtisanHands}
-          alt="Indian craftsmanship"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover"
-        />
+        <picture className="block w-full h-full">
+          <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+          <img
+            src={aboutArtisanHands}
+            alt="Indian craftsmanship"
+            width={1376}
+            height={768}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-6 sm:p-10">
           <div className="text-white max-w-lg">
             <span className="text-xs uppercase font-bold text-[#D4AF37] tracking-wider">{cmsContent?.about.promiseTitle || 'Our Sacred Promise'}</span>

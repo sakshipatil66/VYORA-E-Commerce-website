@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { Product, CartItem, Order, OrderItem, User, Coupon, CategoryId, Address, OrderStatus, OrderShipmentInfo, StoreCategory, ReturnReason, ReturnRequest, RollbackRefundRecord } from '../types';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { CATEGORY_METADATA, ORDERED_CATEGORIES } from '../data/categories';
-import { api } from '../lib/api';
+import { api, setUnauthorizedSessionHandler } from '../lib/api';
 import {
   DeliveryLocation,
   LocationLookupResult,
@@ -200,20 +200,61 @@ interface StoreContextType {
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
-const resolveInitialPageFromPath = (): string => {
-  if (typeof window === 'undefined') return 'home';
-  const normalized = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+export const resolvePageFromPath = (pathname: string): string => {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
   if (normalized === '/admin/login') return 'admin_login';
   if (normalized === '/admin') return 'admin';
   if (normalized === '/products' || normalized === '/shop') return 'shop';
+  if (normalized === '/wishlist') return 'wishlist';
+  if (normalized === '/orders' || normalized === '/my-orders') return 'my_orders';
+  if (normalized === '/order-tracking') return 'order_tracking';
+  if (normalized === '/checkout') return 'checkout';
+  if (normalized === '/offers') return 'offers';
+  if (normalized === '/about') return 'about';
+  if (normalized === '/contact') return 'contact';
+  if (normalized === '/faq') return 'faq';
+  if (normalized === '/profile') return 'profile';
   return 'home';
+};
+
+export const pageToPath = (page: string): string => {
+  switch (page) {
+    case 'admin_login':
+      return '/admin/login';
+    case 'admin':
+      return '/admin';
+    case 'shop':
+      return '/shop';
+    case 'wishlist':
+      return '/wishlist';
+    case 'my_orders':
+      return '/my-orders';
+    case 'order_tracking':
+      return '/order-tracking';
+    case 'checkout':
+      return '/checkout';
+    case 'offers':
+      return '/offers';
+    case 'about':
+      return '/about';
+    case 'contact':
+      return '/contact';
+    case 'faq':
+      return '/faq';
+    case 'profile':
+      return '/profile';
+    default:
+      return '/';
+  }
 };
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<StoreCategory[]>([]);
 
-  const [activePage, setActivePage] = useState<string>(resolveInitialPageFromPath);
+  const [activePage, setActivePage] = useState<string>(() =>
+    typeof window !== 'undefined' ? resolvePageFromPath(window.location.pathname) : 'home'
+  );
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
@@ -265,8 +306,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
   const [rollbackRefunds, setRollbackRefunds] = useState<RollbackRefundRecord[]>([]);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
-  const [authReturnPage, setAuthReturnPage] = useState<string | null>(null);
+  const [authReturnPage, setAuthReturnPage] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const initial = resolvePageFromPath(window.location.pathname);
+    return !['home', 'login', 'admin', 'admin_login'].includes(initial) ? initial : null;
+  });
   const authMutationSeqRef = useRef(0);
+  const currentUserRef = useRef<User | null>(null);
+  const activePageRef = useRef<string>(activePage);
+  const sessionExpiryHandledRef = useRef(false);
+  currentUserRef.current = currentUser;
+  activePageRef.current = activePage;
 
   // Toasts
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -300,6 +350,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCoupons([]);
       return;
     }
+    sessionExpiryHandledRef.current = false;
 
     let active = true;
     Promise.all([
@@ -356,13 +407,67 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const clearClientSessionState = () => {
+    setCurrentUser(null);
+    setProducts([]);
+    setCategories([]);
+    setCoupons([]);
+    setOrders([]);
+    setReturns([]);
+    setRollbackRefunds([]);
+    setWishlist([]);
+    setCart([]);
+    setSavedForLater([]);
+    setRecentlyViewedIds([]);
+    setCompareList([]);
+    setQuickViewProduct(null);
+    setIsCartDrawerOpen(false);
+    setIsSearchModalOpen(false);
+    setAppliedCoupon(null);
+    setCurrentOrder(null);
+    setIsAuthModalOpen(false);
+  };
+
+  useEffect(() => {
+    setUnauthorizedSessionHandler(() => {
+      const activeUser = currentUserRef.current;
+      if (!activeUser || sessionExpiryHandledRef.current) {
+        return;
+      }
+      sessionExpiryHandledRef.current = true;
+      authMutationSeqRef.current += 1;
+      const wasAdmin = activeUser.role === 'admin';
+      const pageBeforeExpiry = activePageRef.current;
+      if (
+        !wasAdmin &&
+        pageBeforeExpiry &&
+        !['home', 'login', 'admin', 'admin_login'].includes(pageBeforeExpiry)
+      ) {
+        setAuthReturnPage(pageBeforeExpiry);
+      } else {
+        setAuthReturnPage(null);
+      }
+      clearClientSessionState();
+      setIsAuthLoading(false);
+      const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
+      setActivePage(nextAuthPage);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, '', wasAdmin ? '/admin/login' : '/');
+      }
+      addToast('Your session has expired. Please sign in again to continue.', 'warning');
+    });
+    return () => setUnauthorizedSessionHandler(null);
+  }, []);
+
   useEffect(() => {
     let active = true;
     const initialAuthSeq = authMutationSeqRef.current;
     api.me().then(({ user }) => {
       if (active && authMutationSeqRef.current === initialAuthSeq) {
+        sessionExpiryHandledRef.current = false;
         setCurrentUser(user);
         setIsAuthModalOpen(false);
+        setAuthReturnPage(null);
       }
     }).catch((error: Error) => {
       if (active && authMutationSeqRef.current === initialAuthSeq && error.message !== 'Please sign in to continue') {
@@ -914,13 +1019,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else if (guestCart.length > 0) {
       setCart([]);
     }
+    sessionExpiryHandledRef.current = false;
     setCurrentUser(result.user);
     setIsAuthLoading(false);
     setIsAuthModalOpen(false);
-    const nextPage = result.user.role === 'admin' ? 'admin' : 'home';
+    const targetCustomerPage =
+      authReturnPage && !['admin', 'admin_login', 'login'].includes(authReturnPage)
+        ? authReturnPage
+        : 'home';
+    const nextPage = result.user.role === 'admin' ? 'admin' : targetCustomerPage;
     setActivePage(nextPage);
     if (typeof window !== 'undefined') {
-      const targetUrl = nextPage === 'admin' ? '/admin' : '/';
+      const targetUrl = pageToPath(nextPage);
       if (window.location.pathname !== targetUrl) {
         window.history.replaceState({}, '', targetUrl);
       }
@@ -931,6 +1041,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logout = async () => {
     authMutationSeqRef.current += 1;
+    sessionExpiryHandledRef.current = false;
     const wasAdmin = currentUser?.role === 'admin';
     try {
       await api.logout();
@@ -938,25 +1049,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (error) {
       addToast(`Signed out locally, but the server could not invalidate the session: ${(error as Error).message}`, 'warning');
     } finally {
-      setCurrentUser(null);
-      setProducts([]);
-      setCategories([]);
-      setCoupons([]);
-      setOrders([]);
-      setReturns([]);
-      setRollbackRefunds([]);
-      setWishlist([]);
-      setCart([]);
-      setSavedForLater([]);
-      setRecentlyViewedIds([]);
-      setCompareList([]);
-      setQuickViewProduct(null);
-      setIsCartDrawerOpen(false);
-      setIsSearchModalOpen(false);
-      setAppliedCoupon(null);
-      setCurrentOrder(null);
+      clearClientSessionState();
       setAuthReturnPage(null);
-      setIsAuthModalOpen(false);
       const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
       setActivePage(nextAuthPage);
       if (typeof window !== 'undefined') {

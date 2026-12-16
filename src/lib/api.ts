@@ -185,8 +185,51 @@ export interface AdminSetupStatus {
   restrictedToConfiguredEmail: boolean;
 }
 
+export interface NewsletterSubscriberRecord {
+  id: string;
+  email: string;
+  userId: string | null;
+  source: string;
+  createdAt: string;
+}
+
+export interface NewsletterSubscribeResult {
+  subscribed: boolean;
+  duplicate: boolean;
+  couponEligible?: boolean;
+  couponCode?: string | null;
+  message: string;
+  subscriber?: {
+    id: string;
+    email: string;
+    source: string;
+    createdAt: string;
+  };
+}
+
 const SESSION_TOKEN_STORAGE_KEY = 'vyora_session_token';
 let memorySessionToken: string | null = null;
+let authEpoch = 0;
+type UnauthorizedSessionHandler = (path: string) => void;
+let unauthorizedSessionHandler: UnauthorizedSessionHandler | null = null;
+
+export const setUnauthorizedSessionHandler = (handler: UnauthorizedSessionHandler | null) => {
+  unauthorizedSessionHandler = handler;
+};
+
+const isAuthLifecyclePath = (path: string): boolean => {
+  const normalized = path.replace(/^\/api/, '');
+  return [
+    '/auth/login',
+    '/auth/admin/login',
+    '/auth/signup',
+    '/auth/admin/setup',
+    '/auth/forgot-password',
+    '/auth/reset-password',
+    '/auth/logout',
+    '/auth/admin-setup-status'
+  ].some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`) || normalized.startsWith(`${prefix}?`));
+};
 
 const getSessionToken = (): string | null => {
   if (memorySessionToken) return memorySessionToken;
@@ -204,6 +247,7 @@ const getSessionToken = (): string | null => {
 };
 
 const setSessionToken = (token: string) => {
+  authEpoch += 1;
   memorySessionToken = token;
   if (typeof window === 'undefined') return;
   try {
@@ -217,6 +261,7 @@ const clearSessionToken = (onlyIfMatching?: string | null) => {
   if (onlyIfMatching !== undefined && getSessionToken() !== onlyIfMatching) {
     return;
   }
+  authEpoch += 1;
   memorySessionToken = null;
   if (typeof window === 'undefined') return;
   try {
@@ -228,6 +273,7 @@ const clearSessionToken = (onlyIfMatching?: string | null) => {
 
 const uploadMediaFile = (path: string, file: File, onProgress?: (progress: number) => void): Promise<{ asset: AdminMediaAsset }> => new Promise((resolve, reject) => {
   const requestToken = getSessionToken();
+  const requestEpoch = authEpoch;
   const xhr = new XMLHttpRequest();
   xhr.open(path.endsWith('/replace') ? 'PUT' : 'POST', path);
   xhr.withCredentials = true;
@@ -246,7 +292,11 @@ const uploadMediaFile = (path: string, file: File, onProgress?: (progress: numbe
     let payload: { asset?: AdminMediaAsset; error?: string } = {};
     try { payload = JSON.parse(xhr.responseText) as typeof payload; } catch { /* handled below */ }
     if (xhr.status === 401) {
+      const sameEpoch = requestEpoch === authEpoch;
       clearSessionToken(requestToken);
+      if (sameEpoch && !isAuthLifecyclePath(path)) {
+        unauthorizedSessionHandler?.(path);
+      }
     }
     if (xhr.status < 200 || xhr.status >= 300 || !payload.asset) reject(new Error(payload.error || `Upload failed (${xhr.status})`));
     else resolve({ asset: payload.asset });
@@ -263,6 +313,7 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const requestToken = getSessionToken();
+    const requestEpoch = authEpoch;
     let response: Response;
     try {
       response = await fetch(`/api${path}`, {
@@ -290,7 +341,11 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
     if (!response.ok) {
       if (response.status === 401) {
+        const sameEpoch = requestEpoch === authEpoch;
         clearSessionToken(requestToken);
+        if (sameEpoch && !isAuthLifecyclePath(path)) {
+          unauthorizedSessionHandler?.(path);
+        }
       }
       throw new Error(payload.error || `Request failed (${response.status})`);
     }
@@ -331,6 +386,38 @@ export const api = {
   saveCmsContent: (content: StoreCmsContent, publish = false) => request<{ content: StoreCmsContent; draft: StoreCmsContent; published: StoreCmsContent | null; updatedAt: string | null }>('/admin/content/settings', {
     method: 'PUT', body: JSON.stringify({ content, publish })
   }),
+  subscribeNewsletter: async (email: string, source: 'homepage' | 'footer' = 'homepage'): Promise<NewsletterSubscribeResult> => {
+    const requestToken = getSessionToken();
+    const response = await fetch('/api/newsletter/subscribe', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {})
+      },
+      body: JSON.stringify({ email, source })
+    });
+    const payload = await response.json().catch(() => ({})) as Partial<NewsletterSubscribeResult> & { error?: string };
+    if (response.status === 409 && payload.duplicate) {
+      return {
+        subscribed: false,
+        duplicate: true,
+        message: payload.message || payload.error || 'This email address is already subscribed to the VYORA dispatch.'
+      };
+    }
+    if (!response.ok) {
+      throw new Error(payload.error || payload.message || `Subscription failed (${response.status})`);
+    }
+    return {
+      subscribed: Boolean(payload.subscribed ?? true),
+      duplicate: Boolean(payload.duplicate ?? false),
+      couponEligible: payload.couponEligible,
+      couponCode: payload.couponCode ?? null,
+      message: payload.message || 'Welcome to The Vyora Inner Circle.',
+      subscriber: payload.subscriber
+    };
+  },
+  adminNewsletterSubscribers: () => request<{ subscribers: NewsletterSubscriberRecord[]; totalCount: number }>('/admin/newsletter/subscribers'),
   categories: () => request<{ categories: StoreCategory[] }>('/categories'),
   coupons: () => request<{ coupons: Coupon[] }>('/coupons'),
   validateCoupon: (code: string, items: { productId: string; quantity: number }[]) =>

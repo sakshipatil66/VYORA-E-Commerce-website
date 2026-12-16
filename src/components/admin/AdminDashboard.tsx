@@ -610,7 +610,9 @@ export const AdminDashboard: React.FC = () => {
   };
   const canAccessTab = (id: AdminTab) => id === 'fulfillment'
     ? canAccess('manage_orders') || canAccess('manage_shipping') || canAccess('manage_returns') || canAccess('manage_refunds')
-    : canAccess(tabPermission[id]);
+    : id === 'content'
+      ? canAccess('manage_cms') || canAccess('manage_banners')
+      : canAccess(tabPermission[id]);
   const visibleNavigationGroups = adminNavGroups
     .map((group) => ({
       ...group,
@@ -646,6 +648,7 @@ export const AdminDashboard: React.FC = () => {
   const [reviewsLoadError, setReviewsLoadError] = useState<string | null>(null);
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditLogsLoadError, setAuditLogsLoadError] = useState<string | null>(null);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(true);
   const [preselectedReturnForRefund, setPreselectedReturnForRefund] = useState<ReturnRequest | null>(null);
   const [inventoryFocusProductId, setInventoryFocusProductId] = useState<string | null>(null);
@@ -883,8 +886,9 @@ export const AdminDashboard: React.FC = () => {
     try {
       const res = await api.adminAuditLogs(1, 6);
       setAuditLogs(res.logs || []);
-    } catch {
-      // Keep previous logs if transient error occurs
+      setAuditLogsLoadError(null);
+    } catch (error) {
+      setAuditLogsLoadError(error instanceof Error ? error.message : 'Unable to load recent activity logs.');
     } finally {
       setLoadingAuditLogs(false);
     }
@@ -1521,7 +1525,7 @@ export const AdminDashboard: React.FC = () => {
             onNavigate={(target) => chooseTab(target as AdminTab)}
             canNavigate={(target) => canAccessTab(target as AdminTab)}
           />}
-          {tab === 'content' && <AdminStoryBuilder />}
+          {tab === 'content' && <AdminStoryBuilder canManageBanners={canAccess('manage_banners')} canManageCms={canAccess('manage_cms')} />}
           {tab === 'media' && <AdminMediaLibrary />}
           {tab === 'siteContent' && <AdminCmsContent />}
           {tab === 'operations' && <AdminOperations key={tab} currentUser={currentUser} initialView="staff" />}
@@ -1595,7 +1599,7 @@ export const AdminDashboard: React.FC = () => {
                 setOrderDetails(order);
                 chooseTab('orders');
               }}
-              allowedQuickTabs={(['reports','content','media','contact'] as const).filter((target) => canAccess(tabPermission[target]))}
+              allowedQuickTabs={(['reports','content','media','contact'] as const).filter((target) => canAccessTab(target))}
               onOpenTab={(target) => chooseTab(target)}
               canAddProduct={canAccess('manage_products')}
               canReviewOrders={canAccess('manage_orders')}
@@ -1608,6 +1612,8 @@ export const AdminDashboard: React.FC = () => {
               onNavigateRefunds={() => chooseTab('refunds')}
               auditLogs={auditLogs}
               auditLogsLoading={loadingAuditLogs}
+              auditLogsError={auditLogsLoadError}
+              onRetryAuditLogs={() => void loadAuditLogs(true)}
               canViewAuditLogs={canAccess('view_audit_logs')}
               onNavigateActivity={() => chooseTab('activity')}
               recentActivity={canAccess('manage_notifications') ? <AdminNotifications
