@@ -392,7 +392,23 @@ export interface AdminAnalyticsData {
     totalSpent: number;
   }[];
   lowStock: Product[];
-  dataScope?: 'genuine_only';
+  dataScope?: 'all_records' | 'genuine_only';
+  paymentSummary?: {
+    simulatedOrders: number;
+    simulatedRevenue: number;
+    liveOrders: number;
+    liveRevenue: number;
+  };
+  genuineMetrics?: {
+    kpis: AdminAnalyticsData['kpis'];
+    comparison: AdminAnalyticsData['comparison'];
+    revenueSeries: AdminAnalyticsData['revenueSeries'];
+    customerSeries?: AdminAnalyticsData['customerSeries'];
+    categorySales: AdminAnalyticsData['categorySales'];
+    bestSellers: AdminAnalyticsData['bestSellers'];
+    recentOrders: Order[];
+    recentCustomers: AdminAnalyticsData['recentCustomers'];
+  };
   demoMetrics?: {
     kpis: AdminAnalyticsData['kpis'];
     comparison: AdminAnalyticsData['comparison'];

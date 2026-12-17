@@ -111,7 +111,7 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
     };
 
     const adminToken = await signup('QA Super Admin', 'qa-super-admin@vyora.invalid');
-    const ordersStaffToken = await signup('Orders Ops', 'qa-orders-staff@vyora.invalid');
+    const ordersStaffToken = await signup('Orders Ops', 'qa-orders-staff@vyora.invalid', '919876543299');
     const contactStaffToken = await signup('Concierge Ops', 'qa-contact-staff@vyora.invalid');
     const analystStaffToken = await signup('Report Analyst', 'qa-analyst@vyora.invalid');
     const customerToken = await signup('QA Customer', 'qa-customer@vyora.invalid', '9876543210');
@@ -206,14 +206,23 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
     await waitForDelivery('order_confirmed', 'customer', 'email', 'sent', order.id);
     await waitForDelivery('order_confirmed', 'customer', 'whatsapp', 'sent', order.id);
     await waitForDelivery('admin_new_order', 'admin', 'email', 'sent', order.id, 2);
+    await waitForDelivery('admin_new_order', 'admin', 'whatsapp', 'sent', order.id, 1);
 
     assert.ok(
-      capturedEmails.some((e) => e.to === 'qa-customer@vyora.invalid' && e.subject.includes(order.id) && e.text.includes(`Order ID: ${order.id}`)),
-      'customer should receive order confirmation email'
+      capturedEmails.some((e) => e.to === 'qa-customer@vyora.invalid' && e.subject.includes('Welcome to VYORA') && typeof e.html === 'string' && e.html.includes('VYORA') && e.text.includes('Membership tier: Silver')),
+      'customer signup must send branded welcome email with HTML and text'
+    );
+    assert.ok(
+      capturedEmails.some((e) => e.to === 'qa-customer@vyora.invalid' && e.subject.includes(order.id) && e.text.includes(`Order ID: ${order.id}`) && typeof e.html === 'string' && e.html.includes('#5B112B')),
+      'customer should receive branded order confirmation email'
     );
     assert.ok(
       capturedWhatsApp.some((w) => String(w.to).endsWith('9876543210') && JSON.stringify(w).includes(order.id)),
       'customer should receive order confirmation WhatsApp message'
+    );
+    assert.ok(
+      capturedWhatsApp.some((w) => String(w.to) === '919876543299' && JSON.stringify(w).includes(order.id)),
+      'authorized order staff with phone number should receive admin_new_order WhatsApp alert'
     );
     assert.ok(
       capturedEmails.some((e) => e.to === 'qa-orders-staff@vyora.invalid' && e.subject.includes(order.id)),
@@ -260,6 +269,18 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
     assert.ok(
       capturedEmails.some((e) => e.to === 'qa-customer@vyora.invalid' && e.text.includes('BlueDart Heritage') && e.text.includes('BD-VYO-99421')),
       'shipment update email must include courier and tracking number'
+    );
+
+    const deliveredUpdate = await call(`/orders/${encodeURIComponent(order.id)}/status`, {
+      token: ordersStaffToken,
+      method: 'PATCH',
+      body: { status: 'delivered', note: 'Delivered to patron residence' }
+    });
+    assert.equal(deliveredUpdate.status, 200, JSON.stringify(deliveredUpdate.payload));
+    await waitForDelivery('order_status_updated', 'customer', 'email', 'sent', order.id);
+    assert.ok(
+      capturedEmails.some((e) => e.to === 'qa-customer@vyora.invalid' && e.subject.includes('Order Delivered') && e.text.includes('Current status: delivered')),
+      'delivered order notification email must include Order Delivered subject and delivered status'
     );
 
     // 5. Place a second order & approve cancellation request -> order_status_updated (cancelled)
@@ -347,6 +368,61 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
     const items = adminNotifications.payload.notifications || [];
     assert.ok(items.some((n) => n.type === 'new_order' && n.entityId === order.id), 'admin_notifications must record new_order');
     assert.ok(items.some((n) => n.type === 'contact_inquiry' && n.entityId === inquiryId), 'admin_notifications must record contact_inquiry');
+
+    // 7. Notification provider verification & test-send endpoints + RBAC enforcement
+    const unauthorizedTest = await call('/admin/notification-test', {
+      token: analystStaffToken,
+      method: 'POST',
+      body: { channel: 'email', mode: 'verify' }
+    });
+    assert.equal(unauthorizedTest.status, 403, 'staff without manage_notifications must be denied notification tests');
+
+    const verifyEmailRes = await call('/admin/notification-test', {
+      token: adminToken,
+      method: 'POST',
+      body: { channel: 'email', mode: 'verify' }
+    });
+    assert.equal(verifyEmailRes.status, 200, JSON.stringify(verifyEmailRes.payload));
+    assert.equal(verifyEmailRes.payload.ok, true);
+
+    const verifyWaRes = await call('/admin/notification-test', {
+      token: adminToken,
+      method: 'POST',
+      body: { channel: 'whatsapp', mode: 'verify' }
+    });
+    assert.equal(verifyWaRes.status, 200, JSON.stringify(verifyWaRes.payload));
+    assert.equal(verifyWaRes.payload.ok, true);
+
+    const invalidTestEmail = await call('/admin/notification-test', {
+      token: adminToken,
+      method: 'POST',
+      body: { channel: 'email', mode: 'send', recipient: 'not-an-email' }
+    });
+    assert.equal(invalidTestEmail.status, 400);
+
+    const sendTestEmail = await call('/admin/notification-test', {
+      token: adminToken,
+      method: 'POST',
+      body: { channel: 'email', mode: 'send', recipient: 'qa-super-admin@vyora.invalid' }
+    });
+    assert.equal(sendTestEmail.status, 200, JSON.stringify(sendTestEmail.payload));
+    assert.equal(sendTestEmail.payload.ok, true);
+    assert.ok(
+      capturedEmails.some((e) => e.to === 'qa-super-admin@vyora.invalid' && e.subject.includes('Email Connectivity Test') && typeof e.html === 'string' && e.html.includes('Email Connectivity Verified')),
+      'manual admin email test should dispatch branded HTML + text message'
+    );
+
+    const sendTestWa = await call('/admin/notification-test', {
+      token: adminToken,
+      method: 'POST',
+      body: { channel: 'whatsapp', mode: 'send', recipient: '919876543210', eventType: 'shipment_updated' }
+    });
+    assert.equal(sendTestWa.status, 200, JSON.stringify(sendTestWa.payload));
+    assert.equal(sendTestWa.payload.ok, true);
+    assert.ok(
+      capturedWhatsApp.some((w) => String(w.to) === '919876543210' && JSON.stringify(w).includes('VYO-TEST-1001')),
+      'manual admin WhatsApp test should dispatch template message'
+    );
   } finally {
     await new Promise((resolveClose) => (gatewayServer ? gatewayServer.close(() => resolveClose()) : resolveClose()));
     if (server && server.exitCode === null) {

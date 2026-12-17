@@ -149,7 +149,11 @@ export interface AdminInsightReport {
 export interface AdminInsightData {
   insights: AdminInsightReport;
   snapshots: { id: string; granularity: 'weekly' | 'monthly'; metrics: unknown; createdBy: string; createdAt: string }[];
-  dataScope?: 'genuine_only';
+  dataScope?: 'all_records' | 'genuine_only';
+  genuineMetrics?: {
+    insights: AdminInsightReport;
+    snapshots: { id: string; granularity: 'weekly' | 'monthly'; metrics: unknown; createdBy: string; createdAt: string }[];
+  };
   demoMetrics?: {
     insights: AdminInsightReport;
     snapshots: { id: string; granularity: 'weekly' | 'monthly'; metrics: unknown; createdBy: string; createdAt: string }[];
@@ -165,7 +169,11 @@ export interface AdminCampaignPerformance {
   campaigns: AdminCampaignPerformanceRow[];
   summary: AdminCampaignPerformanceSummary;
   attributionSource: string;
-  dataScope?: 'genuine_only';
+  dataScope?: 'all_records' | 'genuine_only';
+  genuineMetrics?: {
+    campaigns: AdminCampaignPerformanceRow[];
+    summary: AdminCampaignPerformanceSummary;
+  };
   demoMetrics?: {
     campaigns: AdminCampaignPerformanceRow[];
     summary: AdminCampaignPerformanceSummary;
@@ -176,6 +184,7 @@ export interface AdminNotificationPreferences {
   updatedAt: string | null;
 }
 export type DeliveryNotificationEvent =
+  | 'account_welcome'
   | 'order_confirmed'
   | 'order_status_updated'
   | 'shipment_updated'
@@ -201,15 +210,34 @@ export interface AdminChannelNotificationSettings {
   events: Record<DeliveryNotificationEvent, boolean>;
 }
 export interface NotificationDelivery {
-  id: string; eventKey: string; eventType: DeliveryNotificationEvent; entityType: 'return' | 'refund' | 'order' | 'shipment' | 'inquiry'; entityId: string;
+  id: string; eventKey: string; eventType: DeliveryNotificationEvent; entityType: 'user' | 'return' | 'refund' | 'order' | 'shipment' | 'inquiry'; entityId: string;
   orderId: string; returnId: string; refundAmount: number | null; audience: 'customer' | 'admin'; recipient: string;
   channel: 'email' | 'whatsapp'; status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'unconfirmed' | 'not_configured' | 'disabled';
   providerMessageId: string; attemptCount: number; lastError: string; createdAt: string; updatedAt: string;
 }
 export interface AdminChannelNotificationResponse {
   settings: AdminChannelNotificationSettings;
-  providers?: { emailConfigured: boolean; whatsappConfigured: boolean; whatsappTemplates: Record<DeliveryNotificationEvent, boolean> };
+  providers?: {
+    emailConfigured: boolean;
+    smtpSecure?: boolean;
+    whatsappConfigured: boolean;
+    whatsappWebhookConfigured?: boolean;
+    whatsappTemplateLanguage?: string;
+    whatsappTemplates: Partial<Record<DeliveryNotificationEvent, boolean>>;
+  };
   updatedAt?: string;
+}
+export interface NotificationProviderTestResult {
+  ok: boolean;
+  configured: boolean;
+  channel: 'email' | 'whatsapp';
+  mode: 'verify' | 'send';
+  providerMode?: 'live' | 'test' | 'test_capture' | 'test_mock';
+  messageId?: string;
+  verifiedName?: string;
+  displayPhoneNumber?: string;
+  message?: string;
+  error?: string;
 }
 export interface AdminGeneralSettings { lowStockThreshold: number; storeName: string; supportEmail: string; supportPhone: string; city: string; state: string; timezone: string; currency: 'INR'; updatedAt: string | null }
 export interface AdminPublishingData {
@@ -800,7 +828,18 @@ export const api = {
     revenue: number;
     recentOrders: Order[];
     lowStock: Product[];
-    dataScope?: 'genuine_only';
+    dataScope?: 'all_records' | 'genuine_only';
+    paymentSummary?: {
+      simulatedOrders: number;
+      simulatedRevenue: number;
+      liveOrders: number;
+      liveRevenue: number;
+    };
+    genuineMetrics?: {
+      customers: number;
+      orders: number;
+      revenue: number;
+    };
     demoMetrics?: {
       customers: number;
       orders: number;
@@ -831,7 +870,27 @@ export const api = {
       spend: number;
       lastOrder: string | null;
     }[];
-    dataScope?: 'genuine_only';
+    dataScope?: 'all_records' | 'genuine_only';
+    genuineMetrics?: {
+      stats: {
+        revenue: number;
+        orders: number;
+        customers: number;
+        pending: number;
+      };
+      monthlySales: { month: string; orders: number; revenue: number }[];
+      customers: {
+        id: string;
+        name: string;
+        email: string;
+        phone: string;
+        tier: 'Silver' | 'Gold' | 'Platinum';
+        joined: string;
+        orders: number;
+        spend: number;
+        lastOrder: string | null;
+      }[];
+    };
     demoMetrics?: {
       stats: {
         revenue: number;
@@ -884,6 +943,8 @@ export const api = {
     request<AdminChannelNotificationResponse>('/admin/notification-settings', { method: 'PUT', body: JSON.stringify({ settings }) }),
   adminNotificationDeliveries: () => request<{ deliveries: NotificationDelivery[] }>('/admin/notification-deliveries?limit=100'),
   retryAdminNotificationDelivery: (id: string) => request<{ queued: boolean }>(`/admin/notification-deliveries/${encodeURIComponent(id)}/retry`, json({})),
+  testAdminNotificationChannel: (payload: { channel: 'email' | 'whatsapp'; mode: 'verify' | 'send'; recipient?: string; eventType?: DeliveryNotificationEvent }) =>
+    request<NotificationProviderTestResult>('/admin/notification-test', json(payload)),
   adminSettings: () => request<AdminGeneralSettings>('/admin/settings'),
   saveAdminSettings: (settings: Omit<AdminGeneralSettings, 'updatedAt' | 'currency'>) =>
     request<AdminGeneralSettings>('/admin/settings', { method: 'PUT', body: JSON.stringify(settings) }),

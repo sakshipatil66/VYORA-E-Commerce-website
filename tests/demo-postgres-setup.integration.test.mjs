@@ -734,10 +734,12 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
         { timeout: 8000 }
       );
       const overviewText = (await adminPage.locator('.vyora-admin-shell .admin-kpi-grid').textContent()) || '';
-      assert.match(overviewText, /Total Revenue.*₹0/i, 'Overview Total Revenue KPI must exclude demo-only orders from genuine totals');
-      assert.match(overviewText, /Total Orders/i, 'Overview Total Orders KPI must render');
-      assert.match(overviewText, /Total Customers/i, 'Overview Total Customers KPI must render');
+      assert.match(overviewText, /Total Revenue.*₹[1-9][\d,]*/i, 'Overview Total Revenue KPI must render populated database revenue');
+      assert.match(overviewText, /Total Orders.*[1-9]\d*/i, 'Overview Total Orders KPI must render populated order count');
+      assert.match(overviewText, /Total Customers.*[1-9]\d*/i, 'Overview Total Customers KPI must render populated customer count');
       assert.match(overviewText, /Total Products.*[1-9]\d*/i, 'Overview Total Products KPI must render live DB catalog count');
+      const fullOverviewText = (await adminPage.locator('.vyora-admin-shell').textContent()) || '';
+      assert.doesNotMatch(fullOverviewText, /Genuine Only|Demo \/ Test/i, 'Confusing Genuine Only / Demo / Test toggles or banners must not appear in normal Admin UI');
       for (const label of expectedAdminModules) {
         assert.ok(sidebarLabels.some((t) => t.includes(label)), `Missing Admin module in sidebar: ${label}`);
         const publicationsResponsePromise =
@@ -912,33 +914,33 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
         origin: server.origin
       });
       assert.equal(analyticsRes.status, 200);
-      assert.equal(analyticsRes.payload.dataScope, 'genuine_only');
-      const { kpis, bestSellers, categorySales, recentOrders, recentCustomers, demoMetrics } = analyticsRes.payload;
-      assert.equal(kpis.totalRevenue, 0, 'Genuine totalRevenue must exclude seeded demo orders');
-      assert.equal(kpis.collectedRevenue, 0);
-      assert.equal(kpis.totalOrders, 0);
-      assert.equal(kpis.totalCustomers, 0);
-      assert.equal(kpis.completedRefunds, 0);
+      assert.equal(analyticsRes.payload.dataScope, 'all_records');
+      const { kpis, bestSellers, categorySales, recentOrders, recentCustomers, genuineMetrics, demoMetrics, paymentSummary } = analyticsRes.payload;
+      assert.ok(kpis.totalRevenue > 0, 'Top-level totalRevenue must populate with existing database orders');
+      assert.ok(kpis.collectedRevenue > 0);
+      assert.ok(kpis.totalOrders >= 10);
+      assert.ok(kpis.totalCustomers > 0);
+      assert.ok(kpis.avgOrderValue > 0);
+      assert.ok(kpis.pendingOrders > 0);
+      assert.ok(kpis.deliveredOrders > 0);
+      assert.ok(kpis.pendingPayments > 0);
       assert.ok(kpis.totalProducts >= 35);
       assert.ok(kpis.lowStockProducts > 0);
-      assert.equal(bestSellers.length, 0);
-      assert.equal(categorySales.length, 0);
-      assert.equal(recentOrders.length, 0);
-      assert.equal(recentCustomers.length, 0);
+      assert.ok(bestSellers.length > 0);
+      assert.ok(categorySales.length > 0);
+      assert.ok(recentOrders.length > 0);
+      assert.ok(recentCustomers.length > 0);
+      assert.ok(paymentSummary && paymentSummary.simulatedOrders > 0, 'Expected test/simulated payment summary breakdown');
+
+      assert.ok(genuineMetrics, 'Separate genuineMetrics partition must be exposed');
+      assert.equal(genuineMetrics.kpis.totalRevenue, 0, 'Genuine totalRevenue remains 0 prior to customer signup');
+      assert.equal(genuineMetrics.kpis.totalOrders, 0);
+      assert.equal(genuineMetrics.kpis.totalCustomers, 0);
 
       assert.ok(demoMetrics, 'Separate demoMetrics partition must be exposed');
-      assert.ok(demoMetrics.kpis.totalRevenue > 0);
-      assert.ok(demoMetrics.kpis.collectedRevenue > 0);
-      assert.ok(demoMetrics.kpis.totalOrders >= 10);
-      assert.ok(demoMetrics.kpis.totalCustomers > 0);
-      assert.ok(demoMetrics.kpis.avgOrderValue > 0);
-      assert.ok(demoMetrics.kpis.pendingOrders > 0);
-      assert.ok(demoMetrics.kpis.deliveredOrders > 0);
-      assert.ok(demoMetrics.kpis.pendingPayments > 0);
-      assert.ok(demoMetrics.bestSellers.length > 0);
-      assert.ok(demoMetrics.categorySales.length > 0);
-      assert.ok(demoMetrics.recentOrders.length > 0);
-      assert.ok(demoMetrics.recentCustomers.length > 0);
+      assert.equal(demoMetrics.kpis.totalRevenue, kpis.totalRevenue);
+      assert.equal(demoMetrics.kpis.totalOrders, kpis.totalOrders);
+      assert.equal(demoMetrics.kpis.totalCustomers, kpis.totalCustomers);
 
       // Verify only settled refunds ('successful' + 'manually_completed') are deducted from netCollectedRevenue
       const refundsRes = await apiCall(server.baseUrl, '/admin/refunds', { token: adminToken, origin: server.origin });
@@ -946,11 +948,13 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
       const expectedSettledRefunds = (refundsRes.payload.refunds || [])
         .filter((r) => r.status === 'successful' || r.status === 'manually_completed')
         .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-      assert.equal(demoMetrics.kpis.completedRefunds, Math.round(expectedSettledRefunds * 100) / 100);
+      assert.equal(kpis.completedRefunds, Math.round(expectedSettledRefunds * 100) / 100);
       assert.equal(
-        demoMetrics.kpis.netCollectedRevenue,
-        Math.round((demoMetrics.kpis.collectedRevenue - demoMetrics.kpis.completedRefunds) * 100) / 100
+        kpis.netCollectedRevenue,
+        Math.round((kpis.collectedRevenue - kpis.completedRefunds) * 100) / 100
       );
+      assert.equal(demoMetrics.kpis.completedRefunds, kpis.completedRefunds);
+      assert.equal(demoMetrics.kpis.netCollectedRevenue, kpis.netCollectedRevenue);
 
       // Customer signup, login, refresh (/auth/me), profile update, orders, order tracking, return, logout & 403 isolation
       const signupRes = await apiCall(server.baseUrl, '/auth/signup', {

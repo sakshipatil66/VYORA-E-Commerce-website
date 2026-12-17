@@ -1045,6 +1045,12 @@ export const AdminDashboard: React.FC = () => {
   }, [currentUser?.staffRole, currentUser?.permissions]);
 
   useEffect(() => {
+    if (adminProducts.length === 0 && products.length > 0) {
+      setAdminProducts(products);
+    }
+  }, [products, adminProducts.length]);
+
+  useEffect(() => {
     void loadAnalytics(true);
     void loadAdminCatalogAndInventory(true);
     void loadCustomersAndCoupons(true);

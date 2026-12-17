@@ -554,8 +554,9 @@ const fetchAllFiveEndpoints = async (baseUrl, token, origin) => {
   ]);
   for (const res of [summary, analytics, overview, insights, campaigns]) {
     assert.equal(res.status, 200, `Expected 200 from admin endpoint, got ${res.status}: ${JSON.stringify(res.payload)}`);
-    assert.equal(res.payload.dataScope, 'genuine_only');
-    assert.ok(res.payload.demoMetrics, 'Expected demoMetrics field on financial endpoint');
+    assert.equal(res.payload.dataScope, 'all_records');
+    assert.ok(res.payload.genuineMetrics, 'Expected genuineMetrics partition on financial endpoint');
+    assert.ok(res.payload.demoMetrics, 'Expected demoMetrics partition on financial endpoint');
   }
   return {
     summary: summary.payload,
@@ -566,7 +567,7 @@ const fetchAllFiveEndpoints = async (baseUrl, token, origin) => {
   };
 };
 
-test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue, refunds, coupons, AOV, and monthly analytics', async () => {
+test('All-records Admin endpoints accurately surface combined database records while preserving genuineMetrics, demoMetrics, and test-payment summary', async () => {
   const adminEmail = 'finance.owner@vyora.invalid';
   const adminPassword = 'FinanceOwner!Pass#2026';
   const dates = buildDynamicDates();
@@ -597,7 +598,7 @@ test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue
       const data = await fetchAllFiveEndpoints(server.baseUrl, token, server.origin);
       genuineBaseline = data;
 
-      // Genuine order1 = 5400 (delivered, Partially Refunded -> collected), order2 = 2125 (placed, Pending COD), order3 = 3000 (cancelled)
+      // Genuine order1 = 5400 (delivered, Partially Refunded -> simulated Razorpay TEST-mode collected), order2 = 2125 (placed, Pending COD), order3 = 3000 (cancelled)
       // Active revenue = 5400 + 2125 = 7525; Recorded revenue = 10525; AOV = round(7525 / 2) = 3763
       assert.equal(data.summary.customers, 2);
       assert.equal(data.summary.orders, 3);
@@ -615,6 +616,12 @@ test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue
       assert.equal(data.analytics.kpis.avgOrderValue, 3763);
       assert.equal(data.analytics.kpis.totalOrders, 3);
       assert.equal(data.analytics.kpis.totalCustomers, 2);
+      assert.deepEqual(data.analytics.paymentSummary, {
+        simulatedOrders: 1,
+        simulatedRevenue: 5400,
+        liveOrders: 1,
+        liveRevenue: 2125
+      });
       assert.equal(data.analytics.demoMetrics.kpis.totalRevenue, 0);
       assert.equal(data.analytics.demoMetrics.kpis.totalOrders, 0);
 
@@ -643,7 +650,7 @@ test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue
       assert.equal(data.campaigns.summary.customers, 2);
       assert.equal(data.campaigns.demoMetrics.summary.redemptions, 0);
 
-      // Snapshot creation stores genuine-only metrics
+      // Snapshot creation stores all-records metrics
       const snapPost = await apiCall(server.baseUrl, '/admin/insights/snapshots', {
         method: 'POST',
         token,
@@ -678,23 +685,41 @@ test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue
 
       const data = await fetchAllFiveEndpoints(server.baseUrl, token, server.origin);
 
-      // Genuine metrics must ALL be 0 / empty when only demo data exists
-      assert.equal(data.summary.customers, 0);
-      assert.equal(data.summary.orders, 0);
-      assert.equal(data.summary.revenue, 0);
-      assert.equal(data.analytics.kpis.totalRevenue, 0);
-      assert.equal(data.analytics.kpis.completedRefunds, 0);
-      assert.equal(data.analytics.kpis.totalOrders, 0);
-      assert.equal(data.analytics.kpis.avgOrderValue, 0);
-      assert.deepEqual(data.analytics.categorySales, []);
-      assert.equal(data.overview.stats.revenue, 0);
-      assert.equal(data.overview.customers.length, 0);
-      assert.equal(data.insights.insights.metrics.allTimeRevenue, 0);
-      assert.equal(data.insights.snapshots.length, 0);
-      assert.equal(data.campaigns.summary.redemptions, 0);
-      assert.deepEqual(data.campaigns.campaigns, []);
+      // Top-level all_records views populate cleanly with existing database records (no empty 0 dashboard)
+      assert.equal(data.summary.customers, 2);
+      assert.equal(data.summary.orders, expectedDemo.demoOrderCount);
+      assert.equal(data.summary.revenue, expectedDemo.demoRevenue);
+      assert.equal(data.analytics.kpis.totalRevenue, expectedDemo.demoRevenue);
+      assert.equal(data.analytics.kpis.completedRefunds, expectedDemo.demoRefunds);
+      assert.equal(data.analytics.kpis.netCollectedRevenue, expectedDemo.demoNetCollected);
+      assert.equal(data.analytics.kpis.totalOrders, expectedDemo.demoOrderCount);
+      assert.equal(data.analytics.kpis.avgOrderValue, expectedDemo.demoRevenue);
+      assert.ok(data.analytics.categorySales.length > 0);
+      assert.deepEqual(data.analytics.paymentSummary, {
+        simulatedOrders: 1,
+        simulatedRevenue: expectedDemo.demoRevenue,
+        liveOrders: 0,
+        liveRevenue: 0
+      });
+      assert.equal(data.overview.stats.revenue, expectedDemo.demoRevenue);
+      assert.equal(data.overview.customers.length, 2);
+      assert.equal(data.insights.insights.metrics.allTimeRevenue, expectedDemo.demoRevenue);
+      assert.equal(data.insights.snapshots.length, 1);
+      assert.equal(data.campaigns.summary.redemptions, expectedDemo.demoCouponRedemptions);
+      assert.ok(data.campaigns.campaigns.length > 0);
 
-      // Demo metrics must capture the full demo dataset
+      // Genuine telemetry partition remains 0 / empty when only demo data exists
+      assert.equal(data.summary.genuineMetrics.customers, 0);
+      assert.equal(data.summary.genuineMetrics.orders, 0);
+      assert.equal(data.summary.genuineMetrics.revenue, 0);
+      assert.equal(data.analytics.genuineMetrics.kpis.totalRevenue, 0);
+      assert.equal(data.analytics.genuineMetrics.kpis.totalOrders, 0);
+      assert.equal(data.overview.genuineMetrics.stats.revenue, 0);
+      assert.equal(data.insights.genuineMetrics.insights.metrics.allTimeRevenue, 0);
+      assert.equal(data.insights.genuineMetrics.snapshots.length, 0);
+      assert.equal(data.campaigns.genuineMetrics.summary.redemptions, 0);
+
+      // Demo metrics partition captures the full demo dataset
       assert.equal(data.summary.demoMetrics.customers, 2);
       assert.equal(data.summary.demoMetrics.orders, expectedDemo.demoOrderCount);
       assert.equal(data.summary.demoMetrics.revenue, expectedDemo.demoRevenue);
@@ -733,35 +758,69 @@ test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue
 
       const mixed = await fetchAllFiveEndpoints(server.baseUrl, token, server.origin);
 
-      // Every genuine metric in the mixed dataset must match genuineBaseline EXACTLY (to the rupee and exact unit count)
-      assert.equal(mixed.summary.customers, genuineBaseline.summary.customers);
-      assert.equal(mixed.summary.orders, genuineBaseline.summary.orders);
-      assert.equal(mixed.summary.revenue, genuineBaseline.summary.revenue);
+      // Top-level all_records views reflect exact combined database totals without double counting payment_intents
+      assert.equal(mixed.summary.customers, 4);
+      assert.equal(mixed.summary.orders, 3 + expectedDemo.demoOrderCount);
+      assert.equal(mixed.summary.revenue, 10525 + expectedDemo.demoRevenue);
+
+      assert.equal(mixed.analytics.kpis.totalRevenue, 7525 + expectedDemo.demoRevenue);
+      assert.equal(mixed.analytics.kpis.recordedRevenue, 10525 + expectedDemo.demoRevenue);
+      assert.equal(mixed.analytics.kpis.collectedRevenue, 5400 + expectedDemo.demoCollected);
+      assert.equal(mixed.analytics.kpis.pendingPayments, 2125);
+      assert.equal(mixed.analytics.kpis.completedRefunds, 1000 + expectedDemo.demoRefunds);
+      assert.equal(mixed.analytics.kpis.netCollectedRevenue, (5400 + expectedDemo.demoCollected) - (1000 + expectedDemo.demoRefunds));
+      assert.equal(mixed.analytics.kpis.totalOrders, 3 + expectedDemo.demoOrderCount);
+      assert.equal(mixed.analytics.kpis.totalCustomers, 4);
+      assert.deepEqual(mixed.analytics.paymentSummary, {
+        simulatedOrders: 3,
+        simulatedRevenue: 5400 + expectedDemo.demoRevenue,
+        liveOrders: 1,
+        liveRevenue: 2125
+      });
+
+      assert.equal(mixed.overview.stats.revenue, 7525 + expectedDemo.demoRevenue);
+      assert.equal(mixed.overview.stats.orders, 3 + expectedDemo.demoOrderCount);
+      assert.equal(mixed.overview.stats.customers, 4);
+      assert.equal(mixed.insights.insights.metrics.allTimeRevenue, 7525 + expectedDemo.demoRevenue);
+      assert.equal(mixed.insights.insights.metrics.allTimeOrders, 3 + expectedDemo.demoOrderCount);
+      assert.equal(mixed.insights.snapshots.length, 2);
+      assert.equal(mixed.campaigns.summary.redemptions, 2 + expectedDemo.demoCouponRedemptions);
+      assert.equal(mixed.campaigns.summary.discountGiven, 975 + expectedDemo.demoCouponDiscount);
+      assert.equal(mixed.campaigns.summary.attributedOrderValue, 7525 + expectedDemo.demoCouponOrderValue);
+
+      // Every genuineMetrics partition in the mixed dataset must still match genuineBaseline EXACTLY (to the rupee and exact unit count)
+      assert.equal(mixed.summary.genuineMetrics.customers, genuineBaseline.summary.customers);
+      assert.equal(mixed.summary.genuineMetrics.orders, genuineBaseline.summary.orders);
+      assert.equal(mixed.summary.genuineMetrics.revenue, genuineBaseline.summary.revenue);
       assert.deepEqual(
-        mixed.summary.recentOrders.map((o) => o.id),
-        genuineBaseline.summary.recentOrders.map((o) => o.id)
+        mixed.analytics.genuineMetrics.recentOrders.map((o) => o.id),
+        genuineBaseline.analytics.recentOrders.map((o) => o.id)
       );
 
-      assert.deepEqual(mixed.analytics.kpis, genuineBaseline.analytics.kpis);
-      assert.deepEqual(mixed.analytics.categorySales, genuineBaseline.analytics.categorySales);
-      assert.deepEqual(mixed.analytics.bestSellers, genuineBaseline.analytics.bestSellers);
-      assert.deepEqual(mixed.analytics.revenueSeries, genuineBaseline.analytics.revenueSeries);
-      assert.deepEqual(mixed.analytics.recentCustomers, genuineBaseline.analytics.recentCustomers);
+      assert.deepEqual(mixed.analytics.genuineMetrics.kpis, genuineBaseline.analytics.kpis);
+      assert.deepEqual(mixed.analytics.genuineMetrics.categorySales, genuineBaseline.analytics.categorySales);
+      assert.deepEqual(mixed.analytics.genuineMetrics.bestSellers, genuineBaseline.analytics.bestSellers);
+      assert.deepEqual(mixed.analytics.genuineMetrics.revenueSeries, genuineBaseline.analytics.revenueSeries);
+      assert.deepEqual(mixed.analytics.genuineMetrics.recentCustomers, genuineBaseline.analytics.recentCustomers);
 
-      assert.deepEqual(mixed.overview.stats, genuineBaseline.overview.stats);
-      assert.deepEqual(mixed.overview.monthlySales, genuineBaseline.overview.monthlySales);
-      assert.deepEqual(mixed.overview.customers, genuineBaseline.overview.customers);
+      assert.deepEqual(mixed.overview.genuineMetrics.stats, genuineBaseline.overview.genuineMetrics.stats);
+      assert.equal(mixed.overview.genuineMetrics.stats.revenue, genuineBaseline.overview.stats.revenue);
+      assert.equal(mixed.overview.genuineMetrics.stats.orders, genuineBaseline.overview.stats.orders);
+      assert.equal(mixed.overview.genuineMetrics.stats.customers, genuineBaseline.overview.stats.customers);
+      assert.equal(mixed.overview.genuineMetrics.stats.pending, genuineBaseline.overview.stats.pending);
+      assert.deepEqual(mixed.overview.genuineMetrics.monthlySales, genuineBaseline.overview.monthlySales);
+      assert.deepEqual(mixed.overview.genuineMetrics.customers, genuineBaseline.overview.customers);
 
-      assert.deepEqual(mixed.insights.insights.metrics, genuineBaseline.insights.insights.metrics);
-      assert.deepEqual(mixed.insights.insights.monthly, genuineBaseline.insights.insights.monthly);
-      assert.deepEqual(mixed.insights.insights.forecast, genuineBaseline.insights.insights.forecast);
+      assert.deepEqual(mixed.insights.genuineMetrics.insights.metrics, genuineBaseline.insights.insights.metrics);
+      assert.deepEqual(mixed.insights.genuineMetrics.insights.monthly, genuineBaseline.insights.insights.monthly);
+      assert.deepEqual(mixed.insights.genuineMetrics.insights.forecast, genuineBaseline.insights.insights.forecast);
       assert.deepEqual(
-        mixed.insights.snapshots.map((s) => s.id),
+        mixed.insights.genuineMetrics.snapshots.map((s) => s.id),
         genuineBaseline.insights.snapshots.map((s) => s.id)
       );
 
-      assert.deepEqual(mixed.campaigns.summary, genuineBaseline.campaigns.summary);
-      assert.deepEqual(mixed.campaigns.campaigns, genuineBaseline.campaigns.campaigns);
+      assert.deepEqual(mixed.campaigns.genuineMetrics.summary, genuineBaseline.campaigns.summary);
+      assert.deepEqual(mixed.campaigns.genuineMetrics.campaigns, genuineBaseline.campaigns.campaigns);
 
       // Simultaneously, demoMetrics captures both VY-2026-9001 and VYO-COLLIDE-DEMO-01 without polluting genuine stats
       assert.equal(mixed.analytics.demoMetrics.kpis.totalRevenue, expectedDemo.demoRevenue);
@@ -774,9 +833,9 @@ test('Genuine-only, Demo-only, and Mixed datasets preserve exact genuine revenue
       assert.equal(mixed.campaigns.demoMetrics.summary.discountGiven, expectedDemo.demoCouponDiscount);
       assert.equal(mixed.campaigns.demoMetrics.summary.attributedOrderValue, expectedDemo.demoCouponOrderValue);
 
-      // Explicit monthly series verification: genuine currentMonth vs previousMonth revenue
-      const currentMonthPoint = mixed.insights.insights.monthly.find((m) => m.month === dates.currentMonthKey);
-      const previousMonthPoint = mixed.insights.insights.monthly.find((m) => m.month === dates.previousMonthKey);
+      // Explicit monthly series verification: genuine currentMonth vs previousMonth revenue preserved inside genuineMetrics
+      const currentMonthPoint = mixed.insights.genuineMetrics.insights.monthly.find((m) => m.month === dates.currentMonthKey);
+      const previousMonthPoint = mixed.insights.genuineMetrics.insights.monthly.find((m) => m.month === dates.previousMonthKey);
       assert.equal(currentMonthPoint?.revenue, 5400);
       assert.equal(previousMonthPoint?.revenue, 2125);
     } finally {

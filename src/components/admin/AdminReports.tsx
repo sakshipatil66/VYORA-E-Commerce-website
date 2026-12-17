@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Package, Printer, RefreshCw, ShoppingBag, Users } from 'lucide-react';
 import { api } from '../../lib/api';
-import { isDemoCouponUsageRecord, isDemoOrderId, isDemoOrderRecord, isDemoRefundRecord, isDemoUserEmail, isDemoUserId } from '../../lib/financial-classification';
 import { AdminAnalyticsData, AdminCouponSummary, AdminInventorySummary, AdminRefundSummary, AdminReturnSummary, AnalyticsGranularity, AnalyticsRange, CmsPermission, Order, Product, StoreCategory } from '../../types';
 
 type ReportKind = 'Sales' | 'Revenue' | 'Orders' | 'Products' | 'Categories' | 'Customers' | 'Inventory' | 'Coupons' | 'Returns & refunds' | 'Payments';
@@ -32,7 +31,6 @@ interface Props {
 
 export const AdminReports: React.FC<Props> = (props) => {
   const [kind, setKind] = useState<ReportKind>('Sales');
-  const [dataScope, setDataScope] = useState<'genuine' | 'demo'>('genuine');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [productFilter, setProductFilter] = useState('all');
   const [orderFilter, setOrderFilter] = useState('all');
@@ -77,16 +75,6 @@ export const AdminReports: React.FC<Props> = (props) => {
   }, [canManageInventory, canManageCoupons, canManageReturns, canManageRefunds]);
 
   const analytics = props.analytics;
-  const demoOrderIds = useMemo(
-    () => new Set(props.orders.filter((order) => isDemoOrderRecord({ order, userEmail: order.customerEmail })).map((order) => order.id)),
-    [props.orders]
-  );
-  const hasDemoData = Boolean(
-    analytics?.demoMetrics &&
-    (analytics.demoMetrics.kpis.totalOrders > 0 || analytics.demoMetrics.kpis.totalCustomers > 0)
-  ) || demoOrderIds.size > 0;
-  const activeScope: 'genuine' | 'demo' = dataScope === 'demo' && hasDemoData ? 'demo' : 'genuine';
-  const scopedAnalytics = activeScope === 'demo' && analytics?.demoMetrics ? analytics.demoMetrics : analytics;
 
   const orderWindow = useMemo(() => {
     if (props.range === 'all') return { from: Number.NEGATIVE_INFINITY, to: Number.POSITIVE_INFINITY };
@@ -105,21 +93,17 @@ export const AdminReports: React.FC<Props> = (props) => {
     else { const days = props.range === '7d' ? 7 : props.range === '90d' ? 90 : props.range === '1y' ? 365 : 30; from = new Date(now.getTime() - days * 86400000); }
     return { from: from.getTime(), to: to.getTime() };
   }, [props.range, props.startDate, props.endDate]);
-  const scopedOrders = useMemo(() => props.orders.filter((order) => {
-    const isDemo = isDemoOrderRecord({ order, userEmail: order.customerEmail });
-    return (activeScope === 'demo') === isDemo;
-  }), [props.orders, activeScope]);
-  const filteredOrders = useMemo(() => scopedOrders.filter((order) => {
+  const filteredOrders = useMemo(() => props.orders.filter((order) => {
     const date = Date.parse(order.createdAt || order.date);
     const productMatch = productFilter === 'all' || order.items.some((item) => item.productId === productFilter);
     const categoryMatch = categoryFilter === 'all' || order.items.some((item) => props.products.find((p) => p.id === item.productId)?.category === categoryFilter);
     const dateMatch = props.range === 'all' || (Number.isFinite(date) && date >= orderWindow.from && date <= orderWindow.to);
     return dateMatch && productMatch && categoryMatch && (orderFilter === 'all' || order.status === orderFilter);
-  }), [scopedOrders, props.products, props.range, orderWindow, productFilter, categoryFilter, orderFilter]);
+  }), [props.orders, props.products, props.range, orderWindow, productFilter, categoryFilter, orderFilter]);
 
   const localChartFilters = categoryFilter !== 'all' || productFilter !== 'all' || orderFilter !== 'all';
   const filteredKpis = useMemo(() => {
-    if (!localChartFilters) return scopedAnalytics?.kpis || null;
+    if (!localChartFilters) return analytics?.kpis || null;
     const activeOrders = filteredOrders.filter((order) => order.status !== 'cancelled');
     const cancelledRevenue = filteredOrders
       .filter((order) => order.status === 'cancelled')
@@ -135,15 +119,6 @@ export const AdminReports: React.FC<Props> = (props) => {
     const filteredOrderIds = new Set(filteredOrders.map((order) => order.id));
     const completedRefunds = (refunds?.refunds || [])
       .filter((refund) => {
-        const isDemoRefund = isDemoRefundRecord({
-          id: refund.id,
-          order_id: refund.orderId,
-          user_id: refund.userId,
-          payment_id: refund.paymentId,
-          gateway_refund_id: refund.gatewayRefundId,
-          idempotency_key: refund.idempotencyKey
-        }, { demoOrderIds, demoUserIds: new Set() }) || isDemoUserEmail(refund.customerEmail);
-        if ((activeScope === 'demo') !== isDemoRefund) return false;
         if ((refund.status !== 'successful' && refund.status !== 'manually_completed') || !filteredOrderIds.has(refund.orderId)) {
           return false;
         }
@@ -165,7 +140,7 @@ export const AdminReports: React.FC<Props> = (props) => {
       grossRevenue: activeOrders.reduce((sum, order) => sum + order.subtotal + order.discount, 0),
       avgOrderValue: activeOrders.length ? totalRevenue / activeOrders.length : 0
     };
-  }, [scopedAnalytics?.kpis, filteredOrders, localChartFilters, refunds?.refunds, props.range, orderWindow, demoOrderIds, activeScope]);
+  }, [analytics?.kpis, filteredOrders, localChartFilters, refunds?.refunds, props.range, orderWindow]);
   const cancellationRate = filteredKpis?.totalOrders ? (filteredKpis.cancelledOrders / filteredKpis.totalOrders) * 100 : 0;
   const lowStock = inventory?.products.filter((product) => product.stockQuantity > 0 && product.stockQuantity <= (product.lowStockThreshold ?? 10)) || [];
   const outOfStock = inventory?.products.filter((product) => product.stockQuantity === 0) || [];
@@ -175,7 +150,7 @@ export const AdminReports: React.FC<Props> = (props) => {
     return Array.from(counts, ([status, count]) => ({ status, count })).sort((a, b) => b.count - a.count);
   }, [filteredOrders]);
   const chartSeries= useMemo(() => {
-    if (!localChartFilters) return scopedAnalytics?.revenueSeries || [];
+    if (!localChartFilters) return analytics?.revenueSeries || [];
     const buckets = new Map<string, { key: string; label: string; revenue: number; orderRevenue: number; collectedRevenue: number; pendingPayments: number; cancelledRevenue: number; orders: number; cancelled: number }>();
     for (const order of filteredOrders) {
       const parsed = new Date(order.createdAt || order.date);
@@ -227,7 +202,7 @@ export const AdminReports: React.FC<Props> = (props) => {
       }
     }
     return Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
-  }, [scopedAnalytics?.revenueSeries, filteredOrders, localChartFilters, orderWindow, props.granularity]);
+  }, [analytics?.revenueSeries, filteredOrders, localChartFilters, orderWindow, props.granularity]);
   const chartRevenueMax = Math.max(0, ...chartSeries.flatMap((point) => [
     point.orderRevenue, point.collectedRevenue
   ]));
@@ -278,36 +253,30 @@ export const AdminReports: React.FC<Props> = (props) => {
       products: Array.from(productsById.values()).sort((a, b) => b.revenue - a.revenue)
     };
   }, [filteredOrders, props.products, props.categories]);
-  const categoryRows = (localChartFilters ? localAggregates.categories : scopedAnalytics?.categorySales || []).filter((row) => categoryFilter === 'all' || row.categoryId === categoryFilter);
+  const categoryRows = (localChartFilters ? localAggregates.categories : analytics?.categorySales || []).filter((row) => categoryFilter === 'all' || row.categoryId === categoryFilter);
   const maxCategory = Math.max(1, ...categoryRows.map((row) => row.revenue));
   const topCategory = categoryRows[0];
   const displayedCategoryRevenue = categoryRows.reduce((sum, row) => sum + row.revenue, 0);
   const useLocalProductTotals = filteredOrders.length > 0 && props.products.length > 0;
-  const allProductRows = (localChartFilters || useLocalProductTotals ? localAggregates.products : scopedAnalytics?.bestSellers || []).filter((row) => (productFilter === 'all' || row.productId === productFilter) && (categoryFilter === 'all' || row.category === categoryFilter)).sort((a, b) => b.revenue - a.revenue);
+  const allProductRows = (localChartFilters || useLocalProductTotals ? localAggregates.products : analytics?.bestSellers || []).filter((row) => (productFilter === 'all' || row.productId === productFilter) && (categoryFilter === 'all' || row.category === categoryFilter)).sort((a, b) => b.revenue - a.revenue);
   const productRows = allProductRows.slice(0, 6);
   const topProduct = [...allProductRows].sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)[0];
   const maxProduct = Math.max(1, ...productRows.map((row) => row.revenue));
 
   const filteredCouponUsages = useMemo(() => (coupons?.usages || []).filter((usage) => {
-    const isDemo = isDemoCouponUsageRecord({ id: usage.id, order_id: usage.orderId, user_id: usage.userId, customer_email: usage.customerEmail }, { demoOrderIds, demoUserIds: new Set() });
-    if ((activeScope === 'demo') !== isDemo) return false;
     const time = Date.parse(usage.usedAt);
     return props.range === 'all' || !Number.isFinite(time) || (time >= orderWindow.from && time <= orderWindow.to);
-  }), [coupons?.usages, props.range, orderWindow, demoOrderIds, activeScope]);
+  }), [coupons?.usages, props.range, orderWindow]);
 
   const filteredReturns = useMemo(() => (returns?.returns || []).filter((ret) => {
-    const isDemo = demoOrderIds.has(ret.orderId) || isDemoOrderId(ret.orderId) || isDemoUserId(ret.userId) || isDemoUserEmail(ret.customerEmail);
-    if ((activeScope === 'demo') !== isDemo) return false;
     const time = Date.parse(ret.createdAt);
     return props.range === 'all' || (Number.isFinite(time) && time >= orderWindow.from && time <= orderWindow.to);
-  }), [returns?.returns, props.range, orderWindow, demoOrderIds, activeScope]);
+  }), [returns?.returns, props.range, orderWindow]);
 
   const filteredRefunds = useMemo(() => (refunds?.refunds || []).filter((ref) => {
-    const isDemo = isDemoRefundRecord({ id: ref.id, order_id: ref.orderId, user_id: ref.userId, payment_id: ref.paymentId, gateway_refund_id: ref.gatewayRefundId, idempotency_key: ref.idempotencyKey }, { demoOrderIds, demoUserIds: new Set() }) || isDemoUserEmail(ref.customerEmail);
-    if ((activeScope === 'demo') !== isDemo) return false;
     const time = Date.parse(ref.createdAt);
     return props.range === 'all' || (Number.isFinite(time) && time >= orderWindow.from && time <= orderWindow.to);
-  }), [refunds?.refunds, props.range, orderWindow, demoOrderIds, activeScope]);
+  }), [refunds?.refunds, props.range, orderWindow]);
 
   const customerReportRows = useMemo(() => {
     const settledRefundByOrder = new Map<string, number>();
@@ -346,19 +315,42 @@ export const AdminReports: React.FC<Props> = (props) => {
   }, [filteredOrders, filteredRefunds]);
 
   const paymentMethodRows = useMemo(() => {
-    const map = new Map<string, { method: string; orders: number; paidAmount: number; pendingAmount: number; totalAmount: number }>();
+    const map = new Map<string, { method: string; orders: number; paidAmount: number; pendingAmount: number; simulatedOrders: number; simulatedAmount: number; totalAmount: number }>();
     for (const order of filteredOrders) {
       if (order.status === 'cancelled') continue;
       const method = order.paymentMethod || 'Unknown';
-      const entry = map.get(method) || { method, orders: 0, paidAmount: 0, pendingAmount: 0, totalAmount: 0 };
+      const entry = map.get(method) || { method, orders: 0, paidAmount: 0, pendingAmount: 0, simulatedOrders: 0, simulatedAmount: 0, totalAmount: 0 };
       const amt = Number(order.total || 0);
       entry.orders += 1;
       entry.totalAmount += amt;
+      if (order.isSimulatedPayment) {
+        entry.simulatedOrders += 1;
+        entry.simulatedAmount += amt;
+      }
       if (['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus)) entry.paidAmount += amt;
       else entry.pendingAmount += amt;
       map.set(method, entry);
     }
     return Array.from(map.values()).sort((a, b) => b.totalAmount - a.totalAmount);
+  }, [filteredOrders]);
+
+  const paymentModeBreakdown = useMemo(() => {
+    let simulatedOrders = 0;
+    let simulatedAmount = 0;
+    let liveOrders = 0;
+    let liveAmount = 0;
+    for (const order of filteredOrders) {
+      if (order.status === 'cancelled') continue;
+      const amt = Number(order.total || 0);
+      if (order.isSimulatedPayment) {
+        simulatedOrders += 1;
+        simulatedAmount += amt;
+      } else {
+        liveOrders += 1;
+        liveAmount += amt;
+      }
+    }
+    return { simulatedOrders, simulatedAmount, liveOrders, liveAmount };
   }, [filteredOrders]);
 
   const exportCsv = async () => {
@@ -430,41 +422,35 @@ export const AdminReports: React.FC<Props> = (props) => {
         </div>
       </div>
     </header>
-    <div className="vyora-no-print grid gap-3 rounded-2xl border border-[#E8DDD5] bg-[#FFFEFB] p-4 shadow-[0_5px_22px_rgba(50,16,30,0.04)] sm:grid-cols-2 lg:grid-cols-6">
+    <div className="vyora-no-print grid gap-3 rounded-2xl border border-[#E8DDD5] bg-[#FFFEFB] p-4 shadow-[0_5px_22px_rgba(50,16,30,0.04)] sm:grid-cols-2 lg:grid-cols-5">
       <select className={control} value={props.range} onChange={(e) => props.onRangeChange(e.target.value as AnalyticsRange)}><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="thisMonth">This month</option><option value="previousMonth">Previous month</option><option value="thisYear">This year</option><option value="1y">Last year</option><option value="all">All time</option><option value="custom">Custom range</option></select>
       <select className={control} value={props.granularity} onChange={(e) => props.onGranularityChange(e.target.value as AnalyticsGranularity)}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
       {props.range === 'custom' && <><input aria-label="Report start date" className={control} type="date" value={props.startDate} onChange={(e) => props.onStartDateChange(e.target.value)} /><input aria-label="Report end date" className={control} type="date" value={props.endDate} onChange={(e) => props.onEndDateChange(e.target.value)} /></>}
       <select aria-label="Filter by category" className={control} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{props.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}</select>
       <select aria-label="Filter by product" className={control} value={productFilter} onChange={(e) => setProductFilter(e.target.value)}><option value="all">All products</option>{props.products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select>
       <select aria-label="Filter by order status" className={control} value={orderFilter} onChange={(e) => setOrderFilter(e.target.value)}><option value="all">All order statuses</option>{['placed','confirmed','processing','packed','shipped','out_for_delivery','delivered','cancelled'].map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select>
-      {hasDemoData && (
-        <select aria-label="Report financial data scope" className={control} value={activeScope} onChange={(e) => setDataScope(e.target.value as 'genuine' | 'demo')}>
-          <option value="genuine">Genuine Only (Default)</option>
-          <option value="demo">Demo / Test Metrics</option>
-        </select>
-      )}
     </div>
     <div className="vyora-no-print flex gap-2 overflow-x-auto pb-1">{kinds.map((item) => <button key={item} type="button" onClick={() => setKind(item)} className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${kind === item ? 'bg-[#5b112b] text-white' : 'border border-[#e7dbd0] bg-white text-[#77675f] hover:border-[#b8995c]'}`}>{item}</button>)}</div>
     {props.loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map((n) => <div key={n} className="h-28 animate-pulse rounded-2xl bg-[#eee5dc]" />)}</div> : !analytics ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800"><div><p className="font-semibold">Reports could not load</p><p className="mt-1 text-xs">{props.loadError || 'Unable to fetch store analytics. Please retry.'}</p></div>{props.onRetry && <button type="button" onClick={props.onRetry} className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E]"><RefreshCw className="h-3.5 w-3.5"/>Retry</button>}</div> : <>
     {auxError && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"><span>{auxError}</span><button type="button" onClick={() => void loadAux()} className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1 font-semibold hover:bg-amber-100"><RefreshCw className="h-3 w-3"/>Retry</button></div>}
       <div className="admin-kpi-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
-        ['Order Revenue', money(filteredKpis?.orderRevenue ?? scopedAnalytics?.kpis.orderRevenue ?? 0), 'Paid + pending non-cancelled orders'],
-        ['Collected Revenue', money(filteredKpis?.collectedRevenue ?? scopedAnalytics?.kpis.collectedRevenue ?? 0), `Net ${money(filteredKpis?.netCollectedRevenue ?? scopedAnalytics?.kpis.netCollectedRevenue ?? 0)} after refunds`],
-        ['Completed Refunds', money(filteredKpis?.completedRefunds ?? scopedAnalytics?.kpis.completedRefunds ?? 0), 'Settled gateway & manual payouts'],
-        ['Pending Payments', money(filteredKpis?.pendingPayments ?? scopedAnalytics?.kpis.pendingPayments ?? 0), 'Pending COD + pending payments'],
-        ['Cancelled Order Value', money(filteredKpis?.cancelledRevenue ?? scopedAnalytics?.kpis.cancelledRevenue ?? 0), 'Value of cancelled orders'],
-        ['Gross Merchandise Sales', money(filteredKpis?.grossRevenue ?? scopedAnalytics?.kpis.grossRevenue ?? 0), 'Subtotal + markdown discount · excludes delivery fees'],
-        ['Total Orders', (filteredKpis?.totalOrders ?? scopedAnalytics?.kpis.totalOrders ?? 0).toLocaleString('en-IN'), `${(filteredKpis?.cancelledOrders ?? scopedAnalytics?.kpis.cancelledOrders ?? 0)} cancelled · ${cancellationRate.toFixed(1)}%`],
-        ['Average Order Value', money(filteredKpis?.avgOrderValue ?? scopedAnalytics?.kpis.avgOrderValue ?? 0), `${(filteredKpis?.totalOrders ?? scopedAnalytics?.kpis.totalOrders ?? 0) - (filteredKpis?.cancelledOrders ?? scopedAnalytics?.kpis.cancelledOrders ?? 0)} non-cancelled orders`]
+        ['Order Revenue', money(filteredKpis?.orderRevenue ?? analytics?.kpis.orderRevenue ?? 0), 'Paid + pending non-cancelled orders'],
+        ['Collected Revenue', money(filteredKpis?.collectedRevenue ?? analytics?.kpis.collectedRevenue ?? 0), `Net ${money(filteredKpis?.netCollectedRevenue ?? analytics?.kpis.netCollectedRevenue ?? 0)} after refunds`],
+        ['Completed Refunds', money(filteredKpis?.completedRefunds ?? analytics?.kpis.completedRefunds ?? 0), 'Settled gateway & manual payouts'],
+        ['Pending Payments', money(filteredKpis?.pendingPayments ?? analytics?.kpis.pendingPayments ?? 0), 'Pending COD + pending payments'],
+        ['Cancelled Order Value', money(filteredKpis?.cancelledRevenue ?? analytics?.kpis.cancelledRevenue ?? 0), 'Value of cancelled orders'],
+        ['Gross Merchandise Sales', money(filteredKpis?.grossRevenue ?? analytics?.kpis.grossRevenue ?? 0), 'Subtotal + markdown discount · excludes delivery fees'],
+        ['Total Orders', (filteredKpis?.totalOrders ?? analytics?.kpis.totalOrders ?? 0).toLocaleString('en-IN'), `${(filteredKpis?.cancelledOrders ?? analytics?.kpis.cancelledOrders ?? 0)} cancelled · ${cancellationRate.toFixed(1)}%`],
+        ['Average Order Value', money(filteredKpis?.avgOrderValue ?? analytics?.kpis.avgOrderValue ?? 0), `${(filteredKpis?.totalOrders ?? analytics?.kpis.totalOrders ?? 0) - (filteredKpis?.cancelledOrders ?? analytics?.kpis.cancelledOrders ?? 0)} non-cancelled orders`]
       ].map(([label, value, note]) => <article key={label} className="rounded-2xl border border-[#E8DDD5] bg-white p-5 shadow-[0_5px_22px_rgba(50,16,30,0.045)]"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#897970]">{label}</p><p className="mt-2 font-serif text-2xl text-[#32101E]">{value}</p><p className="mt-1 text-[11px] text-[#88786e]">{note}</p></article>)}</div>
       <div className="grid gap-4 xl:grid-cols-6">
         <article className="min-w-0 rounded-2xl border border-[#E8DDD5] bg-white p-5 shadow-[0_5px_22px_rgba(50,16,30,0.045)] xl:col-span-3">
           <div className="flex items-start justify-between gap-3"><div><h3 className="font-serif text-xl text-[#32101E]">Revenue trend</h3><p className="mt-1 text-xs text-[#88786e]">{props.granularity} · Order and collected revenue · INR</p></div><BarChart3 className="h-5 w-5 text-[#C5A46D]"/></div>
-          {chartPoints.length ? <><div className="mt-4 flex items-center justify-between text-[10px] text-[#897970]"><span>{money(chartRevenueMax)}</span><span>₹0</span></div><div className="mt-4 w-full overflow-x-auto"><svg style={{minWidth: Math.max(500, chartPoints.length * 16) + 'px'}} className="h-48 w-full" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Revenue trend by ${props.granularity}; Indian rupees`}><title>Revenue trend</title><desc>Recognized revenue by selected time period. Hover or focus each point for the exact value.</desc><line x1="7" y1="88" x2="93" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><line x1="7" y1="16" x2="7" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><polygon points={areaPoints} fill="#5b112b" fillOpacity=".08"/><polyline points={linePoints} fill="none" stroke="#5b112b" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/><polyline points={collectedLinePoints} fill="none" stroke="#758C78" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>{chartPoints.filter((point) => point.orderRevenue > 0 || point.collectedRevenue > 0).map((point) => <circle key={point.key} tabIndex={0} cx={point.x} cy={point.y} r="1.8" fill="#c5a46d" stroke="white" strokeWidth=".7" vectorEffect="non-scaling-stroke"><title>{point.label} | Order Revenue: {money(point.orderRevenue)} | Collected: {money(point.collectedRevenue)} | Pending: {money(point.pendingPayments)} | Cancelled: {money(point.cancelledRevenue)} | {point.orders} orders</title></circle>)}</svg></div><div className="mt-1 flex justify-between gap-2 text-[10px] text-[#897970]"><span>{chartPoints[0]?.label}</span>{chartPoints.length > 2 && <span>{chartPoints[Math.floor(chartPoints.length / 2)]?.label}</span>}{chartPoints.length > 1 && <span>{chartPoints.at(-1)?.label}</span>}</div><div className="mt-3 flex items-center justify-between border-t border-[#f0e9e2] pt-3 text-xs"><div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-[#75665e]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5b112b]"/>Order Revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]"/>Collected Revenue</span></div><span className="text-[#88786e]">Order Revenue for filtered selection</span><b className="text-[#32101E]">{money(filteredKpis?.totalRevenue ?? scopedAnalytics?.kpis.totalRevenue ?? 0)}</b></div></> : <p className="py-14 text-center text-sm text-[#88786e]">No revenue recorded in this period.</p>}
+          {chartPoints.length ? <><div className="mt-4 flex items-center justify-between text-[10px] text-[#897970]"><span>{money(chartRevenueMax)}</span><span>₹0</span></div><div className="mt-4 w-full overflow-x-auto"><svg style={{minWidth: Math.max(500, chartPoints.length * 16) + 'px'}} className="h-48 w-full" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Revenue trend by ${props.granularity}; Indian rupees`}><title>Revenue trend</title><desc>Recognized revenue by selected time period. Hover or focus each point for the exact value.</desc><line x1="7" y1="88" x2="93" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><line x1="7" y1="16" x2="7" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><polygon points={areaPoints} fill="#5b112b" fillOpacity=".08"/><polyline points={linePoints} fill="none" stroke="#5b112b" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/><polyline points={collectedLinePoints} fill="none" stroke="#758C78" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>{chartPoints.filter((point) => point.orderRevenue > 0 || point.collectedRevenue > 0).map((point) => <circle key={point.key} tabIndex={0} cx={point.x} cy={point.y} r="1.8" fill="#c5a46d" stroke="white" strokeWidth=".7" vectorEffect="non-scaling-stroke"><title>{point.label} | Order Revenue: {money(point.orderRevenue)} | Collected: {money(point.collectedRevenue)} | Pending: {money(point.pendingPayments)} | Cancelled: {money(point.cancelledRevenue)} | {point.orders} orders</title></circle>)}</svg></div><div className="mt-1 flex justify-between gap-2 text-[10px] text-[#897970]"><span>{chartPoints[0]?.label}</span>{chartPoints.length > 2 && <span>{chartPoints[Math.floor(chartPoints.length / 2)]?.label}</span>}{chartPoints.length > 1 && <span>{chartPoints.at(-1)?.label}</span>}</div><div className="mt-3 flex items-center justify-between border-t border-[#f0e9e2] pt-3 text-xs"><div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-[#75665e]"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5b112b]"/>Order Revenue</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#758C78]"/>Collected Revenue</span></div><span className="text-[#88786e]">Order Revenue for filtered selection</span><b className="text-[#32101E]">{money(filteredKpis?.totalRevenue ?? analytics?.kpis.totalRevenue ?? 0)}</b></div></> : <p className="py-14 text-center text-sm text-[#88786e]">No revenue recorded in this period.</p>}
         </article>
         <article className="min-w-0 rounded-2xl border border-[#E8DDD5] bg-white p-5 shadow-[0_5px_22px_rgba(50,16,30,0.045)] xl:col-span-3">
           <h3 className="font-serif text-xl text-[#32101E]">Orders trend</h3><p className="mt-1 text-xs text-[#88786e]">Order volume by {props.granularity} · includes cancellations</p>
-          {chartSeries.length ? <><div className="mt-4 flex items-center justify-between text-[10px] text-[#897970]"><span>{maxOrders} orders</span><span>0</span></div><div className="mt-1 w-full overflow-x-auto"><svg style={{minWidth: Math.max(500, chartSeries.length * 16) + 'px'}} className="h-48 w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Orders by ${props.granularity}`}><title>Orders over time</title><line x1="7" y1="88" x2="93" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><line x1="7" y1="16" x2="7" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><polyline points={orderLinePoints.length > 1 ? `7,88 ${orderLine} ${orderLinePoints.at(-1)?.x},88` : ''} fill="#C5A46D" fillOpacity=".12"/><polyline points={orderLine} fill="none" stroke="#742D49" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>{orderLinePoints.filter((point) => point.orders > 0).map((point) => <circle key={point.key} tabIndex={0} cx={point.x} cy={point.y} r="1.8" fill="#C5A46D" stroke="white" strokeWidth=".7" vectorEffect="non-scaling-stroke"><title>{point.label}: {point.orders} orders · {point.cancelled} cancelled</title></circle>)}</svg></div><div className="mt-1 flex justify-between gap-2 text-[10px] text-[#897970]"><span>{orderLinePoints[0]?.label}</span>{orderLinePoints.length > 2 && <span>{orderLinePoints[Math.floor(orderLinePoints.length / 2)]?.label}</span>}{orderLinePoints.length > 1 && <span>{orderLinePoints.at(-1)?.label}</span>}</div><div className="mt-3 flex items-center justify-between text-xs"><span className="text-[#88786e]">Orders in selected range</span><b className="text-[#32101E]">{(filteredKpis?.totalOrders ?? scopedAnalytics?.kpis.totalOrders ?? 0).toLocaleString('en-IN')}</b></div></> : <p className="py-14 text-center text-sm text-[#88786e]">No orders recorded in this period.</p>}
+          {chartSeries.length ? <><div className="mt-4 flex items-center justify-between text-[10px] text-[#897970]"><span>{maxOrders} orders</span><span>0</span></div><div className="mt-1 w-full overflow-x-auto"><svg style={{minWidth: Math.max(500, chartSeries.length * 16) + 'px'}} className="h-48 w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Orders by ${props.granularity}`}><title>Orders over time</title><line x1="7" y1="88" x2="93" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><line x1="7" y1="16" x2="7" y2="88" stroke="#e9ded5" strokeWidth=".8" vectorEffect="non-scaling-stroke"/><polyline points={orderLinePoints.length > 1 ? `7,88 ${orderLine} ${orderLinePoints.at(-1)?.x},88` : ''} fill="#C5A46D" fillOpacity=".12"/><polyline points={orderLine} fill="none" stroke="#742D49" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>{orderLinePoints.filter((point) => point.orders > 0).map((point) => <circle key={point.key} tabIndex={0} cx={point.x} cy={point.y} r="1.8" fill="#C5A46D" stroke="white" strokeWidth=".7" vectorEffect="non-scaling-stroke"><title>{point.label}: {point.orders} orders · {point.cancelled} cancelled</title></circle>)}</svg></div><div className="mt-1 flex justify-between gap-2 text-[10px] text-[#897970]"><span>{orderLinePoints[0]?.label}</span>{orderLinePoints.length > 2 && <span>{orderLinePoints[Math.floor(orderLinePoints.length / 2)]?.label}</span>}{orderLinePoints.length > 1 && <span>{orderLinePoints.at(-1)?.label}</span>}</div><div className="mt-3 flex items-center justify-between text-xs"><span className="text-[#88786e]">Orders in selected range</span><b className="text-[#32101E]">{(filteredKpis?.totalOrders ?? analytics?.kpis.totalOrders ?? 0).toLocaleString('en-IN')}</b></div></> : <p className="py-14 text-center text-sm text-[#88786e]">No orders recorded in this period.</p>}
         </article>
         <article className="min-w-0 rounded-2xl border border-[#E8DDD5] bg-white p-5 shadow-[0_5px_22px_rgba(50,16,30,0.045)] xl:col-span-2">
           <h3 className="font-serif text-xl text-[#32101E]">Order status</h3><p className="mt-1 text-xs text-[#88786e]">Current status mix from matching orders</p>
@@ -478,28 +464,53 @@ export const AdminReports: React.FC<Props> = (props) => {
           <h3 className="font-serif text-xl text-[#32101E]">Product performance</h3><p className="mt-1 text-xs text-[#88786e]">Products ranked by item revenue · INR</p>
           {productRows.length ? <div className="mt-5 space-y-4">{productRows.map((row,index)=><button key={row.productId} type="button" onClick={()=>props.onOpenProduct(row.productId)} className="block w-full text-left"><div className="mb-1.5 flex items-center justify-between gap-3 text-xs"><span className="flex min-w-0 items-center gap-2 text-[#624e46]"><b className="text-[10px] text-[#9b7541]">{String(index+1).padStart(2,'0')}</b><span className="truncate">{row.name}<small className="ml-2 text-[#9b887c]">{row.unitsSold} units · {row.currentStock} stock</small></span></span><b className="shrink-0 text-[#32101E]">{money(row.revenue)}</b></div><div className="ml-6 h-1.5 rounded-full bg-[#f3ece5]"><div className="h-full rounded-full bg-gradient-to-r from-[#C5A46D] to-[#dfc78e]" style={{width:`${Math.max(row.revenue?2:0,row.revenue/maxProduct*100)}%`}}/></div></button>)}</div> : <p className="py-12 text-center text-sm text-[#88786e]">No product sales for this filter.</p>}
         </article>
-        <article className="min-w-0 rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-5 xl:col-span-6"><h3 className="font-serif text-xl text-[#3b191e]">Measured observations</h3><p className="mt-1 text-xs text-[#88786e]">Facts from the selected period ({activeScope === 'demo' ? 'Demo / Test metrics' : 'Genuine customer metrics'})</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{[
+        <article className="min-w-0 rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-5 xl:col-span-6"><h3 className="font-serif text-xl text-[#3b191e]">Measured observations</h3><p className="mt-1 text-xs text-[#88786e]">Facts from recorded store metrics in the selected period</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{[
           topCategory ? `Highest item sales category: ${topCategory.label} (${money(topCategory.revenue)}, ${displayedCategoryRevenue ? (topCategory.revenue/displayedCategoryRevenue*100).toFixed(1) : '0.0'}% of displayed category sales).` : 'No category sales recorded in this period.',
           topProduct ? `Best seller: ${topProduct.name} (${topProduct.unitsSold} units; ${money(topProduct.revenue)}).` : 'No product sales recorded in this period.',
-          `Revenue ${localChartFilters || !scopedAnalytics || scopedAnalytics.comparison.revenueChangePercent === null ? 'has no comparable filtered baseline.' : `${scopedAnalytics.comparison.revenueChangePercent >= 0 ? 'increased' : 'decreased'} ${Math.abs(scopedAnalytics.comparison.revenueChangePercent)}% versus the previous period.`}`,
+          `Revenue ${localChartFilters || !analytics || analytics.comparison.revenueChangePercent === null ? 'has no comparable filtered baseline.' : `${analytics.comparison.revenueChangePercent >= 0 ? 'increased' : 'decreased'} ${Math.abs(analytics.comparison.revenueChangePercent)}% versus the previous period.`}`,
           `Inventory attention: ${lowStock.length} low-stock and ${outOfStock.length} out-of-stock products.`
         ].map((line)=><p key={line} className="rounded-xl border border-[#eee5dd] bg-white p-3 text-xs leading-5 text-[#624e46]">{line}</p>)}</div><p className="mt-4 text-[10px] leading-4 text-[#9b887c]">Observations are calculated from the selected period and stored records.</p></article>
       </div>      {auxError && <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Operational report data: {auxError}</p>}
       <div className="grid gap-5 xl:grid-cols-2">
         <article className="overflow-hidden rounded-2xl border border-[#eadfd5] bg-white"><div className="border-b border-[#eee5dd] px-5 py-4"><h3 className="font-serif text-xl text-[#3b191e]">{kind} detail</h3><p className="mt-1 text-xs text-[#88786e]">Filtered order records: {filteredOrders.length.toLocaleString()} · contact details omitted from exports</p></div>
-          {kind === 'Payments' && paymentMethodRows.length > 0 && (
-            <div className="grid gap-2.5 border-b border-[#eee5dd] bg-[#fcf9f6] p-4 sm:grid-cols-2">
-              {paymentMethodRows.map((pm) => (
-                <div key={pm.method} className="rounded-xl border border-[#eadfd5] bg-white px-3.5 py-2.5 text-xs">
-                  <div className="flex items-center justify-between font-semibold text-[#32101E]">
-                    <span>{pm.method}</span>
-                    <span className="font-mono">{money(pm.totalAmount)}</span>
+          {kind === 'Payments' && (paymentMethodRows.length > 0 || paymentModeBreakdown.simulatedOrders > 0 || paymentModeBreakdown.liveOrders > 0) && (
+            <div className="space-y-3 border-b border-[#eee5dd] bg-[#fcf9f6] p-4">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center justify-between font-semibold text-amber-950">
+                    <span>Simulated / Test Mode Transactions</span>
+                    <span className="font-mono">{money(paymentModeBreakdown.simulatedAmount)}</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#7c6a61]">
-                    {pm.orders} order{pm.orders === 1 ? '' : 's'} · Paid {money(pm.paidAmount)} · Pending {money(pm.pendingAmount)}
+                  <p className="mt-1 text-[11px] text-amber-800">
+                    {paymentModeBreakdown.simulatedOrders} order{paymentModeBreakdown.simulatedOrders === 1 ? '' : 's'} · Gateway TEST / simulated flow (not live bank settlement)
                   </p>
                 </div>
-              ))}
+                <div className="rounded-xl border border-[#eadfd5] bg-white px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center justify-between font-semibold text-[#32101E]">
+                    <span>Standard &amp; COD Orders</span>
+                    <span className="font-mono">{money(paymentModeBreakdown.liveAmount)}</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#7c6a61]">
+                    {paymentModeBreakdown.liveOrders} active order{paymentModeBreakdown.liveOrders === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+              {paymentMethodRows.length > 0 && (
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {paymentMethodRows.map((pm) => (
+                    <div key={pm.method} className="rounded-xl border border-[#eadfd5] bg-white px-3.5 py-2.5 text-xs">
+                      <div className="flex items-center justify-between font-semibold text-[#32101E]">
+                        <span>{pm.method}</span>
+                        <span className="font-mono">{money(pm.totalAmount)}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#7c6a61]">
+                        {pm.orders} order{pm.orders === 1 ? '' : 's'} · Paid {money(pm.paidAmount)} · Pending {money(pm.pendingAmount)}
+                        {pm.simulatedOrders > 0 ? ` · ${pm.simulatedOrders} test` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {kind === 'Products' || kind === 'Sales' || kind === 'Revenue' || kind === 'Categories' ? (
@@ -544,10 +555,10 @@ export const AdminReports: React.FC<Props> = (props) => {
           ) : kind === 'Customers' ? (
             <div className="max-h-96 space-y-1 overflow-y-auto">{customerReportRows.slice(0,25).map((customer) => <div key={customer.reference} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="min-w-0 truncate">{customer.displayName}<small className="ml-2 text-[#9b887c]">{customer.ordersCount} orders · AOV {money(customer.avgOrderValue)}</small></span><b>{money(customer.netSpend)}</b></div>)}{!customerReportRows.length && <p className="p-6 text-sm text-[#88786e]">No customer purchases recorded in this period.</p>}</div>
           ) : (
-            <div className="max-h-96 space-y-1 overflow-y-auto">{filteredOrders.slice(0,30).map((order) => <div key={order.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="truncate">#{order.id} · {order.status}<small className="ml-2 text-[#9b887c]">{order.paymentMethod} · {order.paymentStatus}</small></span><b>{money(order.total)}</b></div>)}{!filteredOrders.length && <p className="p-6 text-sm text-[#88786e]">No matching records for this selection.</p>}</div>
+            <div className="max-h-96 space-y-1 overflow-y-auto">{filteredOrders.slice(0,30).map((order) => <div key={order.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="truncate">#{order.id} · {order.status}<small className="ml-2 text-[#9b887c]">{order.paymentMethod} · {order.paymentStatus}{order.isSimulatedPayment ? ' · Simulated Test Mode' : ''}</small></span><b>{money(order.total)}</b></div>)}{!filteredOrders.length && <p className="p-6 text-sm text-[#88786e]">No matching records for this selection.</p>}</div>
           )}
         </article>
-        <article className="rounded-2xl border border-[#eadfd5] bg-white p-5"><div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#9b7541]"/><h3 className="font-serif text-xl text-[#3b191e]">Report coverage</h3></div><div className="mt-4 grid grid-cols-2 gap-3 text-xs">{[['Inventory SKUs', inventory?.summary.totalSkus ?? '—'],['Coupon redemptions', filteredCouponUsages.length],['Return requests', filteredReturns.length],['Refund records', filteredRefunds.length],['Customers', props.range === 'all' ? `${(scopedAnalytics?.kpis ?? analytics.kpis).totalCustomers} registered` : (scopedAnalytics?.comparison ?? analytics.comparison).previousCustomers > 0 ? `${(scopedAnalytics?.comparison ?? analytics.comparison).customersChangePercent ?? '—'}% vs prior` : 'No prior baseline'],['Orders in filters', filteredOrders.length]].map(([label,value])=><div key={label} className="rounded-xl bg-[#faf6f1] p-4"><p className="text-[#8d796e]">{label}</p><p className="mt-1 font-semibold text-[#4d252d]">{value}</p></div>)}</div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Users className="h-4 w-4 shrink-0 text-[#9b7541]"/>Customer breakdown uses order names only. No emails, phone numbers, addresses, or customer IDs are included in report exports.</div><div className="mt-3 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Package className="h-4 w-4 shrink-0 text-[#9b7541]"/>Inventory exports show current stock; movement history remains available in Inventory management.</div></article>
+        <article className="rounded-2xl border border-[#eadfd5] bg-white p-5"><div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#9b7541]"/><h3 className="font-serif text-xl text-[#3b191e]">Report coverage</h3></div><div className="mt-4 grid grid-cols-2 gap-3 text-xs">{[['Inventory SKUs', inventory?.summary.totalSkus ?? '—'],['Coupon redemptions', filteredCouponUsages.length],['Return requests', filteredReturns.length],['Refund records', filteredRefunds.length],['Customers', props.range === 'all' ? `${analytics.kpis.totalCustomers} registered` : analytics.comparison.previousCustomers > 0 ? `${analytics.comparison.customersChangePercent ?? '—'}% vs prior` : 'No prior baseline'],['Orders in filters', filteredOrders.length]].map(([label,value])=><div key={label} className="rounded-xl bg-[#faf6f1] p-4"><p className="text-[#8d796e]">{label}</p><p className="mt-1 font-semibold text-[#4d252d]">{value}</p></div>)}</div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Users className="h-4 w-4 shrink-0 text-[#9b7541]"/>Customer breakdown uses order names only. No emails, phone numbers, addresses, or customer IDs are included in report exports.</div><div className="mt-3 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Package className="h-4 w-4 shrink-0 text-[#9b7541]"/>Inventory exports show current stock; movement history remains available in Inventory management.</div></article>
       </div>
     </>}
   </section>;

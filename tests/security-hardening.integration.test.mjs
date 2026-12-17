@@ -890,9 +890,11 @@ test('Forgot password delivers single-use expiring verification code via email a
       body: JSON.stringify({ identity: 'reset-smtp@example.in' })
     });
     assert.equal(forgotRes.status, 200);
-    assert.equal(capturedEmails.length, 1);
-    assert.equal(capturedEmails[0].to, 'reset-smtp@example.in');
-    const codeMatch = String(capturedEmails[0].text || '').match(/\b(\d{6})\b/);
+    const resetEmail = capturedEmails.find(
+      (entry) => entry.to === 'reset-smtp@example.in' && String(entry.subject || '').includes('Password Reset')
+    );
+    assert.ok(resetEmail, 'Expected Password Reset verification email to be delivered');
+    const codeMatch = String(resetEmail.text || '').match(/\b(\d{6})\b/);
     assert.ok(codeMatch, 'Expected 6-digit verification code in delivered reset email');
     const code = codeMatch[1];
 
@@ -1086,7 +1088,10 @@ test('Stale vyora_session cookies do not block credential-authentication routes 
       body: JSON.stringify({ identity: 'stale-customer@vyora.invalid' })
     });
     assert.equal(forgotRes.status, 200);
-    const codeMatch = String(capturedEmails[0]?.text || '').match(/\b(\d{6})\b/);
+    const resetEmail = capturedEmails.find(
+      (entry) => entry.to === 'stale-customer@vyora.invalid' && String(entry.subject || '').includes('Password Reset')
+    );
+    const codeMatch = String(resetEmail?.text || '').match(/\b(\d{6})\b/);
     assert.ok(codeMatch);
 
     const resetRes = await fetch(`${server.baseUrl}/auth/reset-password`, {

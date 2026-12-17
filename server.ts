@@ -27,6 +27,13 @@ import {
   isDemoUserRecord,
   roundCurrency
 } from './src/lib/financial-classification';
+import {
+  enrichOrderItemImages,
+  enrichProductImages,
+  resolveCanonicalCategoryLabel,
+  resolveCategoryBannerFallback,
+  resolveOrderItemImage
+} from './src/lib/product-hydration';
 import { INITIAL_PRODUCTS } from './src/data/products';
 import { findLocationByCityOrState } from './src/data/locations';
 import {
@@ -1460,6 +1467,7 @@ const assertStaffPermission = (req: AuthenticatedRequest, permission: CmsPermiss
 };
 
 type NotificationEvent =
+  | 'account_welcome'
   | 'order_confirmed'
   | 'order_status_updated'
   | 'shipment_updated'
@@ -1482,6 +1490,7 @@ type NotificationEvent =
 class NotificationDeliveryUnconfirmed extends Error {}
 type NotificationSettings = { emailEnabled: boolean; whatsappEnabled: boolean; events: Record<NotificationEvent, boolean> };
 const notificationEventDefaults: Record<NotificationEvent, boolean> = {
+  account_welcome: true,
   order_confirmed: true, order_status_updated: true, shipment_updated: true, inquiry_received: true,
   admin_new_order: true, admin_new_inquiry: true,
   return_requested: true, return_approved: true, return_rejected: true, return_received: true,
@@ -1504,7 +1513,7 @@ const readNotificationSettings = async (): Promise<NotificationSettings> => {
     };
   } catch { return defaultNotificationSettings; }
 };
-const notificationTemplateEnvironment: Record<NotificationEvent, string> = {
+const notificationTemplateEnvironment: Partial<Record<NotificationEvent, string>> = {
   order_confirmed: 'WHATSAPP_TEMPLATE_ORDER_CONFIRMED',
   order_status_updated: 'WHATSAPP_TEMPLATE_ORDER_STATUS_UPDATED',
   shipment_updated: 'WHATSAPP_TEMPLATE_SHIPMENT_UPDATED',
@@ -1529,6 +1538,7 @@ if (emailCaptureUrl && (!testDatabaseMode || !isLoopbackHttp(emailCaptureUrl))) 
 if (whatsappMockUrl && (!testDatabaseMode || !isLoopbackHttp(whatsappMockUrl))) throw new Error('VYORA_TEST_WHATSAPP_API_URL is allowed only in isolated test mode and must target loopback HTTP.');
 
 const notificationEventCopy: Record<NotificationEvent, { title: string; summary: string }> = {
+  account_welcome: { title: 'Welcome to VYORA', summary: 'Welcome to VYORA. Your private patron account has been created and your heritage circle benefits are ready.' },
   order_confirmed: { title: 'Order confirmed', summary: 'Thank you for your VYORA order.' },
   order_status_updated: { title: 'Order status updated', summary: 'There is an update on your VYORA order.' },
   shipment_updated: { title: 'Shipment update', summary: 'Your VYORA shipment details have been updated.' },
@@ -1563,14 +1573,25 @@ const notificationDetails = (
     estimatedDeliveryDate?: string;
     inquirySubject?: string;
     inquiryName?: string;
+    customerName?: string;
+    customerEmail?: string;
   }
 ) => {
   const copy = notificationEventCopy[eventType];
+  if (eventType === 'account_welcome') {
+    return `${copy.summary}\nPatron: ${context?.customerName || 'VYORA Patron'}\nAccount ID: ${context?.entityId || '—'}\nMembership tier: Silver\nEmail: ${context?.customerEmail || '—'}`;
+  }
   if (eventType === 'order_confirmed' || eventType === 'order_status_updated' || eventType === 'admin_new_order') {
-    return `${copy.summary}\nOrder ID: ${orderId || context?.entityId || '—'}\nOrder total: ${amount === null ? '—' : `₹${Number(amount).toFixed(2)}`}\nCurrent status: ${status}${context?.trackingNumber ? `\nTracking AWB: ${context.trackingNumber}` : ''}${context?.courierName ? `\nCourier: ${context.courierName}` : ''}`;
+    const summaryLine = eventType === 'order_status_updated' && status === 'delivered'
+      ? 'Your VYORA order has been delivered. We hope your curated pieces bring enduring craft to your wardrobe and home.'
+      : copy.summary;
+    return `${summaryLine}\nOrder ID: ${orderId || context?.entityId || '—'}\nOrder total: ${amount === null ? '—' : `₹${Number(amount).toFixed(2)}`}\nCurrent status: ${status}${context?.trackingNumber ? `\nTracking AWB: ${context.trackingNumber}` : ''}${context?.courierName ? `\nCourier: ${context.courierName}` : ''}`;
   }
   if (eventType === 'shipment_updated') {
-    return `${copy.summary}\nOrder ID: ${orderId || context?.entityId || '—'}\nCourier: ${context?.courierName || 'VYORA Courier Partner'}\nTracking AWB: ${context?.trackingNumber || 'Pending'}\nEstimated delivery: ${context?.estimatedDeliveryDate || 'To be confirmed'}\nShipment status: ${status}`;
+    const summaryLine = status === 'delivered'
+      ? 'Your VYORA shipment has been delivered to your destination.'
+      : copy.summary;
+    return `${summaryLine}\nOrder ID: ${orderId || context?.entityId || '—'}\nCourier: ${context?.courierName || 'VYORA Courier Partner'}\nTracking AWB: ${context?.trackingNumber || 'Pending'}\nEstimated delivery: ${context?.estimatedDeliveryDate || 'To be confirmed'}\nShipment status: ${status}`;
   }
   if (eventType === 'inquiry_received' || eventType === 'admin_new_inquiry') {
     return `${copy.summary}\nInquiry ID: ${context?.entityId || '—'}\nSubject: ${context?.inquirySubject || 'Customer inquiry'}\nPatron: ${context?.inquiryName || 'VYORA Patron'}\nCurrent status: ${status}`;
@@ -1582,34 +1603,73 @@ const redactNotificationError = (error: unknown) => {
   return message.replace(/(authorization|password|token|secret|api[-_ ]?key)\s*[:=]?\s*\S+/gi, '$1 [redacted]').slice(0, 400);
 };
 
+const smtpSecureSetting = () => {
+  const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
+  return ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || smtpPort === 465;
+};
+
 const isSmtpConfigured = () => {
   if (testDatabaseMode) return Boolean(emailCaptureUrl);
-  const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
-  const smtpSecure = ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || smtpPort === 465;
   return Boolean(
     environmentValue('SMTP_HOST') &&
-    smtpSecure &&
+    smtpSecureSetting() &&
     environmentValue('SMTP_USER') &&
     environmentValue('SMTP_PASSWORD') &&
     environmentValue('SMTP_FROM')
   );
 };
 
-const deliverSmtpEmail = async (recipient: string, subject: string, body: string, messageId: string) => {
-  if (testDatabaseMode && !emailCaptureUrl) throw new Error('Test mode permits local email capture only.');
-  if (emailCaptureUrl) {
-    const response = await fetch(emailCaptureUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: recipient, subject, text: body }) });
-    if (!response.ok) throw new Error(`Local email capture returned HTTP ${response.status}`);
-    return { messageId: `capture-${randomUUID()}` };
+const escapeEmailHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const formatVyoraHtmlEmail = (params: { subject: string; heading?: string; eyebrow?: string; body: string }) => {
+  const safeEyebrow = escapeEmailHtml(params.eyebrow || 'VYORA · CURATED INDIAN LUXURY');
+  const safeHeading = escapeEmailHtml((params.heading || params.subject).replace(/^VYORA\s*·\s*/i, ''));
+  const rawLines = params.body.split(/\r?\n/);
+  const detailRows: Array<{ label: string; value: string }> = [];
+  const narrativeParagraphs: string[] = [];
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const colonIndex = trimmed.indexOf(':');
+    const maybeLabel = colonIndex > 0 ? trimmed.slice(0, colonIndex).trim() : '';
+    const maybeValue = colonIndex > 0 ? trimmed.slice(colonIndex + 1).trim() : '';
+    if (colonIndex > 0 && maybeLabel.length <= 32 && /^[A-Za-z0-9 &/-]+$/.test(maybeLabel) && maybeValue) {
+      detailRows.push({ label: maybeLabel, value: maybeValue });
+    } else {
+      narrativeParagraphs.push(trimmed);
+    }
   }
+  const paragraphsHtml = narrativeParagraphs
+    .map((line) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.65;color:#3D2B24;">${escapeEmailHtml(line)}</p>`)
+    .join('');
+  const detailsTableHtml = detailRows.length > 0
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;border:1px solid #E8DDD5;border-radius:12px;background:#FAF7F4;border-collapse:separate;">${detailRows
+        .map(
+          (row, index) =>
+            `<tr><td style="padding:10px 14px;${index < detailRows.length - 1 ? 'border-bottom:1px solid #EDE3DA;' : ''}font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#806F65;width:38%;">${escapeEmailHtml(row.label)}</td><td style="padding:10px 14px;${index < detailRows.length - 1 ? 'border-bottom:1px solid #EDE3DA;' : ''}font-size:14px;font-weight:600;color:#32101E;">${escapeEmailHtml(row.value)}</td></tr>`
+        )
+        .join('')}</table>`
+    : '';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeEmailHtml(params.subject)}</title></head><body style="margin:0;padding:0;background-color:#FAF7F4;font-family:Georgia,'Times New Roman',serif;color:#32101E;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FAF7F4;padding:28px 16px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E6D8CC;border-radius:16px;overflow:hidden;"><tr><td style="background:linear-gradient(135deg,#32101E 0%,#5B112B 100%);padding:26px 28px;border-bottom:2px solid #C5A46D;"><div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.24em;text-transform:uppercase;color:#E7CE9D;">${safeEyebrow}</div><h1 style="margin:10px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;line-height:1.3;color:#FAF7F4;">${safeHeading}</h1></td></tr><tr><td style="padding:26px 28px;font-family:Arial,Helvetica,sans-serif;">${paragraphsHtml}${detailsTableHtml}</td></tr><tr><td style="background-color:#FAF7F4;padding:18px 28px;border-top:1px solid #EDE3DA;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#806F65;"><strong style="color:#5B112B;letter-spacing:0.1em;">VYORA</strong> · Heritage Couture, Polki Jewellery, Brass &amp; Ayurveda Atelier</td></tr></table></td></tr></table></body></html>`;
+};
+
+const runSmtpSession = async (
+  onAuthenticated: (command: (value: string, expected: number[]) => Promise<string>, socket: tls.TLSSocket, waitReply: () => Promise<string>) => Promise<void>
+) => {
   const host = environmentValue('SMTP_HOST');
   const port = Number(environmentValue('SMTP_PORT')) || 465;
-  const secure = ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || port === 465;
+  const secure = smtpSecureSetting();
   const username = environmentValue('SMTP_USER');
   const password = environmentValue('SMTP_PASSWORD');
   const from = environmentValue('SMTP_FROM');
   if (!host || !secure || !username || !password || !from) throw new Error('SMTP is not fully configured for implicit TLS.');
-  if (/[\r\n<>]/.test(recipient) || /[\r\n<>]/.test(from)) throw new Error('Email address contains invalid characters.');
+  if (/[\r\n<>]/.test(from)) throw new Error('Sender email address contains invalid characters.');
   const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
   let smtpBuffer = '';
   const replies: Array<(value: string) => void> = [];
@@ -1655,18 +1715,95 @@ const deliverSmtpEmail = async (recipient: string, subject: string, body: string
     await command('AUTH LOGIN', [334]);
     await command(Buffer.from(username).toString('base64'), [334]);
     await command(Buffer.from(password).toString('base64'), [235]);
+    await onAuthenticated(command, socket, waitReply);
+  } finally { socket.destroy(); }
+};
+
+const deliverSmtpEmail = async (
+  recipient: string,
+  subject: string,
+  body: string,
+  messageId: string,
+  options?: { heading?: string; eyebrow?: string }
+) => {
+  if (testDatabaseMode && !emailCaptureUrl) throw new Error('Test mode permits local email capture only.');
+  const htmlBody = formatVyoraHtmlEmail({ subject, heading: options?.heading, eyebrow: options?.eyebrow, body });
+  if (emailCaptureUrl) {
+    const response = await fetch(emailCaptureUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ to: recipient, subject, text: body, html: htmlBody, messageId })
+    });
+    if (!response.ok) throw new Error(`Local email capture returned HTTP ${response.status}`);
+    return { messageId: `capture-${randomUUID()}` };
+  }
+  const from = environmentValue('SMTP_FROM');
+  if (/[\r\n<>]/.test(recipient) || /[\r\n<>]/.test(from)) throw new Error('Email address contains invalid characters.');
+  await runSmtpSession(async (command, socket, waitReply) => {
     await command(`MAIL FROM:<${from}>`, [250]);
     await command(`RCPT TO:<${recipient}>`, [250, 251]);
     await command('DATA', [354]);
+    const boundary = `vyora-alt-${randomUUID().replace(/-/g, '')}`;
     const safeSubject = Buffer.from(subject.replace(/[\r\n]/g, ' '), 'utf8').toString('base64');
-    const encodedBody = Buffer.from(body.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') || '';
-    socket.write(`From: <${from}>\r\nTo: <${recipient}>\r\nMessage-ID: <${messageId}@vyora.local>\r\nSubject: =?UTF-8?B?${safeSubject}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedBody.replace(/\r?\n/g, '\r\n')}\r\n.\r\n`);
+    const encodedText = Buffer.from(body.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') || '';
+    const encodedHtml = Buffer.from(htmlBody.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') || '';
+    const mimePayload = [
+      `From: <${from}>`,
+      `To: <${recipient}>`,
+      `Message-ID: <${messageId}@vyora.local>`,
+      `Subject: =?UTF-8?B?${safeSubject}?=`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      encodedText,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      encodedHtml,
+      '',
+      `--${boundary}--`,
+      '.',
+      ''
+    ].join('\r\n');
+    socket.write(mimePayload);
     let accepted: string;
     try { accepted = await waitReply(); }
     catch { throw new NotificationDeliveryUnconfirmed('SMTP acceptance is unconfirmed; check provider logs before retrying.'); }
     if (!accepted.startsWith('250')) throw new Error(`SMTP server rejected a notification (response ${accepted.slice(0, 3)}).`);
-    return { messageId: `smtp-${randomUUID()}` };
-  } finally { socket.destroy(); }
+    await command('QUIT', [221]).catch(() => undefined);
+  });
+  return { messageId: `smtp-${randomUUID()}` };
+};
+
+const verifySmtpConnection = async (): Promise<{ ok: boolean; configured: boolean; mode: string; message: string }> => {
+  if (testDatabaseMode) {
+    if (!emailCaptureUrl) {
+      return { ok: false, configured: false, mode: 'test', message: 'Test email capture URL is not configured.' };
+    }
+    return { ok: true, configured: true, mode: 'test_capture', message: 'Isolated test email capture endpoint is configured.' };
+  }
+  if (!isSmtpConfigured()) {
+    return {
+      ok: false,
+      configured: false,
+      mode: 'live',
+      message: 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 or SMTP_SECURE=true), SMTP_USER, SMTP_PASSWORD, and SMTP_FROM.'
+    };
+  }
+  try {
+    await runSmtpSession(async (command) => {
+      await command('QUIT', [221]).catch(() => undefined);
+    });
+    return { ok: true, configured: true, mode: 'live', message: 'SMTP implicit TLS connection and authentication succeeded.' };
+  } catch (error) {
+    return { ok: false, configured: true, mode: 'live', message: redactNotificationError(error) };
+  }
 };
 
 const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEvent, details: string) => {
@@ -1674,10 +1811,12 @@ const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEve
   const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
   const phoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
   const version = environmentValue('WHATSAPP_API_VERSION');
-  const templateName = environmentValue(notificationTemplateEnvironment[eventType]);
+  const templateEnv = notificationTemplateEnvironment[eventType];
+  if (!templateEnv) throw new Error(`Event ${eventType} does not use a WhatsApp template.`);
+  const templateName = environmentValue(templateEnv);
   const digits = phone.replace(/\D/g, '');
   if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) throw new Error('WhatsApp Cloud API or approved event template is not configured.');
-  if (digits.length < 8 || digits.length > 15) throw new Error('Customer phone is not a valid international WhatsApp number.');
+  if (digits.length < 8 || digits.length > 15) throw new Error('Recipient phone is not a valid international WhatsApp number.');
   const url = whatsappMockUrl || `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneNumberId)}/messages`;
   const params = details.split('\n').slice(1).map((text) => ({ type: 'text', text }));
   let response: globalThis.Response;
@@ -1691,11 +1830,64 @@ const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEve
   return { messageId: result.messages?.[0]?.id || `whatsapp-${randomUUID()}` };
 };
 
+const verifyWhatsAppConnection = async (): Promise<{ ok: boolean; configured: boolean; mode: string; verifiedName?: string; displayPhoneNumber?: string; message: string }> => {
+  if (testDatabaseMode) {
+    if (!whatsappMockUrl) {
+      return { ok: false, configured: false, mode: 'test', message: 'Test WhatsApp mock URL is not configured.' };
+    }
+    return { ok: true, configured: true, mode: 'test_mock', message: 'Isolated test WhatsApp Cloud API mock is configured.' };
+  }
+  const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
+  const phoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
+  const version = environmentValue('WHATSAPP_API_VERSION');
+  if (!token || !phoneNumberId || !version) {
+    return {
+      ok: false,
+      configured: false,
+      mode: 'live',
+      message: 'WhatsApp Business Cloud API is not configured. Set WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, and WHATSAPP_API_VERSION.'
+    };
+  }
+  try {
+    const graphUrl = `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating`;
+    const response = await fetch(graphUrl, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      display_phone_number?: string;
+      verified_name?: string;
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      return {
+        ok: false,
+        configured: true,
+        mode: 'live',
+        message: redactNotificationError(new Error(payload.error?.message || `WhatsApp Graph API returned HTTP ${response.status}.`))
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      mode: 'live',
+      verifiedName: payload.verified_name || undefined,
+      displayPhoneNumber: payload.display_phone_number || undefined,
+      message: `WhatsApp Cloud API verified${payload.display_phone_number ? ` (${payload.display_phone_number})` : ''}.`
+    };
+  } catch (error) {
+    return { ok: false, configured: true, mode: 'live', message: redactNotificationError(error) };
+  }
+};
+
 const notificationAsyncContext = new AsyncResource('vyora.notification');
 const scheduleNotificationDelivery = (deliveryId: string) => {
   setImmediate(() => {
     notificationAsyncContext.runInAsyncScope(() => {
-      void attemptNotificationDelivery(deliveryId);
+      void attemptNotificationDelivery(deliveryId).catch((error) => {
+        console.warn('[notifications] Async delivery skipped:', redactNotificationError(error));
+      });
     });
   });
 };
@@ -1723,10 +1915,14 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
     estimatedDeliveryDate?: string;
     inquirySubject?: string;
     inquiryName?: string;
-  } = { entityId: String(row.entity_id || '') };
+    customerName?: string;
+    customerEmail?: string;
+  } = { entityId: String(row.entity_id || ''), customerName: customer.name || '', customerEmail: customer.email || '' };
   let recipientEmailOverride = '';
 
-  if (entityType === 'order' || entityType === 'shipment') {
+  if (entityType === 'user') {
+    status = 'registered';
+  } else if (entityType === 'order' || entityType === 'shipment') {
     const orderRow = await database.get<{ status: string; data_json: string }>(
       'SELECT status, data_json FROM orders WHERE id=?',
       String(row.order_id || row.entity_id)
@@ -1773,14 +1969,30 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
     if (channel === 'email') {
       const recipient = String((String(row.audience) === 'customer' && recipientEmailOverride) ? recipientEmailOverride : customer.email || '');
       if (!recipient || recipient.endsWith('@phone.vyora.invalid')) throw new Error('Recipient has no deliverable email address.');
-      const subjectRef = entityType === 'inquiry'
-        ? (detailsContext.inquirySubject || `Inquiry ${row.entity_id}`)
-        : row.order_id
-          ? `Order ${row.order_id}`
-          : String(row.entity_id || 'Update');
-      providerResult = await deliverSmtpEmail(recipient, `VYORA · ${notificationEventCopy[eventType].title} · ${subjectRef}`, `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`, deliveryId);
+      const isDeliveredOrderEvent = (eventType === 'order_status_updated' || eventType === 'shipment_updated') && status === 'delivered';
+      const subjectRef = entityType === 'user'
+        ? 'Patron Account'
+        : entityType === 'inquiry'
+          ? (detailsContext.inquirySubject || `Inquiry ${row.entity_id}`)
+          : row.order_id
+            ? `Order ${row.order_id}`
+            : String(row.entity_id || 'Update');
+      const emailTitle = eventType === 'account_welcome'
+        ? 'Welcome to VYORA'
+        : isDeliveredOrderEvent
+          ? 'Order Delivered'
+          : notificationEventCopy[eventType].title;
+      const subjectLine = eventType === 'account_welcome'
+        ? 'VYORA · Welcome to VYORA'
+        : `VYORA · ${emailTitle} · ${subjectRef}`;
+      providerResult = await deliverSmtpEmail(
+        recipient,
+        subjectLine,
+        `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`,
+        deliveryId,
+        { heading: emailTitle }
+      );
     } else {
-      if (String(row.audience) !== 'customer') throw new Error('WhatsApp notifications are customer-only.');
       providerResult = await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
     }
     await database.run(
@@ -1789,7 +2001,7 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
     );
   } catch (error) {
     const message = redactNotificationError(error);
-    const unconfigured = /not configured|no deliverable email|not a valid international/i.test(message);
+    const unconfigured = /not configured|no deliverable email|not a valid international|does not use a WhatsApp template/i.test(message);
     const unconfirmed = error instanceof NotificationDeliveryUnconfirmed;
     await database.run(
       'UPDATE notification_deliveries SET status=?,last_error=?,updated_at=? WHERE id=?',
@@ -1802,7 +2014,7 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
 const enqueueNotificationEvent = async (
   eventKey: string,
   eventType: NotificationEvent,
-  entityType: 'return' | 'refund' | 'order' | 'shipment' | 'inquiry',
+  entityType: 'user' | 'return' | 'refund' | 'order' | 'shipment' | 'inquiry',
   entityId: string,
   orderId: string,
   returnId: string,
@@ -1811,18 +2023,18 @@ const enqueueNotificationEvent = async (
 ) => {
   const settings = await readNotificationSettings();
   const audience = eventType.startsWith('admin_') ? 'admin' : 'customer';
-  const recipients = audience === 'customer'
+  const recipients: Array<{ id: string; phone?: string }> = audience === 'customer'
     ? (overrideCustomerUserId
-        ? await database.all<{ id: string }>('SELECT id FROM users WHERE id=?', overrideCustomerUserId)
+        ? await database.all<{ id: string; phone: string }>('SELECT id,phone FROM users WHERE id=?', overrideCustomerUserId)
         : (entityType === 'order' || entityType === 'shipment')
-          ? await database.all<{ id: string }>('SELECT id FROM users WHERE id=(SELECT user_id FROM orders WHERE id=? LIMIT 1)', orderId || entityId)
-          : await database.all<{ id: string }>(
-              'SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
+          ? await database.all<{ id: string; phone: string }>('SELECT id,phone FROM users WHERE id=(SELECT user_id FROM orders WHERE id=? LIMIT 1)', orderId || entityId)
+          : await database.all<{ id: string; phone: string }>(
+              'SELECT id,phone FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
               entityId,
               entityId
             ))
-    : (await database.all<{ id: string; role: string | null; staff_role: string | null; permissions_json: string | null }>(
-        `SELECT id,role,staff_role,permissions_json FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`
+    : (await database.all<{ id: string; role: string | null; staff_role: string | null; permissions_json: string | null; phone: string | null }>(
+        `SELECT id,role,staff_role,permissions_json,phone FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`
       ))
       .filter((admin) => {
         const role = normalizeStaffRole(admin.staff_role, admin.role);
@@ -1840,19 +2052,26 @@ const enqueueNotificationEvent = async (
               ? 'manage_contact'
               : 'manage_returns';
         return effective.includes(requiredPermission);
-      });
-  const channels: Array<'email' | 'whatsapp'> = audience === 'customer' ? ['email', 'whatsapp'] : ['email'];
-  for (const recipient of recipients) for (const channel of channels) {
-    const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
-    const id = randomUUID();
-    const nowIso = new Date().toISOString();
-    const result = await database.run(
-      `INSERT INTO notification_deliveries(id,event_key,event_type,entity_type,entity_id,order_id,return_id,refund_amount,recipient_user_id,audience,channel,status,created_at,updated_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-       ON CONFLICT (event_key, recipient_user_id, channel) DO NOTHING`,
-      id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, recipient.id, audience, channel, status, nowIso, nowIso
-    );
-    if (result.changes && status === 'queued') scheduleNotificationDelivery(id);
+      })
+      .map((admin) => ({ id: admin.id, phone: admin.phone || '' }));
+  const supportsWhatsApp = Boolean(notificationTemplateEnvironment[eventType]);
+  for (const recipient of recipients) {
+    const adminDigits = String(recipient.phone || '').replace(/\D/g, '');
+    const recipientChannels: Array<'email' | 'whatsapp'> = audience === 'customer'
+      ? (supportsWhatsApp ? ['email', 'whatsapp'] : ['email'])
+      : (supportsWhatsApp && adminDigits.length >= 8 && adminDigits.length <= 15 ? ['email', 'whatsapp'] : ['email']);
+    for (const channel of recipientChannels) {
+      const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
+      const id = randomUUID();
+      const nowIso = new Date().toISOString();
+      const result = await database.run(
+        `INSERT INTO notification_deliveries(id,event_key,event_type,entity_type,entity_id,order_id,return_id,refund_amount,recipient_user_id,audience,channel,status,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT (event_key, recipient_user_id, channel) DO NOTHING`,
+        id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, recipient.id, audience, channel, status, nowIso, nowIso
+      );
+      if (result.changes && status === 'queued') scheduleNotificationDelivery(id);
+    }
   }
 };
 
@@ -1861,8 +2080,82 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   assertStaffPermission(req, 'manage_notifications');
   const smtpConfigured = isSmtpConfigured();
   const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
-  const templateStatus = Object.fromEntries(Object.entries(notificationTemplateEnvironment).map(([event, env]) => [event, Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue(env))]));
-  res.json({ settings: await readNotificationSettings(), providers: { emailConfigured: smtpConfigured, whatsappConfigured, whatsappTemplates: templateStatus } });
+  const whatsappWebhookConfigured = Boolean(environmentValue('WHATSAPP_WEBHOOK_VERIFY_TOKEN') && environmentValue('WHATSAPP_APP_SECRET'));
+  const whatsappTemplateLanguage = environmentValue('WHATSAPP_TEMPLATE_LANGUAGE') || 'en';
+  const templateStatus = Object.fromEntries(Object.entries(notificationTemplateEnvironment).map(([event, env]) => [event, Boolean(testDatabaseMode ? whatsappMockUrl : env ? environmentValue(env) : false)]));
+  res.json({
+    settings: await readNotificationSettings(),
+    providers: {
+      emailConfigured: smtpConfigured,
+      smtpSecure: testDatabaseMode ? Boolean(emailCaptureUrl) : smtpSecureSetting(),
+      whatsappConfigured,
+      whatsappWebhookConfigured,
+      whatsappTemplateLanguage,
+      whatsappTemplates: templateStatus
+    }
+  });
+}));
+app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest, res: Response, next: NextFunction) => notificationTestRateLimit(req, res, next), asyncRoute(async (req: AuthenticatedRequest, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_notifications');
+  const channel = req.body?.channel === 'email' ? 'email' : req.body?.channel === 'whatsapp' ? 'whatsapp' : '';
+  const mode = req.body?.mode === 'verify' ? 'verify' : req.body?.mode === 'send' ? 'send' : '';
+  if (!channel || !mode) fail(400, 'Specify a valid channel (email or whatsapp) and mode (verify or send).');
+
+  if (mode === 'verify') {
+    const result = channel === 'email' ? await verifySmtpConnection() : await verifyWhatsAppConnection();
+    const { mode: providerMode, ...verifyDetails } = result;
+    await recordAdminActivity(req, 'notification.provider_verified', 'notification_settings', channel, { ok: result.ok, configured: result.configured, providerMode });
+    return res.status(result.ok ? 200 : result.configured ? 502 : 503).json({ channel, mode, providerMode, ...verifyDetails });
+  }
+
+  if (channel === 'email') {
+    const recipient = typeof req.body?.recipient === 'string' ? req.body.recipient.trim().toLowerCase() : '';
+    if (!recipient || recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) || /[\r\n<>]/.test(recipient) || recipient.endsWith('@phone.vyora.invalid')) {
+      fail(400, 'Enter a valid deliverable email address for the test send.');
+    }
+    if (!isSmtpConfigured()) {
+      return res.status(503).json({ ok: false, configured: false, channel, mode, error: 'SMTP email delivery is not configured on this server.' });
+    }
+    try {
+      const testId = `test-email-${randomUUID()}`;
+      const textBody = [
+        'This is an administrator connectivity test from VYORA.',
+        `Channel: Email (SMTP TLS)`,
+        `Triggered by: ${req.user!.name || req.user!.email || 'Administrator'}`,
+        `Timestamp: ${new Date().toISOString()}`,
+        'Status: Provider test accepted'
+      ].join('\n');
+      const sent = await deliverSmtpEmail(recipient, 'VYORA · Email Connectivity Test', textBody, testId, { heading: 'Email Connectivity Verified' });
+      await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'email', { status: 'sent' });
+      return res.json({ ok: true, configured: true, channel, mode, messageId: sent.messageId, message: 'Test email accepted by the SMTP provider.' });
+    } catch (error) {
+      const message = redactNotificationError(error);
+      await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'email', { status: 'failed' });
+      return res.status(502).json({ ok: false, configured: true, channel, mode, error: message });
+    }
+  }
+
+  const recipientPhone = typeof req.body?.recipient === 'string' ? req.body.recipient.replace(/\D/g, '') : '';
+  if (recipientPhone.length < 8 || recipientPhone.length > 15) {
+    fail(400, 'Enter a valid international WhatsApp phone number (8 to 15 digits with country code).');
+  }
+  const eventTypeInput = typeof req.body?.eventType === 'string' ? req.body.eventType : 'order_confirmed';
+  if (!notificationEventSet.has(eventTypeInput) || !notificationTemplateEnvironment[eventTypeInput as NotificationEvent]) {
+    fail(400, 'Select a supported WhatsApp template event for the test send.');
+  }
+  const eventType = eventTypeInput as NotificationEvent;
+  const details = notificationDetails(eventType, 'VYO-TEST-1001', '', '', 4950, 'confirmed', { entityId: 'VYO-TEST-1001' });
+  try {
+    const sent = await deliverWhatsAppTemplate(recipientPhone, eventType, details);
+    await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'whatsapp', { status: 'sent', eventType });
+    return res.json({ ok: true, configured: true, channel, mode, messageId: sent.messageId, message: 'Test WhatsApp template message accepted by provider.' });
+  } catch (error) {
+    const message = redactNotificationError(error);
+    const unconfigured = /not configured/i.test(message);
+    await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'whatsapp', { status: 'failed', eventType });
+    return res.status(unconfigured ? 503 : 502).json({ ok: false, configured: !unconfigured, channel, mode, error: message });
+  }
 }));
 app.put('/api/admin/notification-settings', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
@@ -3211,16 +3504,39 @@ const buildBusinessInsightForOrders = (orders: Order[], emptyObservation: string
   };
 };
 
+const parseTimestampMs = (value?: string | null): number => {
+  if (!value) return 0;
+  const iso = sqliteTimestampToIso(value) || value;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+};
+
+const sortOrderModelsNewestFirst = (orders: Order[]): Order[] =>
+  [...orders].sort((a, b) => parseOrderTimeMs(b) - parseOrderTimeMs(a));
+
+const sortClassifiedOrdersNewestFirst = (entries: ClassifiedOrderEntry[]): ClassifiedOrderEntry[] =>
+  [...entries].sort((a, b) => parseOrderTimeMs(b.order) - parseOrderTimeMs(a.order));
+
+const sortCustomersNewestFirst = (rows: ClassifiedCustomerRow[]): ClassifiedCustomerRow[] =>
+  [...rows].sort((a, b) => parseTimestampMs(b.created_at) - parseTimestampMs(a.created_at));
+
 const buildBusinessInsight = async () => {
   const { genuineOrders, demoOrders } = await loadClassifiedFinancialEntities();
+  const genuineOrderModels = genuineOrders.map((entry) => entry.order);
+  const demoOrderModels = demoOrders.map((entry) => entry.order);
+  const allOrderModels = sortOrderModelsNewestFirst([...genuineOrderModels, ...demoOrderModels]);
   return {
+    all: buildBusinessInsightForOrders(
+      allOrderModels,
+      'No order records are available yet; projections will appear after recorded sales.'
+    ),
     genuine: buildBusinessInsightForOrders(
-      genuineOrders.map((entry) => entry.order),
-      'No genuine order records are available yet; projections will appear after recorded customer sales.'
+      genuineOrderModels,
+      'No customer order records are available yet; projections will appear after recorded sales.'
     ),
     demo: buildBusinessInsightForOrders(
-      demoOrders.map((entry) => entry.order),
-      'No demo order records are currently present.'
+      demoOrderModels,
+      'No test order records are currently present.'
     )
   };
 };
@@ -3228,11 +3544,12 @@ const buildBusinessInsight = async () => {
 app.get('/api/admin/insights', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'view_advanced_analytics');
-  const { genuine, demo } = await buildBusinessInsight();
+  const { all, genuine, demo } = await buildBusinessInsight();
   const rawSnapshots = await database.all<{ id: string; granularity: string; metrics: string; createdBy: string; createdAt: string }>(
     'SELECT id,granularity,metrics_json AS metrics,created_by AS "createdBy",created_at AS "createdAt" FROM insight_snapshots ORDER BY created_at DESC LIMIT 30'
   );
-  const snapshots: { id: string; granularity: string; metrics: unknown; createdBy: string; createdAt: string }[] = [];
+  const allSnapshots: { id: string; granularity: string; metrics: unknown; createdBy: string; createdAt: string }[] = [];
+  const genuineSnapshots: { id: string; granularity: string; metrics: unknown; createdBy: string; createdAt: string }[] = [];
   const demoSnapshots: { id: string; granularity: string; metrics: unknown; createdBy: string; createdAt: string }[] = [];
   for (const s of rawSnapshots) {
     let parsedMetrics: unknown = {};
@@ -3242,16 +3559,21 @@ app.get('/api/admin/insights', ...authenticate(async (req, res) => {
       parsedMetrics = {};
     }
     const item = { ...s, metrics: parsedMetrics };
+    allSnapshots.push(item);
     if (isDemoInsightSnapshotRecord(item)) {
       demoSnapshots.push(item);
     } else {
-      snapshots.push(item);
+      genuineSnapshots.push(item);
     }
   }
   res.json({
-    insights: genuine,
-    snapshots,
-    dataScope: 'genuine_only',
+    insights: all,
+    snapshots: allSnapshots,
+    dataScope: 'all_records',
+    genuineMetrics: {
+      insights: genuine,
+      snapshots: genuineSnapshots
+    },
     demoMetrics: {
       insights: demo,
       snapshots: demoSnapshots
@@ -3264,17 +3586,17 @@ app.post('/api/admin/insights/snapshots', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'view_advanced_analytics');
   const granularity = req.body?.granularity;
   if (granularity !== 'weekly' && granularity !== 'monthly') fail(400, 'Snapshot cadence must be weekly or monthly');
-  const { genuine } = await buildBusinessInsight();
+  const { all } = await buildBusinessInsight();
   const id = randomUUID();
   await database.run(
     'INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)',
     id,
     granularity,
-    JSON.stringify(genuine),
+    JSON.stringify(all),
     req.user!.id
   );
   await recordAdminActivity(req, 'save_snapshot', 'business_insights', id, { granularity });
-  res.status(201).json({ snapshot: { id, granularity, metrics: genuine, createdBy: req.user!.id, createdAt: new Date().toISOString() } });
+  res.status(201).json({ snapshot: { id, granularity, metrics: all, createdBy: req.user!.id, createdAt: new Date().toISOString() } });
 }));
 
 interface CouponUsageDbRow {
@@ -3383,14 +3705,16 @@ app.get('/api/admin/campaign-performance', ...authenticate(async (req, res) => {
     }
   }
 
+  const allResult = aggregateCampaignPerformance(usageRows);
   const genuineResult = aggregateCampaignPerformance(genuineUsages);
   const demoResult = aggregateCampaignPerformance(demoUsages);
 
   res.json({
-    campaigns: genuineResult.campaigns,
-    summary: genuineResult.summary,
+    campaigns: allResult.campaigns,
+    summary: allResult.summary,
     attributionSource: 'Coupon redemption records linked to orders',
-    dataScope: 'genuine_only',
+    dataScope: 'all_records',
+    genuineMetrics: genuineResult,
     demoMetrics: demoResult
   });
 }));
@@ -3791,6 +4115,13 @@ const stage3PreflightRateLimit = createRateLimiter({
   keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${resolveClientIp(req)}`)
 });
 
+const notificationTestRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  message: 'Too many notification connectivity tests requested. Please wait a few minutes and try again.',
+  keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${resolveClientIp(req)}`)
+});
+
 type ProductDbRow = {
   id: string;
   stock: number;
@@ -3812,7 +4143,7 @@ const hydrateProductRow = (row: ProductDbRow): Product => {
       ? row.is_active !== 0
       : parsed.isActive !== false;
   const updatedAt = row.updated_at || parsed.updatedAt || undefined;
-  return {
+  return enrichProductImages({
     ...parsed,
     sku: row.sku || parsed.sku || '',
     isActive,
@@ -3820,7 +4151,7 @@ const hydrateProductRow = (row: ProductDbRow): Product => {
     stockQuantity: Number(row.stock),
     inStock: Number(row.stock) > 0,
     updatedAt
-  };
+  });
 };
 
 const generateUniqueSku = async (category: string): Promise<string> => {
@@ -4163,8 +4494,16 @@ app.post('/api/reviews/:reviewId/helpful', requireAuth, reviewHelpfulRateLimit, 
 }));
 
 app.get('/api/categories', asyncRoute(async (_req, res) => {
-  const rows = await database.all(`SELECT id, label, description, image FROM categories ORDER BY ${rowidCol()}`);
-  res.json({ categories: rows });
+  const rows = await database.all<{ id: string; label: string; description: string; image: string }>(
+    `SELECT id, label, description, image FROM categories ORDER BY ${rowidCol()}`
+  );
+  res.json({
+    categories: rows.map((row) => ({
+      ...row,
+      label: resolveCanonicalCategoryLabel(row.id, row.label),
+      image: resolveCategoryBannerFallback(row.id, row.image)
+    }))
+  });
 }));
 
 app.get('/api/coupons', asyncRoute(async (_req, res) => {
@@ -4713,6 +5052,13 @@ app.post('/api/auth/signup', authRateLimit, asyncRoute(async (req, res) => {
   );
   const sessionToken = await issueSession(id, req, res);
   const createdUser = await userById(id);
+  if (role === 'customer' && email && !email.endsWith('@phone.vyora.invalid')) {
+    try {
+      await enqueueNotificationEvent(`account_welcome:${id}`, 'account_welcome', 'user', id, '', '', null, id);
+    } catch (notifyError) {
+      console.warn('[notifications] Could not queue customer welcome email:', redactNotificationError(notifyError));
+    }
+  }
   res.status(201).json({ user: publicUser(createdUser!), sessionToken });
 }));
 
@@ -5263,6 +5609,22 @@ app.put('/api/wishlist', ...authenticate(async (req, res) => {
 
 // Timestamp helper sqliteTimestampToIso defined earlier in file
 
+const isSimulatedOrderPayment = (order: {
+  isSimulatedPayment?: boolean;
+  paymentId?: string | null;
+  paymentOrderId?: string | null;
+}): boolean => {
+  if (order.isSimulatedPayment) return true;
+  const paymentId = String(order.paymentId || '').trim().toLowerCase();
+  const paymentOrderId = String(order.paymentOrderId || '').trim().toLowerCase();
+  return (
+    paymentId.startsWith('pay_sim_') ||
+    paymentOrderId.startsWith('order_sim_') ||
+    isDemoPaymentReference(paymentId) ||
+    isDemoPaymentReference(paymentOrderId)
+  );
+};
+
 const hydrateOrder = (
   rawJson: string,
   dbCreatedAt?: string | null,
@@ -5280,8 +5642,9 @@ const hydrateOrder = (
   const cleanEmail = customer?.email && !customer.email.endsWith('@phone.vyora.invalid')
     ? customer.email
     : order.customerEmail;
-  return {
+  return enrichOrderItemImages({
     ...order,
+    isSimulatedPayment: isSimulatedOrderPayment(order) || undefined,
     createdAt,
     customerName: order.customerName || customer?.name || order.shippingAddress?.fullName,
     customerEmail: cleanEmail,
@@ -5304,7 +5667,7 @@ const hydrateOrder = (
                 : 'pending',
       estimatedDeliveryDate: order.estimatedDeliveryDate
     }
-  };
+  });
 };
 
 const loadShipmentHistoryMap = async (orderIds: string[]): Promise<Map<string, ShipmentHistoryEvent[]>> => {
@@ -6282,10 +6645,8 @@ const DEFAULT_CATEGORY_LABELS: Record<string, string> = {
   gifting: 'Gifts & Hampers'
 };
 
-const resolveCategoryLabel = (id: string, storedLabel?: string | null) => {
-  const trimmed = typeof storedLabel === 'string' ? storedLabel.trim() : '';
-  return trimmed || DEFAULT_CATEGORY_LABELS[id] || humanizeOrderStatus(id);
-};
+const resolveCategoryLabel = (id: string, storedLabel?: string | null) =>
+  resolveCanonicalCategoryLabel(id, storedLabel);
 
 app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'manage_orders');
@@ -6938,11 +7299,17 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
     readAdminSettings()
   ]);
   const products = productRows.map(hydrateProductRow);
+  const productById = new Map(products.map((product) => [product.id, product]));
   const defaultLowStockThreshold = adminSettings.lowStockThreshold;
   const canManageOrders = effectiveStaffPermissions(req.user!).includes('manage_orders');
-  const genuineOrderModels = genuineOrders.map((entry) => entry.order);
-  const demoOrderModels = demoOrders.map((entry) => entry.order);
+  const genuineOrderModels = genuineOrders.map((entry) => enrichOrderItemImages(entry.order, productById));
+  const demoOrderModels = demoOrders.map((entry) => enrichOrderItemImages(entry.order, productById));
+  const allOrderModels = sortOrderModelsNewestFirst([...genuineOrderModels, ...demoOrderModels]);
+  const allCustomers = sortCustomersNewestFirst([...genuineCustomers, ...demoCustomers]);
   const recordedRevenue = roundCurrency(
+    allOrderModels.reduce((total, order) => total + Number(order.total || 0), 0)
+  );
+  const genuineRecordedRevenue = roundCurrency(
     genuineOrderModels.reduce((total, order) => total + Number(order.total || 0), 0)
   );
   const demoRecordedRevenue = roundCurrency(
@@ -6955,12 +7322,29 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
     )
   );
 
+  let simulatedOrders = 0;
+  let simulatedRevenue = 0;
+  let liveOrders = 0;
+  let liveRevenue = 0;
+  for (const order of allOrderModels) {
+    if (order.status === 'cancelled') continue;
+    const isSimulated = isSimulatedOrderPayment(order);
+    const amt = Number(order.total || 0);
+    if (isSimulated) {
+      simulatedOrders += 1;
+      simulatedRevenue = roundCurrency(simulatedRevenue + amt);
+    } else {
+      liveOrders += 1;
+      liveRevenue = roundCurrency(liveRevenue + amt);
+    }
+  }
+
   res.json({
-    customers: genuineCustomers.length,
+    customers: allCustomers.length,
     products: products.length,
-    orders: genuineOrderModels.length,
+    orders: allOrderModels.length,
     revenue: recordedRevenue,
-    recentOrders: canManageOrders ? genuineOrderModels.slice(0, 6) : [],
+    recentOrders: canManageOrders ? allOrderModels.slice(0, 6) : [],
     lowStock: products
       .filter((product) => {
         const threshold = Number.isInteger(product.lowStockThreshold)
@@ -6970,7 +7354,18 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
       })
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
       .slice(0, 8),
-    dataScope: 'genuine_only',
+    dataScope: 'all_records',
+    paymentSummary: {
+      simulatedOrders,
+      simulatedRevenue,
+      liveOrders,
+      liveRevenue
+    },
+    genuineMetrics: {
+      customers: genuineCustomers.length,
+      orders: genuineOrderModels.length,
+      revenue: genuineRecordedRevenue
+    },
     demoMetrics: {
       customers: demoCustomers.length,
       orders: demoOrderModels.length,
@@ -7253,7 +7648,7 @@ const computeAnalyticsPartition = (input: {
         productId: item.productId,
         name: item.name,
         category: categoryLabel,
-        image: product?.primaryImage || item.image || '',
+        image: product?.primaryImage || resolveOrderItemImage(item, productById) || '',
         unitsSold: 0,
         revenue: 0,
         currentStock: product?.stockQuantity ?? 0
@@ -7431,6 +7826,38 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
   const canManageOrders = effectiveStaffPermissions(req.user!).includes('manage_orders');
   const canManageCustomers = effectiveStaffPermissions(req.user!).includes('manage_customers');
 
+  const allOrders = sortClassifiedOrdersNewestFirst([
+    ...classified.genuineOrders.map((entry) => ({
+      ...entry,
+      order: enrichOrderItemImages(entry.order, productById)
+    })),
+    ...classified.demoOrders.map((entry) => ({
+      ...entry,
+      order: enrichOrderItemImages(entry.order, productById)
+    }))
+  ]);
+  const allCustomers = sortCustomersNewestFirst([
+    ...classified.genuineCustomers,
+    ...classified.demoCustomers
+  ]);
+  const allCompletedRefunds = [...genuineRefunds, ...demoRefunds];
+
+  const allPartition = computeAnalyticsPartition({
+    allOrders,
+    customerRows: allCustomers,
+    completedRefundRows: allCompletedRefunds,
+    products,
+    productById,
+    categoryLabelMap,
+    range,
+    granularity,
+    startMs,
+    endMs,
+    now,
+    lowStockList,
+    outOfStockCount
+  });
+
   const genuinePartition = computeAnalyticsPartition({
     allOrders: classified.genuineOrders,
     customerRows: classified.genuineCustomers,
@@ -7464,12 +7891,32 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
   });
 
   if (!canManageOrders) {
+    allPartition.recentOrders = [];
     genuinePartition.recentOrders = [];
     demoPartition.recentOrders = [];
   }
   if (!canManageCustomers) {
+    allPartition.recentCustomers = [];
     genuinePartition.recentCustomers = [];
     demoPartition.recentCustomers = [];
+  }
+
+  const inRange = (ms: number) => (startMs === null ? true : ms >= startMs && ms <= endMs);
+  let simulatedOrders = 0;
+  let simulatedRevenue = 0;
+  let liveOrders = 0;
+  let liveRevenue = 0;
+  for (const { order } of allOrders) {
+    if (!inRange(parseOrderTimeMs(order)) || order.status === 'cancelled') continue;
+    const isSimulated = isSimulatedOrderPayment(order);
+    const amt = Number(order.total || 0);
+    if (isSimulated) {
+      simulatedOrders += 1;
+      simulatedRevenue = roundCurrency(simulatedRevenue + amt);
+    } else {
+      liveOrders += 1;
+      liveRevenue = roundCurrency(liveRevenue + amt);
+    }
   }
 
   const payload: AdminAnalyticsData = {
@@ -7477,7 +7924,7 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
     granularity,
     startDate: queryStart || undefined,
     endDate: queryEnd || undefined,
-    ...genuinePartition,
+    ...allPartition,
     lowStock: products
       .filter((product) => {
         const threshold = Number.isInteger(product.lowStockThreshold)
@@ -7487,7 +7934,14 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
       })
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
       .slice(0, 10),
-    dataScope: 'genuine_only',
+    dataScope: 'all_records',
+    paymentSummary: {
+      simulatedOrders,
+      simulatedRevenue,
+      liveOrders,
+      liveRevenue
+    },
+    genuineMetrics: genuinePartition,
     demoMetrics: demoPartition
   };
 
@@ -7577,8 +8031,7 @@ const computeOverviewPartition = (input: {
   };
 };
 
-// The current Inner dashboard consumes this stable, unfiltered overview contract.
-// Genuine financial metrics exclude demo/test records; demo totals are exposed separately in demoMetrics.
+// Consumes existing recorded orders and customer records for the admin overview while preserving underlying classification telemetry.
 app.get('/api/admin/overview', ...authenticate(async (req, res) => {
   assertStaffPermission(req, 'view_overview');
   const [classified, productRows, categories, adminSettings] = await Promise.all([
@@ -7610,6 +8063,12 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
     return product.stockQuantity > 0 && product.stockQuantity <= threshold;
   }).length;
 
+  const allOverview = computeOverviewPartition({
+    orders: sortClassifiedOrdersNewestFirst([...classified.genuineOrders, ...classified.demoOrders]),
+    customerRows: sortCustomersNewestFirst([...classified.genuineCustomers, ...classified.demoCustomers]),
+    refundRows: [...genuineRefunds, ...demoRefunds],
+    now
+  });
   const genuineOverview = computeOverviewPartition({
     orders: classified.genuineOrders,
     customerRows: classified.genuineCustomers,
@@ -7625,18 +8084,19 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
 
   res.json({
     stats: {
-      ...genuineOverview.stats,
+      ...allOverview.stats,
       products: products.length,
       lowStock: lowStockCount
     },
-    monthlySales: genuineOverview.monthlySales,
+    monthlySales: allOverview.monthlySales,
     categories: categories.map((category) => ({
       id: category.id,
       label: resolveCategoryLabel(category.id, category.label),
       products: categoryCounts.get(category.id) || 0
     })),
-    customers: genuineOverview.customers,
-    dataScope: 'genuine_only',
+    customers: allOverview.customers,
+    dataScope: 'all_records',
+    genuineMetrics: genuineOverview,
     demoMetrics: demoOverview
   });
 }));

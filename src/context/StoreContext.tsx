@@ -4,6 +4,11 @@ import { INITIAL_PRODUCTS } from '../data/products';
 import { CATEGORY_METADATA, ORDERED_CATEGORIES } from '../data/categories';
 import { api, setUnauthorizedSessionHandler } from '../lib/api';
 import {
+  enrichCartItems,
+  enrichProductImages,
+  resolveCanonicalCategoryLabel
+} from '../lib/product-hydration';
+import {
   DeliveryLocation,
   LocationLookupResult,
   DEFAULT_DELIVERY_LOCATION,
@@ -13,72 +18,12 @@ import {
   resolveLocationDelivery
 } from '../data/locations';
 
-const INITIAL_PRODUCT_MAP = new Map<string, Product>(
-  INITIAL_PRODUCTS.map((p) => [p.id, p])
-);
-
-const LEGACY_SHARED_BANNER_URLS = new Set<string>(
-  ORDERED_CATEGORIES.map((category) => category.bannerImage)
-);
-
 const DEFAULT_CATEGORIES_INITIAL: StoreCategory[] = ORDERED_CATEGORIES.map((meta) => ({
   id: meta.id,
   label: meta.label,
   description: meta.description,
   image: meta.bannerImage
 }));
-
-const LEGACY_SEEDED_CATEGORY_LABELS: Record<string, string> = {
-  fashion: 'Couture & Fashion',
-  jewellery: 'Fine Jewellery',
-  beauty: 'Ayurveda & Beauty',
-  electronics: 'Electronics & Audio',
-  home: 'Living & Decor',
-  footwear: 'Artisan Footwear',
-  bags: 'Bags & Luggage',
-  toys: 'Toys & Games',
-  stationery: 'Books & Stationery',
-  fitness: 'Sports & Fitness',
-  essentials: 'Gourmet Pantry',
-  gifting: 'Gifts & Hampers'
-};
-
-function enrichProductImages(serverProduct: Product): Product {
-  const baseline = INITIAL_PRODUCT_MAP.get(serverProduct.id);
-  if (!baseline) return serverProduct;
-
-  const isLegacySingleBanner =
-    (!serverProduct.images || serverProduct.images.length <= 1) &&
-    !serverProduct.secondaryImage &&
-    LEGACY_SHARED_BANNER_URLS.has(serverProduct.primaryImage);
-
-  if (!isLegacySingleBanner) {
-    return serverProduct;
-  }
-
-  const enrichedColors = serverProduct.colors?.map((c) => {
-    const matched = baseline.colors?.find((bc) => bc.name === c.name);
-    return matched?.image && !c.image ? { ...c, image: matched.image } : c;
-  });
-
-  return {
-    ...serverProduct,
-    images: baseline.images,
-    primaryImage: baseline.primaryImage,
-    secondaryImage: baseline.secondaryImage,
-    colorImages: baseline.colorImages ?? serverProduct.colorImages,
-    colorHoverImages: baseline.colorHoverImages ?? serverProduct.colorHoverImages,
-    colorGalleries: baseline.colorGalleries ?? serverProduct.colorGalleries,
-    colors: enrichedColors ?? serverProduct.colors
-  };
-}
-
-function enrichCartItems(items: CartItem[]): CartItem[] {
-  return items.map((item) => ({
-    ...item,
-    product: enrichProductImages(item.product)
-  }));
-}
 
 const LOCATION_STORAGE_KEY = 'vyora_location_v2';
 
@@ -425,12 +370,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const mergedCategories = serverCategories.map((category) => {
         const fallback = CATEGORY_METADATA[category.id];
-        const rawLabel = (category.label || '').trim();
-        const isLegacyDefaultLabel =
-          !rawLabel || rawLabel === LEGACY_SEEDED_CATEGORY_LABELS[category.id];
         return {
           ...category,
-          label: (isLegacyDefaultLabel ? fallback?.label : rawLabel) || fallback?.label || category.id,
+          label: resolveCanonicalCategoryLabel(category.id, category.label),
           description: category.description || fallback?.description || '',
           image: category.image || fallback?.bannerImage || ''
         };
