@@ -129,7 +129,10 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false
   );
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const ignoreHoverUntilLeaveRef = useRef(false);
+  const lastTouchTimeRef = useRef(0);
+  const pointerDownInsideRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
@@ -226,7 +229,10 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    lastTouchTimeRef.current = Date.now();
+    pointerDownInsideRef.current = true;
     setIsHovered(false);
+    setIsFocusWithin(false);
     const touch = e.touches[0];
     if (!touch) return;
     touchStartXRef.current = touch.clientX;
@@ -239,6 +245,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    lastTouchTimeRef.current = Date.now();
     const startX = touchStartXRef.current;
     const startY = touchStartYRef.current;
     touchStartXRef.current = null;
@@ -304,6 +311,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       tabIndex={0}
       onKeyDown={handleCarouselKeyDown}
       onMouseEnter={() => {
+        if (Date.now() - lastTouchTimeRef.current < 800) {
+          return;
+        }
         if (!ignoreHoverUntilLeaveRef.current) {
           setIsHovered(true);
         }
@@ -312,12 +322,20 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         ignoreHoverUntilLeaveRef.current = false;
         setIsHovered(false);
       }}
+      onPointerDown={() => {
+        pointerDownInsideRef.current = true;
+      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       onFocusCapture={(e) => {
         const target = e.target as HTMLElement | null;
         if (target?.closest('[data-hero-autoplay-toggle="true"]')) {
+          pointerDownInsideRef.current = false;
+          return;
+        }
+        if (pointerDownInsideRef.current) {
+          pointerDownInsideRef.current = false;
           return;
         }
         setIsFocusWithin(true);
@@ -342,9 +360,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
             className="absolute inset-0"
           >
             <picture className="block w-full h-full">
-              {slide.webpImage && <source srcSet={slide.webpImage} type="image/webp" />}
+              {!failedImages[slide.id] && slide.webpImage && <source srcSet={slide.webpImage} type="image/webp" />}
               <img
-                src={slide.image}
+                src={
+                  failedImages[slide.id] || !slide.image
+                    ? SLIDES[slideIndex % SLIDES.length].image
+                    : slide.image
+                }
                 alt={slide.imageAlt || slide.title}
                 width={1600}
                 height={900}
@@ -352,6 +374,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 decoding={slideIndex === 0 ? 'sync' : 'async'}
                 fetchPriority={slideIndex === 0 ? 'high' : 'auto'}
                 referrerPolicy="no-referrer"
+                onError={() => {
+                  setFailedImages((prev) => (prev[slide.id] ? prev : { ...prev, [slide.id]: true }));
+                }}
                 className="w-full h-full object-cover object-center"
               />
             </picture>

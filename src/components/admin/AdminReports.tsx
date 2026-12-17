@@ -478,11 +478,11 @@ export const AdminReports: React.FC<Props> = (props) => {
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs">
                   <div className="flex items-center justify-between font-semibold text-amber-950">
-                    <span>Simulated / Test Mode Transactions</span>
+                    <span>Sandbox &amp; Non-Live Transactions</span>
                     <span className="font-mono">{money(paymentModeBreakdown.simulatedAmount)}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-amber-800">
-                    {paymentModeBreakdown.simulatedOrders} order{paymentModeBreakdown.simulatedOrders === 1 ? '' : 's'} · Gateway TEST / simulated flow (not live bank settlement)
+                    {paymentModeBreakdown.simulatedOrders} order{paymentModeBreakdown.simulatedOrders === 1 ? '' : 's'} · Gateway sandbox flow (not live bank settlement)
                   </p>
                 </div>
                 <div className="rounded-xl border border-[#eadfd5] bg-white px-3.5 py-2.5 text-xs">
@@ -505,7 +505,7 @@ export const AdminReports: React.FC<Props> = (props) => {
                       </div>
                       <p className="mt-1 text-[11px] text-[#7c6a61]">
                         {pm.orders} order{pm.orders === 1 ? '' : 's'} · Paid {money(pm.paidAmount)} · Pending {money(pm.pendingAmount)}
-                        {pm.simulatedOrders > 0 ? ` · ${pm.simulatedOrders} test` : ''}
+                        {pm.simulatedOrders > 0 ? ` · ${pm.simulatedOrders} sandbox` : ''}
                       </p>
                     </div>
                   ))}
@@ -555,7 +555,7 @@ export const AdminReports: React.FC<Props> = (props) => {
           ) : kind === 'Customers' ? (
             <div className="max-h-96 space-y-1 overflow-y-auto">{customerReportRows.slice(0,25).map((customer) => <div key={customer.reference} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="min-w-0 truncate">{customer.displayName}<small className="ml-2 text-[#9b887c]">{customer.ordersCount} orders · AOV {money(customer.avgOrderValue)}</small></span><b>{money(customer.netSpend)}</b></div>)}{!customerReportRows.length && <p className="p-6 text-sm text-[#88786e]">No customer purchases recorded in this period.</p>}</div>
           ) : (
-            <div className="max-h-96 space-y-1 overflow-y-auto">{filteredOrders.slice(0,30).map((order) => <div key={order.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="truncate">#{order.id} · {order.status}<small className="ml-2 text-[#9b887c]">{order.paymentMethod} · {order.paymentStatus}{order.isSimulatedPayment ? ' · Simulated Test Mode' : ''}</small></span><b>{money(order.total)}</b></div>)}{!filteredOrders.length && <p className="p-6 text-sm text-[#88786e]">No matching records for this selection.</p>}</div>
+            <div className="max-h-96 space-y-1 overflow-y-auto">{filteredOrders.slice(0,30).map((order) => <div key={order.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="truncate">#{order.id} · {order.status}<small className="ml-2 text-[#9b887c]">{order.paymentMethod} · {order.paymentStatus}{order.isSimulatedPayment ? ' · Non-Live Settlement' : ''}</small></span><b>{money(order.total)}</b></div>)}{!filteredOrders.length && <p className="p-6 text-sm text-[#88786e]">No matching records for this selection.</p>}</div>
           )}
         </article>
         <article className="rounded-2xl border border-[#eadfd5] bg-white p-5"><div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#9b7541]"/><h3 className="font-serif text-xl text-[#3b191e]">Report coverage</h3></div><div className="mt-4 grid grid-cols-2 gap-3 text-xs">{[['Inventory SKUs', inventory?.summary.totalSkus ?? '—'],['Coupon redemptions', filteredCouponUsages.length],['Return requests', filteredReturns.length],['Refund records', filteredRefunds.length],['Customers', props.range === 'all' ? `${analytics.kpis.totalCustomers} registered` : analytics.comparison.previousCustomers > 0 ? `${analytics.comparison.customersChangePercent ?? '—'}% vs prior` : 'No prior baseline'],['Orders in filters', filteredOrders.length]].map(([label,value])=><div key={label} className="rounded-xl bg-[#faf6f1] p-4"><p className="text-[#8d796e]">{label}</p><p className="mt-1 font-semibold text-[#4d252d]">{value}</p></div>)}</div><div className="mt-4 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Users className="h-4 w-4 shrink-0 text-[#9b7541]"/>Customer breakdown uses order names only. No emails, phone numbers, addresses, or customer IDs are included in report exports.</div><div className="mt-3 flex items-center gap-2 rounded-xl border border-[#eee5dd] p-3 text-[11px] leading-5 text-[#79675e]"><Package className="h-4 w-4 shrink-0 text-[#9b7541]"/>Inventory exports show current stock; movement history remains available in Inventory management.</div></article>

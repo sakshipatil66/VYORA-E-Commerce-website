@@ -15,6 +15,7 @@ import { CompareDrawer } from './components/common/CompareDrawer';
 import { ShoppingAssistant } from './components/common/ShoppingAssistant';
 import { ProductCarousel } from './components/common/ProductCarousel';
 import { RoyalEntranceOverlay } from './components/immersive/RoyalEntranceOverlay';
+import { VyoraLogoIntro } from './components/immersive/VyoraLogoIntro';
 
 // Home sections
 import { HeroCarousel } from './components/home/HeroCarousel';
@@ -733,6 +734,8 @@ const MainLayout: React.FC = () => {
   const isAdminLoginRoute = activePage === 'admin_login';
   const routeInitialized = useRef(false);
   const [showRoyalEntrance, setShowRoyalEntrance] = useState(false);
+  const [showPublicIntro, setShowPublicIntro] = useState(false);
+  const [showAdminIntro, setShowAdminIntro] = useState(false);
 
   const dismissRoyalEntrance = useCallback(() => {
     setShowRoyalEntrance(false);
@@ -743,13 +746,51 @@ const MainLayout: React.FC = () => {
     }
   }, []);
 
+  const dismissPublicIntro = useCallback(() => {
+    setShowPublicIntro(false);
+    try {
+      window.sessionStorage.setItem('vyora_public_intro_seen', '1');
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const dismissAdminIntro = useCallback(() => {
+    setShowAdminIntro(false);
+    try {
+      window.sessionStorage.setItem('vyora_admin_intro_seen', '1');
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isAuthLoading) return;
+    if (currentUser || isAdminRoute || isAdminLoginRoute) {
+      setShowPublicIntro(false);
+      return;
+    }
+    try {
+      const publicSeen = window.sessionStorage.getItem('vyora_public_intro_seen');
+      if (publicSeen !== '1') {
+        window.sessionStorage.setItem('vyora_public_intro_seen', '1');
+        setShowPublicIntro(true);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, [currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute]);
+
   useEffect(() => {
     if (isAuthLoading) return;
     if (!currentUser) {
       setShowRoyalEntrance(false);
+      setShowAdminIntro(false);
       try {
         window.sessionStorage.removeItem('vyora_royal_entrance_seen');
         window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+        window.sessionStorage.removeItem('vyora_admin_intro_seen');
+        window.sessionStorage.removeItem('vyora_admin_intro_pending');
       } catch {
         // Ignore storage failures
       }
@@ -762,8 +803,24 @@ const MainLayout: React.FC = () => {
       } catch {
         // Ignore storage failures
       }
+      if (currentUser.role === 'admin' && activePage === 'admin') {
+        try {
+          const pendingAdminIntro = window.sessionStorage.getItem('vyora_admin_intro_pending');
+          const seenAdminIntro = window.sessionStorage.getItem('vyora_admin_intro_seen');
+          if (pendingAdminIntro === '1' && seenAdminIntro !== '1') {
+            window.sessionStorage.removeItem('vyora_admin_intro_pending');
+            window.sessionStorage.setItem('vyora_admin_intro_seen', '1');
+            setShowAdminIntro(true);
+          }
+        } catch {
+          // Ignore storage failures
+        }
+      } else {
+        setShowAdminIntro(false);
+      }
       return;
     }
+    setShowAdminIntro(false);
     try {
       const pending = window.sessionStorage.getItem('vyora_royal_entrance_pending');
       const seen = window.sessionStorage.getItem('vyora_royal_entrance_seen');
@@ -888,6 +945,13 @@ const MainLayout: React.FC = () => {
     return (
       <div className="min-h-screen text-neutral-900">
         <LoginSelectionPage />
+        {showPublicIntro && (
+          <VyoraLogoIntro
+            variant="public"
+            open={showPublicIntro}
+            onComplete={dismissPublicIntro}
+          />
+        )}
         {renderToastStack()}
       </div>
     );
@@ -1056,6 +1120,15 @@ const MainLayout: React.FC = () => {
       {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped, immediate 0ms mount) */}
       {showRoyalEntrance && !isAdminRoute && !isAdminLoginRoute && (
         <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
+      )}
+
+      {/* Authenticated Admin Branded Intro (shown once after admin login before workspace) */}
+      {showAdminIntro && isAdminRoute && currentUser?.role === 'admin' && (
+        <VyoraLogoIntro
+          variant="admin"
+          open={showAdminIntro}
+          onComplete={dismissAdminIntro}
+        />
       )}
 
       {/* Luxury Multi-Column Footer */}

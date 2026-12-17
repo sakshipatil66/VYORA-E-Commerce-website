@@ -452,6 +452,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setAuthReturnPage(null);
       }
       clearClientSessionState();
+      try {
+        window.sessionStorage.removeItem('vyora_admin_intro_seen');
+        window.sessionStorage.removeItem('vyora_admin_intro_pending');
+      } catch {
+        // Ignore storage failures
+      }
       setIsAuthLoading(false);
       const nextAuthPage = wasAdmin ? 'admin_login' : 'login';
       setActivePage(nextAuthPage);
@@ -1025,7 +1031,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       if (result.user.role === 'admin') {
         window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+        window.sessionStorage.removeItem('vyora_admin_intro_seen');
+        window.sessionStorage.setItem('vyora_admin_intro_pending', '1');
       } else {
+        window.sessionStorage.removeItem('vyora_admin_intro_pending');
+        window.sessionStorage.removeItem('vyora_admin_intro_seen');
         window.sessionStorage.removeItem('vyora_royal_entrance_seen');
         window.sessionStorage.setItem('vyora_royal_entrance_pending', '1');
       }
@@ -1068,6 +1078,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         window.sessionStorage.removeItem('vyora_royal_entrance_seen');
         window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+        window.sessionStorage.removeItem('vyora_admin_intro_seen');
+        window.sessionStorage.removeItem('vyora_admin_intro_pending');
       } catch {
         // Ignore storage failures
       }

@@ -637,7 +637,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                       </span>
                       {order.isSimulatedPayment && (
                         <span className="mt-1 ml-1 inline-block rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
-                          Test / Simulated
+                          Sandbox Payment
                         </span>
                       )}
                     </td>
@@ -832,7 +832,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                 </p>
                 <p className="pt-1 text-[11px] font-medium text-[#5b112b]">
                   {liveSelectedOrder.paymentMethod} · {liveSelectedOrder.paymentStatus}
-                  {liveSelectedOrder.isSimulatedPayment ? ' · Simulated Test' : ''}
+                  {liveSelectedOrder.isSimulatedPayment ? ' · Sandbox Gateway' : ''}
                 </p>
                 {onUpdatePaymentStatus && (liveSelectedOrder.paymentStatus === 'Pending' || liveSelectedOrder.paymentStatus === 'Pending COD') && liveSelectedOrder.status !== 'cancelled' && (
                   <button
@@ -1192,7 +1192,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                   <div className="border-t border-[#eadfd5] pt-2 text-[10px] text-[#8b7a71] space-y-1">
                     {liveSelectedOrder.isSimulatedPayment && (
                       <p className="inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                        Test / Simulated Payment (Not Real Settlement)
+                        Sandbox Authorization (Not Real Bank Settlement)
                       </p>
                     )}
                     {liveSelectedOrder.paymentId && (

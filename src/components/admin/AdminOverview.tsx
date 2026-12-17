@@ -1060,7 +1060,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                       <p className="font-mono font-semibold text-[#4c2226]">#{order.id}</p>
                       <p className="mt-0.5 text-[10px] text-[#97867c]">
                         {dateLabel(order.createdAt || order.date)}
-                        {order.isSimulatedPayment ? ' · Test Payment' : ''}
+                        {order.isSimulatedPayment ? ' · Non-Live Settlement' : ''}
                       </p>
                     </td>
                     <td className="px-4 py-3">

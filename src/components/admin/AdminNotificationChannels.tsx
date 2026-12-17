@@ -123,10 +123,10 @@ export const AdminNotificationChannels: React.FC = () => {
       });
       setSuccess(
         result.message ||
-          `${channel === 'email' ? 'Email' : 'WhatsApp'} ${mode === 'verify' ? 'connectivity verified' : 'test message accepted'}${result.messageId ? ` (${result.messageId})` : ''}.`
+          `${channel === 'email' ? 'Email' : 'WhatsApp'} ${mode === 'verify' ? 'connectivity verified' : 'verification message accepted'}${result.messageId ? ` (${result.messageId})` : ''}.`
       );
     } catch (cause) {
-      setError((cause as Error).message || `Could not complete ${channel} ${mode} test.`);
+      setError((cause as Error).message || `Could not complete ${channel} ${mode} check.`);
     } finally {
       setTestingChannel('');
     }
@@ -253,7 +253,7 @@ export const AdminNotificationChannels: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
             >
               <Send size={12} />
-              {testingChannel === 'email-send' ? 'Sending…' : 'Send Test Email'}
+              {testingChannel === 'email-send' ? 'Sending…' : 'Send Verification Email'}
             </button>
           </div>
         </div>
@@ -313,7 +313,7 @@ export const AdminNotificationChannels: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
             >
               <Send size={12} />
-              {testingChannel === 'whatsapp-send' ? 'Sending…' : 'Send Test Template'}
+              {testingChannel === 'whatsapp-send' ? 'Sending…' : 'Send Verification Template'}
             </button>
           </div>
         </div>

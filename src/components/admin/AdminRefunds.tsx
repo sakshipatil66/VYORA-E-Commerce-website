@@ -1170,7 +1170,7 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
                 <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-900">
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                   <span>
-                    Razorpay Test Mode credentials are missing, so automatic gateway refunds are disabled. Manual tracking never fabricates gateway status.
+                    Razorpay Sandbox credentials are not configured, so automatic gateway refunds are disabled. Manual tracking never fabricates gateway status.
                   </span>
                 </div>
               )}
