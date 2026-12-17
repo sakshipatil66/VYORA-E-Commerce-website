@@ -649,8 +649,8 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       await page.waitForSelector('button[aria-label="My account profile"]', { timeout: 8000 });
       const skipRoyalBtn = page.locator('button[data-testid="skip-royal-entrance"]');
       if (await skipRoyalBtn.isVisible().catch(() => false)) {
-        await skipRoyalBtn.click();
-        await skipRoyalBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+        await skipRoyalBtn.click({ timeout: 2500 }).catch(() => {});
+        await skipRoyalBtn.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       }
       await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
       await page.locator('article h3').first().waitFor({ timeout: 8000 });
@@ -728,16 +728,16 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       await adminPage.waitForFunction(
         () => {
           const grid = document.querySelector('.vyora-admin-shell .admin-kpi-grid');
-          return Boolean(grid && /₹[1-9]/.test(grid.textContent || ''));
+          return Boolean(grid && /Total Revenue/i.test(grid.textContent || '') && /Total Products/i.test(grid.textContent || ''));
         },
         null,
         { timeout: 8000 }
       );
       const overviewText = (await adminPage.locator('.vyora-admin-shell .admin-kpi-grid').textContent()) || '';
-      assert.match(overviewText, /Total Revenue.*₹[1-9]/i, 'Overview Total Revenue KPI must render live DB value');
+      assert.match(overviewText, /Total Revenue.*₹0/i, 'Overview Total Revenue KPI must exclude demo-only orders from genuine totals');
       assert.match(overviewText, /Total Orders/i, 'Overview Total Orders KPI must render');
       assert.match(overviewText, /Total Customers/i, 'Overview Total Customers KPI must render');
-      assert.match(overviewText, /Total Products/i, 'Overview Total Products KPI must render');
+      assert.match(overviewText, /Total Products.*[1-9]\d*/i, 'Overview Total Products KPI must render live DB catalog count');
       for (const label of expectedAdminModules) {
         assert.ok(sidebarLabels.some((t) => t.includes(label)), `Missing Admin module in sidebar: ${label}`);
         const publicationsResponsePromise =
@@ -788,8 +788,8 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       await mobilePage.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
       const skipMobileRoyalBtn = mobilePage.locator('button[data-testid="skip-royal-entrance"]');
       if (await skipMobileRoyalBtn.isVisible().catch(() => false)) {
-        await skipMobileRoyalBtn.click();
-        await skipMobileRoyalBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+        await skipMobileRoyalBtn.click({ timeout: 2500 }).catch(() => {});
+        await skipMobileRoyalBtn.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       }
       const mobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(mobileOverflow <= 2, `Mobile authenticated storefront homepage horizontal overflow detected: ${mobileOverflow}px`);
@@ -912,21 +912,33 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
         origin: server.origin
       });
       assert.equal(analyticsRes.status, 200);
-      const { kpis, bestSellers, categorySales, recentOrders, recentCustomers } = analyticsRes.payload;
-      assert.ok(kpis.totalRevenue > 0);
-      assert.ok(kpis.collectedRevenue > 0);
-      assert.ok(kpis.totalOrders >= 10);
+      assert.equal(analyticsRes.payload.dataScope, 'genuine_only');
+      const { kpis, bestSellers, categorySales, recentOrders, recentCustomers, demoMetrics } = analyticsRes.payload;
+      assert.equal(kpis.totalRevenue, 0, 'Genuine totalRevenue must exclude seeded demo orders');
+      assert.equal(kpis.collectedRevenue, 0);
+      assert.equal(kpis.totalOrders, 0);
+      assert.equal(kpis.totalCustomers, 0);
+      assert.equal(kpis.completedRefunds, 0);
       assert.ok(kpis.totalProducts >= 35);
-      assert.ok(kpis.totalCustomers > 0);
-      assert.ok(kpis.avgOrderValue > 0);
-      assert.ok(kpis.pendingOrders > 0);
-      assert.ok(kpis.deliveredOrders > 0);
-      assert.ok(kpis.pendingPayments > 0);
       assert.ok(kpis.lowStockProducts > 0);
-      assert.ok(bestSellers.length > 0);
-      assert.ok(categorySales.length > 0);
-      assert.ok(recentOrders.length > 0);
-      assert.ok(recentCustomers.length > 0);
+      assert.equal(bestSellers.length, 0);
+      assert.equal(categorySales.length, 0);
+      assert.equal(recentOrders.length, 0);
+      assert.equal(recentCustomers.length, 0);
+
+      assert.ok(demoMetrics, 'Separate demoMetrics partition must be exposed');
+      assert.ok(demoMetrics.kpis.totalRevenue > 0);
+      assert.ok(demoMetrics.kpis.collectedRevenue > 0);
+      assert.ok(demoMetrics.kpis.totalOrders >= 10);
+      assert.ok(demoMetrics.kpis.totalCustomers > 0);
+      assert.ok(demoMetrics.kpis.avgOrderValue > 0);
+      assert.ok(demoMetrics.kpis.pendingOrders > 0);
+      assert.ok(demoMetrics.kpis.deliveredOrders > 0);
+      assert.ok(demoMetrics.kpis.pendingPayments > 0);
+      assert.ok(demoMetrics.bestSellers.length > 0);
+      assert.ok(demoMetrics.categorySales.length > 0);
+      assert.ok(demoMetrics.recentOrders.length > 0);
+      assert.ok(demoMetrics.recentCustomers.length > 0);
 
       // Verify only settled refunds ('successful' + 'manually_completed') are deducted from netCollectedRevenue
       const refundsRes = await apiCall(server.baseUrl, '/admin/refunds', { token: adminToken, origin: server.origin });
@@ -934,10 +946,10 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
       const expectedSettledRefunds = (refundsRes.payload.refunds || [])
         .filter((r) => r.status === 'successful' || r.status === 'manually_completed')
         .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-      assert.equal(kpis.completedRefunds, Math.round(expectedSettledRefunds * 100) / 100);
+      assert.equal(demoMetrics.kpis.completedRefunds, Math.round(expectedSettledRefunds * 100) / 100);
       assert.equal(
-        kpis.netCollectedRevenue,
-        Math.round((kpis.collectedRevenue - kpis.completedRefunds) * 100) / 100
+        demoMetrics.kpis.netCollectedRevenue,
+        Math.round((demoMetrics.kpis.collectedRevenue - demoMetrics.kpis.completedRefunds) * 100) / 100
       );
 
       // Customer signup, login, refresh (/auth/me), profile update, orders, order tracking, return, logout & 403 isolation
@@ -1139,5 +1151,113 @@ test('Safe SQLite-to-PostgreSQL migration preserves all 33 tables in FK order wi
     await cleanupSqliteFiles(srcDbPath);
     await cleanupSqliteFiles(tgtDbPath);
     if (existsSync(backupDir)) rmSync(backupDir, { recursive: true, force: true });
+  }
+});
+
+test('Additive --merge-missing seeder preserves live admin/customers/orders/CMS/banners, emits exact --dry-run counts, and is strictly idempotent', async () => {
+  const dbPath = join(tmpdir(), `vyora-merge-missing-${process.pid}-${Date.now()}.sqlite`);
+  const { DatabaseSync } = await import('node:sqlite');
+
+  const cliEnv = {
+    DATABASE_URL: '',
+    DATABASE_PATH: dbPath,
+    DEMO_CUSTOMER_PASSWORD: 'CustomerDemo!Pass#2026',
+    DEMO_STAFF_PASSWORD: 'StaffDemo!Pass#2026'
+  };
+
+  try {
+    assert.equal(runCliScript('scripts/db-init.ts', { env: cliEnv }).status, 0);
+
+    // Seed an existing live Super Admin, live colliding-email customer, live order, live banner, and live CMS content
+    const preDb = new DatabaseSync(dbPath);
+    preDb.prepare(`
+      INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at)
+      VALUES ('live-admin-1', 'Production Owner', 'owner@vyora.in', '9000000001', 'prodhash:1234', 'super_admin', 'super_admin', '["*"]', 'Platinum', '[]', 1, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z')
+    `).run();
+    preDb.prepare(`
+      INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at)
+      VALUES ('live-cust-sakshi', 'Live Sakshi', 'sakshi.patil@example.in', '9822011221', 'livecusthash:5678', 'customer', 'Platinum', 999, '[]', 1, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z')
+    `).run();
+    preDb.prepare(`
+      INSERT INTO orders (id, user_id, status, data_json, created_at)
+      VALUES ('LIVE-ORD-1001', 'live-cust-sakshi', 'delivered', '{"id":"LIVE-ORD-1001","items":[]}', '2026-12-07T11:00:00.000Z')
+    `).run();
+    preDb.prepare(`
+      INSERT INTO home_banners (id, position, data_json, updated_at)
+      VALUES ('live-banner-1', 0, '{"id":"live-banner-1","title":"Original Dec 7 Storefront"}', '2026-12-07T10:00:00.000Z')
+    `).run();
+    preDb.prepare(`
+      INSERT INTO cms_settings (id, content_json, updated_at)
+      VALUES ('store_content', '{"published":{"title":"Preserved Live CMS"}}', '2026-12-07T10:00:00.000Z')
+    `).run();
+    preDb.close();
+
+    // Standard seed without --merge-missing must fail closed over live customer/order data
+    const blockedRes = runCliScript('scripts/seed-demo.ts', { env: cliEnv });
+    assert.notEqual(blockedRes.status, 0, 'Standard seeder must refuse to run over live data without --merge-missing');
+
+    // Dry-run --merge-missing --with-staff reports exact planned inserts without writing
+    const dryRun1 = runCliScript('scripts/seed-demo.ts', {
+      args: ['--dry-run', '--merge-missing', '--with-staff'],
+      env: cliEnv
+    });
+    assert.equal(dryRun1.status, 0, `dry-run #1 failed:\n${dryRun1.stderr}\n${dryRun1.stdout}`);
+    const manifest1 = JSON.parse(dryRun1.stdout);
+    assert.equal(manifest1.dryRun, true);
+    assert.equal(manifest1.mode, 'merge_missing');
+    assert.equal(manifest1.plannedInsertsByTable.users_customers, 8, 'Colliding live Sakshi email should leave 8 demo customers to add');
+    assert.equal(manifest1.plannedInsertsByTable.users_staff, 5);
+    assert.equal(manifest1.plannedInsertsByTable.orders, 14);
+    assert.equal(manifest1.plannedInsertsByTable.home_banners, 0, 'Existing live banners must suppress demo banner inserts');
+    assert.equal(manifest1.plannedInsertsByTable.cms_settings, 2, 'store_content exists; only brand_story and admin_settings missing');
+
+    // Apply --merge-missing --with-staff twice in a row
+    const apply1 = runCliScript('scripts/seed-demo.ts', {
+      args: ['--merge-missing', '--with-staff'],
+      env: cliEnv
+    });
+    assert.equal(apply1.status, 0, `apply #1 failed:\n${apply1.stderr}\n${apply1.stdout}`);
+
+    const dryRun2 = runCliScript('scripts/seed-demo.ts', {
+      args: ['--dry-run', '--merge-missing', '--with-staff'],
+      env: cliEnv
+    });
+    assert.equal(dryRun2.status, 0, `dry-run #2 failed:\n${dryRun2.stderr}\n${dryRun2.stdout}`);
+    const manifest2 = JSON.parse(dryRun2.stdout);
+    for (const [tbl, count] of Object.entries(manifest2.plannedInsertsByTable)) {
+      assert.equal(count, 0, `Expected 0 planned inserts after first --merge-missing pass for ${tbl}, got ${count}`);
+    }
+
+    const apply2 = runCliScript('scripts/seed-demo.ts', {
+      args: ['--merge-missing', '--with-staff'],
+      env: cliEnv
+    });
+    assert.equal(apply2.status, 0, `apply #2 failed:\n${apply2.stderr}\n${apply2.stdout}`);
+
+    // Verify integrity and 25 modules
+    const verifyRes = runCliScript('scripts/verify-demo-db.ts', { env: cliEnv });
+    assert.equal(verifyRes.status, 0, `verify-demo-db failed:\n${verifyRes.stderr}\n${verifyRes.stdout}`);
+    const verifyReport = JSON.parse(verifyRes.stdout);
+    assert.equal(verifyReport.ok, true);
+    assert.deepEqual(verifyReport.issues, []);
+
+    const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+    const adminRow = verifyDb.prepare("SELECT password_hash, role FROM users WHERE id = 'live-admin-1'").get();
+    assert.equal(adminRow.password_hash, 'prodhash:1234');
+    assert.equal(adminRow.role, 'super_admin');
+    const liveCustRow = verifyDb.prepare("SELECT password_hash, club_points FROM users WHERE id = 'live-cust-sakshi'").get();
+    assert.equal(liveCustRow.password_hash, 'livecusthash:5678');
+    assert.equal(liveCustRow.club_points, 999);
+    const liveBannerCount = Number(verifyDb.prepare('SELECT COUNT(*) AS c FROM home_banners').get().c);
+    assert.equal(liveBannerCount, 1);
+    const liveCms = verifyDb.prepare("SELECT content_json FROM cms_settings WHERE id = 'store_content'").get();
+    assert.equal(JSON.parse(liveCms.content_json).published.title, 'Preserved Live CMS');
+    const totalOrdersCount = Number(verifyDb.prepare('SELECT COUNT(*) AS c FROM orders').get().c);
+    assert.equal(totalOrdersCount, 15, '1 live order + 14 seeded demo orders without duplicates');
+    const sakshiOrdersCount = Number(verifyDb.prepare("SELECT COUNT(*) AS c FROM orders WHERE user_id = 'live-cust-sakshi'").get().c);
+    assert.equal(sakshiOrdersCount, 4, '1 live order + 3 Sakshi demo orders remapped to live-cust-sakshi FK');
+    verifyDb.close();
+  } finally {
+    await cleanupSqliteFiles(dbPath);
   }
 });

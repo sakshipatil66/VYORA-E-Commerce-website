@@ -26,6 +26,7 @@ import {
 import { AdminCustomer, AdminCustomerDetail, Order, OrderStatus } from '../../types';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution } from './AdminModuleCharts';
+import { isDemoUserRecord } from '../../lib/financial-classification';
 
 interface AdminCustomersProps {
   customers: AdminCustomer[];
@@ -105,6 +106,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [segment, setSegment] = useState<CustomerSegment>('all');
+  const [originFilter, setOriginFilter] = useState<'all' | 'genuine' | 'demo'>('all');
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -163,7 +165,11 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
           }
         }
 
-        return matchesQuery && matchesStatus && matchesSegment && matchesDate;
+        const isDemo = isDemoUserRecord({ id: customer.id, email: customer.email });
+        const matchesOrigin =
+          originFilter === 'all' || (originFilter === 'demo' ? isDemo : !isDemo);
+
+        return matchesQuery && matchesStatus && matchesSegment && matchesOrigin && matchesDate;
       })
       .sort((a, b) => {
         if (sortBy === 'joined_asc') return Date.parse(a.createdAt) - Date.parse(b.createdAt);
@@ -172,7 +178,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
         if (sortBy === 'name') return a.name.localeCompare(b.name);
         return Date.parse(b.createdAt) - Date.parse(a.createdAt);
       });
-  }, [customers, search, statusFilter, segment, dateRange, startDate, endDate, sortBy]);
+  }, [customers, search, statusFilter, segment, originFilter, dateRange, startDate, endDate, sortBy]);
 
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / pageSize));
@@ -180,12 +186,13 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
   const visibleCustomers = filteredCustomers.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const hasFilters =
-    Boolean(search) || statusFilter !== 'all' || segment !== 'all' || dateRange !== 'all' || Boolean(startDate) || Boolean(endDate);
+    Boolean(search) || statusFilter !== 'all' || segment !== 'all' || originFilter !== 'all' || dateRange !== 'all' || Boolean(startDate) || Boolean(endDate);
 
   const resetFilters = () => {
     setSearch('');
     setStatusFilter('all');
     setSegment('all');
+    setOriginFilter('all');
     setDateRange('all');
     setStartDate('');
     setEndDate('');
@@ -357,7 +364,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
           </div>
 
           {/* Search & Filters */}
-          <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(140px,1fr))]">
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.4fr)_repeat(5,minmax(125px,1fr))]">
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a08e84]" />
               <input
@@ -399,6 +406,20 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
               <option value="single">Single order</option>
               <option value="dormant">No order in 90+ days</option>
               <option value="top_quartile">Top spend quartile</option>
+            </select>
+
+            <select
+              value={originFilter}
+              onChange={(e) => {
+                setOriginFilter(e.target.value as 'all' | 'genuine' | 'demo');
+                setPage(1);
+              }}
+              aria-label="Filter customer origin"
+              className="rounded-xl border border-[#eadfd5] bg-[#fdfbf9] px-3 py-2.5 text-xs text-[#30231f] outline-none focus:border-[#8c3448]"
+            >
+              <option value="all">All account origins</option>
+              <option value="genuine">Genuine customers</option>
+              <option value="demo">Demo / Test accounts</option>
             </select>
 
             <select
@@ -510,6 +531,11 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                               <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${tierBadgeClass(customer.clubTier)}`}>
                                 {customer.clubTier}
                               </span>
+                              {isDemoUserRecord({ id: customer.id, email: customer.email }) && (
+                                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-800">
+                                  Demo / Test
+                                </span>
+                              )}
                             </div>
                             <div className="mt-0.5 text-[10px] text-[#8d7b72]">
                               <span className="font-mono tabular-nums">

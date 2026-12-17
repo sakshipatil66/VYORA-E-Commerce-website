@@ -29,6 +29,7 @@ import {
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { ModuleDistribution, ModuleMetrics } from './AdminModuleCharts';
 import { api } from '../../lib/api';
+import { isDemoOrderRecord } from '../../lib/financial-classification';
 
 interface AdminOrdersProps {
   orders: Order[];
@@ -143,6 +144,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [paymentFilter, setPaymentFilter] = useState('all');
+  const [originFilter, setOriginFilter] = useState<'all' | 'genuine' | 'demo'>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'total_desc' | 'total_asc'>('newest');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -249,12 +251,14 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
 
         const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
         const matchesPayment = paymentFilter === 'all' || order.paymentStatus === paymentFilter;
+        const isDemo = isDemoOrderRecord({ order, userEmail: order.customerEmail });
+        const matchesOrigin = originFilter === 'all' || (originFilter === 'demo' ? isDemo : !isDemo);
 
         const ms = parseOrderTimeMs(order);
         const matchesFrom = fromMs === null || Number.isNaN(fromMs) || (ms > 0 && ms >= fromMs);
         const matchesTo = toMs === null || Number.isNaN(toMs) || (ms > 0 && ms <= toMs);
 
-        return matchesQuery && matchesStatus && matchesPayment && matchesFrom && matchesTo;
+        return matchesQuery && matchesStatus && matchesPayment && matchesOrigin && matchesFrom && matchesTo;
       })
       .sort((a, b) => {
         if (sortBy === 'oldest') return parseOrderTimeMs(a) - parseOrderTimeMs(b);
@@ -262,7 +266,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
         if (sortBy === 'total_asc') return a.total - b.total;
         return parseOrderTimeMs(b) - parseOrderTimeMs(a);
       });
-  }, [orders, search, statusFilter, paymentFilter, dateFrom, dateTo, sortBy]);
+  }, [orders, search, statusFilter, paymentFilter, originFilter, dateFrom, dateTo, sortBy]);
 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
@@ -284,6 +288,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
     setSearch('');
     setStatusFilter('all');
     setPaymentFilter('all');
+    setOriginFilter('all');
     setSortBy('newest');
     setDateFrom('');
     setDateTo('');
@@ -376,7 +381,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
               <Download className="h-3 w-3" />
               Export CSV
             </button>
-            {(search || statusFilter !== 'all' || paymentFilter !== 'all' || dateFrom || dateTo || sortBy !== 'newest') && (
+            {(search || statusFilter !== 'all' || paymentFilter !== 'all' || originFilter !== 'all' || dateFrom || dateTo || sortBy !== 'newest') && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -471,7 +476,7 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
         </div>
 
         {/* Multi-criteria Filter Bar */}
-        <div className="grid gap-2.5 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto_auto]">
+        <div className="grid gap-2.5 border-y border-[#eee4dc] bg-[#fdfbf9] p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr_auto_auto]">
           <label className="relative">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
@@ -515,6 +520,20 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             <option value="Paid">Paid (Online)</option>
             <option value="Pending COD">Pending COD</option>
             <option value="Pending">Pending</option>
+          </select>
+
+          <select
+            aria-label="Filter by record origin"
+            value={originFilter}
+            onChange={(event) => {
+              setOriginFilter(event.target.value as 'all' | 'genuine' | 'demo');
+              setPage(1);
+            }}
+            className="rounded-full border border-[#e9ded5] bg-white px-3 py-2 text-xs text-[#5b4b44] outline-none"
+          >
+            <option value="all">All record origins</option>
+            <option value="genuine">Genuine orders</option>
+            <option value="demo">Demo / Test orders</option>
           </select>
 
           <select
@@ -638,6 +657,11 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                       {order.isSimulatedPayment && (
                         <span className="mt-1 ml-1 inline-block rounded-full border border-[#e7dbd0] bg-[#faf4ef] px-1.5 py-0.5 text-[9px] font-semibold text-[#7A1438]">
                           Simulated
+                        </span>
+                      )}
+                      {isDemoOrderRecord({ order, userEmail: order.customerEmail }) && (
+                        <span className="mt-1 ml-1 inline-block rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
+                          Demo / Test
                         </span>
                       )}
                     </td>

@@ -16,6 +16,17 @@ import { ensurePostgresSchema } from './src/db/schema-postgres';
 import { ensureSqliteSchema } from './src/db/schema-sqlite';
 import { seedCatalogDefaults } from './src/db/seed-catalog';
 import { seedDemoDatabase } from './scripts/seed-demo';
+import { runStage3PreflightDiagnostics, scrubDiagnosticText } from './src/db/stage3-preflight';
+import {
+  isDemoCouponUsageRecord,
+  isDemoInsightSnapshotRecord,
+  isDemoOrderMetadata,
+  isDemoOrderRecord,
+  isDemoPaymentReference,
+  isDemoRefundRecord,
+  isDemoUserRecord,
+  roundCurrency
+} from './src/lib/financial-classification';
 import { INITIAL_PRODUCTS } from './src/data/products';
 import { findLocationByCityOrState } from './src/data/locations';
 import {
@@ -1448,10 +1459,31 @@ const assertStaffPermission = (req: AuthenticatedRequest, permission: CmsPermiss
   if (!req.user || !effectiveStaffPermissions(req.user).includes(permission)) fail(403, 'Your staff role does not allow this action');
 };
 
-type NotificationEvent = 'return_requested' | 'return_approved' | 'return_rejected' | 'return_received' | 'return_inspected' | 'refund_initiated' | 'refund_successful' | 'refund_failed' | 'refund_delayed' | 'admin_new_return' | 'admin_inspection_completed' | 'admin_refund_failed' | 'admin_refund_reconciliation';
+type NotificationEvent =
+  | 'order_confirmed'
+  | 'order_status_updated'
+  | 'shipment_updated'
+  | 'inquiry_received'
+  | 'admin_new_order'
+  | 'admin_new_inquiry'
+  | 'return_requested'
+  | 'return_approved'
+  | 'return_rejected'
+  | 'return_received'
+  | 'return_inspected'
+  | 'refund_initiated'
+  | 'refund_successful'
+  | 'refund_failed'
+  | 'refund_delayed'
+  | 'admin_new_return'
+  | 'admin_inspection_completed'
+  | 'admin_refund_failed'
+  | 'admin_refund_reconciliation';
 class NotificationDeliveryUnconfirmed extends Error {}
 type NotificationSettings = { emailEnabled: boolean; whatsappEnabled: boolean; events: Record<NotificationEvent, boolean> };
 const notificationEventDefaults: Record<NotificationEvent, boolean> = {
+  order_confirmed: true, order_status_updated: true, shipment_updated: true, inquiry_received: true,
+  admin_new_order: true, admin_new_inquiry: true,
   return_requested: true, return_approved: true, return_rejected: true, return_received: true,
   return_inspected: true, refund_initiated: true, refund_successful: true, refund_failed: true,
   refund_delayed: true, admin_new_return: true, admin_inspection_completed: true,
@@ -1473,6 +1505,12 @@ const readNotificationSettings = async (): Promise<NotificationSettings> => {
   } catch { return defaultNotificationSettings; }
 };
 const notificationTemplateEnvironment: Record<NotificationEvent, string> = {
+  order_confirmed: 'WHATSAPP_TEMPLATE_ORDER_CONFIRMED',
+  order_status_updated: 'WHATSAPP_TEMPLATE_ORDER_STATUS_UPDATED',
+  shipment_updated: 'WHATSAPP_TEMPLATE_SHIPMENT_UPDATED',
+  inquiry_received: 'WHATSAPP_TEMPLATE_INQUIRY_RECEIVED',
+  admin_new_order: 'WHATSAPP_TEMPLATE_ADMIN_NEW_ORDER',
+  admin_new_inquiry: 'WHATSAPP_TEMPLATE_ADMIN_NEW_INQUIRY',
   return_requested: 'WHATSAPP_TEMPLATE_RETURN_REQUESTED', return_approved: 'WHATSAPP_TEMPLATE_RETURN_APPROVED',
   return_rejected: 'WHATSAPP_TEMPLATE_RETURN_REJECTED', return_received: 'WHATSAPP_TEMPLATE_RETURN_RECEIVED',
   return_inspected: 'WHATSAPP_TEMPLATE_RETURN_INSPECTED', refund_initiated: 'WHATSAPP_TEMPLATE_REFUND_INITIATED',
@@ -1491,6 +1529,12 @@ if (emailCaptureUrl && (!testDatabaseMode || !isLoopbackHttp(emailCaptureUrl))) 
 if (whatsappMockUrl && (!testDatabaseMode || !isLoopbackHttp(whatsappMockUrl))) throw new Error('VYORA_TEST_WHATSAPP_API_URL is allowed only in isolated test mode and must target loopback HTTP.');
 
 const notificationEventCopy: Record<NotificationEvent, { title: string; summary: string }> = {
+  order_confirmed: { title: 'Order confirmed', summary: 'Thank you for your VYORA order.' },
+  order_status_updated: { title: 'Order status updated', summary: 'There is an update on your VYORA order.' },
+  shipment_updated: { title: 'Shipment update', summary: 'Your VYORA shipment details have been updated.' },
+  inquiry_received: { title: 'Concierge inquiry received', summary: 'We have received your inquiry and our concierge will respond shortly.' },
+  admin_new_order: { title: 'New order placed', summary: 'A customer placed a new order.' },
+  admin_new_inquiry: { title: 'New concierge inquiry', summary: 'A customer submitted a contact inquiry.' },
   return_requested: { title: 'Return request received', summary: 'We received your return request.' },
   return_approved: { title: 'Return request approved', summary: 'Your return request was approved.' },
   return_rejected: { title: 'Return request update', summary: 'Your return request was declined.' },
@@ -1505,8 +1549,32 @@ const notificationEventCopy: Record<NotificationEvent, { title: string; summary:
   admin_refund_failed: { title: 'Refund failed', summary: 'A refund requires staff attention.' },
   admin_refund_reconciliation: { title: 'Refund reconciliation required', summary: 'A refund status needs gateway reconciliation.' }
 };
-const notificationDetails = (eventType: NotificationEvent, orderId: string, returnId: string, refundId: string, amount: number | null, status: string) => {
+const notificationDetails = (
+  eventType: NotificationEvent,
+  orderId: string,
+  returnId: string,
+  refundId: string,
+  amount: number | null,
+  status: string,
+  context?: {
+    entityId?: string;
+    courierName?: string;
+    trackingNumber?: string;
+    estimatedDeliveryDate?: string;
+    inquirySubject?: string;
+    inquiryName?: string;
+  }
+) => {
   const copy = notificationEventCopy[eventType];
+  if (eventType === 'order_confirmed' || eventType === 'order_status_updated' || eventType === 'admin_new_order') {
+    return `${copy.summary}\nOrder ID: ${orderId || context?.entityId || '—'}\nOrder total: ${amount === null ? '—' : `₹${Number(amount).toFixed(2)}`}\nCurrent status: ${status}${context?.trackingNumber ? `\nTracking AWB: ${context.trackingNumber}` : ''}${context?.courierName ? `\nCourier: ${context.courierName}` : ''}`;
+  }
+  if (eventType === 'shipment_updated') {
+    return `${copy.summary}\nOrder ID: ${orderId || context?.entityId || '—'}\nCourier: ${context?.courierName || 'VYORA Courier Partner'}\nTracking AWB: ${context?.trackingNumber || 'Pending'}\nEstimated delivery: ${context?.estimatedDeliveryDate || 'To be confirmed'}\nShipment status: ${status}`;
+  }
+  if (eventType === 'inquiry_received' || eventType === 'admin_new_inquiry') {
+    return `${copy.summary}\nInquiry ID: ${context?.entityId || '—'}\nSubject: ${context?.inquirySubject || 'Customer inquiry'}\nPatron: ${context?.inquiryName || 'VYORA Patron'}\nCurrent status: ${status}`;
+  }
   return `${copy.summary}\nOrder ID: ${orderId || '—'}\nReturn ID: ${returnId || '—'}\nRefund ID: ${refundId || '—'}\nRefund amount: ${amount === null ? '—' : `₹${Number(amount).toFixed(2)}`}\nCurrent status: ${status}`;
 };
 const redactNotificationError = (error: unknown) => {
@@ -1645,20 +1713,72 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
   }
   const customer = await database.get<{ name: string; email: string; phone: string }>('SELECT name,email,phone FROM users WHERE id=?', String(row.recipient_user_id));
   if (!customer) return;
-  const eventStatusRow = row.entity_type === 'refund'
-    ? await database.get<{ status: string; estimated_refund_amount?: number }>('SELECT status FROM refund_records WHERE id=?', String(row.entity_id))
-    : await database.get<{ status: string; estimated_refund_amount: number }>('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?', String(row.return_id || row.entity_id));
-  const status = String(eventStatusRow?.status || eventType.replaceAll('_', ' '));
-  const amount = row.refund_amount === null ? eventStatusRow?.estimated_refund_amount ?? null : Number(row.refund_amount);
-  const details = notificationDetails(eventType, String(row.order_id || ''), String(row.return_id || ''), row.entity_type === 'refund' ? String(row.entity_id) : '', amount, status);
+  const entityType = String(row.entity_type);
+  let status = eventType.replaceAll('_', ' ');
+  let amount = row.refund_amount === null ? null : Number(row.refund_amount);
+  let detailsContext: {
+    entityId?: string;
+    courierName?: string;
+    trackingNumber?: string;
+    estimatedDeliveryDate?: string;
+    inquirySubject?: string;
+    inquiryName?: string;
+  } = { entityId: String(row.entity_id || '') };
+  let recipientEmailOverride = '';
+
+  if (entityType === 'order' || entityType === 'shipment') {
+    const orderRow = await database.get<{ status: string; data_json: string }>(
+      'SELECT status, data_json FROM orders WHERE id=?',
+      String(row.order_id || row.entity_id)
+    );
+    let parsedOrder: Partial<Order> = {};
+    if (orderRow?.data_json) {
+      try { parsedOrder = JSON.parse(orderRow.data_json) as Partial<Order>; } catch { /* ignore */ }
+    }
+    status = entityType === 'shipment'
+      ? String(parsedOrder.shipment?.shipmentStatus || orderRow?.status || status)
+      : String(orderRow?.status || status);
+    if (amount === null && typeof parsedOrder.total === 'number') amount = parsedOrder.total;
+    detailsContext = {
+      ...detailsContext,
+      courierName: parsedOrder.shipment?.courierName || parsedOrder.courierName,
+      trackingNumber: parsedOrder.shipment?.trackingNumber || parsedOrder.trackingNumber,
+      estimatedDeliveryDate: parsedOrder.shipment?.estimatedDeliveryDate || parsedOrder.estimatedDeliveryDate
+    };
+  } else if (entityType === 'inquiry') {
+    const inquiryRow = await database.get<{ name: string; email: string; subject: string; status: string }>(
+      'SELECT name,email,subject,status FROM contact_inquiries WHERE id=?',
+      String(row.entity_id)
+    );
+    status = String(inquiryRow?.status || 'new');
+    recipientEmailOverride = String(inquiryRow?.email || '');
+    detailsContext = {
+      ...detailsContext,
+      inquirySubject: inquiryRow?.subject || '',
+      inquiryName: inquiryRow?.name || customer.name || ''
+    };
+  } else {
+    const eventStatusRow = entityType === 'refund'
+      ? await database.get<{ status: string; estimated_refund_amount?: number }>('SELECT status FROM refund_records WHERE id=?', String(row.entity_id))
+      : await database.get<{ status: string; estimated_refund_amount: number }>('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?', String(row.return_id || row.entity_id));
+    status = String(eventStatusRow?.status || status);
+    if (amount === null) amount = eventStatusRow?.estimated_refund_amount ?? null;
+  }
+
+  const details = notificationDetails(eventType, String(row.order_id || ''), String(row.return_id || ''), entityType === 'refund' ? String(row.entity_id) : '', amount, status, detailsContext);
   const now = new Date().toISOString();
   await database.run("UPDATE notification_deliveries SET attempt_count=attempt_count+1,status='queued',last_error='',updated_at=? WHERE id=?", now, deliveryId);
   try {
     let providerResult: { messageId: string };
     if (channel === 'email') {
-      const recipient = String(customer.email || '');
+      const recipient = String((String(row.audience) === 'customer' && recipientEmailOverride) ? recipientEmailOverride : customer.email || '');
       if (!recipient || recipient.endsWith('@phone.vyora.invalid')) throw new Error('Recipient has no deliverable email address.');
-      providerResult = await deliverSmtpEmail(recipient, `VYORA · ${notificationEventCopy[eventType].title} · Order ${row.order_id}`, `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`, deliveryId);
+      const subjectRef = entityType === 'inquiry'
+        ? (detailsContext.inquirySubject || `Inquiry ${row.entity_id}`)
+        : row.order_id
+          ? `Order ${row.order_id}`
+          : String(row.entity_id || 'Update');
+      providerResult = await deliverSmtpEmail(recipient, `VYORA · ${notificationEventCopy[eventType].title} · ${subjectRef}`, `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`, deliveryId);
     } else {
       if (String(row.audience) !== 'customer') throw new Error('WhatsApp notifications are customer-only.');
       providerResult = await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
@@ -1679,15 +1799,28 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
   }
 };
 
-const enqueueNotificationEvent = async (eventKey: string, eventType: NotificationEvent, entityType: 'return' | 'refund', entityId: string, orderId: string, returnId: string, amount: number | null) => {
+const enqueueNotificationEvent = async (
+  eventKey: string,
+  eventType: NotificationEvent,
+  entityType: 'return' | 'refund' | 'order' | 'shipment' | 'inquiry',
+  entityId: string,
+  orderId: string,
+  returnId: string,
+  amount: number | null,
+  overrideCustomerUserId?: string
+) => {
   const settings = await readNotificationSettings();
   const audience = eventType.startsWith('admin_') ? 'admin' : 'customer';
   const recipients = audience === 'customer'
-    ? await database.all<{ id: string }>(
-        'SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
-        entityId,
-        entityId
-      )
+    ? (overrideCustomerUserId
+        ? await database.all<{ id: string }>('SELECT id FROM users WHERE id=?', overrideCustomerUserId)
+        : (entityType === 'order' || entityType === 'shipment')
+          ? await database.all<{ id: string }>('SELECT id FROM users WHERE id=(SELECT user_id FROM orders WHERE id=? LIMIT 1)', orderId || entityId)
+          : await database.all<{ id: string }>(
+              'SELECT id FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
+              entityId,
+              entityId
+            ))
     : (await database.all<{ id: string; role: string | null; staff_role: string | null; permissions_json: string | null }>(
         `SELECT id,role,staff_role,permissions_json FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`
       ))
@@ -1699,7 +1832,13 @@ const enqueueNotificationEvent = async (eventKey: string, eventType: Notificatio
           if (Array.isArray(parsed)) permissions = parsed as CmsPermission[];
         } catch { /* fallback to role defaults below */ }
         const effective = effectiveStaffPermissions({ role: 'admin', staffRole: role, permissions });
-        const requiredPermission = eventType.includes('refund') || eventType.includes('reconciliation') ? 'manage_refunds' : 'manage_returns';
+        const requiredPermission: CmsPermission = eventType.includes('refund') || eventType.includes('reconciliation')
+          ? 'manage_refunds'
+          : eventType === 'admin_new_order'
+            ? 'manage_orders'
+            : eventType === 'admin_new_inquiry'
+              ? 'manage_contact'
+              : 'manage_returns';
         return effective.includes(requiredPermission);
       });
   const channels: Array<'email' | 'whatsapp'> = audience === 'customer' ? ['email', 'whatsapp'] : ['email'];
@@ -1730,9 +1869,11 @@ app.put('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   assertStaffPermission(req, 'manage_notifications');
   const input = req.body?.settings;
   if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.emailEnabled !== 'boolean' || typeof input.whatsappEnabled !== 'boolean' || !input.events || typeof input.events !== 'object' || Array.isArray(input.events)) fail(400, 'Provide valid notification channel settings.');
+  const current = await readNotificationSettings();
   const keys = Object.keys(input.events);
-  if (keys.some((key) => !notificationEventSet.has(key)) || Object.keys(notificationEventDefaults).some((key) => typeof input.events[key] !== 'boolean')) fail(400, 'Provide a true or false value for every supported notification event.');
-  const settings: NotificationSettings = { emailEnabled: input.emailEnabled, whatsappEnabled: input.whatsappEnabled, events: { ...input.events } as Record<NotificationEvent, boolean> };
+  if (keys.some((key) => !notificationEventSet.has(key) || typeof input.events[key] !== 'boolean')) fail(400, 'Provide a true or false value for every supported notification event.');
+  const mergedEvents = { ...current.events, ...(input.events as Partial<Record<NotificationEvent, boolean>>) } as Record<NotificationEvent, boolean>;
+  const settings: NotificationSettings = { emailEnabled: input.emailEnabled, whatsappEnabled: input.whatsappEnabled, events: mergedEvents };
   const now = new Date().toISOString();
   await database.run(
     `INSERT INTO notification_channel_settings(id,settings_json,updated_by,updated_at) VALUES('global',?,?,?)
@@ -1748,7 +1889,7 @@ app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) =
   const requestedLimit = Number(req.query.limit || 100);
   const limit = Number.isInteger(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 100;
   const rows = await database.all<Record<string, unknown>>(
-    'SELECT d.*,u.email,u.phone FROM notification_deliveries d JOIN users u ON u.id=d.recipient_user_id ORDER BY d.created_at DESC LIMIT ?',
+    "SELECT d.*,COALESCE(NULLIF(ci.email,''),u.email) AS email,u.phone FROM notification_deliveries d JOIN users u ON u.id=d.recipient_user_id LEFT JOIN contact_inquiries ci ON d.entity_type='inquiry' AND ci.id=d.entity_id ORDER BY d.created_at DESC LIMIT ?",
     limit
   );
   res.json({ deliveries: rows.map((row) => ({ id: row.id, eventKey: row.event_key, eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id, orderId: row.order_id, returnId: row.return_id, refundAmount: row.refund_amount === null ? null : Number(row.refund_amount), audience: row.audience, recipient: row.audience === 'admin' ? 'Admin' : String(row.email || row.phone || 'Customer').replace(/^(.{2}).+(@.+)$/, '$1***$2'), channel: row.channel, status: row.status, providerMessageId: row.provider_message_id || '', attemptCount: Number(row.attempt_count), lastError: row.last_error || '', createdAt: row.created_at, updatedAt: row.updated_at })) });
@@ -1845,10 +1986,19 @@ const requestPermissions = (path: string): CmsPermission[] => {
   if (route === '/refunds' || route.startsWith('/refunds/')) return ['manage_refunds'];
   if (route === '/customers' || route.startsWith('/customers/')) return ['manage_customers'];
   if (route === '/coupons' || route.startsWith('/coupons/')) return ['manage_coupons'];
+  if (route === '/diagnostics/stage3-preflight') return ['manage_settings'];
   if (route === '/overview' || route.startsWith('/overview/')) return ['view_overview'];
   if (route === '/summary' || route.startsWith('/summary/')) return ['view_overview'];
   return [];
 };
+const noCacheDiagnosticHeaders = (_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+};
+app.use('/api/admin/diagnostics/stage3-preflight', noCacheDiagnosticHeaders);
 app.use('/api/admin', requireAuth, (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   if (req.user?.role !== 'admin') {
     return res.status(403).json({ error: 'Administrator access is required' });
@@ -2404,7 +2554,7 @@ app.put('/api/admin/content/brand-story', ...authenticate(async (req, res) => {
   res.json(nextRecord);
 }));
 
-app.post('/api/contact/inquiries', requireAuth, (req, res, next) => contactInquiryRateLimit(req, res, next), asyncRoute(async (req, res) => {
+app.post('/api/contact/inquiries', requireAuth, (req, res, next) => contactInquiryRateLimit(req, res, next), asyncRoute(async (req: AuthenticatedRequest, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
@@ -2415,6 +2565,13 @@ app.post('/api/contact/inquiries', requireAuth, (req, res, next) => contactInqui
   if (message.length < 10 || message.length > 5000) fail(400, 'Your message must be between 10 and 5000 characters');
   const id = randomUUID();
   await database.run('INSERT INTO contact_inquiries (id, name, email, subject, message) VALUES (?, ?, ?, ?, ?)', id, name, email, subject, message);
+  try {
+    await insertAdminNotification(`inquiry:${id}`, 'contact_inquiry', 'info', 'New contact inquiry', subject || 'A customer sent a message.', 'contact', id);
+    await enqueueNotificationEvent(`inquiry_received:${id}`, 'inquiry_received', 'inquiry', id, '', '', null, req.user?.id);
+    await enqueueNotificationEvent(`admin_new_inquiry:${id}`, 'admin_new_inquiry', 'inquiry', id, '', '', null);
+  } catch (notifyError) {
+    console.warn('[notifications] Could not queue inquiry notifications:', redactNotificationError(notifyError));
+  }
   res.status(201).json({ success: true, inquiryId: id });
 }));
 
@@ -2736,6 +2893,38 @@ app.put('/api/admin/notification-preferences', ...authenticate(async (req, res) 
   res.json({ preferences, updatedAt });
 }));
 
+app.get(
+  '/api/admin/diagnostics/stage3-preflight',
+  noCacheDiagnosticHeaders,
+  requireAuth,
+  (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+    stage3PreflightRateLimit(req, res, next),
+  asyncRoute(async (req: AuthenticatedRequest, res: Response) => {
+    if (req.user?.role !== 'admin' || req.user?.staffRole !== 'super_admin') {
+      fail(403, 'Super Admin access is required');
+    }
+
+    try {
+      const report = await runStage3PreflightDiagnostics({
+        db: database,
+        readEnv: environmentValue,
+        razorpayMode,
+        usesLegacyCmsSettingsSchema
+      });
+      res.json(report);
+    } catch (error) {
+      const safeMessage = scrubDiagnosticText(error, environmentValue);
+      res.status(500).json({
+        ok: false,
+        readOnly: true,
+        writesExecuted: 0,
+        razorpayMode,
+        error: safeMessage || 'Stage 3 preflight verification failed.'
+      });
+    }
+  })
+);
+
 app.get('/api/admin/loyalty', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_customers');
@@ -2781,58 +2970,429 @@ app.patch('/api/admin/loyalty/:customerId/tier', ...authenticate(async (req, res
   res.json({ customerId: req.params.customerId, tier });
 }));
 
-const buildBusinessInsight = async () => {
-  const rows = await database.all<{data_json:string;created_at:string}>('SELECT data_json,created_at FROM orders ORDER BY created_at DESC');
-  const orders = rows.map((row) => hydrateOrder(row.data_json,row.created_at));
-  const monthly = new Map<string,{month:string;revenue:number;orders:number}>();
-  const now = new Date();
-  for(let i=11;i>=0;i-=1){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-i,1));const key=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;monthly.set(key,{month:key,revenue:0,orders:0});}
-  for(const order of orders){const time=parseOrderTimeMs(order);if(!time)continue;const d=new Date(time);const key=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;const m=monthly.get(key);if(m){m.orders+=1;if(order.status!=='cancelled')m.revenue+=Number(order.total||0);}}
-  const series=Array.from(monthly.values());const recent=series.slice(-6);const n=recent.length;const meanX=(n-1)/2;const meanY=n?recent.reduce((s,p)=>s+p.revenue,0)/n:0;const denom=recent.reduce((s,_,i)=>s+(i-meanX)**2,0);const slope=denom?recent.reduce((s,p,i)=>s+(i-meanX)*(p.revenue-meanY),0)/denom:0;
-  const forecast=Array.from({length:3},(_,i)=>{const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+i+1,1));return {month:`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`,forecastRevenue:Math.max(0,Math.round(meanY+slope*(n-meanX+i+1)))};});
-  const current=series[series.length-1]||{revenue:0,orders:0};const previous=series[series.length-2]||{revenue:0,orders:0};
-  const recognizedOrders=orders.filter((order)=>order.status!=='cancelled');
-  const allTimeRevenue=recognizedOrders.reduce((sum,order)=>sum+Number(order.total||0),0);
-  return {generatedAt:new Date().toISOString(),source: isPostgres ? 'PostgreSQL order records; linear trend projection' : 'SQLite order records; linear trend projection',metrics:{allTimeRevenue,allTimeOrders:orders.length,averageOrderValue:recognizedOrders.length?allTimeRevenue/recognizedOrders.length:0,latestMonthRevenue:current.revenue,previousMonthRevenue:previous.revenue,latestMonthOrders:current.orders},monthly:series,forecast,observations:orders.length?[]:['No order records are available yet; projections will appear after recorded sales.']};
+interface ClassifiedOrderEntry {
+  userId: string;
+  order: Order;
+}
+
+interface ClassifiedCustomerRow {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  club_tier: string;
+  created_at: string;
+}
+
+interface CompletedRefundDbRow {
+  id: string;
+  user_id: string;
+  order_id: string;
+  amount: number;
+  payment_id: string | null;
+  gateway_refund_id: string | null;
+  idempotency_key: string | null;
+  completed_at: string | null;
+}
+
+const loadDemoPaymentIntentOrderIds = async (): Promise<Set<string>> => {
+  const rows = await database.all<{
+    razorpay_order_id: string;
+    order_id: string | null;
+    payment_id: string | null;
+    data_json: string | null;
+  }>(`
+    SELECT razorpay_order_id, order_id, payment_id, data_json
+    FROM payment_intents
+    WHERE order_id IS NOT NULL
+      AND (
+        razorpay_order_id LIKE 'order_sim_vy_%'
+        OR razorpay_order_id LIKE 'order_sim_qa_%'
+        OR payment_id LIKE 'pay_sim_vy_%'
+        OR payment_id LIKE 'pay_sim_qa_%'
+        OR data_json LIKE '%demoSeed%'
+      )
+  `);
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row.order_id) continue;
+    let hasDemoMeta = false;
+    if (row.data_json) {
+      try {
+        hasDemoMeta = isDemoOrderMetadata(JSON.parse(row.data_json) as Record<string, unknown>);
+      } catch {
+        hasDemoMeta = false;
+      }
+    }
+    if (
+      hasDemoMeta ||
+      isDemoPaymentReference(row.razorpay_order_id) ||
+      isDemoPaymentReference(row.payment_id)
+    ) {
+      ids.add(row.order_id);
+    }
+  }
+  return ids;
 };
+
+const loadClassifiedFinancialEntities = async () => {
+  const [demoPaymentIntentOrderIds, allUsers, orderRows] = await Promise.all([
+    loadDemoPaymentIntentOrderIds(),
+    database.all<ClassifiedCustomerRow & { role: string }>(`
+      SELECT id, name, email, phone, club_tier, created_at, role
+      FROM users
+      ORDER BY created_at DESC
+    `),
+    database.all<{
+      id: string;
+      user_id: string;
+      data_json: string;
+      created_at: string;
+      user_name: string | null;
+      user_email: string | null;
+      user_phone: string | null;
+    }>(`
+      SELECT o.id, o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM orders o
+      LEFT JOIN users u ON u.id = o.user_id
+      ORDER BY o.created_at DESC
+    `)
+  ]);
+
+  const demoUserIds = new Set<string>();
+  const genuineCustomers: ClassifiedCustomerRow[] = [];
+  const demoCustomers: ClassifiedCustomerRow[] = [];
+  for (const user of allUsers) {
+    const isDemo = isDemoUserRecord({ id: user.id, email: user.email });
+    if (isDemo) {
+      demoUserIds.add(user.id);
+    }
+    if (user.role === 'customer') {
+      const customerEntry: ClassifiedCustomerRow = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        club_tier: user.club_tier,
+        created_at: user.created_at
+      };
+      if (isDemo) demoCustomers.push(customerEntry);
+      else genuineCustomers.push(customerEntry);
+    }
+  }
+
+  const seenOrderIds = new Set<string>();
+  const genuineOrders: ClassifiedOrderEntry[] = [];
+  const demoOrders: ClassifiedOrderEntry[] = [];
+  const demoOrderIds = new Set<string>();
+
+  for (const row of orderRows) {
+    if (row.id && seenOrderIds.has(row.id)) continue;
+    const order = hydrateOrder(row.data_json, row.created_at, {
+      name: row.user_name,
+      email: row.user_email,
+      phone: row.user_phone
+    });
+    const orderKey = order.id || row.id;
+    if (orderKey) {
+      if (seenOrderIds.has(orderKey)) continue;
+      seenOrderIds.add(orderKey);
+    }
+    const isDemo = isDemoOrderRecord({
+      order,
+      userId: row.user_id,
+      userEmail: row.user_email,
+      demoPaymentIntentOrderIds,
+      demoUserIds
+    });
+    const entry: ClassifiedOrderEntry = { userId: row.user_id, order };
+    if (isDemo) {
+      demoOrders.push(entry);
+      if (orderKey) demoOrderIds.add(orderKey);
+    } else {
+      genuineOrders.push(entry);
+    }
+  }
+
+  return {
+    demoPaymentIntentOrderIds,
+    demoUserIds,
+    demoOrderIds,
+    genuineCustomers,
+    demoCustomers,
+    genuineOrders,
+    demoOrders
+  };
+};
+
+const loadClassifiedCompletedRefunds = async (context: {
+  demoOrderIds: ReadonlySet<string>;
+  demoUserIds: ReadonlySet<string>;
+}) => {
+  const rows = await database.all<CompletedRefundDbRow>(`
+    SELECT
+      id,
+      user_id,
+      order_id,
+      amount,
+      payment_id,
+      gateway_refund_id,
+      idempotency_key,
+      COALESCE(completed_at, updated_at, created_at) AS completed_at
+    FROM refund_records
+    WHERE status IN ('successful', 'manually_completed')
+  `);
+  const seenRefundIds = new Set<string>();
+  const genuineRefunds: CompletedRefundDbRow[] = [];
+  const demoRefunds: CompletedRefundDbRow[] = [];
+  for (const row of rows) {
+    if (row.id && seenRefundIds.has(row.id)) continue;
+    if (row.id) seenRefundIds.add(row.id);
+    if (isDemoRefundRecord(row, context)) {
+      demoRefunds.push(row);
+    } else {
+      genuineRefunds.push(row);
+    }
+  }
+  return { genuineRefunds, demoRefunds };
+};
+
+const buildBusinessInsightForOrders = (orders: Order[], emptyObservation: string) => {
+  const monthly = new Map<string, { month: string; revenue: number; orders: number }>();
+  const now = new Date();
+  for (let i = 11; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    monthly.set(key, { month: key, revenue: 0, orders: 0 });
+  }
+  for (const order of orders) {
+    const time = parseOrderTimeMs(order);
+    if (!time) continue;
+    const d = new Date(time);
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const m = monthly.get(key);
+    if (m) {
+      m.orders += 1;
+      if (order.status !== 'cancelled') m.revenue = roundCurrency(m.revenue + Number(order.total || 0));
+    }
+  }
+  const series = Array.from(monthly.values());
+  const recent = series.slice(-6);
+  const n = recent.length;
+  const meanX = (n - 1) / 2;
+  const meanY = n ? recent.reduce((s, p) => s + p.revenue, 0) / n : 0;
+  const denom = recent.reduce((s, _, i) => s + (i - meanX) ** 2, 0);
+  const slope = denom ? recent.reduce((s, p, i) => s + (i - meanX) * (p.revenue - meanY), 0) / denom : 0;
+  const forecast = Array.from({ length: 3 }, (_, i) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i + 1, 1));
+    return {
+      month: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
+      forecastRevenue: Math.max(0, Math.round(meanY + slope * (n - meanX + i + 1)))
+    };
+  });
+  const current = series[series.length - 1] || { revenue: 0, orders: 0 };
+  const previous = series[series.length - 2] || { revenue: 0, orders: 0 };
+  const recognizedOrders = orders.filter((order) => order.status !== 'cancelled');
+  const allTimeRevenue = roundCurrency(recognizedOrders.reduce((sum, order) => sum + Number(order.total || 0), 0));
+  return {
+    generatedAt: new Date().toISOString(),
+    source: isPostgres ? 'PostgreSQL order records; linear trend projection' : 'SQLite order records; linear trend projection',
+    metrics: {
+      allTimeRevenue,
+      allTimeOrders: orders.length,
+      averageOrderValue: recognizedOrders.length ? roundCurrency(allTimeRevenue / recognizedOrders.length) : 0,
+      latestMonthRevenue: current.revenue,
+      previousMonthRevenue: previous.revenue,
+      latestMonthOrders: current.orders
+    },
+    monthly: series,
+    forecast,
+    observations: orders.length ? [] : [emptyObservation]
+  };
+};
+
+const buildBusinessInsight = async () => {
+  const { genuineOrders, demoOrders } = await loadClassifiedFinancialEntities();
+  return {
+    genuine: buildBusinessInsightForOrders(
+      genuineOrders.map((entry) => entry.order),
+      'No genuine order records are available yet; projections will appear after recorded customer sales.'
+    ),
+    demo: buildBusinessInsightForOrders(
+      demoOrders.map((entry) => entry.order),
+      'No demo order records are currently present.'
+    )
+  };
+};
+
 app.get('/api/admin/insights', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'view_advanced_analytics');
-  const insights=await buildBusinessInsight();
-  const snapshots=await database.all<{id:string;granularity:string;metrics:string;createdBy:string;createdAt:string}>('SELECT id,granularity,metrics_json AS metrics,created_by AS "createdBy",created_at AS "createdAt" FROM insight_snapshots ORDER BY created_at DESC LIMIT 30');
-  res.json({ insights, snapshots:snapshots.map((s)=>({...s,metrics:JSON.parse(s.metrics)})) });
+  const { genuine, demo } = await buildBusinessInsight();
+  const rawSnapshots = await database.all<{ id: string; granularity: string; metrics: string; createdBy: string; createdAt: string }>(
+    'SELECT id,granularity,metrics_json AS metrics,created_by AS "createdBy",created_at AS "createdAt" FROM insight_snapshots ORDER BY created_at DESC LIMIT 30'
+  );
+  const snapshots: { id: string; granularity: string; metrics: unknown; createdBy: string; createdAt: string }[] = [];
+  const demoSnapshots: { id: string; granularity: string; metrics: unknown; createdBy: string; createdAt: string }[] = [];
+  for (const s of rawSnapshots) {
+    let parsedMetrics: unknown = {};
+    try {
+      parsedMetrics = JSON.parse(s.metrics);
+    } catch {
+      parsedMetrics = {};
+    }
+    const item = { ...s, metrics: parsedMetrics };
+    if (isDemoInsightSnapshotRecord(item)) {
+      demoSnapshots.push(item);
+    } else {
+      snapshots.push(item);
+    }
+  }
+  res.json({
+    insights: genuine,
+    snapshots,
+    dataScope: 'genuine_only',
+    demoMetrics: {
+      insights: demo,
+      snapshots: demoSnapshots
+    }
+  });
 }));
+
 app.post('/api/admin/insights/snapshots', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'view_advanced_analytics');
-  const granularity=req.body?.granularity;
-  if(granularity!=='weekly'&&granularity!=='monthly') fail(400,'Snapshot cadence must be weekly or monthly');
-  const insights=await buildBusinessInsight();const id=randomUUID();
-  await database.run('INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)', id, granularity, JSON.stringify(insights), req.user!.id);
-  await recordAdminActivity(req,'save_snapshot','business_insights',id,{granularity});
-  res.status(201).json({snapshot:{id,granularity,metrics:insights,createdBy:req.user!.id,createdAt:new Date().toISOString()}});
+  const granularity = req.body?.granularity;
+  if (granularity !== 'weekly' && granularity !== 'monthly') fail(400, 'Snapshot cadence must be weekly or monthly');
+  const { genuine } = await buildBusinessInsight();
+  const id = randomUUID();
+  await database.run(
+    'INSERT INTO insight_snapshots(id,granularity,metrics_json,created_by) VALUES(?,?,?,?)',
+    id,
+    granularity,
+    JSON.stringify(genuine),
+    req.user!.id
+  );
+  await recordAdminActivity(req, 'save_snapshot', 'business_insights', id, { granularity });
+  res.status(201).json({ snapshot: { id, granularity, metrics: genuine, createdBy: req.user!.id, createdAt: new Date().toISOString() } });
 }));
+
+interface CouponUsageDbRow {
+  id: string;
+  coupon_code: string;
+  order_id: string;
+  user_id: string;
+  customer_email: string;
+  discount_amount: number;
+  order_total: number;
+  used_at: string;
+}
+
+const aggregateCampaignPerformance = (rows: CouponUsageDbRow[]) => {
+  const seenUsageIds = new Set<string>();
+  const seenOrderCodeKeys = new Set<string>();
+  const byCode = new Map<string, {
+    code: string;
+    redemptions: number;
+    discountGiven: number;
+    attributedOrderValue: number;
+    customerIds: Set<string>;
+    lastUsedAt: string | null;
+  }>();
+  const totalCustomerIds = new Set<string>();
+  let totalRedemptions = 0;
+  let totalDiscountGiven = 0;
+  let totalAttributedOrderValue = 0;
+
+  for (const row of rows) {
+    if (row.id) {
+      if (seenUsageIds.has(row.id)) continue;
+      seenUsageIds.add(row.id);
+    }
+    const code = String(row.coupon_code || '').trim().toUpperCase();
+    if (!code) continue;
+    if (row.order_id) {
+      const orderCodeKey = `${row.order_id}::${code}`;
+      if (seenOrderCodeKeys.has(orderCodeKey)) continue;
+      seenOrderCodeKeys.add(orderCodeKey);
+    }
+
+    const discountAmount = Number(row.discount_amount || 0);
+    const orderTotal = Number(row.order_total || 0);
+    const entry = byCode.get(code) || {
+      code,
+      redemptions: 0,
+      discountGiven: 0,
+      attributedOrderValue: 0,
+      customerIds: new Set<string>(),
+      lastUsedAt: null
+    };
+    entry.redemptions += 1;
+    entry.discountGiven = roundCurrency(entry.discountGiven + discountAmount);
+    entry.attributedOrderValue = roundCurrency(entry.attributedOrderValue + orderTotal);
+    if (row.user_id) {
+      entry.customerIds.add(row.user_id);
+      totalCustomerIds.add(row.user_id);
+    }
+    const usedAtIso = sqliteTimestampToIso(row.used_at) || row.used_at || null;
+    if (usedAtIso && (!entry.lastUsedAt || usedAtIso > entry.lastUsedAt)) {
+      entry.lastUsedAt = usedAtIso;
+    }
+    byCode.set(code, entry);
+
+    totalRedemptions += 1;
+    totalDiscountGiven = roundCurrency(totalDiscountGiven + discountAmount);
+    totalAttributedOrderValue = roundCurrency(totalAttributedOrderValue + orderTotal);
+  }
+
+  const campaigns = Array.from(byCode.values())
+    .map(({ customerIds, ...rest }) => ({
+      ...rest,
+      customers: customerIds.size
+    }))
+    .sort((a, b) => b.redemptions - a.redemptions || b.attributedOrderValue - a.attributedOrderValue || a.code.localeCompare(b.code));
+
+  return {
+    campaigns,
+    summary: {
+      redemptions: totalRedemptions,
+      discountGiven: totalDiscountGiven,
+      attributedOrderValue: totalAttributedOrderValue,
+      customers: totalCustomerIds.size
+    }
+  };
+};
 
 app.get('/api/admin/campaign-performance', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_campaigns');
-  const rawRows=await database.all<Record<string, unknown>>(`SELECT coupon_code AS code,COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS "discountGiven",COALESCE(SUM(order_total),0) AS "attributedOrderValue",COUNT(DISTINCT user_id) AS customers,MAX(used_at) AS "lastUsedAt" FROM coupon_usages GROUP BY coupon_code ORDER BY redemptions DESC`);
-  const rows = rawRows.map((row) => ({
-    code: String(row.code),
-    redemptions: Number(row.redemptions ?? 0),
-    discountGiven: Number(row.discountGiven ?? 0),
-    attributedOrderValue: Number(row.attributedOrderValue ?? 0),
-    customers: Number(row.customers ?? 0),
-    lastUsedAt: row.lastUsedAt ?? null
-  }));
-  const rawSummary=await database.get<Record<string, unknown>>('SELECT COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS "discountGiven",COALESCE(SUM(order_total),0) AS "attributedOrderValue",COUNT(DISTINCT user_id) AS customers FROM coupon_usages');
-  const summary = {
-    redemptions: Number(rawSummary?.redemptions ?? 0),
-    discountGiven: Number(rawSummary?.discountGiven ?? 0),
-    attributedOrderValue: Number(rawSummary?.attributedOrderValue ?? 0),
-    customers: Number(rawSummary?.customers ?? 0)
-  };
-  res.json({campaigns:rows,summary,attributionSource:'Coupon redemption records linked to orders'});
+  const [{ demoOrderIds, demoUserIds }, usageRows] = await Promise.all([
+    loadClassifiedFinancialEntities(),
+    database.all<CouponUsageDbRow>(
+      'SELECT id, coupon_code, order_id, user_id, customer_email, discount_amount, order_total, used_at FROM coupon_usages'
+    )
+  ]);
+
+  const genuineUsages: CouponUsageDbRow[] = [];
+  const demoUsages: CouponUsageDbRow[] = [];
+  for (const row of usageRows) {
+    if (isDemoCouponUsageRecord(row, { demoOrderIds, demoUserIds })) {
+      demoUsages.push(row);
+    } else {
+      genuineUsages.push(row);
+    }
+  }
+
+  const genuineResult = aggregateCampaignPerformance(genuineUsages);
+  const demoResult = aggregateCampaignPerformance(demoUsages);
+
+  res.json({
+    campaigns: genuineResult.campaigns,
+    summary: genuineResult.summary,
+    attributionSource: 'Coupon redemption records linked to orders',
+    dataScope: 'genuine_only',
+    demoMetrics: demoResult
+  });
 }));
 
 app.get('/api/admin/content/publications', ...authenticate(async (req, res) => {
@@ -3222,6 +3782,13 @@ const reviewHelpfulRateLimit = createRateLimiter({
   maxRequests: 30,
   message: 'Too many helpful votes in a short period. Please try again shortly.',
   keyGenerator: (req) => `ip:${resolveClientIp(req)}`
+});
+
+const stage3PreflightRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
+  message: 'Too many Stage 3 preflight diagnostic requests. Please wait a few minutes and try again.',
+  keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${resolveClientIp(req)}`)
 });
 
 type ProductDbRow = {
@@ -5484,6 +6051,13 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   if (txOutcome.duplicateOrder) {
     return res.json({ order: txOutcome.duplicateOrder });
   }
+  try {
+    await insertAdminNotification(`order:${order.id}`, 'new_order', 'info', 'New order received', `Order ${order.id} was placed.`, 'orders', order.id, order.createdAt || new Date().toISOString());
+    await enqueueNotificationEvent(`order_confirmed:${order.id}`, 'order_confirmed', 'order', order.id, order.id, '', order.total);
+    await enqueueNotificationEvent(`admin_new_order:${order.id}`, 'admin_new_order', 'order', order.id, order.id, '', order.total);
+  } catch (notifyError) {
+    console.warn('[notifications] Could not queue new order notifications:', redactNotificationError(notifyError));
+  }
   res.status(201).json({ order });
 }));
 
@@ -5571,6 +6145,13 @@ app.patch('/api/admin/cancellation-requests/:requestId', ...authenticate(async (
     return { requestId: request.id, order: updatedOrder };
   });
   await recordAdminActivity(req, `order_cancellation.${decision}`, 'order', result.requestId, { note });
+  if (decision === 'approved' && result.order) {
+    try {
+      await enqueueNotificationEvent(`order_status_updated:${result.order.id}:cancelled`, 'order_status_updated', 'order', result.order.id, result.order.id, '', result.order.total);
+    } catch (notifyError) {
+      console.warn('[notifications] Could not queue cancellation notification:', redactNotificationError(notifyError));
+    }
+  }
   res.json({ ...result, status: decision });
 }));
 
@@ -5883,6 +6464,19 @@ app.patch('/api/orders/:orderId/status', ...authenticate(async (req, res) => {
   const updatedOrder = txOutcome.updatedOrder!;
   await recordAdminActivity(req, 'order.status_updated', 'order', req.params.orderId, { previousStatus: previousStatusForAudit, status: nextStatus });
   await recordAdminActivity(req, 'shipment.updated', 'order', req.params.orderId, { status: updatedOrder?.shipment?.shipmentStatus || '' });
+  try {
+    await enqueueNotificationEvent(
+      `order_status_updated:${updatedOrder.id}:${nextStatus}`,
+      'order_status_updated',
+      'order',
+      updatedOrder.id,
+      updatedOrder.id,
+      '',
+      updatedOrder.total
+    );
+  } catch (notifyError) {
+    console.warn('[notifications] Could not queue order status notification:', redactNotificationError(notifyError));
+  }
   res.json({ order: updatedOrder });
 }));
 
@@ -6296,6 +6890,19 @@ app.patch('/api/orders/:orderId/shipment', ...authenticate(async (req, res) => {
     return enriched;
   });
 
+  try {
+    await enqueueNotificationEvent(
+      `shipment_updated:${updatedOrder.id}:${updatedOrder.shipment?.shipmentStatus || 'updated'}:${updatedOrder.shipment?.trackingNumber || 'none'}`,
+      'shipment_updated',
+      'shipment',
+      updatedOrder.id,
+      updatedOrder.id,
+      '',
+      updatedOrder.total
+    );
+  } catch (notifyError) {
+    console.warn('[notifications] Could not queue shipment update notification:', redactNotificationError(notifyError));
+  }
   res.json({ order: updatedOrder });
 }));
 
@@ -6323,25 +6930,37 @@ const getIsoWeekKey = (date: Date) => {
 app.get('/api/admin/summary', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'view_overview');
-  const orderRows = await database.all<{ data_json: string; created_at: string }>(
-    'SELECT data_json, created_at FROM orders ORDER BY created_at DESC'
-  );
-  const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
-  const productRows = await database.all<ProductDbRow>(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
-  );
+  const [{ genuineOrders, demoOrders, genuineCustomers, demoCustomers }, productRows, adminSettings] = await Promise.all([
+    loadClassifiedFinancialEntities(),
+    database.all<ProductDbRow>(
+      'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+    ),
+    readAdminSettings()
+  ]);
   const products = productRows.map(hydrateProductRow);
-  const customers = await database.get<{ count: number | string }>(
-    "SELECT COUNT(*) AS count FROM users WHERE role = 'customer'"
+  const defaultLowStockThreshold = adminSettings.lowStockThreshold;
+  const canManageOrders = effectiveStaffPermissions(req.user!).includes('manage_orders');
+  const genuineOrderModels = genuineOrders.map((entry) => entry.order);
+  const demoOrderModels = demoOrders.map((entry) => entry.order);
+  const recordedRevenue = roundCurrency(
+    genuineOrderModels.reduce((total, order) => total + Number(order.total || 0), 0)
   );
-  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
-  const recordedRevenue = orders.reduce((total, order) => total + Number(order.total || 0), 0);
+  const demoRecordedRevenue = roundCurrency(
+    demoOrderModels.reduce((total, order) => total + Number(order.total || 0), 0)
+  );
+  const demoActiveRevenue = roundCurrency(
+    demoOrderModels.reduce(
+      (total, order) => total + (order.status !== 'cancelled' ? Number(order.total || 0) : 0),
+      0
+    )
+  );
+
   res.json({
-    customers: Number(customers?.count || 0),
+    customers: genuineCustomers.length,
     products: products.length,
-    orders: orders.length,
+    orders: genuineOrderModels.length,
     revenue: recordedRevenue,
-    recentOrders: effectiveStaffPermissions(req.user!).includes('manage_orders') ? orders.slice(0, 6) : [],
+    recentOrders: canManageOrders ? genuineOrderModels.slice(0, 6) : [],
     lowStock: products
       .filter((product) => {
         const threshold = Number.isInteger(product.lowStockThreshold)
@@ -6350,9 +6969,381 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
         return product.stockQuantity <= threshold;
       })
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
-      .slice(0, 8)
+      .slice(0, 8),
+    dataScope: 'genuine_only',
+    demoMetrics: {
+      customers: demoCustomers.length,
+      orders: demoOrderModels.length,
+      revenue: demoRecordedRevenue,
+      activeRevenue: demoActiveRevenue,
+      recentOrders: canManageOrders ? demoOrderModels.slice(0, 6) : []
+    }
   });
 }));
+
+const computeAnalyticsPartition = (input: {
+  allOrders: ClassifiedOrderEntry[];
+  customerRows: ClassifiedCustomerRow[];
+  completedRefundRows: CompletedRefundDbRow[];
+  products: Product[];
+  productById: Map<string, Product>;
+  categoryLabelMap: Map<string, string>;
+  range: AnalyticsRange;
+  granularity: AnalyticsGranularity;
+  startMs: number | null;
+  endMs: number;
+  now: Date;
+  lowStockList: Product[];
+  outOfStockCount: number;
+}) => {
+  const {
+    allOrders,
+    customerRows,
+    completedRefundRows,
+    products,
+    productById,
+    categoryLabelMap,
+    range,
+    granularity,
+    startMs,
+    endMs,
+    now,
+    lowStockList,
+    outOfStockCount
+  } = input;
+
+  const inRange = (ms: number) => (startMs === null ? true : ms >= startMs && ms <= endMs);
+
+  const periodOrders = allOrders.filter(({ order }) => inRange(parseOrderTimeMs(order)));
+  const activeOrders = periodOrders.filter(({ order }) => order.status !== 'cancelled');
+  const cancelledInPeriod = periodOrders.filter(({ order }) => order.status === 'cancelled');
+
+  const recordedRevenue = roundCurrency(
+    periodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+  );
+  const totalRevenue = roundCurrency(
+    activeOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+  );
+  const orderRevenue = totalRevenue;
+  const collectedRevenue = roundCurrency(
+    activeOrders
+      .filter(({ order }) => ['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus))
+      .reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+  );
+  const pendingPayments = roundCurrency(
+    activeOrders
+      .filter(({ order }) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
+      .reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+  );
+
+  const completedRefunds = roundCurrency(
+    completedRefundRows.reduce((sum, refund) => {
+      const iso = sqliteTimestampToIso(refund.completed_at);
+      const refundTime = iso ? Date.parse(iso) : Number.NaN;
+      return Number.isFinite(refundTime) && inRange(refundTime)
+        ? sum + Number(refund.amount || 0)
+        : sum;
+    }, 0)
+  );
+
+  const netCollectedRevenue = roundCurrency(collectedRevenue - completedRefunds);
+
+  const grossRevenue = roundCurrency(
+    activeOrders.reduce((sum, { order }) => sum + Number(order.subtotal || 0) + Number(order.discount || 0), 0)
+  );
+  const cancelledRevenue = roundCurrency(
+    cancelledInPeriod.reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+  );
+  const totalDiscounts = roundCurrency(
+    activeOrders.reduce((sum, { order }) => sum + Number(order.discount || 0) + Number(order.couponDiscount || 0), 0)
+  );
+
+  const pendingOrders = periodOrders.filter(({ order }) => ['placed', 'confirmed'].includes(order.status)).length;
+  const processingOrders = periodOrders.filter(({ order }) => ['processing', 'packed'].includes(order.status)).length;
+  const shippedOrders = periodOrders.filter(({ order }) => ['shipped', 'out_for_delivery'].includes(order.status)).length;
+  const deliveredOrders = periodOrders.filter(({ order }) => order.status === 'delivered').length;
+  const cancelledOrders = cancelledInPeriod.length;
+
+  let previousRevenue = 0;
+  let previousRecordedRevenue = 0;
+  let previousOrdersCount = 0;
+  let previousCustomersCount = 0;
+  let revenueChangePercent: number | null = null;
+  let recordedRevenueChangePercent: number | null = null;
+  let ordersChangePercent: number | null = null;
+  let customersChangePercent: number | null = null;
+
+  if (startMs !== null && endMs > startMs) {
+    const duration = endMs - startMs;
+    let prevStart = startMs - duration;
+    let prevEnd = startMs - 1;
+    if (range === 'today' || range === 'yesterday') {
+      prevStart = startMs - 86400000;
+      prevEnd = endMs - 86400000;
+    } else if (range === 'thisMonth') {
+      prevStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+      const previousMonthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 1;
+      prevEnd = Math.min(prevStart + duration, previousMonthEnd);
+    } else if (range === 'previousMonth') {
+      prevStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1);
+      prevEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) - 1;
+    } else if (range === 'thisYear') {
+      prevStart = Date.UTC(now.getUTCFullYear() - 1, 0, 1);
+      const endDate = new Date(endMs);
+      const previousMonthLastDay = new Date(Date.UTC(now.getUTCFullYear() - 1, endDate.getUTCMonth() + 1, 0)).getUTCDate();
+      prevEnd = Date.UTC(
+        now.getUTCFullYear() - 1,
+        endDate.getUTCMonth(),
+        Math.min(endDate.getUTCDate(), previousMonthLastDay),
+        endDate.getUTCHours(), endDate.getUTCMinutes(), endDate.getUTCSeconds(), endDate.getUTCMilliseconds()
+      );
+    }
+    const prevPeriodOrders = allOrders.filter(({ order }) => {
+      const ms = parseOrderTimeMs(order);
+      return ms >= prevStart && ms <= prevEnd;
+    });
+    const previousActiveOrders = prevPeriodOrders.filter(({ order }) => order.status !== 'cancelled');
+    previousRevenue = roundCurrency(
+      previousActiveOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+    );
+    previousRecordedRevenue = roundCurrency(
+      prevPeriodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0)
+    );
+    previousOrdersCount = prevPeriodOrders.length;
+    previousCustomersCount = customerRows.filter((customer) => {
+      const iso = sqliteTimestampToIso(customer.created_at);
+      const ms = iso ? Date.parse(iso) : 0;
+      return ms >= prevStart && ms <= prevEnd;
+    }).length;
+    const currentCustomersInRange = customerRows.filter((customer) => {
+      const iso = sqliteTimestampToIso(customer.created_at);
+      const ms = iso ? Date.parse(iso) : 0;
+      return ms >= startMs! && ms <= endMs;
+    }).length;
+
+    revenueChangePercent = previousRevenue > 0
+      ? Math.round(((totalRevenue - previousRevenue) / previousRevenue) * 1000) / 10
+      : null;
+    recordedRevenueChangePercent = previousRecordedRevenue > 0
+      ? Math.round(((recordedRevenue - previousRecordedRevenue) / previousRecordedRevenue) * 1000) / 10
+      : null;
+    ordersChangePercent = previousOrdersCount > 0
+      ? Math.round(((periodOrders.length - previousOrdersCount) / previousOrdersCount) * 1000) / 10
+      : null;
+    customersChangePercent = previousCustomersCount > 0
+      ? Math.round(((currentCustomersInRange - previousCustomersCount) / previousCustomersCount) * 1000) / 10
+      : null;
+  }
+
+  const buckets = new Map<string, {
+    key: string;
+    label: string;
+    revenue: number;
+    orderRevenue: number;
+    collectedRevenue: number;
+    pendingPayments: number;
+    cancelledRevenue: number;
+    orders: number;
+    cancelled: number;
+  }>();
+
+  const makeBucketInfo = (date: Date) => {
+    if (granularity === 'daily') {
+      const key = date.toISOString().slice(0, 10);
+      const label = date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      return { key, label };
+    }
+    if (granularity === 'weekly') {
+      return getIsoWeekKey(date);
+    }
+    if (granularity === 'monthly') {
+      const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+      return { key, label };
+    }
+    const key = String(date.getUTCFullYear());
+    return { key, label: key };
+  };
+
+  if (granularity === 'daily') {
+    const days = range === 'today' || range === 'yesterday' ? 1
+      : range === '7d' ? 7
+        : range === '30d' ? 30
+          : range === '90d' ? 90
+            : range === 'thisMonth' ? now.getUTCDate()
+              : range === 'previousMonth' ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).getUTCDate()
+                : 14;
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(endMs - i * 86400000);
+      const info = makeBucketInfo(d);
+      if (!buckets.has(info.key)) {
+        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
+      }
+    }
+  } else if (granularity === 'monthly') {
+    const months = range === '1y' || range === 'all' ? 12 : 6;
+    for (let i = months - 1; i >= 0; i--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      const info = makeBucketInfo(d);
+      if (!buckets.has(info.key)) {
+        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
+      }
+    }
+  }
+
+  for (const { order } of periodOrders) {
+    const ms = parseOrderTimeMs(order);
+    if (!ms) continue;
+    const info = makeBucketInfo(new Date(ms));
+    const entry = buckets.get(info.key) || { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 };
+    entry.orders += 1;
+    if (order.status === 'cancelled') {
+      entry.cancelled += 1;
+      entry.cancelledRevenue = roundCurrency(entry.cancelledRevenue + Number(order.total || 0));
+    } else {
+      const amount = Number(order.total || 0);
+      entry.revenue = roundCurrency(entry.revenue + amount);
+      entry.orderRevenue = roundCurrency(entry.orderRevenue + amount);
+
+      if (['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus)) {
+        entry.collectedRevenue = roundCurrency(entry.collectedRevenue + amount);
+      } else if (order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending') {
+        entry.pendingPayments = roundCurrency(entry.pendingPayments + amount);
+      }
+    }
+    buckets.set(info.key, entry);
+  }
+
+  const revenueSeries = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+  const customerBuckets = new Map<string, { key: string; label: string; customers: number }>();
+  for (const customer of customerRows) {
+    const iso = sqliteTimestampToIso(customer.created_at);
+    const createdAt = iso ? Date.parse(iso) : Number.NaN;
+    if (!Number.isFinite(createdAt) || !inRange(createdAt)) continue;
+    const bucket = makeBucketInfo(new Date(createdAt));
+    const item = customerBuckets.get(bucket.key) || { ...bucket, customers: 0 };
+    item.customers += 1;
+    customerBuckets.set(bucket.key, item);
+  }
+  const customerSeries = Array.from(customerBuckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+
+  const categoryStats = new Map<string, { categoryId: string; label: string; unitsSold: number; revenue: number; orderIds: Set<string> }>();
+  const productStats = new Map<string, { productId: string; name: string; category: string; image: string; unitsSold: number; revenue: number; currentStock: number }>();
+
+  for (const { order } of activeOrders) {
+    for (const item of order.items) {
+      const product = productById.get(item.productId);
+      const categoryId = product?.category || item.category || 'other';
+      const categoryLabel = categoryLabelMap.get(categoryId) || humanizeOrderStatus(categoryId);
+      const lineRevenue = Number(item.price || 0) * Number(item.quantity || 0);
+
+      const catEntry = categoryStats.get(categoryId) || {
+        categoryId,
+        label: categoryLabel,
+        unitsSold: 0,
+        revenue: 0,
+        orderIds: new Set<string>()
+      };
+      catEntry.unitsSold += item.quantity;
+      catEntry.revenue = roundCurrency(catEntry.revenue + lineRevenue);
+      catEntry.orderIds.add(order.id);
+      categoryStats.set(categoryId, catEntry);
+
+      const prodEntry = productStats.get(item.productId) || {
+        productId: item.productId,
+        name: item.name,
+        category: categoryLabel,
+        image: product?.primaryImage || item.image || '',
+        unitsSold: 0,
+        revenue: 0,
+        currentStock: product?.stockQuantity ?? 0
+      };
+      prodEntry.unitsSold += item.quantity;
+      prodEntry.revenue = roundCurrency(prodEntry.revenue + lineRevenue);
+      productStats.set(item.productId, prodEntry);
+    }
+  }
+
+  const categorySales = Array.from(categoryStats.values())
+    .map(({ orderIds, ...rest }) => ({ ...rest, ordersCount: orderIds.size }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  const bestSellers = Array.from(productStats.values())
+    .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
+    .slice(0, 8);
+
+  const settledRefundsByOrder = new Map<string, number>();
+  for (const r of completedRefundRows) {
+    settledRefundsByOrder.set(r.order_id, roundCurrency((settledRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0)));
+  }
+  const customerSpendMap = new Map<string, { count: number; spent: number }>();
+  for (const { userId, order } of allOrders) {
+    const prev = customerSpendMap.get(userId) || { count: 0, spent: 0 };
+    prev.count += 1;
+    if (order.status !== 'cancelled') {
+      const refunded = Math.min(Number(order.total || 0), settledRefundsByOrder.get(order.id) || 0);
+      prev.spent = roundCurrency(prev.spent + Math.max(0, Number(order.total || 0) - refunded));
+    }
+    customerSpendMap.set(userId, prev);
+  }
+
+  const recentCustomers = customerRows.slice(0, 8).map((customer) => {
+    const spend = customerSpendMap.get(customer.id) || { count: 0, spent: 0 };
+    return {
+      id: customer.id,
+      name: customer.name,
+      email: customer.email.endsWith('@phone.vyora.invalid') ? '' : customer.email,
+      phone: customer.phone || '',
+      clubTier: (customer.club_tier === 'Platinum' || customer.club_tier === 'Gold'
+        ? customer.club_tier
+        : 'Silver') as 'Silver' | 'Gold' | 'Platinum',
+      createdAt: sqliteTimestampToIso(customer.created_at) || customer.created_at,
+      orderCount: spend.count,
+      totalSpent: spend.spent
+    };
+  });
+
+  return {
+    kpis: {
+      recordedRevenue,
+      totalRevenue,
+      orderRevenue,
+      collectedRevenue,
+      pendingPayments,
+      completedRefunds,
+      netCollectedRevenue,
+      grossRevenue,
+      cancelledRevenue,
+      totalDiscounts,
+      totalOrders: periodOrders.length,
+      totalCustomers: customerRows.length,
+      totalProducts: products.length,
+      pendingOrders,
+      processingOrders,
+      shippedOrders,
+      deliveredOrders,
+      cancelledOrders,
+      lowStockProducts: lowStockList.length,
+      outOfStockProducts: outOfStockCount,
+      avgOrderValue: activeOrders.length > 0 ? Math.round(totalRevenue / activeOrders.length) : 0
+    },
+    comparison: {
+      revenueChangePercent,
+      recordedRevenueChangePercent,
+      ordersChangePercent,
+      customersChangePercent,
+      previousRevenue,
+      previousOrders: previousOrdersCount,
+      previousCustomers: previousCustomersCount
+    },
+    revenueSeries,
+    customerSeries,
+    categorySales,
+    bestSellers,
+    recentOrders: periodOrders.slice(0, 6).map(({ order }) => order),
+    recentCustomers
+  };
+};
 
 app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
@@ -6408,90 +7399,25 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
     startMs = now.getTime() - 365 * 86400000;
   }
 
-  const orderRows = await database.all<{
-    user_id: string; data_json: string; created_at: string;
-    user_name: string | null; user_email: string | null; user_phone: string | null;
-  }>(`
-    SELECT o.user_id, o.data_json, o.created_at, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
-    FROM orders o
-    LEFT JOIN users u ON u.id = o.user_id
-    ORDER BY o.created_at DESC
-  `);
+  const [classified, productRows, categoryRows, adminSettings] = await Promise.all([
+    loadClassifiedFinancialEntities(),
+    database.all<ProductDbRow>(
+      'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+    ),
+    database.all<{ id: string; label: string }>('SELECT id, label FROM categories'),
+    readAdminSettings()
+  ]);
 
-  const allOrders = orderRows.map((row) => ({
-    userId: row.user_id,
-    order: hydrateOrder(row.data_json, row.created_at, {
-      name: row.user_name,
-      email: row.user_email,
-      phone: row.user_phone
-    })
-  }));
+  const { genuineRefunds, demoRefunds } = await loadClassifiedCompletedRefunds({
+    demoOrderIds: classified.demoOrderIds,
+    demoUserIds: classified.demoUserIds
+  });
 
-  const productRows = await database.all<ProductDbRow>(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
-  );
   const products = productRows.map(hydrateProductRow);
   const productById = new Map(products.map((product) => [product.id, product]));
-
-  const categoryRows = await database.all<{ id: string; label: string }>('SELECT id, label FROM categories');
   const categoryLabelMap = new Map(categoryRows.map((row) => [row.id, resolveCategoryLabel(row.id, row.label)]));
 
-  const customerRows = await database.all<{
-    id: string; name: string; email: string; phone: string;
-    club_tier: string; created_at: string;
-  }>(`
-    SELECT id, name, email, phone, club_tier, created_at
-    FROM users
-    WHERE role = 'customer'
-    ORDER BY created_at DESC
-  `);
-
-  const inRange = (ms: number) => (startMs === null ? true : ms >= startMs && ms <= endMs);
-
-  const periodOrders = allOrders.filter(({ order }) => inRange(parseOrderTimeMs(order)));
-  const activeOrders = periodOrders.filter(({ order }) => order.status !== 'cancelled');
-  const cancelledInPeriod = periodOrders.filter(({ order }) => order.status === 'cancelled');
-
-  const recordedRevenue = periodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
-  const totalRevenue = activeOrders.reduce((sum, { order }) => sum + order.total, 0);
-  const orderRevenue = totalRevenue;
-  const collectedRevenue = Math.round(activeOrders
-    .filter(({ order }) => ['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus))
-    .reduce((sum, { order }) => sum + Number(order.total || 0), 0) * 100) / 100;
-  const pendingPayments = Math.round(activeOrders
-    .filter(({ order }) => order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending')
-    .reduce((sum, { order }) => sum + Number(order.total || 0), 0) * 100) / 100;
-
-  const completedRefundRows = await database.all<{ user_id: string; order_id: string; amount: number; completed_at: string | null }>(`
-    SELECT user_id, order_id, amount, COALESCE(completed_at, updated_at, created_at) AS completed_at
-    FROM refund_records
-    WHERE status IN ('successful', 'manually_completed')
-  `);
-
-  const completedRefunds = Math.round(completedRefundRows.reduce((sum, refund) => {
-    const iso = sqliteTimestampToIso(refund.completed_at);
-    const refundTime = iso ? Date.parse(iso) : Number.NaN;
-    return Number.isFinite(refundTime) && inRange(refundTime)
-      ? sum + Number(refund.amount || 0)
-      : sum;
-  }, 0) * 100) / 100;
-
-  const netCollectedRevenue = Math.round((collectedRevenue - completedRefunds) * 100) / 100;
-
-  const grossRevenue = activeOrders.reduce(
-    (sum, { order }) => sum + order.subtotal + order.discount,
-    0
-  );
-  const cancelledRevenue = cancelledInPeriod.reduce((sum, { order }) => sum + order.total, 0);
-  const totalDiscounts = activeOrders.reduce((sum, { order }) => sum + order.discount + order.couponDiscount, 0);
-
-  const pendingOrders = periodOrders.filter(({ order }) => ['placed', 'confirmed'].includes(order.status)).length;
-  const processingOrders = periodOrders.filter(({ order }) => ['processing', 'packed'].includes(order.status)).length;
-  const shippedOrders = periodOrders.filter(({ order }) => ['shipped', 'out_for_delivery'].includes(order.status)).length;
-  const deliveredOrders = periodOrders.filter(({ order }) => order.status === 'delivered').length;
-  const cancelledOrders = cancelledInPeriod.length;
-
-  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
+  const defaultLowStockThreshold = adminSettings.lowStockThreshold;
   const lowStockList = products
     .filter((product) => {
       const threshold = Number.isInteger(product.lowStockThreshold)
@@ -6502,277 +7428,56 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
     .sort((a, b) => a.stockQuantity - b.stockQuantity);
   const outOfStockCount = products.filter((product) => product.stockQuantity === 0).length;
 
-  let previousRevenue = 0;
-  let previousRecordedRevenue = 0;
-  let previousOrdersCount = 0;
-  let previousCustomersCount = 0;
-  let revenueChangePercent: number | null = null;
-  let recordedRevenueChangePercent: number | null = null;
-  let ordersChangePercent: number | null = null;
-  let customersChangePercent: number | null = null;
+  const canManageOrders = effectiveStaffPermissions(req.user!).includes('manage_orders');
+  const canManageCustomers = effectiveStaffPermissions(req.user!).includes('manage_customers');
 
-  if (startMs !== null && endMs > startMs) {
-    const duration = endMs - startMs;
-    let prevStart = startMs - duration;
-    let prevEnd = startMs - 1;
-    if (range === 'today' || range === 'yesterday') {
-      prevStart = startMs - 86400000;
-      prevEnd = endMs - 86400000;
-    } else if (range === 'thisMonth') {
-      prevStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
-      const previousMonthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 1;
-      prevEnd = Math.min(prevStart + duration, previousMonthEnd);
-    } else if (range === 'previousMonth') {
-      prevStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1);
-      prevEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) - 1;
-    } else if (range === 'thisYear') {
-      prevStart = Date.UTC(now.getUTCFullYear() - 1, 0, 1);
-      const endDate = new Date(endMs);
-      const previousMonthLastDay = new Date(Date.UTC(now.getUTCFullYear() - 1, endDate.getUTCMonth() + 1, 0)).getUTCDate();
-      prevEnd = Date.UTC(
-        now.getUTCFullYear() - 1,
-        endDate.getUTCMonth(),
-        Math.min(endDate.getUTCDate(), previousMonthLastDay),
-        endDate.getUTCHours(), endDate.getUTCMinutes(), endDate.getUTCSeconds(), endDate.getUTCMilliseconds()
-      );
-    }
-    const prevPeriodOrders = allOrders.filter(({ order }) => {
-      const ms = parseOrderTimeMs(order);
-      return ms >= prevStart && ms <= prevEnd;
-    });
-    const previousActiveOrders = prevPeriodOrders.filter(({ order }) => order.status !== 'cancelled');
-    previousRevenue = previousActiveOrders.reduce((sum, { order }) => sum + order.total, 0);
-    previousRecordedRevenue = prevPeriodOrders.reduce((sum, { order }) => sum + Number(order.total || 0), 0);
-    previousOrdersCount = prevPeriodOrders.length;
-    previousCustomersCount = customerRows.filter((customer) => {
-      const iso = sqliteTimestampToIso(customer.created_at);
-      const ms = iso ? Date.parse(iso) : 0;
-      return ms >= prevStart && ms <= prevEnd;
-    }).length;
-    const currentCustomersInRange = customerRows.filter((customer) => {
-      const iso = sqliteTimestampToIso(customer.created_at);
-      const ms = iso ? Date.parse(iso) : 0;
-      return ms >= startMs! && ms <= endMs;
-    }).length;
-
-    revenueChangePercent = previousRevenue > 0
-      ? Math.round(((totalRevenue - previousRevenue) / previousRevenue) * 1000) / 10
-      : null;
-    recordedRevenueChangePercent = previousRecordedRevenue > 0
-      ? Math.round(((recordedRevenue - previousRecordedRevenue) / previousRecordedRevenue) * 1000) / 10
-      : null;
-    ordersChangePercent = previousOrdersCount > 0
-      ? Math.round(((periodOrders.length - previousOrdersCount) / previousOrdersCount) * 1000) / 10
-      : null;
-    customersChangePercent = previousCustomersCount > 0
-      ? Math.round(((currentCustomersInRange - previousCustomersCount) / previousCustomersCount) * 1000) / 10
-      : null;
-  }
-
-  // Time-series buckets
-  const buckets = new Map<string, { key: string; label: string; revenue: number; orderRevenue: number; collectedRevenue: number; pendingPayments: number; cancelledRevenue: number; orders: number; cancelled: number }>();
-
-  const makeBucketInfo = (date: Date) => {
-    if (granularity === 'daily') {
-      const key = date.toISOString().slice(0, 10);
-      const label = date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-      return { key, label };
-    }
-    if (granularity === 'weekly') {
-      return getIsoWeekKey(date);
-    }
-    if (granularity === 'monthly') {
-      const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
-      const label = date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
-      return { key, label };
-    }
-    const key = String(date.getUTCFullYear());
-    return { key, label: key };
-  };
-
-  // Pre-seed zeroed buckets for recent daily/monthly windows so charts always render cleanly
-  if (granularity === 'daily') {
-    const days = range === 'today' || range === 'yesterday' ? 1
-      : range === '7d' ? 7
-        : range === '30d' ? 30
-          : range === '90d' ? 90
-            : range === 'thisMonth' ? now.getUTCDate()
-              : range === 'previousMonth' ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).getUTCDate()
-                : 14;
-    for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(endMs - i * 86400000);
-      const info = makeBucketInfo(d);
-      if (!buckets.has(info.key)) {
-        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
-      }
-    }
-  } else if (granularity === 'monthly') {
-    const months = range === '1y' || range === 'all' ? 12 : 6;
-    for (let i = months - 1; i >= 0; i--) {
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-      const info = makeBucketInfo(d);
-      if (!buckets.has(info.key)) {
-        buckets.set(info.key, { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 });
-      }
-    }
-  }
-
-  for (const { order } of periodOrders) {
-    const ms = parseOrderTimeMs(order);
-    if (!ms) continue;
-    const info = makeBucketInfo(new Date(ms));
-    const entry = buckets.get(info.key) || { ...info, revenue: 0, orderRevenue: 0, collectedRevenue: 0, pendingPayments: 0, cancelledRevenue: 0, orders: 0, cancelled: 0 };
-    entry.orders += 1;
-    if (order.status === 'cancelled') {
-      entry.cancelled += 1;
-      entry.cancelledRevenue += Number(order.total || 0);
-    } else {
-      const amount = Number(order.total || 0);
-      entry.revenue += amount;
-      entry.orderRevenue += amount;
-
-      if (['Paid', 'Partially Refunded', 'Refunded'].includes(order.paymentStatus)) {
-        entry.collectedRevenue += amount;
-      } else if (order.paymentStatus === 'Pending COD' || order.paymentStatus === 'Pending') {
-        entry.pendingPayments += amount;
-      }
-    }
-    buckets.set(info.key, entry);
-  }
-
-  const revenueSeries = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
-  const customerBuckets = new Map<string, { key: string; label: string; customers: number }>();
-  for (const customer of customerRows) {
-    const iso = sqliteTimestampToIso(customer.created_at);
-    const createdAt = iso ? Date.parse(iso) : Number.NaN;
-    if (!Number.isFinite(createdAt) || !inRange(createdAt)) continue;
-    const bucket = makeBucketInfo(new Date(createdAt));
-    const item = customerBuckets.get(bucket.key) || { ...bucket, customers: 0 };
-    item.customers += 1;
-    customerBuckets.set(bucket.key, item);
-  }
-  const customerSeries = Array.from(customerBuckets.values()).sort((a, b) => a.key.localeCompare(b.key));
-
-  // Category-wise sales & best-sellers from non-cancelled orders in period
-  const categoryStats = new Map<string, { categoryId: string; label: string; unitsSold: number; revenue: number; orderIds: Set<string> }>();
-  const productStats = new Map<string, { productId: string; name: string; category: string; image: string; unitsSold: number; revenue: number; currentStock: number }>();
-
-  for (const { order } of activeOrders) {
-    for (const item of order.items) {
-      const product = productById.get(item.productId);
-      const categoryId = product?.category || 'other';
-      const categoryLabel = categoryLabelMap.get(categoryId) || humanizeOrderStatus(categoryId);
-      const lineRevenue = item.price * item.quantity;
-
-      const catEntry = categoryStats.get(categoryId) || {
-        categoryId,
-        label: categoryLabel,
-        unitsSold: 0,
-        revenue: 0,
-        orderIds: new Set<string>()
-      };
-      catEntry.unitsSold += item.quantity;
-      catEntry.revenue += lineRevenue;
-      catEntry.orderIds.add(order.id);
-      categoryStats.set(categoryId, catEntry);
-
-      const prodEntry = productStats.get(item.productId) || {
-        productId: item.productId,
-        name: item.name,
-        category: categoryLabel,
-        image: product?.primaryImage || item.image || '',
-        unitsSold: 0,
-        revenue: 0,
-        currentStock: product?.stockQuantity ?? 0
-      };
-      prodEntry.unitsSold += item.quantity;
-      prodEntry.revenue += lineRevenue;
-      productStats.set(item.productId, prodEntry);
-    }
-  }
-
-  const categorySales = Array.from(categoryStats.values())
-    .map(({ orderIds, ...rest }) => ({ ...rest, ordersCount: orderIds.size }))
-    .sort((a, b) => b.revenue - a.revenue);
-
-  const bestSellers = Array.from(productStats.values())
-    .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
-    .slice(0, 8);
-
-  const settledRefundsByOrder = new Map<string, number>();
-  for (const r of completedRefundRows) {
-    settledRefundsByOrder.set(r.order_id, (settledRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
-  }
-  const customerSpendMap = new Map<string, { count: number; spent: number }>();
-  for (const { userId, order } of allOrders) {
-    const prev = customerSpendMap.get(userId) || { count: 0, spent: 0 };
-    prev.count += 1;
-    if (order.status !== 'cancelled') {
-      const refunded = Math.min(Number(order.total || 0), settledRefundsByOrder.get(order.id) || 0);
-      prev.spent += Math.max(0, Number(order.total || 0) - refunded);
-    }
-    customerSpendMap.set(userId, prev);
-  }
-
-  const recentCustomers = customerRows.slice(0, 8).map((customer) => {
-    const spend = customerSpendMap.get(customer.id) || { count: 0, spent: 0 };
-    return {
-      id: customer.id,
-      name: customer.name,
-      email: customer.email.endsWith('@phone.vyora.invalid') ? '' : customer.email,
-      phone: customer.phone || '',
-      clubTier: (customer.club_tier === 'Platinum' || customer.club_tier === 'Gold'
-        ? customer.club_tier
-        : 'Silver') as 'Silver' | 'Gold' | 'Platinum',
-      createdAt: sqliteTimestampToIso(customer.created_at) || customer.created_at,
-      orderCount: spend.count,
-      totalSpent: spend.spent
-    };
+  const genuinePartition = computeAnalyticsPartition({
+    allOrders: classified.genuineOrders,
+    customerRows: classified.genuineCustomers,
+    completedRefundRows: genuineRefunds,
+    products,
+    productById,
+    categoryLabelMap,
+    range,
+    granularity,
+    startMs,
+    endMs,
+    now,
+    lowStockList,
+    outOfStockCount
   });
+
+  const demoPartition = computeAnalyticsPartition({
+    allOrders: classified.demoOrders,
+    customerRows: classified.demoCustomers,
+    completedRefundRows: demoRefunds,
+    products,
+    productById,
+    categoryLabelMap,
+    range,
+    granularity,
+    startMs,
+    endMs,
+    now,
+    lowStockList,
+    outOfStockCount
+  });
+
+  if (!canManageOrders) {
+    genuinePartition.recentOrders = [];
+    demoPartition.recentOrders = [];
+  }
+  if (!canManageCustomers) {
+    genuinePartition.recentCustomers = [];
+    demoPartition.recentCustomers = [];
+  }
 
   const payload: AdminAnalyticsData = {
     range,
     granularity,
     startDate: queryStart || undefined,
     endDate: queryEnd || undefined,
-    kpis: {
-      recordedRevenue,
-      totalRevenue,
-      orderRevenue,
-      collectedRevenue,
-      pendingPayments,
-      completedRefunds,
-      netCollectedRevenue,
-      grossRevenue,
-      cancelledRevenue,
-      totalDiscounts,
-      totalOrders: periodOrders.length,
-      totalCustomers: customerRows.length,
-      totalProducts: products.length,
-      pendingOrders,
-      processingOrders,
-      shippedOrders,
-      deliveredOrders,
-      cancelledOrders,
-      lowStockProducts: lowStockList.length,
-      outOfStockProducts: outOfStockCount,
-      avgOrderValue: activeOrders.length > 0 ? Math.round(totalRevenue / activeOrders.length) : 0
-    },
-    comparison: {
-      revenueChangePercent,
-      recordedRevenueChangePercent,
-      ordersChangePercent,
-      customersChangePercent,
-      previousRevenue,
-      previousOrders: previousOrdersCount,
-      previousCustomers: previousCustomersCount
-    },
-    revenueSeries,
-    customerSeries,
-    categorySales,
-    bestSellers,
-    recentOrders: periodOrders.slice(0, 6).map(({ order }) => order),
-    recentCustomers,
+    ...genuinePartition,
     lowStock: products
       .filter((product) => {
         const threshold = Number.isInteger(product.lowStockThreshold)
@@ -6781,67 +7486,51 @@ app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
         return product.stockQuantity <= threshold;
       })
       .sort((a, b) => a.stockQuantity - b.stockQuantity)
-      .slice(0, 10)
+      .slice(0, 10),
+    dataScope: 'genuine_only',
+    demoMetrics: demoPartition
   };
-
-  if (!effectiveStaffPermissions(req.user!).includes('manage_orders')) payload.recentOrders = [];
-  if (!effectiveStaffPermissions(req.user!).includes('manage_customers')) payload.recentCustomers = [];
 
   res.json(payload);
 }));
 
-// The current Inner dashboard consumes this stable, unfiltered overview contract.
-// Every metric comes from the same live database tables used by the other admin APIs.
-app.get('/api/admin/overview', ...authenticate(async (req, res) => {
-  assertStaffPermission(req, 'view_overview');
-  const orderRows = await database.all<{ data_json: string; created_at: string }>(
-    'SELECT data_json, created_at FROM orders ORDER BY created_at DESC'
-  );
-  const orders = orderRows.map((row) => hydrateOrder(row.data_json, row.created_at));
-  const productRows = await database.all<ProductDbRow>(
-    'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
-  );
-  const products = productRows.map(hydrateProductRow);
-  const customerRows = await database.all<{ id: string; name: string; email: string; phone: string; club_tier: string; created_at: string }>(`
-    SELECT id, name, email, phone, club_tier, created_at
-    FROM users WHERE role = 'customer' ORDER BY created_at DESC
-  `);
-  const customerOrderRows = await database.all<{ user_id: string; data_json: string; created_at: string }>(`
-    SELECT user_id, data_json, created_at FROM orders WHERE user_id IS NOT NULL
-  `);
-  const overviewRefundRows = await database.all<{ order_id: string; amount: number }>(
-    "SELECT order_id, amount FROM refund_records WHERE status IN ('successful', 'manually_completed')"
-  );
-  const overviewRefundsByOrder = new Map<string, number>();
-  for (const r of overviewRefundRows) {
-    overviewRefundsByOrder.set(r.order_id, (overviewRefundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0));
+const computeOverviewPartition = (input: {
+  orders: ClassifiedOrderEntry[];
+  customerRows: ClassifiedCustomerRow[];
+  refundRows: CompletedRefundDbRow[];
+  now: Date;
+}) => {
+  const { orders, customerRows, refundRows, now } = input;
+  const refundsByOrder = new Map<string, number>();
+  for (const r of refundRows) {
+    refundsByOrder.set(r.order_id, roundCurrency((refundsByOrder.get(r.order_id) || 0) + Number(r.amount || 0)));
   }
+
   const customerSpend = new Map<string, { orders: number; spend: number; lastOrder: string | null }>();
-  for (const row of customerOrderRows) {
-    const order = hydrateOrder(row.data_json, row.created_at);
-    const current = customerSpend.get(row.user_id) || { orders: 0, spend: 0, lastOrder: null };
+  for (const { userId, order } of orders) {
+    if (!userId) continue;
+    const current = customerSpend.get(userId) || { orders: 0, spend: 0, lastOrder: null };
     current.orders += 1;
     if (order.status !== 'cancelled') {
-      const refunded = Math.min(Number(order.total || 0), overviewRefundsByOrder.get(order.id) || 0);
-      current.spend += Math.max(0, Number(order.total || 0) - refunded);
+      const refunded = Math.min(Number(order.total || 0), refundsByOrder.get(order.id) || 0);
+      current.spend = roundCurrency(current.spend + Math.max(0, Number(order.total || 0) - refunded));
     }
     const time = parseOrderTimeMs(order);
     if (!current.lastOrder || time > Date.parse(current.lastOrder)) current.lastOrder = order.createdAt || order.date;
-    customerSpend.set(row.user_id, current);
+    customerSpend.set(userId, current);
   }
-  const categories = await database.all<{ id: string; label: string }>(
-    `SELECT id, label FROM categories ORDER BY ${orderNoCase('label')}`
-  );
-  const categoryCounts = new Map<string, number>();
-  for (const product of products) categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1);
+
   const monthMap = new Map<string, { month: string; orders: number; revenue: number }>();
-  const now = new Date();
   for (let offset = 5; offset >= 0; offset -= 1) {
     const monthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
     const key = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, '0')}`;
-    monthMap.set(key, { month: monthDate.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' }) + ` ${monthDate.getUTCFullYear()}`, orders: 0, revenue: 0 });
+    monthMap.set(key, {
+      month: monthDate.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' }) + ` ${monthDate.getUTCFullYear()}`,
+      orders: 0,
+      revenue: 0
+    });
   }
-  for (const order of orders) {
+  for (const { order } of orders) {
     const timestamp = parseOrderTimeMs(order);
     if (!timestamp) continue;
     const date = new Date(timestamp);
@@ -6850,31 +7539,27 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
     if (month) {
       month.orders += 1;
       if (order.status !== 'cancelled') {
-        month.revenue += Number(order.total || 0);
+        month.revenue = roundCurrency(month.revenue + Number(order.total || 0));
       }
     }
   }
-  const defaultLowStockThreshold = (await readAdminSettings()).lowStockThreshold;
-  const pending = orders.filter((order) => ['placed', 'confirmed'].includes(order.status)).length;
-  res.json({
+
+  const pending = orders.filter(({ order }) => ['placed', 'confirmed'].includes(order.status)).length;
+  const revenue = roundCurrency(
+    orders.reduce(
+      (sum, { order }) => sum + (order.status !== 'cancelled' ? Number(order.total || 0) : 0),
+      0
+    )
+  );
+
+  return {
     stats: {
-      revenue: orders.reduce(
-        (sum, order) => sum + (order.status !== 'cancelled' ? Number(order.total || 0) : 0),
-        0
-      ),
+      revenue,
       orders: orders.length,
       customers: customerRows.length,
-      products: products.length,
-      lowStock: products.filter((product) => {
-        const threshold = Number.isInteger(product.lowStockThreshold)
-          ? Number(product.lowStockThreshold)
-          : defaultLowStockThreshold;
-        return product.stockQuantity > 0 && product.stockQuantity <= threshold;
-      }).length,
       pending
     },
     monthlySales: Array.from(monthMap.values()),
-    categories: categories.map((category) => ({ id: category.id, label: resolveCategoryLabel(category.id, category.label), products: categoryCounts.get(category.id) || 0 })),
     customers: customerRows.map((customer) => {
       const activity = customerSpend.get(customer.id) || { orders: 0, spend: 0, lastOrder: null };
       return {
@@ -6882,13 +7567,77 @@ app.get('/api/admin/overview', ...authenticate(async (req, res) => {
         name: customer.name,
         email: customer.email.endsWith('@phone.vyora.invalid') ? '' : customer.email,
         phone: customer.phone || '',
-        tier: ['Silver', 'Gold', 'Platinum'].includes(customer.club_tier) ? customer.club_tier : 'Silver',
+        tier: (['Silver', 'Gold', 'Platinum'].includes(customer.club_tier) ? customer.club_tier : 'Silver') as 'Silver' | 'Gold' | 'Platinum',
         joined: sqliteTimestampToIso(customer.created_at) || customer.created_at,
         orders: activity.orders,
         spend: activity.spend,
         lastOrder: activity.lastOrder
       };
     })
+  };
+};
+
+// The current Inner dashboard consumes this stable, unfiltered overview contract.
+// Genuine financial metrics exclude demo/test records; demo totals are exposed separately in demoMetrics.
+app.get('/api/admin/overview', ...authenticate(async (req, res) => {
+  assertStaffPermission(req, 'view_overview');
+  const [classified, productRows, categories, adminSettings] = await Promise.all([
+    loadClassifiedFinancialEntities(),
+    database.all<ProductDbRow>(
+      'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products'
+    ),
+    database.all<{ id: string; label: string }>(
+      `SELECT id, label FROM categories ORDER BY ${orderNoCase('label')}`
+    ),
+    readAdminSettings()
+  ]);
+
+  const { genuineRefunds, demoRefunds } = await loadClassifiedCompletedRefunds({
+    demoOrderIds: classified.demoOrderIds,
+    demoUserIds: classified.demoUserIds
+  });
+
+  const products = productRows.map(hydrateProductRow);
+  const categoryCounts = new Map<string, number>();
+  for (const product of products) categoryCounts.set(product.category, (categoryCounts.get(product.category) || 0) + 1);
+
+  const now = new Date();
+  const defaultLowStockThreshold = adminSettings.lowStockThreshold;
+  const lowStockCount = products.filter((product) => {
+    const threshold = Number.isInteger(product.lowStockThreshold)
+      ? Number(product.lowStockThreshold)
+      : defaultLowStockThreshold;
+    return product.stockQuantity > 0 && product.stockQuantity <= threshold;
+  }).length;
+
+  const genuineOverview = computeOverviewPartition({
+    orders: classified.genuineOrders,
+    customerRows: classified.genuineCustomers,
+    refundRows: genuineRefunds,
+    now
+  });
+  const demoOverview = computeOverviewPartition({
+    orders: classified.demoOrders,
+    customerRows: classified.demoCustomers,
+    refundRows: demoRefunds,
+    now
+  });
+
+  res.json({
+    stats: {
+      ...genuineOverview.stats,
+      products: products.length,
+      lowStock: lowStockCount
+    },
+    monthlySales: genuineOverview.monthlySales,
+    categories: categories.map((category) => ({
+      id: category.id,
+      label: resolveCategoryLabel(category.id, category.label),
+      products: categoryCounts.get(category.id) || 0
+    })),
+    customers: genuineOverview.customers,
+    dataScope: 'genuine_only',
+    demoMetrics: demoOverview
   });
 }));
 

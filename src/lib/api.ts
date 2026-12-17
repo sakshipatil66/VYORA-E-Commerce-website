@@ -138,27 +138,70 @@ export interface AdminLoyaltyData {
   customers: { id: string; name: string; email: string; phone: string; tier: string; points: number; joined: string }[];
   ledger: { id: string; userId: string; customerName: string; customerEmail: string; delta: number; balanceAfter: number; reason: string; note: string; actorId: string; createdAt: string }[];
 }
+export interface AdminInsightReport {
+  generatedAt: string;
+  source: string;
+  metrics: { allTimeRevenue: number; allTimeOrders: number; averageOrderValue: number; latestMonthRevenue: number; previousMonthRevenue: number; latestMonthOrders: number };
+  monthly: { month: string; revenue: number; orders: number }[];
+  forecast: { month: string; forecastRevenue: number }[];
+  observations: string[];
+}
 export interface AdminInsightData {
-  insights: { generatedAt: string; source: string; metrics: { allTimeRevenue: number; allTimeOrders: number; averageOrderValue: number; latestMonthRevenue: number; previousMonthRevenue: number; latestMonthOrders: number }; monthly: { month: string; revenue: number; orders: number }[]; forecast: { month: string; forecastRevenue: number }[]; observations: string[] };
+  insights: AdminInsightReport;
   snapshots: { id: string; granularity: 'weekly' | 'monthly'; metrics: unknown; createdBy: string; createdAt: string }[];
+  dataScope?: 'genuine_only';
+  demoMetrics?: {
+    insights: AdminInsightReport;
+    snapshots: { id: string; granularity: 'weekly' | 'monthly'; metrics: unknown; createdBy: string; createdAt: string }[];
+  };
+}
+export interface AdminCampaignPerformanceRow {
+  code: string; redemptions: number; discountGiven: number; attributedOrderValue: number; customers: number; lastUsedAt: string | null;
+}
+export interface AdminCampaignPerformanceSummary {
+  redemptions: number; discountGiven: number; attributedOrderValue: number; customers: number;
 }
 export interface AdminCampaignPerformance {
-  campaigns: { code: string; redemptions: number; discountGiven: number; attributedOrderValue: number; customers: number; lastUsedAt: string | null }[];
-  summary: { redemptions: number; discountGiven: number; attributedOrderValue: number; customers: number };
+  campaigns: AdminCampaignPerformanceRow[];
+  summary: AdminCampaignPerformanceSummary;
   attributionSource: string;
+  dataScope?: 'genuine_only';
+  demoMetrics?: {
+    campaigns: AdminCampaignPerformanceRow[];
+    summary: AdminCampaignPerformanceSummary;
+  };
 }
 export interface AdminNotificationPreferences {
   preferences: { orders: boolean; inventory: boolean; customers: boolean; returns: boolean; refunds: boolean; inquiries: boolean };
   updatedAt: string | null;
 }
-export type DeliveryNotificationEvent = 'return_requested' | 'return_approved' | 'return_rejected' | 'return_received' | 'return_inspected' | 'refund_initiated' | 'refund_successful' | 'refund_failed' | 'refund_delayed' | 'admin_new_return' | 'admin_inspection_completed' | 'admin_refund_failed' | 'admin_refund_reconciliation';
+export type DeliveryNotificationEvent =
+  | 'order_confirmed'
+  | 'order_status_updated'
+  | 'shipment_updated'
+  | 'inquiry_received'
+  | 'admin_new_order'
+  | 'admin_new_inquiry'
+  | 'return_requested'
+  | 'return_approved'
+  | 'return_rejected'
+  | 'return_received'
+  | 'return_inspected'
+  | 'refund_initiated'
+  | 'refund_successful'
+  | 'refund_failed'
+  | 'refund_delayed'
+  | 'admin_new_return'
+  | 'admin_inspection_completed'
+  | 'admin_refund_failed'
+  | 'admin_refund_reconciliation';
 export interface AdminChannelNotificationSettings {
   emailEnabled: boolean;
   whatsappEnabled: boolean;
   events: Record<DeliveryNotificationEvent, boolean>;
 }
 export interface NotificationDelivery {
-  id: string; eventKey: string; eventType: DeliveryNotificationEvent; entityType: 'return' | 'refund'; entityId: string;
+  id: string; eventKey: string; eventType: DeliveryNotificationEvent; entityType: 'return' | 'refund' | 'order' | 'shipment' | 'inquiry'; entityId: string;
   orderId: string; returnId: string; refundAmount: number | null; audience: 'customer' | 'admin'; recipient: string;
   channel: 'email' | 'whatsapp'; status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'unconfirmed' | 'not_configured' | 'disabled';
   providerMessageId: string; attemptCount: number; lastError: string; createdAt: string; updatedAt: string;
@@ -757,6 +800,14 @@ export const api = {
     revenue: number;
     recentOrders: Order[];
     lowStock: Product[];
+    dataScope?: 'genuine_only';
+    demoMetrics?: {
+      customers: number;
+      orders: number;
+      revenue: number;
+      activeRevenue: number;
+      recentOrders: Order[];
+    };
   }>('/admin/summary'),
   adminOverview: () => request<{
     stats: {
@@ -780,6 +831,27 @@ export const api = {
       spend: number;
       lastOrder: string | null;
     }[];
+    dataScope?: 'genuine_only';
+    demoMetrics?: {
+      stats: {
+        revenue: number;
+        orders: number;
+        customers: number;
+        pending: number;
+      };
+      monthlySales: { month: string; orders: number; revenue: number }[];
+      customers: {
+        id: string;
+        name: string;
+        email: string;
+        phone: string;
+        tier: 'Silver' | 'Gold' | 'Platinum';
+        joined: string;
+        orders: number;
+        spend: number;
+        lastOrder: string | null;
+      }[];
+    };
   }>('/admin/overview'),
   adminAnalytics: (params: {
     range: AnalyticsRange;
@@ -903,5 +975,42 @@ export const api = {
   deleteAdminReview: (reviewId: string) =>
     request<{ success: boolean; reviewId: string }>(`/admin/reviews/${encodeURIComponent(reviewId)}`, {
       method: 'DELETE'
-    })
+    }),
+  stage3PreflightDiagnostic: async (): Promise<{
+    status: number;
+    ok: boolean;
+    cacheControl: string | null;
+    rateLimitRemaining: string | null;
+    payload: Record<string, unknown>;
+  }> => {
+    const requestToken = getSessionToken();
+    const response = await fetch('/api/admin/diagnostics/stage3-preflight', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {})
+      }
+    });
+    const text = await response.text();
+    let payload: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        payload = parsed as Record<string, unknown>;
+      } else {
+        payload = { raw: parsed };
+      }
+    } catch {
+      payload = { error: text || `HTTP ${response.status}` };
+    }
+    return {
+      status: response.status,
+      ok: response.ok,
+      cacheControl: response.headers.get('cache-control'),
+      rateLimitRemaining: response.headers.get('x-ratelimit-remaining'),
+      payload
+    };
+  }
 };
+

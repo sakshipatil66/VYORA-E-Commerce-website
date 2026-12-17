@@ -201,8 +201,8 @@ test('Phase 1 browser regression: deep-link restore, 401 session expiry, Story B
     const dismissRoyalEntranceIfVisible = async () => {
       const skipBtn = page.locator('button[data-testid="skip-royal-entrance"]');
       if (await skipBtn.isVisible().catch(() => false)) {
-        await skipBtn.click();
-        await skipBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+        await skipBtn.click({ timeout: 2500 }).catch(() => {});
+        await skipBtn.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       }
     };
 

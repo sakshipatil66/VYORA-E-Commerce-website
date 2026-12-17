@@ -153,6 +153,8 @@ const DeltaBadge: React.FC<{ value: number | null }> = ({ value }) => {
 export const AdminOverview: React.FC<AdminOverviewProps> = ({
   analytics,
   loading,
+  loadError = null,
+  onRetry,
   range,
   granularity,
   startDate,
@@ -185,14 +187,24 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   onNavigateActivity,
   recentActivity
 }) => {
-  const kpis = analytics?.kpis;
-  const comparison = analytics?.comparison;
-  const series = analytics?.revenueSeries || [];
-  const categorySales = analytics?.categorySales || [];
-  const bestSellers = analytics?.bestSellers || [];
+  const [dataScope, setDataScope] = React.useState<'genuine' | 'demo'>('genuine');
+  const hasDemoMetrics = Boolean(
+    analytics?.demoMetrics &&
+    (analytics.demoMetrics.kpis.totalOrders > 0 || analytics.demoMetrics.kpis.totalCustomers > 0)
+  );
+  const activeScope: 'genuine' | 'demo' =
+    dataScope === 'demo' && hasDemoMetrics ? 'demo' : 'genuine';
+  const scopedSource =
+    activeScope === 'demo' && analytics?.demoMetrics ? analytics.demoMetrics : analytics;
+
+  const kpis = scopedSource?.kpis;
+  const comparison = scopedSource?.comparison;
+  const series = scopedSource?.revenueSeries || [];
+  const categorySales = scopedSource?.categorySales || [];
+  const bestSellers = scopedSource?.bestSellers || [];
   const maxBestSellerRevenue = Math.max(1, ...bestSellers.map((item) => item.revenue));
-  const recentOrders = analytics?.recentOrders || [];
-  const recentCustomers = analytics?.recentCustomers || [];
+  const recentOrders = scopedSource?.recentOrders || [];
+  const recentCustomers = scopedSource?.recentCustomers || [];
   const lowStock = analytics?.lowStock || [];
   const [activeRevenuePoint, setActiveRevenuePoint] = React.useState<number | null>(null);
   const [chartMode, setChartMode] = React.useState<'revenue' | 'orders'>('revenue');
@@ -228,34 +240,35 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   }, []);
 
   const exportReport = () => {
-    if (!analytics) return;
+    if (!analytics || !kpis) return;
     const rows: (string | number)[][] = [
       ['VYORA Analytics Report'],
+      ['Data scope', activeScope === 'demo' ? 'Demo / Test Metrics' : 'Genuine Only'],
       ['Range', range],
       ['Start date', analytics.startDate || ''],
       ['End date', analytics.endDate || ''],
       [],
       ['Metric', 'Value'],
-      ['Gross sales (recorded order value)', analytics.kpis.recordedRevenue],
-      ['Net revenue', analytics.kpis.totalRevenue],
-      ['Gross revenue', analytics.kpis.grossRevenue],
-      ['Discounts', analytics.kpis.totalDiscounts],
-      ['Orders', analytics.kpis.totalOrders],
-      ['Customers', analytics.kpis.totalCustomers],
-      ['Products', analytics.kpis.totalProducts],
-      ['Average order value', analytics.kpis.avgOrderValue],
+      ['Gross sales (recorded order value)', kpis.recordedRevenue],
+      ['Net revenue', kpis.totalRevenue],
+      ['Gross revenue', kpis.grossRevenue],
+      ['Discounts', kpis.totalDiscounts],
+      ['Orders', kpis.totalOrders],
+      ['Customers', kpis.totalCustomers],
+      ['Products', kpis.totalProducts],
+      ['Average order value', kpis.avgOrderValue],
       [],
       ['Revenue trend', 'Order Revenue', 'Collected Revenue', 'Pending Payments', 'Cancelled Value', 'Orders', 'Cancelled orders'],
-      ...analytics.revenueSeries.map((item) => [item.label, item.orderRevenue, item.collectedRevenue, item.pendingPayments, item.cancelledRevenue, item.orders, item.cancelled]),
+      ...series.map((item) => [item.label, item.orderRevenue, item.collectedRevenue, item.pendingPayments, item.cancelledRevenue, item.orders, item.cancelled]),
       [],
       ['Category', 'Revenue', 'Units sold', 'Orders'],
-      ...analytics.categorySales.map((item) => [item.label, item.revenue, item.unitsSold, item.ordersCount])
+      ...categorySales.map((item) => [item.label, item.revenue, item.unitsSold, item.ordersCount])
     ];
     const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `vyora-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `vyora-analytics-${activeScope}-${new Date().toISOString().slice(0, 10)}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -363,7 +376,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       label: 'Pending Refunds',
       value: canViewRefunds ? pendingRefundsCount.toLocaleString('en-IN') : '—',
       note: canViewRefunds
-        ? `${money(refundStats?.totalRefundedAmount ?? kpis?.completedRefunds ?? 0)} settled · ${refundStats?.failedRefunds ?? 0} failed`
+        ? `${money(activeScope === 'demo' ? (kpis?.completedRefunds ?? 0) : (refundStats?.totalRefundedAmount ?? kpis?.completedRefunds ?? 0))} settled · ${refundStats?.failedRefunds ?? 0} failed`
         : 'Refunds access restricted',
       icon: Wallet,
       tone: 'bg-[#f5eee0] text-[#987235]',
@@ -485,6 +498,36 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 </button>
               ))}
             </div>
+            {hasDemoMetrics && (
+              <div
+                className="flex items-center gap-1 rounded-full border border-[#E8DDD5] bg-[#F6F1EC] p-1"
+                role="group"
+                aria-label="Overview metrics scope"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDataScope('genuine')}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${
+                    activeScope === 'genuine'
+                      ? 'bg-[#5B112B] text-white'
+                      : 'text-[#74635b] hover:text-[#32101E]'
+                  }`}
+                >
+                  Genuine Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDataScope('demo')}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${
+                    activeScope === 'demo'
+                      ? 'bg-[#32101E] text-[#e7ce91]'
+                      : 'text-[#74635b] hover:text-[#32101E]'
+                  }`}
+                >
+                  Demo / Test ({analytics?.demoMetrics?.kpis.totalOrders ?? 0})
+                </button>
+              </div>
+            )}
             <button
               type="button"
               disabled={!analytics}
@@ -535,15 +578,41 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           )}
         </div>
       )}
-      {!loadError && !loading && kpis && kpis.totalOrders === 0 && kpis.totalCustomers === 0 && (
+      {!loadError && !loading && activeScope === 'genuine' && kpis && kpis.totalOrders === 0 && kpis.totalCustomers === 0 && (
         <div
           role="status"
           className="rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] px-4 py-3 text-xs text-[#624e46] flex flex-wrap items-center justify-between gap-2"
         >
           <span>
             Live database connected (<strong className="text-[#32101E]">{kpis.totalProducts} products</strong>,{' '}
-            <strong className="text-[#32101E]">{kpis.lowStockProducts} low-stock alerts</strong>). Revenue, order, customer, return, and refund metrics currently read <strong className="text-[#32101E]">0</strong> because no customer orders or accounts have been recorded in this database yet.
+            <strong className="text-[#32101E]">{kpis.lowStockProducts} low-stock alerts</strong>). Genuine revenue, order, and customer metrics currently read <strong className="text-[#32101E]">0</strong>{hasDemoMetrics ? '; seeded demo / test records are isolated separately.' : ' because no genuine customer orders or accounts have been recorded yet.'}
           </span>
+          {hasDemoMetrics && (
+            <button
+              type="button"
+              onClick={() => setDataScope('demo')}
+              className="shrink-0 rounded-full border border-[#E8DDD5] bg-white px-3 py-1 text-[10px] font-semibold text-[#5B112B] hover:bg-[#f8f2ec]"
+            >
+              Inspect Demo / Test Metrics
+            </button>
+          )}
+        </div>
+      )}
+      {!loadError && !loading && activeScope === 'demo' && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            Viewing <strong>Demo / Test Metrics</strong> only. Default genuine revenue reporting excludes all seeded/QA financial records.
+          </span>
+          <button
+            type="button"
+            onClick={() => setDataScope('genuine')}
+            className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 text-[10px] font-semibold text-[#32101E] hover:bg-amber-100"
+          >
+            Return to Genuine Only
+          </button>
         </div>
       )}
 

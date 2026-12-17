@@ -96,6 +96,15 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
     dryRun = false
   } = options;
   const projectRoot = resolve(import.meta.dirname, '..');
+  let usesLegacyCms = options.usesLegacyCms ?? false;
+  if (options.usesLegacyCms === undefined && dialect === 'sqlite' && dryRun) {
+    try {
+      const cmsCols = await db.all<{ name: string }>('PRAGMA table_info(cms_settings)');
+      usesLegacyCms = cmsCols.some((c) => c.name === 'key') && !cmsCols.some((c) => c.name === 'id');
+    } catch {
+      usesLegacyCms = false;
+    }
+  }
 
   if (dryRun) {
     const safeCount = async (sql: string, ...params: (string | number)[]): Promise<number> => {
@@ -168,6 +177,181 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
 
     const wouldSeedStaff = withStaffRequested || (!singleAdminMode && existingLiveAdmins > 0);
     const additiveMode = mergeMissing || (existingLiveCustomers === 0 && existingLiveOrders === 0);
+
+    const safeIdsPresent = async (sql: string): Promise<number> => {
+      try {
+        const row = await db.get<{ count: number | string }>(sql);
+        return Number(row?.count ?? 0);
+      } catch {
+        return 0;
+      }
+    };
+
+    const existingDemoCustomerExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM users WHERE id IN ('cust-vy-01','cust-vy-02','cust-vy-03','cust-vy-04','cust-vy-05','cust-vy-06','cust-vy-07','cust-vy-08','cust-vy-09') OR LOWER(email) IN ('sakshi.patil@example.in','swapnali.patil@example.in','akshata.chavan@example.in','pratibha.deshmukh@example.in','vikramaditya.rao@example.in','ishaan.sen@example.in','tara.singhania@example.in','siddharth.malhotra@example.in','nandini.chatterjee@example.in')"
+    );
+    const existingDemoStaffExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM users WHERE id IN ('staff-vy-01','staff-vy-02','staff-vy-03','staff-vy-04','staff-vy-05') OR LOWER(email) IN ('priya.sharma@vyora-staff.example.in','arjun.mehta@vyora-staff.example.in','neha.joshi@vyora-staff.example.in','kabir.verma@vyora-staff.example.in','devika.menon@vyora-staff.example.in')"
+    );
+    const existingDemoOrdersExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM orders WHERE id IN ('VY-2026-9001','VY-2026-9002','VY-2026-9003','VY-2026-9004','VY-2026-9005','VY-2026-9006','VY-2026-9007','VY-2026-9008','VY-2026-9009','VY-2026-9010','VY-2026-9011','VY-2026-9012','VY-2026-8901','VY-2026-8902')"
+    );
+    const existingDemoPaymentIntentsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM payment_intents WHERE razorpay_order_id IN ('order_sim_vy_VY20269001','order_sim_vy_VY20269003','order_sim_vy_VY20269004','order_sim_vy_VY20269005','order_sim_vy_VY20269007','order_sim_vy_VY20269008','order_sim_vy_VY20269009','order_sim_vy_VY20269010','order_sim_vy_VY20269011','order_sim_vy_VY20268901','order_sim_vy_VY20268902')"
+    );
+    const existingDemoShipmentsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM shipment_history WHERE id IN ('ship-hist-VY-2026-9001','ship-hist-VY-2026-9002','ship-hist-VY-2026-9003','ship-hist-VY-2026-9004','ship-hist-VY-2026-9005','ship-hist-VY-2026-9008','ship-hist-VY-2026-9011','ship-hist-VY-2026-9012','ship-hist-VY-2026-8901','ship-hist-VY-2026-8902')"
+    );
+    const existingDemoCouponsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM coupons WHERE code IN ('FIRST500','ROYAL1000','VYORA10','HERITAGE15','FESTIVE20','SILK750')"
+    );
+    const existingDemoCouponUsagesExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM coupon_usages WHERE id IN ('cu-VY-2026-9001','cu-VY-2026-9002','cu-VY-2026-9004','cu-VY-2026-9008','cu-VY-2026-9009','cu-VY-2026-9010','cu-VY-2026-8902')"
+    );
+    const existingDemoCancellationsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM order_cancellation_requests WHERE id IN ('cancel-vy-9005','cancel-vy-9007')"
+    );
+    const existingDemoReturnsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM return_requests WHERE id IN ('RET-2026-0101','RET-2026-0102','RET-2026-0103','RET-2026-0104','RET-2026-0105','RET-2026-0106','RET-2026-0107')"
+    );
+    const existingDemoReturnItemsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM return_items WHERE id IN ('RI-2026-0101','RI-2026-0102','RI-2026-0103','RI-2026-0104','RI-2026-0105','RI-2026-0106','RI-2026-0107')"
+    );
+    const existingDemoRefundsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM refund_records WHERE id IN ('REF-2026-0101','REF-2026-0102','REF-2026-0103','REF-2026-0104','REF-2026-0105')"
+    );
+    const existingDemoRollbacksExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM payment_rollback_refunds WHERE id = 'rollback-vy-01'"
+    );
+    const existingDemoReviewsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM product_reviews WHERE id IN ('rev-vy-01','rev-vy-02','rev-vy-03','rev-vy-04','rev-vy-05','rev-vy-06','rev-vy-07','rev-vy-08','rev-vy-09','rev-vy-10','rev-vy-11','rev-vy-12','rev-vy-13')"
+    );
+    const existingDemoInvLogsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM inventory_logs WHERE id IN ('inv-vy-1','inv-vy-2','inv-vy-3','inv-vy-4','inv-vy-5','inv-vy-6','inv-vy-7','inv-vy-8','inv-vy-9','inv-vy-10')"
+    );
+    const existingDemoLoyaltyExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM loyalty_ledger WHERE id IN ('loy-vy-1','loy-vy-2','loy-vy-3','loy-vy-4','loy-vy-5')"
+    );
+    const existingDemoInquiriesExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM contact_inquiries WHERE id IN ('inq-vy-1','inq-vy-2','inq-vy-3')"
+    );
+    const existingDemoInsightsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM insight_snapshots WHERE id = 'snap-vy-weekly-1'"
+    );
+    const existingDemoAuditExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM audit_logs WHERE id IN ('aud-vy-1','aud-vy-2','aud-vy-3','aud-vy-4','aud-vy-5','aud-vy-6','aud-vy-7')"
+    );
+    const existingDemoNotifsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM admin_notifications WHERE id IN ('notif-vy-1','notif-vy-2','notif-vy-3','notif-vy-4') OR event_key IN ('vy:order:9006','vy:return:02','vy:refund:02','vy:stock:low')"
+    );
+    const existingDemoPubsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM cms_publication_history WHERE id IN ('pub-vy-1','pub-vy-2')"
+    );
+    const existingDemoChannelsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM notification_channel_settings WHERE id = 'global'"
+    );
+    const existingDemoDeliveriesExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM notification_deliveries WHERE id IN ('deliv-vy-1','deliv-vy-2')"
+    );
+    const existingDemoMediaExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM media_assets WHERE id IN ('media-vy-couture','media-vy-polki','media-vy-loom','media-vy-brass')"
+    );
+    const existingDemoBannersExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM home_banners WHERE id IN ('banner-vy-couture','banner-vy-polki','banner-vy-brass','banner-vy-scheduled-diwali','banner-vy-paused-archive')"
+    );
+    const cmsKeyCol = usesLegacyCms ? 'key' : 'id';
+    const existingDemoCmsExact = await safeIdsPresent(
+      `SELECT COUNT(*) AS count FROM cms_settings WHERE ${cmsKeyCol} IN ('store_content','brand_story','admin_settings')`
+    );
+    const existingDemoNewsletterExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM newsletter_subscribers WHERE LOWER(email) IN ('sakshi.patil@example.in','swapnali.patil@example.in','akshata.chavan@example.in','tara.singhania@example.in','ananya.kulkarni@example.in','rohan.deshpande@example.in')"
+    );
+    const existingDemoCartsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM cart_items WHERE user_id IN (SELECT id FROM users WHERE id IN ('cust-vy-03','cust-vy-04','cust-vy-07') OR LOWER(email) IN ('akshata.chavan@example.in','pratibha.deshmukh@example.in','tara.singhania@example.in')) AND (item_id LIKE '%-Free-Gold' OR item_id LIKE '%-M-Brass' OR item_id LIKE '%-Free-Crimson')"
+    );
+    const existingDemoWishlistsExact = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM wishlists WHERE user_id IN (SELECT id FROM users WHERE id IN ('cust-vy-01','cust-vy-02','cust-vy-03','cust-vy-07','cust-vy-08') OR LOWER(email) IN ('sakshi.patil@example.in','swapnali.patil@example.in','akshata.chavan@example.in','tara.singhania@example.in','siddharth.malhotra@example.in'))"
+    );
+    const existingAllAdmins = await safeCount(
+      "SELECT COUNT(*) AS count FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff')"
+    );
+    const expectedAdminTotal = existingAllAdmins + (wouldSeedStaff ? Math.max(0, 5 - existingDemoStaffExact) : 0);
+    const existingAdminPrefs = await safeCount(
+      "SELECT COUNT(*) AS count FROM admin_notification_preferences"
+    );
+    const existingAdminReadsForNotif1 = await safeIdsPresent(
+      "SELECT COUNT(*) AS count FROM admin_notification_reads WHERE notification_id IN (SELECT id FROM admin_notifications WHERE id = 'notif-vy-1' OR event_key = 'vy:order:9006')"
+    );
+
+    const invLogTarget = existingProducts > 6 ? 10 : 9;
+    const plannedInsertsByTable = mergeMissing
+      ? {
+          categories: Math.max(0, ORDERED_CATEGORIES.length - existingCategories),
+          users_customers: Math.max(0, 9 - existingDemoCustomerExact),
+          users_staff: wouldSeedStaff ? Math.max(0, 5 - existingDemoStaffExact) : 0,
+          cart_items: Math.max(0, 3 - existingDemoCartsExact),
+          wishlists: Math.max(0, 6 - existingDemoWishlistsExact),
+          orders: Math.max(0, 14 - existingDemoOrdersExact),
+          payment_intents: Math.max(0, 11 - existingDemoPaymentIntentsExact),
+          shipment_history: Math.max(0, 10 - existingDemoShipmentsExact),
+          coupons: Math.max(0, 6 - existingDemoCouponsExact),
+          coupon_usages: Math.max(0, 7 - existingDemoCouponUsagesExact),
+          order_cancellation_requests: Math.max(0, 2 - existingDemoCancellationsExact),
+          return_requests: Math.max(0, 7 - existingDemoReturnsExact),
+          return_items: Math.max(0, 7 - existingDemoReturnItemsExact),
+          refund_records: Math.max(0, 5 - existingDemoRefundsExact),
+          payment_rollback_refunds: Math.max(0, 1 - existingDemoRollbacksExact),
+          product_reviews: Math.max(0, 13 - existingDemoReviewsExact),
+          inventory_logs: Math.max(0, invLogTarget - existingDemoInvLogsExact),
+          loyalty_ledger: Math.max(0, 5 - existingDemoLoyaltyExact),
+          contact_inquiries: Math.max(0, 3 - existingDemoInquiriesExact),
+          insight_snapshots: Math.max(0, 1 - existingDemoInsightsExact),
+          audit_logs: Math.max(0, 7 - existingDemoAuditExact),
+          admin_notifications: Math.max(0, 4 - existingDemoNotifsExact),
+          cms_publication_history: Math.max(0, 2 - existingDemoPubsExact),
+          admin_notification_preferences: Math.max(0, expectedAdminTotal - existingAdminPrefs),
+          admin_notification_reads: Math.max(0, expectedAdminTotal - existingAdminReadsForNotif1),
+          notification_channel_settings: Math.max(0, 1 - existingDemoChannelsExact),
+          notification_deliveries: Math.max(0, 2 - existingDemoDeliveriesExact),
+          media_assets: Math.max(0, 4 - existingDemoMediaExact),
+          home_banners: existingLiveBanners > 0 ? 0 : Math.max(0, 5 - existingDemoBannersExact),
+          cms_settings: Math.max(0, 3 - existingDemoCmsExact),
+          newsletter_subscribers: Math.max(0, 6 - existingDemoNewsletterExact)
+        }
+      : {
+          categories: Math.max(0, ORDERED_CATEGORIES.length - existingCategories),
+          users_customers: 9,
+          users_staff: wouldSeedStaff ? 5 : 0,
+          cart_items: 3,
+          wishlists: 6,
+          orders: 14,
+          payment_intents: 11,
+          shipment_history: 10,
+          coupons: 6,
+          coupon_usages: 7,
+          order_cancellation_requests: 2,
+          return_requests: 7,
+          return_items: 7,
+          refund_records: 5,
+          payment_rollback_refunds: 1,
+          product_reviews: 13,
+          inventory_logs: invLogTarget,
+          loyalty_ledger: 5,
+          contact_inquiries: 3,
+          insight_snapshots: 1,
+          audit_logs: 7,
+          admin_notifications: 4,
+          cms_publication_history: 2,
+          admin_notification_preferences: expectedAdminTotal,
+          admin_notification_reads: expectedAdminTotal,
+          notification_channel_settings: 1,
+          notification_deliveries: 2,
+          media_assets: 4,
+          home_banners: 5,
+          cms_settings: 3,
+          newsletter_subscribers: 6
+        };
+
     const manifest = {
       ok: true,
       dryRun: true,
@@ -235,6 +419,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         cmsKeys: mergeMissing ? 'only missing keys (store_content, brand_story, admin_settings)' : '3 keys',
         newsletterSubscribers: 6
       },
+      plannedInsertsByTable,
       destructiveActions: mergeMissing
         ? 'NONE (strictly additive --merge-missing mode: zero DELETEs, preserves live records, admin accounts/credentials, CMS settings, and storefront hero banners)'
         : 'Deletes only previous *-vy-* / *-qa-* demo rows before re-seeding; preserves live customers, orders, products, and primary admin credentials.'
@@ -243,7 +428,6 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
     return manifest;
   }
 
-  let usesLegacyCms = options.usesLegacyCms ?? false;
   if (options.usesLegacyCms === undefined) {
     if (dialect === 'postgres') {
       await ensurePostgresSchema(db);
@@ -624,12 +808,16 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       // Sync category metadata cleanly for all 12 categories
       for (const cat of ORDERED_CATEGORIES) {
         await tx.run(
-          `INSERT INTO categories (id, label, description, image)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET
-             label = CASE WHEN categories.label = '' THEN excluded.label ELSE categories.label END,
-             description = CASE WHEN categories.description = '' THEN excluded.description ELSE categories.description END,
-             image = CASE WHEN categories.image = '' THEN excluded.image ELSE categories.image END`,
+          mergeMissing
+            ? `INSERT INTO categories (id, label, description, image)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO categories (id, label, description, image)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET
+                 label = CASE WHEN categories.label = '' THEN excluded.label ELSE categories.label END,
+                 description = CASE WHEN categories.description = '' THEN excluded.description ELSE categories.description END,
+                 image = CASE WHEN categories.image = '' THEN excluded.image ELSE categories.image END`,
           cat.id,
           cat.label,
           cat.description,
@@ -638,15 +826,24 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       }
 
       // Upsert customers (strictly non-destructive under mergeMissing)
+      const resolvedCustomerIds = new Map<string, string>();
+      const resolveCustomerId = (seedId: string) => resolvedCustomerIds.get(seedId) || seedId;
+
       for (const cust of customers) {
         if (mergeMissing) {
-          const existingByEmailOrId = await tx.get<{ id: string }>(
-            'SELECT id FROM users WHERE id = ? OR LOWER(email) = LOWER(?)',
+          const existingByIdentity = await tx.get<{ id: string }>(
+            "SELECT id FROM users WHERE id = ? OR LOWER(email) = LOWER(?) OR (? <> '' AND phone = ?)",
             cust.id,
-            cust.email
+            cust.email,
+            cust.phone,
+            cust.phone
           );
-          if (existingByEmailOrId) continue;
+          if (existingByIdentity) {
+            resolvedCustomerIds.set(cust.id, existingByIdentity.id);
+            continue;
+          }
         }
+        resolvedCustomerIds.set(cust.id, cust.id);
         await tx.run(
           mergeMissing
             ? `INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at, last_login_at)
@@ -678,16 +875,25 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         );
       }
 
+      const resolvedStaffIds = new Map<string, string>();
+      const resolveActorId = (seedActorId: string) => resolvedStaffIds.get(seedActorId) || seedActorId;
+
       if (shouldSeedStaff) {
         for (const st of staffProfiles) {
           if (mergeMissing) {
-            const existingByEmailOrId = await tx.get<{ id: string }>(
-              'SELECT id FROM users WHERE id = ? OR LOWER(email) = LOWER(?)',
+            const existingByIdentity = await tx.get<{ id: string }>(
+              "SELECT id FROM users WHERE id = ? OR LOWER(email) = LOWER(?) OR (? <> '' AND phone = ?)",
               st.id,
-              st.email
+              st.email,
+              st.phone,
+              st.phone
             );
-            if (existingByEmailOrId) continue;
+            if (existingByIdentity) {
+              resolvedStaffIds.set(st.id, existingByIdentity.id);
+              continue;
+            }
           }
+          resolvedStaffIds.set(st.id, st.id);
           await tx.run(
             mergeMissing
               ? `INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at, last_login_at)
@@ -734,21 +940,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         );
       };
 
-      const existingLowStockRow = mergeMissing
-        ? await tx.get<{ count: number | string }>(
-            'SELECT COUNT(*) AS count FROM products WHERE stock > 0 AND stock <= COALESCE(low_stock_threshold, 10)'
-          )
-        : null;
-      const existingOutStockRow = mergeMissing
-        ? await tx.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM products WHERE stock <= 0')
-        : null;
-      if (!mergeMissing || Number(existingLowStockRow?.count ?? 0) === 0) {
+      if (!mergeMissing) {
         await setProductStock(p3, 4, 8);
         await setProductStock(p4, 2, 6);
         await setProductStock(p5, 5, 10);
-      }
-      if (pOut && (!mergeMissing || Number(existingOutStockRow?.count ?? 0) === 0)) {
-        await setProductStock(pOut, 0, 5);
+        if (pOut) {
+          await setProductStock(pOut, 0, 5);
+        }
       }
 
       // Active carts & wishlists
@@ -766,7 +964,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
             : `INSERT INTO cart_items (user_id, item_id, product_id, quantity)
                VALUES (?, ?, ?, ?)
                ON CONFLICT (user_id, item_id) DO UPDATE SET product_id = excluded.product_id, quantity = excluded.quantity`,
-          c.userId,
+          resolveCustomerId(c.userId),
           c.itemId,
           c.productId,
           c.qty
@@ -786,7 +984,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           `INSERT INTO wishlists (user_id, product_id)
            VALUES (?, ?)
            ON CONFLICT (user_id, product_id) DO NOTHING`,
-          userId,
+          resolveCustomerId(userId),
           productId
         );
       }
@@ -1068,9 +1266,10 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           Math.round((totalAmount - orderCommittedRefund) * 100) / 100
         );
 
+        const resolvedOrderUserId = resolveCustomerId(ord.user.id);
         const orderObj = {
           id: ord.id,
-          userId: ord.user.id,
+          userId: resolvedOrderUserId,
           date: createdAt,
           customerName: ord.user.name,
           customerEmail: ord.user.email,
@@ -1140,7 +1339,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
                VALUES (?, ?, ?, ?, ?)
                ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, data_json = excluded.data_json, created_at = excluded.created_at`,
           ord.id,
-          ord.user.id,
+          resolvedOrderUserId,
           ord.status,
           JSON.stringify(orderObj),
           createdAt
@@ -1163,7 +1362,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
                   status = excluded.status, order_id = excluded.order_id, payment_id = excluded.payment_id,
                   data_json = excluded.data_json, updated_at = excluded.updated_at`,
             simRazorpayOrderId,
-            ord.user.id,
+            resolvedOrderUserId,
             Math.round(totalAmount * 100),
             JSON.stringify({ ...DEMO_MARKER, simulated: true, orderId: ord.id, paymentMethod: ord.paymentMethod, couponCode: ord.couponCode || null }),
             intentStatus,
@@ -1203,24 +1402,34 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
 
         if (ord.couponCode) {
           couponUsageTotals.set(ord.couponCode, (couponUsageTotals.get(ord.couponCode) || 0) + 1);
-          await tx.run(
-            mergeMissing
-              ? `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (id) DO NOTHING`
-              : `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (id) DO UPDATE SET discount_amount = excluded.discount_amount, order_total = excluded.order_total`,
-            `cu-${ord.id}`,
-            ord.couponCode,
-            ord.id,
-            ord.user.id,
-            ord.user.name,
-            ord.user.email,
-            couponDiscount,
-            totalAmount,
-            createdAt
-          );
+          const existingUsage = mergeMissing
+            ? await tx.get<{ id: string }>(
+                'SELECT id FROM coupon_usages WHERE id = ? OR (order_id = ? AND LOWER(coupon_code) = LOWER(?))',
+                `cu-${ord.id}`,
+                ord.id,
+                ord.couponCode
+              )
+            : null;
+          if (!existingUsage) {
+            await tx.run(
+              mergeMissing
+                ? `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT (id) DO NOTHING`
+                : `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT (id) DO UPDATE SET discount_amount = excluded.discount_amount, order_total = excluded.order_total`,
+              `cu-${ord.id}`,
+              ord.couponCode,
+              ord.id,
+              resolvedOrderUserId,
+              ord.user.name,
+              ord.user.email,
+              couponDiscount,
+              totalAmount,
+              createdAt
+            );
+          }
         }
       }
 
@@ -1243,6 +1452,30 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         const usedCount = mergeMissing
           ? Number(usageCountRow?.count ?? 0)
           : (couponUsageTotals.get(c.code) || 0);
+        const existingCouponRow = mergeMissing
+          ? await tx.get<{ code: string; used_count: number; data_json: string }>(
+              'SELECT code, used_count, data_json FROM coupons WHERE LOWER(code) = LOWER(?)',
+              c.code
+            )
+          : null;
+        if (mergeMissing && existingCouponRow) {
+          if (Number(existingCouponRow.used_count) !== usedCount) {
+            let existingPayload: Record<string, unknown> = {};
+            try {
+              existingPayload = JSON.parse(existingCouponRow.data_json) as Record<string, unknown>;
+            } catch {
+              existingPayload = {};
+            }
+            existingPayload.usedCount = usedCount;
+            await tx.run(
+              'UPDATE coupons SET used_count = ?, data_json = ? WHERE code = ?',
+              usedCount,
+              JSON.stringify(existingPayload),
+              existingCouponRow.code
+            );
+          }
+          continue;
+        }
         const payload = {
           code: c.code,
           description: c.description,
@@ -1262,7 +1495,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           mergeMissing
             ? `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (code) DO UPDATE SET used_count = excluded.used_count`
+               ON CONFLICT (code) DO NOTHING`
             : `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (code) DO UPDATE SET
@@ -1283,24 +1516,33 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       }
 
       // Cancellation requests
-      await tx.run(
-        `INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, admin_note, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'pending', '', ?, ?)
-         ON CONFLICT (id) DO NOTHING`,
-        'cancel-vy-9005',
-        'VY-2026-9005',
-        'cust-vy-04',
-        'Need to update recipient address for wedding travel dates.',
-        isoDaysAgo(0, 9),
-        isoDaysAgo(0, 9)
-      );
+      const existingCancel9005 = mergeMissing
+        ? await tx.get<{ id: string }>(
+            "SELECT id FROM order_cancellation_requests WHERE id = ? OR (order_id = ? AND status = 'pending')",
+            'cancel-vy-9005',
+            'VY-2026-9005'
+          )
+        : null;
+      if (!existingCancel9005) {
+        await tx.run(
+          `INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, admin_note, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'pending', '', ?, ?)
+           ON CONFLICT (id) DO NOTHING`,
+          'cancel-vy-9005',
+          'VY-2026-9005',
+          resolveCustomerId('cust-vy-04'),
+          'Need to update recipient address for wedding travel dates.',
+          isoDaysAgo(0, 9),
+          isoDaysAgo(0, 9)
+        );
+      }
       await tx.run(
         `INSERT INTO order_cancellation_requests (id, order_id, user_id, reason, status, admin_note, created_at, updated_at)
          VALUES (?, ?, ?, ?, 'approved', 'Approved prior to atelier dispatch', ?, ?)
          ON CONFLICT (id) DO NOTHING`,
         'cancel-vy-9007',
         'VY-2026-9007',
-        'cust-vy-05',
+        resolveCustomerId('cust-vy-05'),
         'Requested alternative gift shade.',
         isoDaysAgo(6, 10),
         isoDaysAgo(6, 12)
@@ -1326,7 +1568,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at, approved_at, received_at, inspected_at
         ) VALUES (?, ?, ?, 'inspected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0101', 'VY-2026-9002', 'cust-vy-02',
+        'RET-2026-0101', 'VY-2026-9002', resolveCustomerId('cust-vy-02'),
         'Requesting refund as heirloom bangle size ran slightly snug.',
         'Authenticity seal verified intact during inspection. Approved for refund payout.',
         isoDaysAgo(3), isoDaysAgo(-4), ret1Amount,
@@ -1358,7 +1600,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at
         ) VALUES (?, ?, ?, 'pending', 'damaged', ?, '', 7, ?, ?, ?, 0, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0102', 'VY-2026-9001', 'cust-vy-01',
+        'RET-2026-0102', 'VY-2026-9001', resolveCustomerId('cust-vy-01'),
         'Outer velvet presentation clasp arrived with a minor transit dent.',
         isoDaysAgo(2), isoDaysAgo(-5), ret2Amount,
         JSON.stringify([{ status: 'pending', timestamp: isoDaysAgo(1, 9), note: 'Return request logged by patron', updatedBy: 'Sakshi Patil' }]),
@@ -1383,7 +1625,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at, approved_at
         ) VALUES (?, ?, ?, 'approved', 'wrong_item', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0103', 'VY-2026-9001', 'cust-vy-01',
+        'RET-2026-0103', 'VY-2026-9001', resolveCustomerId('cust-vy-01'),
         'Received UK 5 instead of UK 6 juttis.',
         'Reverse pickup scheduled for tomorrow morning slot.',
         isoDaysAgo(2), isoDaysAgo(-5), ret3Amount,
@@ -1412,7 +1654,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at, approved_at
         ) VALUES (?, ?, ?, 'in_transit', 'defective', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0104', 'VY-2026-9008', 'cust-vy-07',
+        'RET-2026-0104', 'VY-2026-9008', resolveCustomerId('cust-vy-07'),
         'One brass clasp latch on gift box feels loose.',
         'Picked up from Jaipur — in transit to Pune studio.',
         isoDaysAgo(10), isoDaysAgo(-2), ret4Amount,
@@ -1442,7 +1684,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at, approved_at, received_at
         ) VALUES (?, ?, ?, 'received', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0105', 'VY-2026-9008', 'cust-vy-07',
+        'RET-2026-0105', 'VY-2026-9008', resolveCustomerId('cust-vy-07'),
         'Preferred emerald stone tint over ruby motif.',
         'Parcel reached Pune warehouse desk; queued for QC sign-off.',
         isoDaysAgo(10), isoDaysAgo(-2), ret5Amount,
@@ -1472,7 +1714,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at, approved_at, received_at, inspected_at, refunded_at
         ) VALUES (?, ?, ?, 'refunded', 'damaged', ?, ?, 7, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0106', 'VY-2026-8901', 'cust-vy-06',
+        'RET-2026-0106', 'VY-2026-8901', resolveCustomerId('cust-vy-06'),
         'Inner brass rim showed transit dent on delivery.',
         'Damage confirmed during inspection; held from sellable inventory and refunded via NEFT.',
         isoDaysAgo(37), isoDaysAgo(30), ret6Amount, ret6Amount,
@@ -1504,7 +1746,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           timeline_json, created_at, updated_at, rejected_at
         ) VALUES (?, ?, ?, 'rejected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
         ON CONFLICT (id) DO NOTHING`,
-        'RET-2026-0107', 'VY-2026-8902', 'cust-vy-01',
+        'RET-2026-0107', 'VY-2026-8902', resolveCustomerId('cust-vy-01'),
         'Opened serum seal after trying scent profile.',
         'Botanical apothecary seal broken; ineligible under hygiene policy.',
         isoDaysAgo(70), isoDaysAgo(63), ret7Amount,
@@ -1525,81 +1767,102 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       );
 
       // Refund Records (5 records across statuses)
-      await tx.run(
-        `INSERT INTO refund_records (
-          id, order_id, return_id, user_id, method, status, amount, currency,
-          payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
-          notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, 'manual_cod', 'pending', ?, 'INR', '', '', '', 'UPI-REF-900211', ?, ?, ?, ?, ?, NULL)
-        ON CONFLICT (id) DO NOTHING`,
-        'REF-2026-0101', 'VY-2026-9002', 'RET-2026-0101', 'cust-vy-02', ret1Amount,
-        'vy-refund-idem-01', 'COD return awaiting UPI/NEFT settlement confirmation', 'Priya Sharma', isoDaysAgo(1, 17), isoDaysAgo(1, 17)
-      );
-      await tx.run(
-        `INSERT INTO refund_records (
-          id, order_id, return_id, user_id, method, status, amount, currency,
-          payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
-          notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, NULL, ?, 'manual_bank', 'failed', 1200, 'INR', '', '', 'retry_required', 'NEFT-UTR-900718', ?, ?, ?, ?, ?, NULL)
-        ON CONFLICT (id) DO NOTHING`,
-        'REF-2026-0102', 'VY-2026-9007', 'cust-vy-05',
-        'vy-refund-idem-02', 'Manual NEFT payout requires retry after beneficiary IFSC verification', 'Priya Sharma', isoDaysAgo(5, 14), isoDaysAgo(4, 11)
-      );
-      await tx.run(
-        `INSERT INTO refund_records (
-          id, order_id, return_id, user_id, method, status, amount, currency,
-          payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
-          notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, 'manual_bank', 'manually_completed', ?, 'INR', '', '', 'settled', 'NEFT-UTR-8901442', ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (id) DO NOTHING`,
-        'REF-2026-0103', 'VY-2026-8901', 'RET-2026-0106', 'cust-vy-06', ret6Amount,
-        'vy-refund-idem-03', 'Bank transfer settled cleanly after transit damage inspection', 'Priya Sharma', isoDaysAgo(34, 17), isoDaysAgo(33, 11), isoDaysAgo(33, 11)
-      );
-      await tx.run(
-        `INSERT INTO refund_records (
-          id, order_id, return_id, user_id, method, status, amount, currency,
-          payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
-          notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, NULL, ?, 'manual_bank', 'processing', ?, 'INR', '', '', 'queued', 'NEFT-UTR-890219', ?, ?, ?, ?, ?, NULL)
-        ON CONFLICT (id) DO NOTHING`,
-        'REF-2026-0104', 'VY-2026-8902', 'cust-vy-01', Math.min(750, prodMeta(p6).unitPrice),
-        'vy-refund-idem-04', 'Partial goodwill credit queued in banking batch', 'Priya Sharma', isoDaysAgo(2, 16), isoDaysAgo(1, 10)
-      );
-      await tx.run(
-        `INSERT INTO refund_records (
-          id, order_id, return_id, user_id, method, status, amount, currency,
-          payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
-          notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, NULL, ?, 'razorpay', 'successful', 500, 'INR', 'pay_sim_vy_VY20268902', 'rfnd_sim_vy_8902', 'processed', 'RZP-REF-890211', ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (id) DO NOTHING`,
-        'REF-2026-0105', 'VY-2026-8902', 'cust-vy-01',
-        'vy-refund-idem-05', 'Partial simulated gateway refund settled to original source', 'Priya Sharma', isoDaysAgo(12, 11), isoDaysAgo(12, 11), isoDaysAgo(12, 11)
-      );
+      const refundSeeds = [
+        {
+          id: 'REF-2026-0101', orderId: 'VY-2026-9002', returnId: 'RET-2026-0101', userId: resolveCustomerId('cust-vy-02'),
+          method: 'manual_cod', status: 'pending', amount: ret1Amount, paymentId: '', gatewayRefundId: '', gatewayStatus: '',
+          referenceId: 'UPI-REF-900211', idempotencyKey: 'vy-refund-idem-01',
+          notes: 'COD return awaiting UPI/NEFT settlement confirmation', createdAt: isoDaysAgo(1, 17), updatedAt: isoDaysAgo(1, 17), completedAt: null
+        },
+        {
+          id: 'REF-2026-0102', orderId: 'VY-2026-9007', returnId: null, userId: resolveCustomerId('cust-vy-05'),
+          method: 'manual_bank', status: 'failed', amount: 1200, paymentId: '', gatewayRefundId: '', gatewayStatus: 'retry_required',
+          referenceId: 'NEFT-UTR-900718', idempotencyKey: 'vy-refund-idem-02',
+          notes: 'Manual NEFT payout requires retry after beneficiary IFSC verification', createdAt: isoDaysAgo(5, 14), updatedAt: isoDaysAgo(4, 11), completedAt: null
+        },
+        {
+          id: 'REF-2026-0103', orderId: 'VY-2026-8901', returnId: 'RET-2026-0106', userId: resolveCustomerId('cust-vy-06'),
+          method: 'manual_bank', status: 'manually_completed', amount: ret6Amount, paymentId: '', gatewayRefundId: '', gatewayStatus: 'settled',
+          referenceId: 'NEFT-UTR-8901442', idempotencyKey: 'vy-refund-idem-03',
+          notes: 'Bank transfer settled cleanly after transit damage inspection', createdAt: isoDaysAgo(34, 17), updatedAt: isoDaysAgo(33, 11), completedAt: isoDaysAgo(33, 11)
+        },
+        {
+          id: 'REF-2026-0104', orderId: 'VY-2026-8902', returnId: null, userId: resolveCustomerId('cust-vy-01'),
+          method: 'manual_bank', status: 'processing', amount: Math.min(750, prodMeta(p6).unitPrice), paymentId: '', gatewayRefundId: '', gatewayStatus: 'queued',
+          referenceId: 'NEFT-UTR-890219', idempotencyKey: 'vy-refund-idem-04',
+          notes: 'Partial goodwill credit queued in banking batch', createdAt: isoDaysAgo(2, 16), updatedAt: isoDaysAgo(1, 10), completedAt: null
+        },
+        {
+          id: 'REF-2026-0105', orderId: 'VY-2026-8902', returnId: null, userId: resolveCustomerId('cust-vy-01'),
+          method: 'razorpay', status: 'successful', amount: 500, paymentId: 'pay_sim_vy_VY20268902', gatewayRefundId: 'rfnd_sim_vy_8902', gatewayStatus: 'processed',
+          referenceId: 'RZP-REF-890211', idempotencyKey: 'vy-refund-idem-05',
+          notes: 'Partial simulated gateway refund settled to original source', createdAt: isoDaysAgo(12, 11), updatedAt: isoDaysAgo(12, 11), completedAt: isoDaysAgo(12, 11)
+        }
+      ];
+      for (const rf of refundSeeds) {
+        const existingRefund = mergeMissing
+          ? await tx.get<{ id: string }>(
+              'SELECT id FROM refund_records WHERE id = ? OR idempotency_key = ?',
+              rf.id,
+              rf.idempotencyKey
+            )
+          : null;
+        if (existingRefund) continue;
+        await tx.run(
+          `INSERT INTO refund_records (
+            id, order_id, return_id, user_id, method, status, amount, currency,
+            payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
+            notes, processed_by, created_at, updated_at, completed_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, 'Priya Sharma', ?, ?, ?)
+          ON CONFLICT (id) DO NOTHING`,
+          rf.id, rf.orderId, rf.returnId, rf.userId, rf.method, rf.status, rf.amount,
+          rf.paymentId, rf.gatewayRefundId, rf.gatewayStatus, rf.referenceId, rf.idempotencyKey,
+          rf.notes, rf.createdAt, rf.updatedAt, rf.completedAt
+        );
+      }
 
       // Payment Rollback Refund ledger entry (simulated gateway safeguard sample)
-      await tx.run(
-        `INSERT INTO payment_rollback_refunds (
-          id, razorpay_order_id, payment_id, user_id, amount_paise, idempotency_key, status, gateway_refund_id, last_error, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'refunded', ?, '', ?, ?)
-        ON CONFLICT (id) DO NOTHING`,
-        'rollback-vy-01',
-        'order_sim_vy_rollback_01',
-        'pay_sim_vy_rollback_01',
-        'cust-vy-05',
-        189900,
-        'vy-rollback-idem-01',
-        'rfnd_sim_vy_rollback_01',
-        isoDaysAgo(9, 14),
-        isoDaysAgo(9, 14)
-      );
+      const existingRollback = mergeMissing
+        ? await tx.get<{ id: string }>(
+            'SELECT id FROM payment_rollback_refunds WHERE id = ? OR razorpay_order_id = ? OR idempotency_key = ?',
+            'rollback-vy-01',
+            'order_sim_vy_rollback_01',
+            'vy-rollback-idem-01'
+          )
+        : null;
+      if (!existingRollback) {
+        await tx.run(
+          `INSERT INTO payment_rollback_refunds (
+            id, razorpay_order_id, payment_id, user_id, amount_paise, idempotency_key, status, gateway_refund_id, last_error, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'refunded', ?, '', ?, ?)
+          ON CONFLICT (id) DO NOTHING`,
+          'rollback-vy-01',
+          'order_sim_vy_rollback_01',
+          'pay_sim_vy_rollback_01',
+          resolveCustomerId('cust-vy-05'),
+          189900,
+          'vy-rollback-idem-01',
+          'rfnd_sim_vy_rollback_01',
+          isoDaysAgo(9, 14),
+          isoDaysAgo(9, 14)
+        );
+      }
 
-      // Reviews with strict verified_purchase integrity
+      // Reviews with strict verified_purchase integrity (derived directly from persisted delivered orders)
       const deliveredPairs = new Set<string>();
-      for (const ord of demoOrders) {
-        if (ord.status === 'delivered') {
-          for (const item of ord.items) {
-            deliveredPairs.add(`${ord.user.id}::${item.productId}`);
+      const persistedDeliveredOrders = await tx.all<{ user_id: string; data_json: string }>(
+        "SELECT user_id, data_json FROM orders WHERE status = 'delivered'"
+      );
+      for (const row of persistedDeliveredOrders) {
+        try {
+          const parsed = JSON.parse(row.data_json) as { items?: { productId?: string }[] };
+          for (const item of parsed.items || []) {
+            if (item.productId) {
+              deliveredPairs.add(`${row.user_id}::${item.productId}`);
+            }
           }
+        } catch {
+          // ignore malformed order JSON
         }
       }
 
@@ -1622,14 +1885,15 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       const reviewedProductIds = new Set<string>();
       for (const rev of demoReviews) {
         const ts = isoDaysAgo(rev.daysAgo, 14);
-        const isVerified = rev.userId && deliveredPairs.has(`${rev.userId}::${rev.productId}`) ? 1 : 0;
+        const resolvedRevUserId = rev.userId ? resolveCustomerId(rev.userId) : null;
+        const isVerified = resolvedRevUserId && deliveredPairs.has(`${resolvedRevUserId}::${rev.productId}`) ? 1 : 0;
         const insertedReview = await tx.run(
           `INSERT INTO product_reviews (
             id, product_id, user_id, user_name, user_city, rating, title, comment,
             verified_purchase, helpful_count, status, admin_note, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (id) DO NOTHING`,
-          rev.id, rev.productId, rev.userId, rev.userName, rev.userCity, rev.rating,
+          rev.id, rev.productId, resolvedRevUserId, rev.userName, rev.userCity, rev.rating,
           rev.title, rev.comment, isVerified, rev.helpful, rev.status, rev.note, ts, ts
         );
         if (!mergeMissing || insertedReview.changes > 0) {
@@ -1637,21 +1901,23 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         }
       }
 
-      for (const productId of reviewedProductIds) {
-        const row = await tx.get<{ data_json: string }>('SELECT data_json FROM products WHERE id = ?', productId);
-        if (!row) continue;
-        const parsed = JSON.parse(row.data_json) as Product;
-        const approvedDb = await tx.all<{ id: string; rating: number }>(
-          "SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'",
-          productId
-        );
-        if (approvedDb.length > 0) {
-          const dbIds = new Set(approvedDb.map((r) => r.id));
-          const seedRatings = (parsed.reviews || []).filter((r) => !dbIds.has(r.id)).map((r) => Number(r.rating || 5));
-          const combined = [...seedRatings, ...approvedDb.map((r) => Number(r.rating))];
-          parsed.rating = Number((combined.reduce((s, v) => s + v, 0) / combined.length).toFixed(1));
-          parsed.reviewCount = combined.length;
-          await tx.run('UPDATE products SET data_json = ? WHERE id = ?', JSON.stringify(parsed), productId);
+      if (!mergeMissing) {
+        for (const productId of reviewedProductIds) {
+          const row = await tx.get<{ data_json: string }>('SELECT data_json FROM products WHERE id = ?', productId);
+          if (!row) continue;
+          const parsed = JSON.parse(row.data_json) as Product;
+          const approvedDb = await tx.all<{ id: string; rating: number }>(
+            "SELECT id, rating FROM product_reviews WHERE product_id = ? AND status = 'approved'",
+            productId
+          );
+          if (approvedDb.length > 0) {
+            const dbIds = new Set(approvedDb.map((r) => r.id));
+            const seedRatings = (parsed.reviews || []).filter((r) => !dbIds.has(r.id)).map((r) => Number(r.rating || 5));
+            const combined = [...seedRatings, ...approvedDb.map((r) => Number(r.rating))];
+            parsed.rating = Number((combined.reduce((s, v) => s + v, 0) / combined.length).toFixed(1));
+            parsed.reviewCount = combined.length;
+            await tx.run('UPDATE products SET data_json = ? WHERE id = ?', JSON.stringify(parsed), productId);
+          }
         }
       }
 
@@ -1681,7 +1947,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
               ON CONFLICT (id) DO UPDATE SET
                 previous_quantity = excluded.previous_quantity, adjusted_quantity = excluded.adjusted_quantity, new_quantity = excluded.new_quantity,
                 admin_id = excluded.admin_id, admin_name = excluded.admin_name`,
-          entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, invActorId, invActorName, isoDaysAgo(entry.days)
+          entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, resolveActorId(invActorId), invActorName, isoDaysAgo(entry.days)
         );
       }
 
@@ -1702,7 +1968,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
             : `INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (id) DO UPDATE SET delta = excluded.delta, balance_after = excluded.balance_after, actor_id = excluded.actor_id`,
-          loy.id, loy.userId, loy.delta, loy.balance, loy.reason, loy.note, defaultActorId, isoDaysAgo(loy.days)
+          loy.id, resolveCustomerId(loy.userId), loy.delta, loy.balance, loy.reason, loy.note, resolveActorId(defaultActorId), isoDaysAgo(loy.days)
         );
       }
 
@@ -1779,7 +2045,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
                ON CONFLICT (id) DO UPDATE SET action = excluded.action, metadata_json = excluded.metadata_json,
                  actor_id = excluded.actor_id, actor_name = excluded.actor_name, actor_role = excluded.actor_role`,
-          log.id, log.actorId, log.actorName, log.actorRole, log.action, log.entity, log.targetId,
+          log.id, resolveActorId(log.actorId), log.actorName, log.actorRole, log.action, log.entity, log.targetId,
           JSON.stringify({ source: 'admin_console', ...DEMO_MARKER }), isoDaysAgo(log.days)
         );
       }
@@ -1792,6 +2058,14 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         { id: 'notif-vy-4', eventKey: 'vy:stock:low', type: 'low_stock', severity: 'warning', title: `Low Stock Alert: ${p4.name}`, message: 'Only 2 units remain below threshold (6).', targetTab: 'inventory', entityId: p4.id, days: 1 }
       ];
       for (const n of notificationSeeds) {
+        if (mergeMissing) {
+          const existingNotif = await tx.get<{ id: string }>(
+            'SELECT id FROM admin_notifications WHERE id = ? OR event_key = ?',
+            n.id,
+            n.eventKey
+          );
+          if (existingNotif) continue;
+        }
         await tx.run(
           `INSERT INTO admin_notifications (id, event_key, type, severity, title, message, target_tab, entity_id, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1811,7 +2085,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
              ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
         'pub-vy-1',
         JSON.stringify({ ...DEMO_MARKER, heroEdition: 'Festive Atelier Edit', published: true }),
-        cmsActorId,
+        resolveActorId(cmsActorId),
         isoDaysAgo(2)
       );
       await tx.run(
@@ -1824,13 +2098,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
              ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
         'pub-vy-2',
         JSON.stringify({ ...DEMO_MARKER, chapterCount: 4, status: 'draft' }),
-        cmsActorId,
+        resolveActorId(cmsActorId),
         isoDaysAgo(1)
       );
 
       // Admin notification preferences & notification read status for existing/seeded admins
       const notifVy1Row = await tx.get<{ id: string }>(
-        "SELECT id FROM admin_notifications WHERE id = 'notif-vy-1'"
+        "SELECT id FROM admin_notifications WHERE id = 'notif-vy-1' OR event_key = 'vy:order:9006'"
       );
       const adminUsers = await tx.all<{ id: string }>(
         "SELECT id FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff')"
@@ -1851,8 +2125,9 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         if (notifVy1Row) {
           await tx.run(
             `INSERT INTO admin_notification_reads (notification_id, user_id, read_at)
-             VALUES ('notif-vy-1', ?, ?)
+             VALUES (?, ?, ?)
              ON CONFLICT (notification_id, user_id) DO NOTHING`,
+            notifVy1Row.id,
             adminUser.id,
             isoDaysAgo(0)
           );
@@ -1864,26 +2139,45 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
          VALUES ('global', ?, ?, ?)
          ON CONFLICT (id) DO NOTHING`,
         JSON.stringify({ emailEnabled: true, whatsappEnabled: true, events: { return_requested: true, return_approved: true, refund_initiated: true } }),
-        defaultActorId,
+        resolveActorId(defaultActorId),
         isoDaysAgo(1)
       );
 
-      await tx.run(
-        `INSERT INTO notification_deliveries (
-          id, event_key, event_type, entity_type, entity_id, order_id, return_id,
-          recipient_user_id, audience, channel, status, attempt_count, last_error, created_at, updated_at
-        ) VALUES (?, ?, 'return_requested', 'return', 'RET-2026-0102', 'VY-2026-9001', 'RET-2026-0102', ?, 'customer', 'email', 'delivered', 1, '', ?, ?)
-        ON CONFLICT (id) DO NOTHING`,
-        'deliv-vy-1', 'vy:RET-2026-0102', 'cust-vy-01', isoDaysAgo(1), isoDaysAgo(1)
-      );
-      await tx.run(
-        `INSERT INTO notification_deliveries (
-          id, event_key, event_type, entity_type, entity_id, order_id, return_id,
-          recipient_user_id, audience, channel, status, attempt_count, last_error, created_at, updated_at
-        ) VALUES (?, ?, 'refund_failed', 'refund', 'REF-2026-0102', 'VY-2026-9007', '', ?, 'customer', 'whatsapp', 'failed', 2, 'Recipient WhatsApp opt-in unavailable — retry queued', ?, ?)
-        ON CONFLICT (id) DO NOTHING`,
-        'deliv-vy-2', 'vy:REF-2026-0102:whatsapp', 'cust-vy-05', isoDaysAgo(4), isoDaysAgo(4)
-      );
+      const deliverySeeds = [
+        {
+          id: 'deliv-vy-1', eventKey: 'vy:RET-2026-0102', eventType: 'return_requested', entityType: 'return',
+          entityId: 'RET-2026-0102', orderId: 'VY-2026-9001', returnId: 'RET-2026-0102',
+          recipientUserId: resolveCustomerId('cust-vy-01'), channel: 'email', status: 'delivered',
+          attemptCount: 1, lastError: '', ts: isoDaysAgo(1)
+        },
+        {
+          id: 'deliv-vy-2', eventKey: 'vy:REF-2026-0102:whatsapp', eventType: 'refund_failed', entityType: 'refund',
+          entityId: 'REF-2026-0102', orderId: 'VY-2026-9007', returnId: '',
+          recipientUserId: resolveCustomerId('cust-vy-05'), channel: 'whatsapp', status: 'failed',
+          attemptCount: 2, lastError: 'Recipient WhatsApp opt-in unavailable — retry queued', ts: isoDaysAgo(4)
+        }
+      ];
+      for (const d of deliverySeeds) {
+        if (mergeMissing) {
+          const existingDeliv = await tx.get<{ id: string }>(
+            'SELECT id FROM notification_deliveries WHERE id = ? OR (event_key = ? AND recipient_user_id = ? AND channel = ?)',
+            d.id,
+            d.eventKey,
+            d.recipientUserId,
+            d.channel
+          );
+          if (existingDeliv) continue;
+        }
+        await tx.run(
+          `INSERT INTO notification_deliveries (
+            id, event_key, event_type, entity_type, entity_id, order_id, return_id,
+            recipient_user_id, audience, channel, status, attempt_count, last_error, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (id) DO NOTHING`,
+          d.id, d.eventKey, d.eventType, d.entityType, d.entityId, d.orderId, d.returnId,
+          d.recipientUserId, d.channel, d.status, d.attemptCount, d.lastError, d.ts, d.ts
+        );
+      }
 
       // Media Library Assets (stored as BYTEA in PostgreSQL, BLOB in SQLite)
       const mediaSeedSpecs = [
@@ -1918,6 +2212,14 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       ];
 
       for (const asset of mediaSeedSpecs) {
+        if (mergeMissing) {
+          const existingAsset = await tx.get<{ id: string }>(
+            'SELECT id FROM media_assets WHERE id = ? OR filename = ?',
+            asset.id,
+            asset.filename
+          );
+          if (existingAsset) continue;
+        }
         const buf = readFileSync(asset.filePath);
         const dims = jpegDimensions(buf);
         await tx.run(
@@ -2222,12 +2524,14 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       ];
       for (const sub of newsletterSeeds) {
         const existingEmail = await tx.get<{ id: string }>(
-          'SELECT id FROM newsletter_subscribers WHERE LOWER(email) = LOWER(?)',
+          'SELECT id FROM newsletter_subscribers WHERE id = ? OR LOWER(email) = LOWER(?)',
+          sub.id,
           sub.email
         );
         if (existingEmail) continue;
-        const verifiedUser = sub.userId
-          ? await tx.get<{ id: string }>('SELECT id FROM users WHERE id = ?', sub.userId)
+        const resolvedSubUserId = sub.userId ? resolveCustomerId(sub.userId) : null;
+        const verifiedUser = resolvedSubUserId
+          ? await tx.get<{ id: string }>('SELECT id FROM users WHERE id = ?', resolvedSubUserId)
           : null;
         await tx.run(
           `INSERT INTO newsletter_subscribers (id, email, user_id, source, created_at)
@@ -2235,7 +2539,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
            ON CONFLICT (id) DO NOTHING`,
           sub.id,
           sub.email,
-          verifiedUser ? sub.userId : null,
+          verifiedUser ? resolvedSubUserId : null,
           sub.source,
           isoDaysAgo(sub.days)
         );

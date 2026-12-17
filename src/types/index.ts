@@ -392,6 +392,17 @@ export interface AdminAnalyticsData {
     totalSpent: number;
   }[];
   lowStock: Product[];
+  dataScope?: 'genuine_only';
+  demoMetrics?: {
+    kpis: AdminAnalyticsData['kpis'];
+    comparison: AdminAnalyticsData['comparison'];
+    revenueSeries: AdminAnalyticsData['revenueSeries'];
+    customerSeries?: AdminAnalyticsData['customerSeries'];
+    categorySales: AdminAnalyticsData['categorySales'];
+    bestSellers: AdminAnalyticsData['bestSellers'];
+    recentOrders: Order[];
+    recentCustomers: AdminAnalyticsData['recentCustomers'];
+  };
 }
 
 export type InventoryAdjustmentReason =

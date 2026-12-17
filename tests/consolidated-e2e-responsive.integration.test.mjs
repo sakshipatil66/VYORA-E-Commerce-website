@@ -226,8 +226,8 @@ test('Newsletter persistence, Hero carousel controls, Modals, and 9-Viewport res
     await page.waitForSelector('header button[aria-label="My account profile"]', { timeout: 8000 });
     const skipRoyalBtn = page.locator('button[data-testid="skip-royal-entrance"]');
     if (await skipRoyalBtn.isVisible().catch(() => false)) {
-      await skipRoyalBtn.click();
-      await skipRoyalBtn.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+      await skipRoyalBtn.click({ timeout: 2500 }).catch(() => {});
+      await skipRoyalBtn.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
     await page.waitForSelector('section[aria-roledescription="carousel"]', { timeout: 8000 });
 
