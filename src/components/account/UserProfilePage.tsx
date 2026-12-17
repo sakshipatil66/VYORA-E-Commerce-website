@@ -41,6 +41,7 @@ export const UserProfilePage: React.FC = () => {
   const [pincode, setPincode] = useState('');
   const [street, setStreet] = useState(formatLocationLabel(selectedLocation));
   const [type, setType] = useState<'Home' | 'Work'>('Home');
+  const [addressError, setAddressError] = useState('');
 
   if (!currentUser) {
     return (
@@ -69,21 +70,58 @@ export const UserProfilePage: React.FC = () => {
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !city.trim() || !state.trim()) return;
+    const cleanName = fullName.trim();
+    const cleanCity = city.trim();
+    const cleanState = state.trim();
+    const rawPhone = phone.trim();
+    const normalizedPhone = rawPhone.replace(/\D/g, '');
+    const cleanPincode = pincode.trim();
 
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      const msg = 'Please enter a valid recipient full name (at least 2 characters).';
+      setAddressError(msg);
+      addToast(msg, 'warning');
+      return;
+    }
+    if (rawPhone && (!/^[+\d\s()-]+$/.test(rawPhone) || !/^\d{10,15}$/.test(normalizedPhone))) {
+      const msg = 'Please enter a valid 10 to 15 digit phone number (or leave it blank).';
+      setAddressError(msg);
+      addToast(msg, 'warning');
+      return;
+    }
+    if (cleanCity.length < 2 || cleanCity.length > 100) {
+      const msg = 'Please enter a valid city name.';
+      setAddressError(msg);
+      addToast(msg, 'warning');
+      return;
+    }
+    if (cleanState.length < 2 || cleanState.length > 100) {
+      const msg = 'Please enter a valid state name.';
+      setAddressError(msg);
+      addToast(msg, 'warning');
+      return;
+    }
+    if (cleanPincode && !/^\d{6}$/.test(cleanPincode)) {
+      const msg = 'Please enter a valid 6-digit postal PIN code (or leave it blank).';
+      setAddressError(msg);
+      addToast(msg, 'warning');
+      return;
+    }
+
+    setAddressError('');
     const cleanLabel = formatLocationLabel({
-      city: city.trim(),
-      state: state.trim(),
+      city: cleanCity,
+      state: cleanState,
       country: 'India'
     });
 
     const newAddr: Address = {
       id: `addr-${Date.now()}`,
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      pincode: pincode.trim(),
-      city: city.trim(),
-      state: state.trim(),
+      fullName: cleanName,
+      phone: normalizedPhone,
+      pincode: cleanPincode,
+      city: cleanCity,
+      state: cleanState,
       street: street.trim() || cleanLabel,
       type,
       isDefault: currentUser.addresses.length === 0
@@ -91,6 +129,7 @@ export const UserProfilePage: React.FC = () => {
     const saved = await updateUserAddresses([...currentUser.addresses, newAddr]);
     if (!saved) return;
     setIsAddingAddr(false);
+    setAddressError('');
     addToast(`Saved ${cleanLabel} to your address book!`);
   };
 
@@ -268,7 +307,11 @@ export const UserProfilePage: React.FC = () => {
             </div>
             {!isAddingAddr && (
               <button
-                onClick={() => setIsAddingAddr(true)}
+                type="button"
+                onClick={() => {
+                  setAddressError('');
+                  setIsAddingAddr(true);
+                }}
                 className="py-2 px-4 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -279,6 +322,7 @@ export const UserProfilePage: React.FC = () => {
 
           {isAddingAddr && (
             <form
+              noValidate
               onSubmit={handleAddAddress}
               className="p-6 bg-white rounded-xl border border-[#EBE4DD] space-y-3 shadow-2xs"
             >
@@ -286,13 +330,22 @@ export const UserProfilePage: React.FC = () => {
                 New Delivery Destination
               </h4>
 
+              {addressError && (
+                <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {addressError}
+                </p>
+              )}
+
               <div className="p-3 bg-[#FAF7F5] rounded-lg border border-[#E5D9CE] space-y-1.5">
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-[#7A1438] flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5" />
                   <span>Select Indian City (Default: Pune, Maharashtra, India)</span>
                 </label>
                 <select
-                  onChange={(e) => handlePresetSelect(e.target.value)}
+                  onChange={(e) => {
+                    if (addressError) setAddressError('');
+                    handlePresetSelect(e.target.value);
+                  }}
                   defaultValue={SELECTABLE_INDIAN_LOCATIONS[0].id}
                   className="w-full text-xs p-2 bg-white border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
                 >
@@ -309,15 +362,21 @@ export const UserProfilePage: React.FC = () => {
                   type="text"
                   required
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Recipient Full Name"
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    if (addressError) setAddressError('');
+                  }}
+                  placeholder="Recipient Full Name *"
                   className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
                 />
                 <input
                   type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Contact Number (Optional)"
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (addressError) setAddressError('');
+                  }}
+                  placeholder="Contact Number (10-15 digits, optional)"
                   className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
                 />
               </div>
@@ -327,24 +386,33 @@ export const UserProfilePage: React.FC = () => {
                   type="text"
                   required
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Pune"
+                  onChange={(e) => {
+                    setCity(e.target.value);
+                    if (addressError) setAddressError('');
+                  }}
+                  placeholder="City (e.g. Pune) *"
                   className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
                 />
                 <input
                   type="text"
                   required
                   value={state}
-                  onChange={(e) => setState(e.target.value)}
-                  placeholder="Maharashtra"
+                  onChange={(e) => {
+                    setState(e.target.value);
+                    if (addressError) setAddressError('');
+                  }}
+                  placeholder="State (e.g. Maharashtra) *"
                   className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
                 />
                 <input
                   type="text"
                   maxLength={6}
                   value={pincode}
-                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Postal Code (Optional)"
+                  onChange={(e) => {
+                    setPincode(e.target.value.replace(/\D/g, ''));
+                    if (addressError) setAddressError('');
+                  }}
+                  placeholder="Postal Code (6 digits, optional)"
                   className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md font-mono"
                 />
               </div>
@@ -384,7 +452,10 @@ export const UserProfilePage: React.FC = () => {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddingAddr(false)}
+                  onClick={() => {
+                    setIsAddingAddr(false);
+                    setAddressError('');
+                  }}
                   className="py-2 px-4 text-xs text-neutral-600 cursor-pointer"
                 >
                   Cancel

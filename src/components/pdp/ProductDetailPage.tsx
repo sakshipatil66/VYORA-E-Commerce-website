@@ -147,10 +147,10 @@ export const ProductDetailPage: React.FC = () => {
   useEffect(() => loadProductReviews(), [loadProductReviews]);
 
   useEffect(() => {
-    if (currentUser?.name && !newReviewAuthor) {
-      setNewReviewAuthor(currentUser.name);
+    if (isWriteReviewOpen && currentUser?.name) {
+      setNewReviewAuthor((prev) => prev || currentUser.name);
     }
-  }, [currentUser?.name, newReviewAuthor]);
+  }, [isWriteReviewOpen, currentUser?.name]);
 
   if (!product) {
     return (

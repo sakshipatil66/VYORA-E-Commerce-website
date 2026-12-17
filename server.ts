@@ -8669,6 +8669,20 @@ app.put('/api/admin/settings', ...authenticate(async (req, res) => {
   res.json(settings);
 }));
 
+const isAllowedCategoryImageUrl = (value: string, existingValue = ''): boolean => {
+  if (!value) return true;
+  if (existingValue && value === existingValue && value.startsWith('/assets/')) return true;
+  if (value.startsWith('/api/media/')) {
+    return value.length > '/api/media/'.length && !/\s/.test(value) && !value.includes('..');
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 app.post('/api/admin/categories', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   const id = typeof req.body.id === 'string' ? req.body.id.trim().toLowerCase() : '';
@@ -8678,6 +8692,9 @@ app.post('/api/admin/categories', ...authenticate(async (req, res) => {
   if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id) || id === 'all' ||
       label.length < 2 || label.length > 100 || description.length > 1000 || image.length > 2000) {
     fail(400, 'Category name, identifier, or description is invalid');
+  }
+  if (!isAllowedCategoryImageUrl(image)) {
+    fail(400, 'Category image must be a valid http://, https://, or /api/media/ URL');
   }
   try {
     await database.run(
@@ -8699,6 +8716,14 @@ app.put('/api/admin/categories/:categoryId', ...authenticate(async (req, res) =>
   const image = typeof req.body.image === 'string' ? req.body.image.trim() : '';
   if (label.length < 2 || label.length > 100 || description.length > 1000 || image.length > 2000) {
     fail(400, 'Category name, description, or image is invalid');
+  }
+  const existingRow = await database.get<{ image: string }>(
+    `SELECT image FROM categories WHERE ${eqNoCase('id')}`,
+    req.params.categoryId
+  );
+  if (!existingRow) return fail(404, 'Category not found');
+  if (!isAllowedCategoryImageUrl(image, String(existingRow.image || ''))) {
+    return fail(400, 'Category image must be a valid http://, https://, or /api/media/ URL');
   }
   const result = await database.run(
     `UPDATE categories SET label = ?, description = ?, image = ? WHERE ${eqNoCase('id')}`,

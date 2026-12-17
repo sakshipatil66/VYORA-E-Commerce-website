@@ -24,11 +24,39 @@ export const ContactPage: React.FC = () => {
       addToast('Sign in to submit an inquiry to the VYORA Concierge', 'info');
       return;
     }
-    if (!name || !email || !message) return;
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedSubject = subject.trim();
+    const trimmedMessage = message.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setSubmitError('Please enter your name (between 2 and 100 characters).');
+      return;
+    }
+    if (!trimmedEmail || trimmedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setSubmitError('Please enter a valid email address.');
+      return;
+    }
+    if (!trimmedSubject) {
+      setSubmitError('Please select an inquiry subject.');
+      return;
+    }
+    if (trimmedMessage.length < 10 || trimmedMessage.length > 5000) {
+      setSubmitError('Please enter a message of at least 10 characters so our team can assist you.');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError('');
     try {
-      await api.submitContactInquiry({ name, email, subject, message });
+      await api.submitContactInquiry({
+        name: trimmedName,
+        email: trimmedEmail,
+        subject: trimmedSubject,
+        message: trimmedMessage
+      });
+      setName(trimmedName);
+      setEmail(trimmedEmail);
       setIsSent(true);
       addToast('Your inquiry has been submitted to the VYORA Concierge.');
     } catch (error) {
@@ -38,6 +66,15 @@ export const ContactPage: React.FC = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleStartAnotherMessage = () => {
+    setIsSent(false);
+    setName('');
+    setEmail('');
+    setSubject('Product / Order Assistance');
+    setMessage('');
+    setSubmitError('');
   };
 
   return (
@@ -147,14 +184,15 @@ export const ContactPage: React.FC = () => {
                 Thank you, {name}. A member of our atelier team in Pune, Maharashtra, India will respond to {email} within 2 business hours.
               </p>
               <button
-                onClick={() => setIsSent(false)}
+                type="button"
+                onClick={handleStartAnotherMessage}
                 className="py-2 px-5 text-xs font-semibold text-[#5B112B] bg-[#FAF2EB] rounded-md cursor-pointer"
               >
                 Send Another Message
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate={!currentUser} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {!currentUser && (
                 <div className="rounded-xl border border-[#E5D9CE] bg-[#FAF2EB] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4A0E17]">
                   <span>Sign in to your VYORA customer account to send an inquiry to our Concierge desk.</span>
@@ -184,7 +222,10 @@ export const ContactPage: React.FC = () => {
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (submitError) setSubmitError('');
+                    }}
                     placeholder="e.g. Meera Kapadia"
                     className="w-full text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
                   />
@@ -197,7 +238,10 @@ export const ContactPage: React.FC = () => {
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (submitError) setSubmitError('');
+                    }}
                     placeholder="meera@example.com"
                     className="w-full text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
                   />
@@ -210,7 +254,10 @@ export const ContactPage: React.FC = () => {
                 </label>
                 <select
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    if (submitError) setSubmitError('');
+                  }}
                   className="w-full text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
                 >
                   <option value="Product / Order Assistance">Product / Order Assistance</option>
@@ -232,8 +279,11 @@ export const ContactPage: React.FC = () => {
                   required
                   rows={4}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Tell us how we can assist you..."
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    if (submitError) setSubmitError('');
+                  }}
+                  placeholder="Tell us how we can assist you (minimum 10 characters)..."
                   className="w-full text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
                 />
               </div>

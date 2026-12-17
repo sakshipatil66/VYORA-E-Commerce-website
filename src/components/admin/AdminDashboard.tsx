@@ -770,6 +770,7 @@ export const AdminDashboard: React.FC = () => {
   const [categoryDraft, setCategoryDraft] = useState<StoreCategory | null>(null);
   const [editingCategoryId, setEditingCategoryId] = useState('');
   const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState('');
   const [categoryMediaPickerOpen, setCategoryMediaPickerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { type: 'product'; product: Product }
@@ -1382,8 +1383,26 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const isAllowedCategoryImage = (rawUrl: string, unchangedOriginalUrl = '') => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return true;
+    if (unchangedOriginalUrl && trimmed === unchangedOriginalUrl.trim() && trimmed.startsWith('/assets/')) {
+      return true;
+    }
+    if (trimmed.startsWith('/api/media/')) {
+      return trimmed.length > '/api/media/'.length && !/\s/.test(trimmed) && !trimmed.includes('..');
+    }
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  };
+
   const startCategory = (category?: StoreCategory) => {
     setEditingCategoryId(category?.id || '');
+    setCategoryError('');
     setCategoryDraft(category
       ? { ...category }
       : { id: '', label: '', description: '', image: '' });
@@ -1392,12 +1411,40 @@ export const AdminDashboard: React.FC = () => {
   const saveCategoryForm = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!categoryDraft) return;
+    const cleanLabel = categoryDraft.label.trim();
+    const cleanDescription = categoryDraft.description.trim();
+    const cleanImage = categoryDraft.image.trim();
+    const existingCategory = editingCategoryId
+      ? categories.find((item) => item.id === editingCategoryId)
+      : undefined;
+
+    if (cleanLabel.length < 2 || cleanLabel.length > 100) {
+      setCategoryError('Category name must be between 2 and 100 characters.');
+      return;
+    }
+    if (!isAllowedCategoryImage(cleanImage, existingCategory?.image || '')) {
+      setCategoryError('Use a valid https://, http://, or internal /api/media/ image URL.');
+      return;
+    }
+
+    const slug = editingCategoryId || categoryDraft.id || cleanLabel
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(slug) || slug === 'all') {
+      setCategoryError('Category name must produce a valid identifier of at least 2 alphanumeric characters.');
+      return;
+    }
+
+    setCategoryError('');
     setSavingCategory(true);
-    const slug = editingCategoryId || categoryDraft.id || categoryDraft.label
-      .toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const saved = await saveCategory({ ...categoryDraft, id: slug }, !editingCategoryId);
+    const saved = await saveCategory(
+      { id: slug, label: cleanLabel, description: cleanDescription, image: cleanImage },
+      !editingCategoryId
+    );
     setSavingCategory(false);
-    if (saved) setCategoryDraft(null);
+    if (saved) {
+      setCategoryDraft(null);
+      setCategoryError('');
+    }
   };
 
   const handleInspectCustomer = async (customerId: string): Promise<AdminCustomerDetail | null> => {
@@ -1965,18 +2012,19 @@ export const AdminDashboard: React.FC = () => {
         canManageMedia={canAccess('manage_media')}
         saving={savingProduct} onSave={saveProduct} onClose={() => { setProductModal(null); setEditingProductId(null); }} />}
       {categoryDraft && (
-        <Modal onClose={() => { setCategoryDraft(null); setCategoryMediaPickerOpen(false); }}>
-          <form onSubmit={(event) => void saveCategoryForm(event)} className="space-y-4">
+        <Modal onClose={() => { setCategoryDraft(null); setCategoryError(''); setCategoryMediaPickerOpen(false); }}>
+          <form noValidate onSubmit={(event) => void saveCategoryForm(event)} className="space-y-4">
             <div className="flex items-start justify-between">
               <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#C5A46D]">Store taxonomy</p><h2 className="mt-1 font-serif text-2xl text-[#32101E]">{editingCategoryId ? 'Edit category' : 'New category'}</h2></div>
-              <button type="button" aria-label="Close dialog" onClick={() => { setCategoryDraft(null); setCategoryMediaPickerOpen(false); }} className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X className="h-4 w-4" /></button>
+              <button type="button" aria-label="Close dialog" onClick={() => { setCategoryDraft(null); setCategoryError(''); setCategoryMediaPickerOpen(false); }} className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X className="h-4 w-4" /></button>
             </div>
+            {categoryError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{categoryError}</p>}
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Category name *
-              <input autoFocus required minLength={2} maxLength={100} value={categoryDraft.label} onChange={(event) => setCategoryDraft({ ...categoryDraft, label: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
+              <input autoFocus required minLength={2} maxLength={100} value={categoryDraft.label} onChange={(event) => { setCategoryError(''); setCategoryDraft({ ...categoryDraft, label: event.target.value }); }} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </label>
             {!editingCategoryId && <p className="text-[10px] text-[#928178]">Store URL key: {categoryDraft.label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'category-name'}</p>}
             <label className="block text-[10px] font-semibold uppercase tracking-[.11em] text-[#79675e]">Description
-              <textarea rows={3} maxLength={1000} value={categoryDraft.description} onChange={(event) => setCategoryDraft({ ...categoryDraft, description: event.target.value })} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
+              <textarea rows={3} maxLength={1000} value={categoryDraft.description} onChange={(event) => { setCategoryError(''); setCategoryDraft({ ...categoryDraft, description: event.target.value }); }} className="mt-1.5 w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </label>
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -1998,10 +2046,10 @@ export const AdminDashboard: React.FC = () => {
                   <span className="min-w-0 flex-1 truncate text-[11px] text-[#6d5b54]">{categoryDraft.image}</span>
                 </div>
               )}
-              <input id="category-image-url-input" type="url" maxLength={2000} value={categoryDraft.image} onChange={(event) => setCategoryDraft({ ...categoryDraft, image: event.target.value })} className="w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
+              <input id="category-image-url-input" type="text" maxLength={2000} placeholder="https://... or /api/media/..." value={categoryDraft.image} onChange={(event) => { setCategoryError(''); setCategoryDraft({ ...categoryDraft, image: event.target.value }); }} className="w-full rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-3 py-2.5 text-sm outline-none focus:border-[#742D49]" />
             </div>
             <div className="flex justify-end gap-2 border-t border-[#E8DDD5] pt-4">
-              <button type="button" onClick={() => { setCategoryDraft(null); setCategoryMediaPickerOpen(false); }} className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]">Cancel</button>
+              <button type="button" onClick={() => { setCategoryDraft(null); setCategoryError(''); setCategoryMediaPickerOpen(false); }} className="rounded-full px-4 py-2.5 text-xs font-semibold text-[#796b63] hover:bg-[#f7f1ec]">Cancel</button>
               <button disabled={savingCategory} type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{savingCategory ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}Save category</button>
             </div>
           </form>
@@ -2011,6 +2059,7 @@ export const AdminDashboard: React.FC = () => {
                 open={categoryMediaPickerOpen}
                 onClose={() => setCategoryMediaPickerOpen(false)}
                 onSelect={(asset) => {
+                  setCategoryError('');
                   setCategoryDraft((current) => current ? { ...current, image: asset.url } : current);
                   setCategoryMediaPickerOpen(false);
                 }}

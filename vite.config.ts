@@ -10,22 +10,56 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      entries: [
+        'index.html',
+        'src/main.tsx',
+        'src/App.tsx',
+        'src/components/**/*.{ts,tsx}',
+        'src/context/**/*.{ts,tsx}',
+        'src/hooks/**/*.{ts,tsx}',
+        'src/lib/**/*.{ts,tsx}',
+        'src/data/**/*.{ts,tsx}',
+      ],
+      include: [
+        'react',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-dom',
+        'react-dom/client',
+        'scheduler',
+        'motion/react',
+        'lucide-react',
+        'three',
+        'three/addons/controls/OrbitControls.js',
+        'three/addons/environments/RoomEnvironment.js',
+        'three/addons/loaders/GLTFLoader.js',
+      ],
+      exclude: ['pg', 'dotenv'],
     },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (!id.includes('node_modules')) return undefined;
-            if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
-              return 'react-vendor';
-            }
-            if (id.includes('/motion/') || id.includes('/framer-motion/')) {
-              return 'motion-vendor';
-            }
-            if (id.includes('/lucide-react/')) {
-              return 'icons-vendor';
-            }
-            return undefined;
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react-vendor',
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'motion-vendor',
+                test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'icons-vendor',
+                test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+                priority: 20,
+              },
+            ],
           },
         },
       },
