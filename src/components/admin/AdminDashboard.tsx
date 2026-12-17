@@ -713,8 +713,10 @@ export const AdminDashboard: React.FC = () => {
   const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const setNotificationCount = useCallback((count: number) => setNotificationUnreadCount(count), []);
   const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [adminProducts, setAdminProducts] = useState<Product[]>(products);
   const [inventoryData, setInventoryData] = useState<AdminInventorySummary | null>(null);
+  const [catalogLoadError, setCatalogLoadError] = useState<string | null>(null);
   const [loadingInventory, setLoadingInventory] = useState(true);
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [customerStats, setCustomerStats] = useState<{
@@ -723,8 +725,10 @@ export const AdminDashboard: React.FC = () => {
     inactiveCustomers: number;
     totalLifetimeValue: number;
   } | null>(null);
+  const [customersLoadError, setCustomersLoadError] = useState<string | null>(null);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [couponSummary, setCouponSummary] = useState<AdminCouponSummary | null>(null);
+  const [couponsLoadError, setCouponsLoadError] = useState<string | null>(null);
   const [loadingCoupons, setLoadingCoupons] = useState(true);
   const [returnSummary, setReturnSummary] = useState<AdminReturnSummary | null>(null);
   const [returnsLoadError, setReturnsLoadError] = useState<string | null>(null);
@@ -733,7 +737,10 @@ export const AdminDashboard: React.FC = () => {
   const [refundsLoadError, setRefundsLoadError] = useState<string | null>(null);
   const [loadingRefunds, setLoadingRefunds] = useState(true);
   const [shipmentSummary, setShipmentSummary] = useState<AdminShipmentSummary | null>(null);
+  const [shipmentsLoadError, setShipmentsLoadError] = useState<string | null>(null);
   const [loadingShipments, setLoadingShipments] = useState(true);
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [ordersLoadError, setOrdersLoadError] = useState<string | null>(null);
   const [reviewSummary, setReviewSummary] = useState<AdminReviewSummary | null>(null);
   const [reviewsLoadError, setReviewsLoadError] = useState<string | null>(null);
   const [loadingReviews, setLoadingReviews] = useState(true);
@@ -781,6 +788,7 @@ export const AdminDashboard: React.FC = () => {
     }
   ) => {
     if (showLoading) setIsLoading(true);
+    setAnalyticsError(null);
     if (!canAccess('view_reports')) {
       if (!canAccess('view_overview')) {
         setIsLoading(false);
@@ -854,7 +862,9 @@ export const AdminDashboard: React.FC = () => {
           lowStock: summaryRes.lowStock || []
         });
       } catch (error) {
-        addToast(`Could not load workspace overview: ${(error as Error).message}`, 'warning');
+        const message = (error as Error).message || 'Unable to load workspace overview.';
+        setAnalyticsError(message);
+        addToast(`Could not load workspace overview: ${message}`, 'warning');
       } finally {
         setIsLoading(false);
       }
@@ -869,7 +879,9 @@ export const AdminDashboard: React.FC = () => {
       });
       setAnalytics(data);
     } catch (error) {
-      addToast(`Could not load the admin analytics: ${(error as Error).message}`, 'warning');
+      const message = (error as Error).message || 'Unable to load store analytics.';
+      setAnalyticsError(message);
+      addToast(`Could not load the admin analytics: ${message}`, 'warning');
     } finally {
       setIsLoading(false);
     }
@@ -878,18 +890,28 @@ export const AdminDashboard: React.FC = () => {
   const loadAdminCatalogAndInventory = async (showLoading = false) => {
     if (!canAccess('manage_products') && !canAccess('manage_inventory')) { setLoadingInventory(false); return; }
     if (showLoading) setLoadingInventory(true);
-    try {
-      const [catalogRes, invRes] = await Promise.all([
-        canAccess('manage_products') ? api.adminProducts() : Promise.resolve(null),
-        canAccess('manage_inventory') ? api.adminInventory() : Promise.resolve(null)
-      ]);
-      if (catalogRes) setAdminProducts(catalogRes.products);
-      if (invRes) setInventoryData(invRes);
-    } catch (error) {
-      addToast(`Could not load catalog inventory: ${(error as Error).message}`, 'warning');
-    } finally {
-      setLoadingInventory(false);
+    setCatalogLoadError(null);
+    const [catalogResult, invResult] = await Promise.allSettled([
+      canAccess('manage_products') ? api.adminProducts() : Promise.resolve(null),
+      canAccess('manage_inventory') ? api.adminInventory() : Promise.resolve(null)
+    ]);
+    const errors: string[] = [];
+    if (catalogResult.status === 'fulfilled') {
+      if (catalogResult.value) setAdminProducts(catalogResult.value.products);
+    } else {
+      errors.push(catalogResult.reason instanceof Error ? catalogResult.reason.message : 'Unable to load catalog products.');
     }
+    if (invResult.status === 'fulfilled') {
+      if (invResult.value) setInventoryData(invResult.value);
+    } else {
+      errors.push(invResult.reason instanceof Error ? invResult.reason.message : 'Unable to load inventory records.');
+    }
+    if (errors.length) {
+      const message = errors.join('; ');
+      setCatalogLoadError(message);
+      addToast(`Could not load catalog inventory: ${message}`, 'warning');
+    }
+    setLoadingInventory(false);
   };
 
   const loadCustomersAndCoupons = async (showLoading = false) => {
@@ -898,19 +920,31 @@ export const AdminDashboard: React.FC = () => {
       setLoadingCustomers(true);
       setLoadingCoupons(true);
     }
-    try {
-      const [custRes, coupRes] = await Promise.all([
-        canAccess('manage_customers') ? api.adminCustomers() : Promise.resolve(null),
-        canAccess('manage_coupons') ? api.adminCoupons() : Promise.resolve(null)
-      ]);
-      if (custRes) { setCustomers(custRes.customers); setCustomerStats(custRes.stats); }
-      if (coupRes) setCouponSummary(coupRes);
-    } catch (error) {
-      addToast(`Could not load customer or coupon data: ${(error as Error).message}`, 'warning');
-    } finally {
-      setLoadingCustomers(false);
-      setLoadingCoupons(false);
+    const [custResult, coupResult] = await Promise.allSettled([
+      canAccess('manage_customers') ? api.adminCustomers() : Promise.resolve(null),
+      canAccess('manage_coupons') ? api.adminCoupons() : Promise.resolve(null)
+    ]);
+    if (custResult.status === 'fulfilled') {
+      if (custResult.value) {
+        setCustomers(custResult.value.customers);
+        setCustomerStats(custResult.value.stats);
+      }
+      setCustomersLoadError(null);
+    } else {
+      const msg = custResult.reason instanceof Error ? custResult.reason.message : 'Unable to load customer directory.';
+      setCustomersLoadError(msg);
+      addToast(`Could not load customer data: ${msg}`, 'warning');
     }
+    if (coupResult.status === 'fulfilled') {
+      if (coupResult.value) setCouponSummary(coupResult.value);
+      setCouponsLoadError(null);
+    } else {
+      const msg = coupResult.reason instanceof Error ? coupResult.reason.message : 'Unable to load promotional coupons.';
+      setCouponsLoadError(msg);
+      addToast(`Could not load coupon data: ${msg}`, 'warning');
+    }
+    setLoadingCustomers(false);
+    setLoadingCoupons(false);
   };
 
   const loadReturnsRefundsAndShipping = async (showLoading = false) => {
@@ -940,8 +974,11 @@ export const AdminDashboard: React.FC = () => {
     }
     if (shippingResult.status === 'fulfilled') {
       if (shippingResult.value) setShipmentSummary(shippingResult.value);
+      setShipmentsLoadError(null);
     } else {
-      addToast(`Could not load shipping data: ${shippingResult.reason instanceof Error ? shippingResult.reason.message : 'Unknown error'}`, 'warning');
+      const msg = shippingResult.reason instanceof Error ? shippingResult.reason.message : 'Unable to load shipments.';
+      setShipmentsLoadError(msg);
+      addToast(`Could not load shipping data: ${msg}`, 'warning');
     }
     if (returnsResult.status === 'rejected' || refundsResult.status === 'rejected') {
       const failures = [returnsResult, refundsResult]
@@ -949,10 +986,26 @@ export const AdminDashboard: React.FC = () => {
         .map((result) => result.reason instanceof Error ? result.reason.message : 'Unknown error');
       addToast(`Could not load returns or refunds: ${failures.join('; ')}`, 'warning');
     }
-    {
-      setLoadingReturns(false);
-      setLoadingRefunds(false);
-      setLoadingShipments(false);
+    setLoadingReturns(false);
+    setLoadingRefunds(false);
+    setLoadingShipments(false);
+  };
+
+  const loadOrders = async (showLoading = false) => {
+    if (!canAccess('manage_orders')) {
+      setLoadingOrders(false);
+      return;
+    }
+    if (showLoading) setLoadingOrders(true);
+    setOrdersLoadError(null);
+    try {
+      await refreshOrders();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unable to load store orders.';
+      setOrdersLoadError(msg);
+      addToast(`Could not load orders: ${msg}`, 'warning');
+    } finally {
+      setLoadingOrders(false);
     }
   };
 
@@ -998,7 +1051,7 @@ export const AdminDashboard: React.FC = () => {
     void loadReturnsRefundsAndShipping(true);
     void loadReviews(true);
     void loadAuditLogs(true);
-    if (canAccess('manage_orders')) refreshOrders().catch((error: Error) => addToast(`Could not load orders: ${error.message}`, 'warning'));
+    void loadOrders(true);
   }, []);
 
   useEffect(() => {
@@ -1029,11 +1082,9 @@ export const AdminDashboard: React.FC = () => {
       loadReturnsRefundsAndShipping(false),
       loadReviews(false),
       loadAuditLogs(false),
+      loadOrders(false),
       canAccess('manage_products') ? refreshProducts().catch((error: Error) => {
         addToast(`Could not refresh storefront products: ${error.message}`, 'warning');
-      }) : Promise.resolve(),
-      canAccess('manage_orders') ? refreshOrders().catch((error: Error) => {
-        addToast(`Could not refresh orders: ${error.message}`, 'warning');
       }) : Promise.resolve(),
       canAccess('manage_coupons') ? refreshCoupons().catch((error: Error) => {
         addToast(`Could not refresh coupons: ${error.message}`, 'warning');
@@ -1643,6 +1694,8 @@ export const AdminDashboard: React.FC = () => {
               products={adminProducts}
               categories={categories}
               loading={isLoading}
+              loadError={analyticsError}
+              onRetry={() => void loadAnalytics(true)}
               range={analyticsRange}
               granularity={analyticsGranularity}
               startDate={analyticsStartDate}
@@ -1668,6 +1721,8 @@ export const AdminDashboard: React.FC = () => {
             <AdminOverview
               analytics={analytics}
               loading={isLoading}
+              loadError={analyticsError}
+              onRetry={() => void loadAnalytics(true)}
               range={analyticsRange}
               granularity={analyticsGranularity}
               startDate={analyticsStartDate}
@@ -1720,6 +1775,9 @@ export const AdminDashboard: React.FC = () => {
             <AdminProducts
               products={adminProducts}
               categories={categories}
+              loading={loadingInventory}
+              loadError={catalogLoadError}
+              onRetry={() => void loadAdminCatalogAndInventory(true)}
               initialStockFilter={productStockFilterPreset}
               onStartNew={startNewProduct}
               onEdit={(product) => {
@@ -1740,6 +1798,8 @@ export const AdminDashboard: React.FC = () => {
               inventory={inventoryData}
               categories={categories}
               loading={loadingInventory}
+              loadError={catalogLoadError}
+              onRetry={() => void loadAdminCatalogAndInventory(true)}
               initialFocusProductId={inventoryFocusProductId}
               onClearFocusProduct={() => setInventoryFocusProductId(null)}
               onAdjustStock={handleAdjustStock}
@@ -1752,6 +1812,8 @@ export const AdminDashboard: React.FC = () => {
             <AdminOrders
               orders={orders}
               products={adminProducts.length ? adminProducts : products}
+              loading={loadingOrders}
+              loadError={ordersLoadError}
               initialStatusFilter={orderStatusPreset}
               updatingOrderId={updatingOrderId}
               selectedOrder={orderDetails}
@@ -1761,7 +1823,7 @@ export const AdminDashboard: React.FC = () => {
               onUpdatePaymentStatus={handlePaymentStatusUpdate}
               onRefreshOrders={async () => {
                 await Promise.all([
-                  refreshOrders(),
+                  loadOrders(true),
                   loadAnalytics(false),
                   loadReturnsRefundsAndShipping(false),
                   loadAdminCatalogAndInventory(false),
@@ -1775,6 +1837,8 @@ export const AdminDashboard: React.FC = () => {
             <AdminShipping
               data={shipmentSummary}
               loading={loadingShipments}
+              loadError={shipmentsLoadError}
+              onRetry={() => void loadReturnsRefundsAndShipping(true)}
               onUpdateShipment={handleShipmentUpdate}
             />
           )}
@@ -1849,6 +1913,8 @@ export const AdminDashboard: React.FC = () => {
               customers={customers}
               stats={customerStats}
               loading={loadingCustomers}
+              loadError={customersLoadError}
+              onRetry={() => void loadCustomersAndCoupons(true)}
               currentUserId={currentUser?.id}
               onInspectCustomer={handleInspectCustomer}
               onToggleCustomerStatus={handleToggleCustomerStatus}
@@ -1874,6 +1940,8 @@ export const AdminDashboard: React.FC = () => {
               data={couponSummary}
               categories={categories}
               loading={loadingCoupons}
+              loadError={couponsLoadError}
+              onRetry={() => void loadCustomersAndCoupons(true)}
               onCreateCoupon={handleCreateCoupon}
               onUpdateCoupon={handleUpdateCoupon}
               onToggleCouponStatus={handleToggleCouponStatus}

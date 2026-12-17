@@ -109,8 +109,13 @@ const SLIDES: Slide[] = [
   }
 ];
 
-export const HeroCarousel: React.FC = () => {
+interface HeroCarouselProps {
+  externalPaused?: boolean;
+}
+
+export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = false }) => {
   const [current, setCurrent] = useState(0);
+  const [interactionNonce, setInteractionNonce] = useState(0);
   const [campaigns, setCampaigns] = useState<HomeBanner[]>([]);
   const [bannerLoadError, setBannerLoadError] = useState<string | null>(null);
   const [isHovered, setIsHovered] = useState(false);
@@ -124,6 +129,7 @@ export const HeroCarousel: React.FC = () => {
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false
   );
+  const ignoreHoverUntilLeaveRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
@@ -170,15 +176,21 @@ export const HeroCarousel: React.FC = () => {
     ? campaigns.map((banner) => ({ ...banner, category: banner.category as CategoryId, secondaryCategory: banner.secondaryCategory as CategoryId }))
     : SLIDES;
 
-  const isAutoplayPaused = isHovered || isFocusWithin || isUserPaused || isTabHidden || prefersReducedMotion;
+  const isAutoplayPaused =
+    externalPaused ||
+    isHovered ||
+    isFocusWithin ||
+    isUserPaused ||
+    isTabHidden ||
+    prefersReducedMotion;
 
   useEffect(() => {
     if (slides.length <= 1 || isAutoplayPaused) return;
-    const timer = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       setCurrent((prev) => (prev + 1) % slides.length);
     }, HERO_AUTOPLAY_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [slides.length, isAutoplayPaused]);
+    return () => window.clearTimeout(timer);
+  }, [current, interactionNonce, slides.length, isAutoplayPaused]);
 
   const slideIndex = current % slides.length;
   const slide = slides[slideIndex];
@@ -221,6 +233,11 @@ export const HeroCarousel: React.FC = () => {
     touchStartYRef.current = touch.clientY;
   };
 
+  const handleTouchCancel = () => {
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+  };
+
   const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
     const startX = touchStartXRef.current;
     const startY = touchStartYRef.current;
@@ -232,6 +249,9 @@ export const HeroCarousel: React.FC = () => {
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      setIsHovered(false);
+      setIsFocusWithin(false);
+      setInteractionNonce((n) => n + 1);
       if (dx < 0) {
         setCurrent((prev) => (prev + 1) % slides.length);
       } else {
@@ -246,17 +266,35 @@ export const HeroCarousel: React.FC = () => {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
+      setInteractionNonce((n) => n + 1);
       setCurrent((prev) => (prev + 1) % slides.length);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
+      setInteractionNonce((n) => n + 1);
       setCurrent((prev) => (prev - 1 + slides.length) % slides.length);
     } else if (e.key === 'Home') {
       e.preventDefault();
+      setInteractionNonce((n) => n + 1);
       setCurrent(0);
     } else if (e.key === 'End') {
       e.preventDefault();
+      setInteractionNonce((n) => n + 1);
       setCurrent(slides.length - 1);
     }
+  };
+
+  const handleToggleAutoplay = () => {
+    setIsUserPaused((prev) => {
+      const nextPaused = !prev;
+      if (!nextPaused) {
+        // Explicit Resume should take effect immediately even while cursor/focus remains on the toggle button
+        ignoreHoverUntilLeaveRef.current = true;
+        setIsHovered(false);
+        setIsFocusWithin(false);
+        setInteractionNonce((n) => n + 1);
+      }
+      return nextPaused;
+    });
   };
 
   return (
@@ -265,17 +303,31 @@ export const HeroCarousel: React.FC = () => {
       aria-label="Featured marketplace campaigns"
       tabIndex={0}
       onKeyDown={handleCarouselKeyDown}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onMouseEnter={() => {
+        if (!ignoreHoverUntilLeaveRef.current) {
+          setIsHovered(true);
+        }
+      }}
+      onMouseLeave={() => {
+        ignoreHoverUntilLeaveRef.current = false;
+        setIsHovered(false);
+      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      onFocusCapture={() => setIsFocusWithin(true)}
+      onTouchCancel={handleTouchCancel}
+      onFocusCapture={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-hero-autoplay-toggle="true"]')) {
+          return;
+        }
+        setIsFocusWithin(true);
+      }}
       onBlurCapture={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           setIsFocusWithin(false);
         }
       }}
-      className="relative overflow-hidden bg-[#22050B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+      className="relative overflow-hidden touch-pan-y bg-[#22050B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
     >
       {/* Main Hero Canvas */}
       <div className="relative min-h-[500px] sm:min-h-[580px] lg:min-h-[640px] flex items-center">
@@ -377,7 +429,10 @@ export const HeroCarousel: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     aria-label={`Slide ${idx + 1}: ${s.kicker}`}
-                    onClick={() => setCurrent(idx)}
+                    onClick={() => {
+                      setInteractionNonce((n) => n + 1);
+                      setCurrent(idx);
+                    }}
                     className="min-h-6 min-w-6 px-1 py-2 flex items-center justify-center cursor-pointer group"
                   >
                     <span
@@ -395,7 +450,8 @@ export const HeroCarousel: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setIsUserPaused((prev) => !prev)}
+                data-hero-autoplay-toggle="true"
+                onClick={handleToggleAutoplay}
                 aria-label={isUserPaused ? 'Resume slide autoplay' : 'Pause slide autoplay'}
                 aria-pressed={isUserPaused}
                 title={isUserPaused ? 'Resume slide autoplay' : 'Pause slide autoplay'}
@@ -409,7 +465,10 @@ export const HeroCarousel: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrent((prev) => (prev - 1 + slides.length) % slides.length)}
+                onClick={() => {
+                  setInteractionNonce((n) => n + 1);
+                  setCurrent((prev) => (prev - 1 + slides.length) % slides.length);
+                }}
                 aria-label="Previous campaign slide"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center border border-white/20 hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
               >
@@ -420,7 +479,10 @@ export const HeroCarousel: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() => setCurrent((prev) => (prev + 1) % slides.length)}
+                onClick={() => {
+                  setInteractionNonce((n) => n + 1);
+                  setCurrent((prev) => (prev + 1) % slides.length);
+                }}
                 aria-label="Next campaign slide"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center border border-white/20 hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
               >
@@ -457,7 +519,7 @@ export const HeroCarousel: React.FC = () => {
               />
             ) : (
               <motion.div
-                key={`progress-${slide.id}-${slideIndex}`}
+                key={`progress-${slide.id}-${slideIndex}-${interactionNonce}`}
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ duration: HERO_AUTOPLAY_INTERVAL_MS / 1000, ease: 'linear' }}

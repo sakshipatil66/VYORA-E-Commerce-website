@@ -78,6 +78,8 @@ export interface SeedDemoOptions {
   singleAdminMode?: boolean;
   withStaffRequested?: boolean;
   forceMerge?: boolean;
+  mergeMissing?: boolean;
+  dryRun?: boolean;
   usesLegacyCms?: boolean;
 }
 
@@ -89,9 +91,157 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
     readEnv,
     singleAdminMode = false,
     withStaffRequested = false,
-    forceMerge = false
+    forceMerge = false,
+    mergeMissing = false,
+    dryRun = false
   } = options;
   const projectRoot = resolve(import.meta.dirname, '..');
+
+  if (dryRun) {
+    const safeCount = async (sql: string, ...params: (string | number)[]): Promise<number> => {
+      try {
+        const row = await db.get<{ count: number | string }>(sql, ...params);
+        return Number(row?.count ?? 0);
+      } catch {
+        return 0;
+      }
+    };
+    const [
+      existingLiveCustomers,
+      existingDemoCustomers,
+      existingLiveAdmins,
+      existingDemoStaff,
+      existingCategories,
+      existingProducts,
+      existingLowStock,
+      existingOutOfStock,
+      existingLiveOrders,
+      existingDemoOrders,
+      existingCoupons,
+      existingCouponUsages,
+      existingReturns,
+      existingRefunds,
+      existingReviews,
+      existingInventoryLogs,
+      existingLoyalty,
+      existingInquiries,
+      existingAuditLogs,
+      existingNotifications,
+      existingDeliveries,
+      existingMedia,
+      existingLiveBanners,
+      existingDemoBanners,
+      existingCmsEntries,
+      existingPublications,
+      existingInsights,
+      existingNewsletterSubscribers
+    ] = await Promise.all([
+      safeCount("SELECT COUNT(*) AS count FROM users WHERE role = 'customer' AND id NOT LIKE 'cust-vy-%' AND id NOT LIKE 'qa-cust-%'"),
+      safeCount("SELECT COUNT(*) AS count FROM users WHERE role = 'customer' AND (id LIKE 'cust-vy-%' OR id LIKE 'qa-cust-%')"),
+      safeCount("SELECT COUNT(*) AS count FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff') AND COALESCE(is_active, 1) = 1 AND id NOT LIKE 'staff-vy-%' AND id NOT LIKE 'qa-staff-%'"),
+      safeCount("SELECT COUNT(*) AS count FROM users WHERE id LIKE 'staff-vy-%'"),
+      safeCount('SELECT COUNT(*) AS count FROM categories'),
+      safeCount('SELECT COUNT(*) AS count FROM products'),
+      safeCount('SELECT COUNT(*) AS count FROM products WHERE stock > 0 AND stock <= COALESCE(low_stock_threshold, 10)'),
+      safeCount('SELECT COUNT(*) AS count FROM products WHERE stock <= 0'),
+      safeCount("SELECT COUNT(*) AS count FROM orders WHERE id NOT LIKE 'VY-2026-%'"),
+      safeCount("SELECT COUNT(*) AS count FROM orders WHERE id LIKE 'VY-2026-%'"),
+      safeCount('SELECT COUNT(*) AS count FROM coupons'),
+      safeCount('SELECT COUNT(*) AS count FROM coupon_usages'),
+      safeCount('SELECT COUNT(*) AS count FROM return_requests'),
+      safeCount('SELECT COUNT(*) AS count FROM refund_records'),
+      safeCount('SELECT COUNT(*) AS count FROM product_reviews'),
+      safeCount('SELECT COUNT(*) AS count FROM inventory_logs'),
+      safeCount('SELECT COUNT(*) AS count FROM loyalty_ledger'),
+      safeCount('SELECT COUNT(*) AS count FROM contact_inquiries'),
+      safeCount('SELECT COUNT(*) AS count FROM audit_logs'),
+      safeCount('SELECT COUNT(*) AS count FROM admin_notifications'),
+      safeCount('SELECT COUNT(*) AS count FROM notification_deliveries'),
+      safeCount('SELECT COUNT(*) AS count FROM media_assets'),
+      safeCount("SELECT COUNT(*) AS count FROM home_banners WHERE id NOT LIKE 'banner-vy-%' AND id NOT LIKE 'banner-qa-%'"),
+      safeCount("SELECT COUNT(*) AS count FROM home_banners WHERE id LIKE 'banner-vy-%'"),
+      safeCount('SELECT COUNT(*) AS count FROM cms_settings'),
+      safeCount('SELECT COUNT(*) AS count FROM cms_publication_history'),
+      safeCount('SELECT COUNT(*) AS count FROM insight_snapshots'),
+      safeCount('SELECT COUNT(*) AS count FROM newsletter_subscribers')
+    ]);
+
+    const wouldSeedStaff = withStaffRequested || (!singleAdminMode && existingLiveAdmins > 0);
+    const additiveMode = mergeMissing || (existingLiveCustomers === 0 && existingLiveOrders === 0);
+    const manifest = {
+      ok: true,
+      dryRun: true,
+      mode: mergeMissing ? 'merge_missing' : forceMerge ? 'force_demo_merge' : 'standard',
+      dialect,
+      target: targetDescription,
+      writeAllowedWithoutForce: additiveMode || forceMerge,
+      existingBaseline: {
+        liveCustomers: existingLiveCustomers,
+        demoCustomers: existingDemoCustomers,
+        liveAdminsAndStaff: existingLiveAdmins,
+        demoStaff: existingDemoStaff,
+        categories: existingCategories,
+        products: existingProducts,
+        lowStockProducts: existingLowStock,
+        outOfStockProducts: existingOutOfStock,
+        liveOrders: existingLiveOrders,
+        demoOrders: existingDemoOrders,
+        coupons: existingCoupons,
+        couponUsages: existingCouponUsages,
+        returns: existingReturns,
+        refunds: existingRefunds,
+        reviews: existingReviews,
+        inventoryLogs: existingInventoryLogs,
+        loyaltyLedger: existingLoyalty,
+        contactInquiries: existingInquiries,
+        auditLogs: existingAuditLogs,
+        adminNotifications: existingNotifications,
+        notificationDeliveries: existingDeliveries,
+        mediaAssets: existingMedia,
+        liveBanners: existingLiveBanners,
+        demoBanners: existingDemoBanners,
+        cmsSettings: existingCmsEntries,
+        publicationHistory: existingPublications,
+        insightSnapshots: existingInsights,
+        newsletterSubscribers: existingNewsletterSubscribers
+      },
+      preservedRecords: {
+        liveAdminsAndCredentials: existingLiveAdmins,
+        liveCustomers: existingLiveCustomers,
+        liveOrders: existingLiveOrders,
+        categories: existingCategories,
+        products: existingProducts,
+        liveBannersPreserved: mergeMissing && existingLiveBanners > 0 ? existingLiveBanners : 0,
+        cmsSettingsPreserved: mergeMissing ? existingCmsEntries : 0
+      },
+      plannedSeedTargets: {
+        customers: 9,
+        staffProfiles: wouldSeedStaff ? 5 : 0,
+        orders: 14,
+        coupons: 6,
+        returns: 7,
+        refunds: 5,
+        reviews: 13,
+        inventoryLogs: 10,
+        loyaltyEntries: 5,
+        contactInquiries: 3,
+        insightSnapshots: 1,
+        auditLogs: 7,
+        adminNotifications: 4,
+        publicationHistory: 2,
+        notificationDeliveries: 2,
+        mediaAssets: 4,
+        homeBanners: mergeMissing && existingLiveBanners > 0 ? 0 : 5,
+        cmsKeys: mergeMissing ? 'only missing keys (store_content, brand_story, admin_settings)' : '3 keys',
+        newsletterSubscribers: 6
+      },
+      destructiveActions: mergeMissing
+        ? 'NONE (strictly additive --merge-missing mode: zero DELETEs, preserves live records, admin accounts/credentials, CMS settings, and storefront hero banners)'
+        : 'Deletes only previous *-vy-* / *-qa-* demo rows before re-seeding; preserves live customers, orders, products, and primary admin credentials.'
+    };
+    console.info(JSON.stringify(manifest, null, 2));
+    return manifest;
+  }
 
   let usesLegacyCms = options.usesLegacyCms ?? false;
   if (options.usesLegacyCms === undefined) {
@@ -112,9 +262,9 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
     );
     const existingLiveCustomers = Number(nonDemoCustomerRow?.count ?? 0);
     const existingLiveOrders = Number(nonDemoOrderRow?.count ?? 0);
-    if ((existingLiveCustomers > 0 || existingLiveOrders > 0) && !forceMerge) {
+    if ((existingLiveCustomers > 0 || existingLiveOrders > 0) && !forceMerge && !mergeMissing) {
       throw new Error(
-        `Refusing to seed demo data over existing non-demo records (customers: ${existingLiveCustomers}, orders: ${existingLiveOrders}). Pass --force-demo-merge only on intentional non-production staging databases.`
+        `Refusing to seed demo data over existing non-demo records (customers: ${existingLiveCustomers}, orders: ${existingLiveOrders}). Pass --merge-missing (additive non-destructive) or --force-demo-merge only on intentional non-production staging databases.`
       );
     }
 
@@ -445,29 +595,31 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
     ];
 
     await db.transaction(async (tx: DbExecutor) => {
-      // Remove prior demo records safely without affecting any live user/admin/order rows
-      await tx.run("DELETE FROM refund_records WHERE id LIKE 'REF-QA-%' OR id LIKE 'REF-2026-010%'");
-      await tx.run("DELETE FROM return_items WHERE return_id LIKE 'RET-QA-%' OR return_id LIKE 'RET-2026-010%'");
-      await tx.run("DELETE FROM return_requests WHERE id LIKE 'RET-QA-%' OR id LIKE 'RET-2026-010%'");
-      await tx.run("DELETE FROM order_cancellation_requests WHERE id LIKE 'cancel-qa-%' OR id LIKE 'cancel-vy-%'");
-      await tx.run("DELETE FROM product_reviews WHERE id LIKE 'rev-qa-%' OR id LIKE 'rev-vy-%'");
-      await tx.run("DELETE FROM inventory_logs WHERE id LIKE 'inv-qa-%' OR id LIKE 'inv-vy-%'");
-      await tx.run("DELETE FROM loyalty_ledger WHERE id LIKE 'loy-qa-%' OR id LIKE 'loy-vy-%'");
-      await tx.run("DELETE FROM contact_inquiries WHERE id LIKE 'inq-qa-%' OR id LIKE 'inq-vy-%'");
-      await tx.run("DELETE FROM insight_snapshots WHERE id LIKE 'snap-qa-%' OR id LIKE 'snap-vy-%'");
-      await tx.run("DELETE FROM audit_logs WHERE id LIKE 'aud-qa-%' OR id LIKE 'aud-vy-%'");
-      await tx.run("DELETE FROM admin_notifications WHERE id LIKE 'notif-qa-%' OR id LIKE 'notif-vy-%' OR event_key LIKE 'qa:%' OR event_key LIKE 'vy:%'");
-      await tx.run("DELETE FROM cms_publication_history WHERE id LIKE 'pub-qa-%' OR id LIKE 'pub-vy-%'");
-      await tx.run("DELETE FROM notification_deliveries WHERE id LIKE 'deliv-qa-%' OR id LIKE 'deliv-vy-%'");
-      await tx.run("DELETE FROM media_assets WHERE id LIKE 'qa-media-%' OR id LIKE 'media-vy-%'");
-      await tx.run("DELETE FROM shipment_history WHERE order_id LIKE 'VY-2026-%'");
-      await tx.run("DELETE FROM coupon_usages WHERE order_id LIKE 'VY-2026-%'");
-      await tx.run("DELETE FROM payment_rollback_refunds WHERE id LIKE 'rollback-vy-%'");
-      await tx.run("DELETE FROM payment_intents WHERE razorpay_order_id LIKE 'order_sim_qa_%' OR razorpay_order_id LIKE 'order_sim_vy_%'");
-      await tx.run("DELETE FROM cart_items WHERE user_id LIKE 'qa-cust-%' OR user_id LIKE 'cust-vy-%'");
-      await tx.run("DELETE FROM wishlists WHERE user_id LIKE 'qa-cust-%' OR user_id LIKE 'cust-vy-%'");
-      await tx.run("DELETE FROM orders WHERE id LIKE 'VY-2026-%'");
-      await tx.run("DELETE FROM users WHERE id LIKE 'qa-cust-%' OR id LIKE 'qa-staff-%' OR id LIKE 'staff-vy-%'");
+      if (!mergeMissing) {
+        // Remove prior demo records safely without affecting any live user/admin/order rows
+        await tx.run("DELETE FROM refund_records WHERE id LIKE 'REF-QA-%' OR id LIKE 'REF-2026-010%'");
+        await tx.run("DELETE FROM return_items WHERE return_id LIKE 'RET-QA-%' OR return_id LIKE 'RET-2026-010%'");
+        await tx.run("DELETE FROM return_requests WHERE id LIKE 'RET-QA-%' OR id LIKE 'RET-2026-010%'");
+        await tx.run("DELETE FROM order_cancellation_requests WHERE id LIKE 'cancel-qa-%' OR id LIKE 'cancel-vy-%'");
+        await tx.run("DELETE FROM product_reviews WHERE id LIKE 'rev-qa-%' OR id LIKE 'rev-vy-%'");
+        await tx.run("DELETE FROM inventory_logs WHERE id LIKE 'inv-qa-%' OR id LIKE 'inv-vy-%'");
+        await tx.run("DELETE FROM loyalty_ledger WHERE id LIKE 'loy-qa-%' OR id LIKE 'loy-vy-%'");
+        await tx.run("DELETE FROM contact_inquiries WHERE id LIKE 'inq-qa-%' OR id LIKE 'inq-vy-%'");
+        await tx.run("DELETE FROM insight_snapshots WHERE id LIKE 'snap-qa-%' OR id LIKE 'snap-vy-%'");
+        await tx.run("DELETE FROM audit_logs WHERE id LIKE 'aud-qa-%' OR id LIKE 'aud-vy-%'");
+        await tx.run("DELETE FROM admin_notifications WHERE id LIKE 'notif-qa-%' OR id LIKE 'notif-vy-%' OR event_key LIKE 'qa:%' OR event_key LIKE 'vy:%'");
+        await tx.run("DELETE FROM cms_publication_history WHERE id LIKE 'pub-qa-%' OR id LIKE 'pub-vy-%'");
+        await tx.run("DELETE FROM notification_deliveries WHERE id LIKE 'deliv-qa-%' OR id LIKE 'deliv-vy-%'");
+        await tx.run("DELETE FROM media_assets WHERE id LIKE 'qa-media-%' OR id LIKE 'media-vy-%'");
+        await tx.run("DELETE FROM shipment_history WHERE order_id LIKE 'VY-2026-%'");
+        await tx.run("DELETE FROM coupon_usages WHERE order_id LIKE 'VY-2026-%'");
+        await tx.run("DELETE FROM payment_rollback_refunds WHERE id LIKE 'rollback-vy-%'");
+        await tx.run("DELETE FROM payment_intents WHERE razorpay_order_id LIKE 'order_sim_qa_%' OR razorpay_order_id LIKE 'order_sim_vy_%'");
+        await tx.run("DELETE FROM cart_items WHERE user_id LIKE 'qa-cust-%' OR user_id LIKE 'cust-vy-%'");
+        await tx.run("DELETE FROM wishlists WHERE user_id LIKE 'qa-cust-%' OR user_id LIKE 'cust-vy-%'");
+        await tx.run("DELETE FROM orders WHERE id LIKE 'VY-2026-%'");
+        await tx.run("DELETE FROM users WHERE id LIKE 'qa-cust-%' OR id LIKE 'qa-staff-%' OR id LIKE 'staff-vy-%'");
+      }
 
       // Sync category metadata cleanly for all 12 categories
       for (const cat of ORDERED_CATEGORIES) {
@@ -485,20 +637,32 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         );
       }
 
-      // Upsert customers
+      // Upsert customers (strictly non-destructive under mergeMissing)
       for (const cust of customers) {
+        if (mergeMissing) {
+          const existingByEmailOrId = await tx.get<{ id: string }>(
+            'SELECT id FROM users WHERE id = ? OR LOWER(email) = LOWER(?)',
+            cust.id,
+            cust.email
+          );
+          if (existingByEmailOrId) continue;
+        }
         await tx.run(
-          `INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at, last_login_at)
-           VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET
-             name = excluded.name,
-             email = excluded.email,
-             phone = excluded.phone,
-             club_tier = excluded.club_tier,
-             club_points = excluded.club_points,
-             addresses_json = excluded.addresses_json,
-             is_active = excluded.is_active,
-             updated_at = excluded.updated_at`,
+          mergeMissing
+            ? `INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at, last_login_at)
+               VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO users (id, name, email, phone, password_hash, role, club_tier, club_points, addresses_json, is_active, created_at, updated_at, last_login_at)
+               VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET
+                 name = excluded.name,
+                 email = excluded.email,
+                 phone = excluded.phone,
+                 club_tier = excluded.club_tier,
+                 club_points = excluded.club_points,
+                 addresses_json = excluded.addresses_json,
+                 is_active = excluded.is_active,
+                 updated_at = excluded.updated_at`,
           cust.id,
           cust.name,
           cust.email,
@@ -516,16 +680,28 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
 
       if (shouldSeedStaff) {
         for (const st of staffProfiles) {
+          if (mergeMissing) {
+            const existingByEmailOrId = await tx.get<{ id: string }>(
+              'SELECT id FROM users WHERE id = ? OR LOWER(email) = LOWER(?)',
+              st.id,
+              st.email
+            );
+            if (existingByEmailOrId) continue;
+          }
           await tx.run(
-            `INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at, last_login_at)
-             VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, 'Silver', '[]', 1, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET
-               name = excluded.name,
-               email = excluded.email,
-               phone = excluded.phone,
-               staff_role = excluded.staff_role,
-               permissions_json = excluded.permissions_json,
-               updated_at = excluded.updated_at`,
+            mergeMissing
+              ? `INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at, last_login_at)
+                 VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, 'Silver', '[]', 1, ?, ?, ?)
+                 ON CONFLICT (id) DO NOTHING`
+              : `INSERT INTO users (id, name, email, phone, password_hash, role, staff_role, permissions_json, club_tier, addresses_json, is_active, created_at, updated_at, last_login_at)
+                 VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, 'Silver', '[]', 1, ?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET
+                   name = excluded.name,
+                   email = excluded.email,
+                   phone = excluded.phone,
+                   staff_role = excluded.staff_role,
+                   permissions_json = excluded.permissions_json,
+                   updated_at = excluded.updated_at`,
             st.id,
             st.name,
             st.email,
@@ -558,10 +734,20 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         );
       };
 
-      await setProductStock(p3, 4, 8);
-      await setProductStock(p4, 2, 6);
-      await setProductStock(p5, 5, 10);
-      if (pOut) {
+      const existingLowStockRow = mergeMissing
+        ? await tx.get<{ count: number | string }>(
+            'SELECT COUNT(*) AS count FROM products WHERE stock > 0 AND stock <= COALESCE(low_stock_threshold, 10)'
+          )
+        : null;
+      const existingOutStockRow = mergeMissing
+        ? await tx.get<{ count: number | string }>('SELECT COUNT(*) AS count FROM products WHERE stock <= 0')
+        : null;
+      if (!mergeMissing || Number(existingLowStockRow?.count ?? 0) === 0) {
+        await setProductStock(p3, 4, 8);
+        await setProductStock(p4, 2, 6);
+        await setProductStock(p5, 5, 10);
+      }
+      if (pOut && (!mergeMissing || Number(existingOutStockRow?.count ?? 0) === 0)) {
         await setProductStock(pOut, 0, 5);
       }
 
@@ -573,9 +759,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       ];
       for (const c of cartSeeds) {
         await tx.run(
-          `INSERT INTO cart_items (user_id, item_id, product_id, quantity)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT (user_id, item_id) DO UPDATE SET product_id = excluded.product_id, quantity = excluded.quantity`,
+          mergeMissing
+            ? `INSERT INTO cart_items (user_id, item_id, product_id, quantity)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (user_id, item_id) DO NOTHING`
+            : `INSERT INTO cart_items (user_id, item_id, product_id, quantity)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (user_id, item_id) DO UPDATE SET product_id = excluded.product_id, quantity = excluded.quantity`,
           c.userId,
           c.itemId,
           c.productId,
@@ -942,9 +1132,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         };
 
         await tx.run(
-          `INSERT INTO orders (id, user_id, status, data_json, created_at)
-           VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, data_json = excluded.data_json, created_at = excluded.created_at`,
+          mergeMissing
+            ? `INSERT INTO orders (id, user_id, status, data_json, created_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO orders (id, user_id, status, data_json, created_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, data_json = excluded.data_json, created_at = excluded.created_at`,
           ord.id,
           ord.user.id,
           ord.status,
@@ -955,13 +1149,19 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         if (isPrepaidMethod && simRazorpayOrderId) {
           const intentStatus = isCollectedPayment ? 'completed' : 'pending_confirmation';
           await tx.run(
-            `INSERT INTO payment_intents (
-              razorpay_order_id, user_id, amount_paise, data_json, status, order_id, payment_id,
-              is_simulated, provider_mode, payment_method, failure_reason, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'simulated_razorpay_test', ?, '', ?, ?)
-            ON CONFLICT (razorpay_order_id) DO UPDATE SET
-              status = excluded.status, order_id = excluded.order_id, payment_id = excluded.payment_id,
-              data_json = excluded.data_json, updated_at = excluded.updated_at`,
+            mergeMissing
+              ? `INSERT INTO payment_intents (
+                  razorpay_order_id, user_id, amount_paise, data_json, status, order_id, payment_id,
+                  is_simulated, provider_mode, payment_method, failure_reason, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'simulated_razorpay_test', ?, '', ?, ?)
+                ON CONFLICT (razorpay_order_id) DO NOTHING`
+              : `INSERT INTO payment_intents (
+                  razorpay_order_id, user_id, amount_paise, data_json, status, order_id, payment_id,
+                  is_simulated, provider_mode, payment_method, failure_reason, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'simulated_razorpay_test', ?, '', ?, ?)
+                ON CONFLICT (razorpay_order_id) DO UPDATE SET
+                  status = excluded.status, order_id = excluded.order_id, payment_id = excluded.payment_id,
+                  data_json = excluded.data_json, updated_at = excluded.updated_at`,
             simRazorpayOrderId,
             ord.user.id,
             Math.round(totalAmount * 100),
@@ -977,11 +1177,16 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
 
         if (ord.courierName) {
           await tx.run(
-            `INSERT INTO shipment_history (
-              id, order_id, shipment_status, courier_name, tracking_number, dispatch_date, estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET
-              shipment_status = excluded.shipment_status, tracking_number = excluded.tracking_number, notes = excluded.notes`,
+            mergeMissing
+              ? `INSERT INTO shipment_history (
+                  id, order_id, shipment_status, courier_name, tracking_number, dispatch_date, estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO NOTHING`
+              : `INSERT INTO shipment_history (
+                  id, order_id, shipment_status, courier_name, tracking_number, dispatch_date, estimated_delivery_date, actual_delivery_date, notes, updated_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET
+                  shipment_status = excluded.shipment_status, tracking_number = excluded.tracking_number, notes = excluded.notes`,
             `ship-hist-${ord.id}`,
             ord.id,
             ord.shipmentStatus,
@@ -999,9 +1204,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         if (ord.couponCode) {
           couponUsageTotals.set(ord.couponCode, (couponUsageTotals.get(ord.couponCode) || 0) + 1);
           await tx.run(
-            `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET discount_amount = excluded.discount_amount, order_total = excluded.order_total`,
+            mergeMissing
+              ? `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (id) DO NOTHING`
+              : `INSERT INTO coupon_usages (id, coupon_code, order_id, user_id, customer_name, customer_email, discount_amount, order_total, used_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET discount_amount = excluded.discount_amount, order_total = excluded.order_total`,
             `cu-${ord.id}`,
             ord.couponCode,
             ord.id,
@@ -1025,7 +1234,15 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         { code: 'SILK750', description: 'Handloom & Jewellery Credit — Flat ₹750 Off Orders Above ₹3,999', discountType: 'fixed', discountValue: 750, minOrderValue: 3999, maxDiscount: null, applicableCategories: ['fashion', 'jewellery', 'home'], isActive: true, startsAt: isoDaysAgo(10), expiresAt: isoDaysAgo(-75), usageLimit: 120, perUserLimit: 2 }
       ];
       for (const c of couponSpecs) {
-        const usedCount = couponUsageTotals.get(c.code) || 0;
+        const usageCountRow = mergeMissing
+          ? await tx.get<{ count: number | string }>(
+              'SELECT COUNT(*) AS count FROM coupon_usages WHERE LOWER(coupon_code) = LOWER(?)',
+              c.code
+            )
+          : null;
+        const usedCount = mergeMissing
+          ? Number(usageCountRow?.count ?? 0)
+          : (couponUsageTotals.get(c.code) || 0);
         const payload = {
           code: c.code,
           description: c.description,
@@ -1042,12 +1259,16 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           usedCount
         };
         await tx.run(
-          `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (code) DO UPDATE SET
-             data_json = excluded.data_json, is_active = excluded.is_active, starts_at = excluded.starts_at,
-             expires_at = excluded.expires_at, usage_limit = excluded.usage_limit, per_user_limit = excluded.per_user_limit,
-             used_count = excluded.used_count, updated_at = excluded.updated_at`,
+          mergeMissing
+            ? `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (code) DO UPDATE SET used_count = excluded.used_count`
+            : `INSERT INTO coupons (code, data_json, is_active, starts_at, expires_at, usage_limit, per_user_limit, used_count, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (code) DO UPDATE SET
+                 data_json = excluded.data_json, is_active = excluded.is_active, starts_at = excluded.starts_at,
+                 expires_at = excluded.expires_at, usage_limit = excluded.usage_limit, per_user_limit = excluded.per_user_limit,
+                 used_count = excluded.used_count, updated_at = excluded.updated_at`,
           c.code,
           JSON.stringify(payload),
           c.isActive ? 1 : 0,
@@ -1103,7 +1324,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at, approved_at, received_at, inspected_at
-        ) VALUES (?, ?, ?, 'inspected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'inspected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0101', 'VY-2026-9002', 'cust-vy-02',
         'Requesting refund as heirloom bangle size ran slightly snug.',
         'Authenticity seal verified intact during inspection. Approved for refund payout.',
@@ -1122,7 +1344,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status, restocked, restocked_at, inspected_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 1, 1, 0, 'inspected', 1, ?, 'Arjun Mehta')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 1, 1, 0, 'inspected', 1, ?, 'Arjun Mehta')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0101', 'RET-2026-0101', 'VY-2026-9002', p1.id, p1.name, p1.sku || '', ret1UnitPrice, isoDaysAgo(1, 16)
       );
 
@@ -1133,7 +1356,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at
-        ) VALUES (?, ?, ?, 'pending', 'damaged', ?, '', 7, ?, ?, ?, 0, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'pending', 'damaged', ?, '', 7, ?, ?, ?, 0, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0102', 'VY-2026-9001', 'cust-vy-01',
         'Outer velvet presentation clasp arrived with a minor transit dent.',
         isoDaysAgo(2), isoDaysAgo(-5), ret2Amount,
@@ -1145,7 +1369,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0102', 'RET-2026-0102', 'VY-2026-9001', p0.id, p0.name, p0.sku || '', ret2UnitPrice
       );
 
@@ -1156,7 +1381,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at, approved_at
-        ) VALUES (?, ?, ?, 'approved', 'wrong_item', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'approved', 'wrong_item', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0103', 'VY-2026-9001', 'cust-vy-01',
         'Received UK 5 instead of UK 6 juttis.',
         'Reverse pickup scheduled for tomorrow morning slot.',
@@ -1172,7 +1398,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0103', 'RET-2026-0103', 'VY-2026-9001', p5.id, p5.name, p5.sku || '', ret3UnitPrice
       );
 
@@ -1183,7 +1410,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at, approved_at
-        ) VALUES (?, ?, ?, 'in_transit', 'defective', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'in_transit', 'defective', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0104', 'VY-2026-9008', 'cust-vy-07',
         'One brass clasp latch on gift box feels loose.',
         'Picked up from Jaipur — in transit to Pune studio.',
@@ -1200,7 +1428,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 0, 0, 0, 'pending_inspection')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 2, 1, 0, 0, 0, 'pending_inspection')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0104', 'RET-2026-0104', 'VY-2026-9008', p6.id, p6.name, p6.sku || '', ret4UnitPrice
       );
 
@@ -1211,7 +1440,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at, approved_at, received_at
-        ) VALUES (?, ?, ?, 'received', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'received', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0105', 'VY-2026-9008', 'cust-vy-07',
         'Preferred emerald stone tint over ruby motif.',
         'Parcel reached Pune warehouse desk; queued for QC sign-off.',
@@ -1229,7 +1459,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0105', 'RET-2026-0105', 'VY-2026-9008', p1.id, p1.name, p1.sku || '', ret5UnitPrice
       );
 
@@ -1239,7 +1470,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at, approved_at, received_at, inspected_at, refunded_at
-        ) VALUES (?, ?, ?, 'refunded', 'damaged', ?, ?, 7, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'refunded', 'damaged', ?, ?, 7, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0106', 'VY-2026-8901', 'cust-vy-06',
         'Inner brass rim showed transit dent on delivery.',
         'Damage confirmed during inspection; held from sellable inventory and refunded via NEFT.',
@@ -1258,7 +1490,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status, restocked, inspected_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 0, 1, 'inspected', 0, 'Arjun Mehta')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 0, 1, 'inspected', 0, 'Arjun Mehta')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0106', 'RET-2026-0106', 'VY-2026-8901', p2.id, p2.name, p2.sku || '', ret6Amount
       );
 
@@ -1269,7 +1502,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, user_id, status, reason, description, admin_notes,
           return_window_days, delivered_at, eligible_until, estimated_refund_amount, refunded_amount,
           timeline_json, created_at, updated_at, rejected_at
-        ) VALUES (?, ?, ?, 'rejected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, 'rejected', 'other', ?, ?, 7, ?, ?, ?, 0, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'RET-2026-0107', 'VY-2026-8902', 'cust-vy-01',
         'Opened serum seal after trying scent profile.',
         'Botanical apothecary seal broken; ineligible under hygiene policy.',
@@ -1285,7 +1519,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, return_id, order_id, product_id, product_name, sku, unit_price,
           ordered_quantity, requested_quantity, received_quantity, restockable_quantity, damaged_quantity,
           inspection_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 0, 0, 'pending_inspection')
+        ON CONFLICT (id) DO NOTHING`,
         'RI-2026-0107', 'RET-2026-0107', 'VY-2026-8902', p3.id, p3.name, p3.sku || '', ret7UnitPrice
       );
 
@@ -1295,7 +1530,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, return_id, user_id, method, status, amount, currency,
           payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
           notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, 'manual_cod', 'pending', ?, 'INR', '', '', '', 'UPI-REF-900211', ?, ?, ?, ?, ?, NULL)`,
+        ) VALUES (?, ?, ?, ?, 'manual_cod', 'pending', ?, 'INR', '', '', '', 'UPI-REF-900211', ?, ?, ?, ?, ?, NULL)
+        ON CONFLICT (id) DO NOTHING`,
         'REF-2026-0101', 'VY-2026-9002', 'RET-2026-0101', 'cust-vy-02', ret1Amount,
         'vy-refund-idem-01', 'COD return awaiting UPI/NEFT settlement confirmation', 'Priya Sharma', isoDaysAgo(1, 17), isoDaysAgo(1, 17)
       );
@@ -1304,7 +1540,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, return_id, user_id, method, status, amount, currency,
           payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
           notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, NULL, ?, 'manual_bank', 'failed', 1200, 'INR', '', '', 'retry_required', 'NEFT-UTR-900718', ?, ?, ?, ?, ?, NULL)`,
+        ) VALUES (?, ?, NULL, ?, 'manual_bank', 'failed', 1200, 'INR', '', '', 'retry_required', 'NEFT-UTR-900718', ?, ?, ?, ?, ?, NULL)
+        ON CONFLICT (id) DO NOTHING`,
         'REF-2026-0102', 'VY-2026-9007', 'cust-vy-05',
         'vy-refund-idem-02', 'Manual NEFT payout requires retry after beneficiary IFSC verification', 'Priya Sharma', isoDaysAgo(5, 14), isoDaysAgo(4, 11)
       );
@@ -1313,7 +1550,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, return_id, user_id, method, status, amount, currency,
           payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
           notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, 'manual_bank', 'manually_completed', ?, 'INR', '', '', 'settled', 'NEFT-UTR-8901442', ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, 'manual_bank', 'manually_completed', ?, 'INR', '', '', 'settled', 'NEFT-UTR-8901442', ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'REF-2026-0103', 'VY-2026-8901', 'RET-2026-0106', 'cust-vy-06', ret6Amount,
         'vy-refund-idem-03', 'Bank transfer settled cleanly after transit damage inspection', 'Priya Sharma', isoDaysAgo(34, 17), isoDaysAgo(33, 11), isoDaysAgo(33, 11)
       );
@@ -1322,7 +1560,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, return_id, user_id, method, status, amount, currency,
           payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
           notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, NULL, ?, 'manual_bank', 'processing', ?, 'INR', '', '', 'queued', 'NEFT-UTR-890219', ?, ?, ?, ?, ?, NULL)`,
+        ) VALUES (?, ?, NULL, ?, 'manual_bank', 'processing', ?, 'INR', '', '', 'queued', 'NEFT-UTR-890219', ?, ?, ?, ?, ?, NULL)
+        ON CONFLICT (id) DO NOTHING`,
         'REF-2026-0104', 'VY-2026-8902', 'cust-vy-01', Math.min(750, prodMeta(p6).unitPrice),
         'vy-refund-idem-04', 'Partial goodwill credit queued in banking batch', 'Priya Sharma', isoDaysAgo(2, 16), isoDaysAgo(1, 10)
       );
@@ -1331,7 +1570,8 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           id, order_id, return_id, user_id, method, status, amount, currency,
           payment_id, gateway_refund_id, gateway_status, reference_id, idempotency_key,
           notes, processed_by, created_at, updated_at, completed_at
-        ) VALUES (?, ?, NULL, ?, 'razorpay', 'successful', 500, 'INR', 'pay_sim_vy_VY20268902', 'rfnd_sim_vy_8902', 'processed', 'RZP-REF-890211', ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, NULL, ?, 'razorpay', 'successful', 500, 'INR', 'pay_sim_vy_VY20268902', 'rfnd_sim_vy_8902', 'processed', 'RZP-REF-890211', ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING`,
         'REF-2026-0105', 'VY-2026-8902', 'cust-vy-01',
         'vy-refund-idem-05', 'Partial simulated gateway refund settled to original source', 'Priya Sharma', isoDaysAgo(12, 11), isoDaysAgo(12, 11), isoDaysAgo(12, 11)
       );
@@ -1383,15 +1623,18 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       for (const rev of demoReviews) {
         const ts = isoDaysAgo(rev.daysAgo, 14);
         const isVerified = rev.userId && deliveredPairs.has(`${rev.userId}::${rev.productId}`) ? 1 : 0;
-        reviewedProductIds.add(rev.productId);
-        await tx.run(
+        const insertedReview = await tx.run(
           `INSERT INTO product_reviews (
             id, product_id, user_id, user_name, user_city, rating, title, comment,
             verified_purchase, helpful_count, status, admin_note, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (id) DO NOTHING`,
           rev.id, rev.productId, rev.userId, rev.userName, rev.userCity, rev.rating,
           rev.title, rev.comment, isVerified, rev.helpful, rev.status, rev.note, ts, ts
         );
+        if (!mergeMissing || insertedReview.changes > 0) {
+          reviewedProductIds.add(rev.productId);
+        }
       }
 
       for (const productId of reviewedProductIds) {
@@ -1427,12 +1670,17 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       ];
       for (const entry of invEntries) {
         await tx.run(
-          `INSERT INTO inventory_logs (
-            id, product_id, sku, product_name, previous_quantity, adjusted_quantity, new_quantity, reason, note, admin_id, admin_name, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT (id) DO UPDATE SET
-            previous_quantity = excluded.previous_quantity, adjusted_quantity = excluded.adjusted_quantity, new_quantity = excluded.new_quantity,
-            admin_id = excluded.admin_id, admin_name = excluded.admin_name`,
+          mergeMissing
+            ? `INSERT INTO inventory_logs (
+                id, product_id, sku, product_name, previous_quantity, adjusted_quantity, new_quantity, reason, note, admin_id, admin_name, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO inventory_logs (
+                id, product_id, sku, product_name, previous_quantity, adjusted_quantity, new_quantity, reason, note, admin_id, admin_name, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT (id) DO UPDATE SET
+                previous_quantity = excluded.previous_quantity, adjusted_quantity = excluded.adjusted_quantity, new_quantity = excluded.new_quantity,
+                admin_id = excluded.admin_id, admin_name = excluded.admin_name`,
           entry.id, entry.prod.id, entry.prod.sku || '', entry.prod.name, entry.prev, entry.adj, entry.next, entry.reason, entry.note, invActorId, invActorName, isoDaysAgo(entry.days)
         );
       }
@@ -1447,9 +1695,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       ];
       for (const loy of loyaltyEntries) {
         await tx.run(
-          `INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET delta = excluded.delta, balance_after = excluded.balance_after, actor_id = excluded.actor_id`,
+          mergeMissing
+            ? `INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO loyalty_ledger (id, user_id, delta, balance_after, reason, note, actor_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET delta = excluded.delta, balance_after = excluded.balance_after, actor_id = excluded.actor_id`,
           loy.id, loy.userId, loy.delta, loy.balance, loy.reason, loy.note, defaultActorId, isoDaysAgo(loy.days)
         );
       }
@@ -1478,9 +1730,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         }, 0);
       const abandonedCartTotal = prodMeta(p1).unitPrice + prodMeta(p2).unitPrice * 2 + prodMeta(p0).unitPrice;
       await tx.run(
-        `INSERT INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
-         VALUES (?, 'weekly', ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET metrics_json = excluded.metrics_json, created_by = excluded.created_by`,
+        mergeMissing
+          ? `INSERT INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
+             VALUES (?, 'weekly', ?, ?, ?)
+             ON CONFLICT (id) DO NOTHING`
+          : `INSERT INTO insight_snapshots (id, granularity, metrics_json, created_by, created_at)
+             VALUES (?, 'weekly', ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET metrics_json = excluded.metrics_json, created_by = excluded.created_by`,
         'snap-vy-weekly-1',
         JSON.stringify({
           ...DEMO_MARKER,
@@ -1515,10 +1771,14 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
           ];
       for (const log of auditSeed) {
         await tx.run(
-          `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
-           ON CONFLICT (id) DO UPDATE SET action = excluded.action, metadata_json = excluded.metadata_json,
-             actor_id = excluded.actor_id, actor_name = excluded.actor_name, actor_role = excluded.actor_role`,
+          mergeMissing
+            ? `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
+               ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_entity, target_id, metadata_json, ip_address, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, '127.0.0.1', ?)
+               ON CONFLICT (id) DO UPDATE SET action = excluded.action, metadata_json = excluded.metadata_json,
+                 actor_id = excluded.actor_id, actor_name = excluded.actor_name, actor_role = excluded.actor_role`,
           log.id, log.actorId, log.actorName, log.actorRole, log.action, log.entity, log.targetId,
           JSON.stringify({ source: 'admin_console', ...DEMO_MARKER }), isoDaysAgo(log.days)
         );
@@ -1542,18 +1802,26 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
 
       // CMS Publication History
       await tx.run(
-        `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
-         VALUES (?, 'store_content', 'publish', ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
+        mergeMissing
+          ? `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
+             VALUES (?, 'store_content', 'publish', ?, ?, ?)
+             ON CONFLICT (id) DO NOTHING`
+          : `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
+             VALUES (?, 'store_content', 'publish', ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
         'pub-vy-1',
         JSON.stringify({ ...DEMO_MARKER, heroEdition: 'Festive Atelier Edit', published: true }),
         cmsActorId,
         isoDaysAgo(2)
       );
       await tx.run(
-        `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
-         VALUES (?, 'brand_story', 'draft', ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
+        mergeMissing
+          ? `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
+             VALUES (?, 'brand_story', 'draft', ?, ?, ?)
+             ON CONFLICT (id) DO NOTHING`
+          : `INSERT INTO cms_publication_history (id, content_key, action, snapshot_json, actor_id, created_at)
+             VALUES (?, 'brand_story', 'draft', ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET snapshot_json = excluded.snapshot_json, actor_id = excluded.actor_id`,
         'pub-vy-2',
         JSON.stringify({ ...DEMO_MARKER, chapterCount: 4, status: 'draft' }),
         cmsActorId,
@@ -1561,25 +1829,34 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       );
 
       // Admin notification preferences & notification read status for existing/seeded admins
+      const notifVy1Row = await tx.get<{ id: string }>(
+        "SELECT id FROM admin_notifications WHERE id = 'notif-vy-1'"
+      );
       const adminUsers = await tx.all<{ id: string }>(
         "SELECT id FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff')"
       );
       for (const adminUser of adminUsers) {
         await tx.run(
-          `INSERT INTO admin_notification_preferences (user_id, preferences_json, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT (user_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at`,
+          mergeMissing
+            ? `INSERT INTO admin_notification_preferences (user_id, preferences_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT (user_id) DO NOTHING`
+            : `INSERT INTO admin_notification_preferences (user_id, preferences_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT (user_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at`,
           adminUser.id,
           JSON.stringify({ orders: true, inventory: true, customers: true, returns: true, refunds: true, inquiries: true }),
           isoDaysAgo(1)
         );
-        await tx.run(
-          `INSERT INTO admin_notification_reads (notification_id, user_id, read_at)
-           VALUES ('notif-vy-1', ?, ?)
-           ON CONFLICT (notification_id, user_id) DO NOTHING`,
-          adminUser.id,
-          isoDaysAgo(0)
-        );
+        if (notifVy1Row) {
+          await tx.run(
+            `INSERT INTO admin_notification_reads (notification_id, user_id, read_at)
+             VALUES ('notif-vy-1', ?, ?)
+             ON CONFLICT (notification_id, user_id) DO NOTHING`,
+            adminUser.id,
+            isoDaysAgo(0)
+          );
+        }
       }
 
       await tx.run(
@@ -1745,18 +2022,32 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         }
       ];
 
-      await tx.run("DELETE FROM home_banners WHERE id LIKE 'banner-vy-%' OR id LIKE 'banner-qa-%'");
-      for (let idx = 0; idx < demoBanners.length; idx += 1) {
-        const banner = demoBanners[idx];
-        await tx.run(
-          `INSERT INTO home_banners (id, position, data_json, updated_at)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET position = excluded.position, data_json = excluded.data_json, updated_at = excluded.updated_at`,
-          banner.id,
-          idx,
-          JSON.stringify({ ...banner, _demoSeed: DEMO_MARKER }),
-          isoDaysAgo(1)
-        );
+      const existingNonDemoBannersRow = mergeMissing
+        ? await tx.get<{ count: number | string }>(
+            "SELECT COUNT(*) AS count FROM home_banners WHERE id NOT LIKE 'banner-vy-%' AND id NOT LIKE 'banner-qa-%'"
+          )
+        : null;
+      const shouldSkipBanners = mergeMissing && Number(existingNonDemoBannersRow?.count ?? 0) > 0;
+      if (!shouldSkipBanners) {
+        if (!mergeMissing) {
+          await tx.run("DELETE FROM home_banners WHERE id LIKE 'banner-vy-%' OR id LIKE 'banner-qa-%'");
+        }
+        for (let idx = 0; idx < demoBanners.length; idx += 1) {
+          const banner = demoBanners[idx];
+          await tx.run(
+            mergeMissing
+              ? `INSERT INTO home_banners (id, position, data_json, updated_at)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (id) DO NOTHING`
+              : `INSERT INTO home_banners (id, position, data_json, updated_at)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET position = excluded.position, data_json = excluded.data_json, updated_at = excluded.updated_at`,
+            banner.id,
+            idx,
+            JSON.stringify({ ...banner, _demoSeed: DEMO_MARKER }),
+            isoDaysAgo(1)
+          );
+        }
       }
 
       // CMS Store Content, Brand Story & General Settings
@@ -1888,13 +2179,17 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         const raw = JSON.stringify(payloadObj);
         if (usesLegacyCms) {
           await tx.run(
-            'INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET data_json = excluded.data_json',
+            mergeMissing
+              ? 'INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT (key) DO NOTHING'
+              : 'INSERT INTO cms_settings (key, data_json) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET data_json = excluded.data_json',
             key,
             raw
           );
         } else {
           await tx.run(
-            'INSERT INTO cms_settings (id, content_json, updated_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET content_json = excluded.content_json, updated_at = excluded.updated_at',
+            mergeMissing
+              ? 'INSERT INTO cms_settings (id, content_json, updated_at) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING'
+              : 'INSERT INTO cms_settings (id, content_json, updated_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET content_json = excluded.content_json, updated_at = excluded.updated_at',
             key,
             raw,
             isoDaysAgo(1)
@@ -1915,10 +2210,42 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
         currency: 'INR',
         updatedAt: isoDaysAgo(1)
       });
+
+      // Newsletter Subscribers (clean realistic Indian patron emails)
+      const newsletterSeeds = [
+        { id: 'sub-vy-01', email: 'sakshi.patil@example.in', userId: 'cust-vy-01', source: 'homepage', days: 18 },
+        { id: 'sub-vy-02', email: 'swapnali.patil@example.in', userId: 'cust-vy-02', source: 'footer', days: 14 },
+        { id: 'sub-vy-03', email: 'akshata.chavan@example.in', userId: 'cust-vy-03', source: 'homepage', days: 11 },
+        { id: 'sub-vy-04', email: 'tara.singhania@example.in', userId: 'cust-vy-07', source: 'homepage', days: 7 },
+        { id: 'sub-vy-05', email: 'ananya.kulkarni@example.in', userId: null, source: 'footer', days: 4 },
+        { id: 'sub-vy-06', email: 'rohan.deshpande@example.in', userId: null, source: 'homepage', days: 1 }
+      ];
+      for (const sub of newsletterSeeds) {
+        const existingEmail = await tx.get<{ id: string }>(
+          'SELECT id FROM newsletter_subscribers WHERE LOWER(email) = LOWER(?)',
+          sub.email
+        );
+        if (existingEmail) continue;
+        const verifiedUser = sub.userId
+          ? await tx.get<{ id: string }>('SELECT id FROM users WHERE id = ?', sub.userId)
+          : null;
+        await tx.run(
+          `INSERT INTO newsletter_subscribers (id, email, user_id, source, created_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO NOTHING`,
+          sub.id,
+          sub.email,
+          verifiedUser ? sub.userId : null,
+          sub.source,
+          isoDaysAgo(sub.days)
+        );
+      }
     });
 
     const summary = {
       ok: true,
+      dryRun: false,
+      mode: mergeMissing ? 'merge_missing' : forceMerge ? 'force_demo_merge' : 'standard',
       dialect,
       target: targetDescription,
       customersSeeded: customers.length,
@@ -1928,6 +2255,7 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
       returnsSeeded: 7,
       refundsSeeded: 5,
       reviewsSeeded: 13,
+      newsletterSubscribersSeeded: 6,
       note: !hasConfiguredPrimaryAdmin && !withStaffRequested
         ? 'No admin accounts were created so first-run Super Admin bootstrap via /admin & ADMIN_SETUP_TOKEN remains unlocked. After creating your Super Admin, optionally run `npm run db:seed:demo -- --with-staff` to add the 5 sample RBAC department staff accounts.'
         : 'Demo dataset and RBAC staff profiles synchronized cleanly.'
@@ -1938,9 +2266,13 @@ export async function seedDemoDatabase(options: SeedDemoOptions) {
 
 async function main() {
   const args = new Set(process.argv.slice(2));
+  const dryRun = args.has('--dry-run');
+  const mergeMissing = args.has('--merge-missing');
   const withStaffRequested = args.has('--with-staff');
   const forceMerge = args.has('--force-demo-merge');
-  const { db, dialect, targetDescription, readEnv } = openConfiguredDatabase();
+  const { db, dialect, targetDescription, readEnv } = openConfiguredDatabase(
+    dryRun ? { readOnly: true, allowBaselineSqlite: true } : {}
+  );
   const singleAdminMode =
     !withStaffRequested &&
     (args.has('--no-staff') ||
@@ -1955,7 +2287,9 @@ async function main() {
       readEnv,
       singleAdminMode,
       withStaffRequested,
-      forceMerge
+      forceMerge,
+      mergeMissing,
+      dryRun
     });
   } finally {
     await db.close();

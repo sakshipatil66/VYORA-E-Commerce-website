@@ -148,6 +148,7 @@ async function main() {
     const wishlistsCount = await countOf(db, 'SELECT COUNT(*) AS count FROM wishlists');
     const paymentIntentsCount = await countOf(db, 'SELECT COUNT(*) AS count FROM payment_intents');
     const paymentRollbackCount = await countOf(db, 'SELECT COUNT(*) AS count FROM payment_rollback_refunds');
+    const newsletterSubscribersCount = await countOf(db, 'SELECT COUNT(*) AS count FROM newsletter_subscribers');
 
     const moduleCounts = {
       '1_overview': { orders: totalOrders, activeOrders: nonCancelledOrders, customers: customersCount, products: productsCount },
@@ -162,7 +163,7 @@ async function main() {
       '10_reviews': { reviews: reviewsCount, verifiedReviews: verifiedReviews.length },
       '11_categories': { categories: categoriesCount },
       '12_coupons': { coupons: couponsCount, couponUsages: couponUsagesCount },
-      '13_store_content': { cmsSettingsEntries: cmsCount, homeBanners: bannersCount },
+      '13_store_content': { cmsSettingsEntries: cmsCount, homeBanners: bannersCount, newsletterSubscribers: newsletterSubscribersCount },
       '14_media_library': { mediaAssets: mediaAssetsCount },
       '15_brand_story': { brandStoryConfigured: await countOf(db, "SELECT COUNT(*) AS count FROM cms_settings WHERE id = 'brand_story'") },
       '16_reports': { nonCancelledOrders, refundRecords: refundsCount, couponUsages: couponUsagesCount },

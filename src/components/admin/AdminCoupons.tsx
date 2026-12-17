@@ -27,6 +27,8 @@ interface AdminCouponsProps {
   data: AdminCouponSummary | null;
   categories: StoreCategory[];
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   onCreateCoupon: (coupon: Coupon) => Promise<boolean>;
   onUpdateCoupon: (code: string, coupon: Coupon) => Promise<boolean>;
   onToggleCouponStatus: (code: string, nextActive: boolean) => Promise<boolean>;
@@ -161,6 +163,8 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
   data,
   categories,
   loading,
+  loadError,
+  onRetry,
   onCreateCoupon,
   onUpdateCoupon,
   onToggleCouponStatus,
@@ -392,6 +396,20 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
 
   return (
     <div className="space-y-5">
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <span>{loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+            >
+              <RefreshCw className="h-3 w-3" /> Retry
+            </button>
+          )}
+        </div>
+      )}
       {/* Performance KPI Row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#eadfd5] bg-white p-4 sm:p-5">
@@ -400,7 +418,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
             <BadgePercent className="h-4 w-4 text-[#5b112b]" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-[#341016] tabular-nums">
-            {stats?.totalCoupons ?? coupons.length}
+            {(loading || loadError) && !stats ? '—' : (stats?.totalCoupons ?? coupons.length)}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Configured promo campaigns</p>
         </div>
@@ -411,7 +429,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
             <Sparkles className="h-4 w-4 text-emerald-700" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-emerald-800 tabular-nums">
-            {stats?.activeCoupons ?? coupons.filter((c) => getCouponStatus(c) === 'active').length}
+            {(loading || loadError) && !stats ? '—' : (stats?.activeCoupons ?? coupons.filter((c) => getCouponStatus(c) === 'active').length)}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Active &amp; redeemable on storefront</p>
         </div>
@@ -422,7 +440,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
             <Tag className="h-4 w-4 text-[#a88243]" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-[#341016] tabular-nums">
-            {stats?.totalRedemptions ?? 0}
+            {(loading || loadError) && !stats ? '—' : (stats?.totalRedemptions ?? 0)}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Confirmed voucher applications</p>
         </div>
@@ -433,7 +451,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
             <Layers className="h-4 w-4 text-[#7a1438]" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-[#341016] tabular-nums">
-            {money(stats?.totalDiscountGiven ?? 0)}
+            {(loading || loadError) && !stats ? '—' : money(stats?.totalDiscountGiven ?? 0)}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Across recorded order usages</p>
         </div>

@@ -29,6 +29,8 @@ interface AdminInventoryProps {
   inventory: AdminInventorySummary | null;
   categories: StoreCategory[];
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   initialFocusProductId?: string | null;
   onClearFocusProduct?: () => void;
   onAdjustStock: (data: {
@@ -102,6 +104,8 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
   inventory,
   categories,
   loading,
+  loadError,
+  onRetry,
   initialFocusProductId,
   onClearFocusProduct,
   onAdjustStock,
@@ -327,6 +331,20 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <span>{loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+            >
+              <RefreshCw className="h-3 w-3" /> Retry
+            </button>
+          )}
+        </div>
+      )}
       {/* Summary Cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className={`${cardClass} p-5`}>

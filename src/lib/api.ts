@@ -306,6 +306,37 @@ const uploadMediaFile = (path: string, file: File, onProgress?: (progress: numbe
 });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const REQUEST_TIMEOUT_MS = 25_000;
+
+const createTimeoutSignal = (parentSignal?: AbortSignal | null, timeoutMs = REQUEST_TIMEOUT_MS) => {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onParentAbort = () => {
+    controller.abort(parentSignal?.reason);
+  };
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      controller.abort(parentSignal.reason);
+    } else {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error('Request timed out'));
+  }, timeoutMs);
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      parentSignal?.removeEventListener('abort', onParentAbort);
+    }
+  };
+};
 
 const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   const method = (init.method || 'GET').toUpperCase();
@@ -315,10 +346,12 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const requestToken = getSessionToken();
     const requestEpoch = authEpoch;
+    const timeoutHandle = createTimeoutSignal(init.signal);
     let response: Response;
     try {
       response = await fetch(`/api${path}`, {
         ...init,
+        signal: timeoutHandle.signal,
         credentials: 'same-origin',
         headers: {
           ...(init.body ? { 'Content-Type': 'application/json' } : {}),
@@ -327,12 +360,18 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
         }
       });
     } catch (networkError) {
-      if (attempt < maxAttempts) {
+      const wasTimeout = timeoutHandle.didTimeout();
+      timeoutHandle.cleanup();
+      if (canRetry && !init.signal?.aborted && attempt < maxAttempts) {
         await sleep(1200 * attempt);
         continue;
       }
+      if (wasTimeout) {
+        throw new Error('Request timed out while contacting the store server. Please retry.');
+      }
       throw networkError;
     }
+    timeoutHandle.cleanup();
 
     if (canRetry && [502, 503, 504].includes(response.status) && attempt < maxAttempts) {
       await sleep(1200 * attempt);
@@ -347,6 +386,9 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
         if (sameEpoch && !isAuthLifecyclePath(path)) {
           unauthorizedSessionHandler?.(path);
         }
+      }
+      if ([502, 503, 504].includes(response.status) && !payload.error) {
+        throw new Error(`Store backend is temporarily unavailable (${response.status}). Please retry in a moment.`);
       }
       throw new Error(payload.error || `Request failed (${response.status})`);
     }
@@ -389,15 +431,28 @@ export const api = {
   }),
   subscribeNewsletter: async (email: string, source: 'homepage' | 'footer' = 'homepage'): Promise<NewsletterSubscribeResult> => {
     const requestToken = getSessionToken();
-    const response = await fetch('/api/newsletter/subscribe', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {})
-      },
-      body: JSON.stringify({ email, source })
-    });
+    const timeoutHandle = createTimeoutSignal();
+    let response: Response;
+    try {
+      response = await fetch('/api/newsletter/subscribe', {
+        method: 'POST',
+        signal: timeoutHandle.signal,
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(requestToken ? { Authorization: `Bearer ${requestToken}` } : {})
+        },
+        body: JSON.stringify({ email, source })
+      });
+    } catch (error) {
+      const wasTimeout = timeoutHandle.didTimeout();
+      timeoutHandle.cleanup();
+      if (wasTimeout) {
+        throw new Error('Request timed out while subscribing. Please retry.');
+      }
+      throw error;
+    }
+    timeoutHandle.cleanup();
     const payload = await response.json().catch(() => ({})) as Partial<NewsletterSubscribeResult> & { error?: string };
     if (response.status === 409 && payload.duplicate) {
       return {

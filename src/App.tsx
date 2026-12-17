@@ -235,7 +235,10 @@ const CategoryProductSlidesBlock: React.FC<{
   );
 };
 
-const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplayEntrance }) => {
+const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?: boolean }> = ({
+  onReplayEntrance,
+  entranceActive = false
+}) => {
   const {
     products,
     categories,
@@ -317,7 +320,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
   return (
     <div>
       {/* 1. Multi-Category Luxury Campaign Hero */}
-      <HeroCarousel />
+      <HeroCarousel externalPaused={entranceActive} />
 
       {/* CMS-managed editorial and campaign stories */}
       <CmsStorySections />
@@ -768,6 +771,9 @@ const MainLayout: React.FC = () => {
         window.sessionStorage.removeItem('vyora_royal_entrance_pending');
         window.sessionStorage.setItem('vyora_royal_entrance_seen', '1');
         setShowRoyalEntrance(true);
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
       }
     } catch {
       // Ignore storage failures
@@ -928,7 +934,12 @@ const MainLayout: React.FC = () => {
     switch (activePage) {
       case 'home':
       case 'login':
-        return <HomePageContent onReplayEntrance={() => setShowRoyalEntrance(true)} />;
+        return (
+          <HomePageContent
+            onReplayEntrance={() => setShowRoyalEntrance(true)}
+            entranceActive={showRoyalEntrance}
+          />
+        );
       case 'shop':
         return <ShopPage />;
       case 'search':

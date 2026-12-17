@@ -123,12 +123,20 @@ const cliPortArg = (() => {
 const port = (Number.isFinite(cliPortArg) && cliPortArg > 0 ? cliPortArg : Number(process.env.PORT || process.env.API_PORT)) || 3000;
 app.set('trust proxy', 1);
 const configuredProxySecret = environmentValue('VYORA_PROXY_SECRET');
-const configuredAppHost = (() => {
+const configuredAppOrigin = (() => {
   const rawAppUrl = environmentValue('APP_URL');
   if (!rawAppUrl) return '';
   try {
     const parsed = new URL(rawAppUrl);
-    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.host.toLowerCase() : '';
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.origin.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+})();
+const configuredAppHost = (() => {
+  if (!configuredAppOrigin) return '';
+  try {
+    return new URL(configuredAppOrigin).host.toLowerCase();
   } catch {
     return '';
   }
@@ -154,6 +162,41 @@ if (rawAllowedOrigins) {
     allowedOriginHosts.add(parsedOrigin.host.toLowerCase());
   }
 }
+const rawExtraFrameAncestors = environmentValue('FRAME_ANCESTORS');
+const frameAncestorOrigins = new Set<string>(["'self'"]);
+for (const origin of allowedOrigins) {
+  frameAncestorOrigins.add(origin);
+}
+if (configuredAppOrigin) {
+  frameAncestorOrigins.add(configuredAppOrigin);
+}
+if (rawExtraFrameAncestors) {
+  for (const entry of rawExtraFrameAncestors.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean)) {
+    if (entry === '*') {
+      throw new Error('FRAME_ANCESTORS cannot contain wildcard "*".');
+    }
+    frameAncestorOrigins.add(entry);
+  }
+}
+if (!isProductionEnv || environmentValue('VYORA_TEST_MODE') === '1') {
+  frameAncestorOrigins.add('http://localhost:*');
+  frameAncestorOrigins.add('http://127.0.0.1:*');
+  frameAncestorOrigins.add('https://localhost:*');
+  frameAncestorOrigins.add('https://aistudio.google.com');
+  frameAncestorOrigins.add('https://*.aistudio.google.com');
+}
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  `frame-ancestors ${Array.from(frameAncestorOrigins).join(' ')}`,
+  "img-src 'self' data: blob: https: http:",
+  "font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  `script-src 'self' 'unsafe-inline'${!isProductionEnv ? " 'unsafe-eval'" : ''} https://checkout.razorpay.com`,
+  `connect-src 'self' https://*.razorpay.com https://api.razorpay.com https:${!isProductionEnv ? ' http: ws: wss:' : ''}`,
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com"
+].join('; ');
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const sessionCookie = 'vyora_session';
 const testDatabaseMode = environmentValue('VYORA_TEST_MODE') === '1';
@@ -221,7 +264,9 @@ if (!usePostgres) {
     throw new Error('Production mode cannot open an isolated test database.');
   }
   if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-    console.warn('[startup] DATABASE_URL and DATABASE_PATH are not set; using local SQLite fallback at', databasePath);
+    throw new Error(
+      'Refusing to start in production without DATABASE_URL or an explicit persistent DATABASE_PATH.'
+    );
   }
   const ephemeralVyoraTmpDir = `${resolve('/tmp', 'vyora')}${sep}`;
   if (
@@ -308,6 +353,10 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', contentSecurityPolicy);
+  if (frameAncestorOrigins.size === 1) {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  }
   if (req.secure) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
@@ -347,6 +396,11 @@ app.use('/api', (req, res, next) => {
   const isHealthRoute = req.method === 'GET' && req.path === '/health';
   const proxyVerified = hasVerifiedProxy(req);
   if (configuredProxySecret && !isHealthRoute && !proxyVerified) {
+    console.warn('[security] Rejected API request: missing or mismatched VYORA_PROXY_SECRET header', {
+      method: req.method,
+      path: req.path,
+      headerPresent: Boolean(req.get('x-vyora-proxy-secret'))
+    });
     return res.status(403).json({ error: 'Proxy authentication is required.' });
   }
 
@@ -362,6 +416,11 @@ app.use('/api', (req, res, next) => {
         originAllowed = false;
       }
       if (!originAllowed) {
+        console.warn('[security] Rejected API request: origin not in ALLOWED_ORIGINS', {
+          method: req.method,
+          path: req.path,
+          origin: originHeader
+        });
         return res.status(403).json({ error: 'Origin is not allowed.' });
       }
     } else if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && refererHeader) {
@@ -372,6 +431,10 @@ app.use('/api', (req, res, next) => {
         refererAllowed = false;
       }
       if (!refererAllowed) {
+        console.warn('[security] Rejected API request: referer origin not in ALLOWED_ORIGINS', {
+          method: req.method,
+          path: req.path
+        });
         return res.status(403).json({ error: 'Origin is not allowed.' });
       }
     }
@@ -1655,6 +1718,7 @@ const enqueueNotificationEvent = async (eventKey: string, eventType: Notificatio
 };
 
 app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
   const smtpConfigured = isSmtpConfigured();
   const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
@@ -1662,6 +1726,7 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   res.json({ settings: await readNotificationSettings(), providers: { emailConfigured: smtpConfigured, whatsappConfigured, whatsappTemplates: templateStatus } });
 }));
 app.put('/api/admin/notification-settings', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
   const input = req.body?.settings;
   if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.emailEnabled !== 'boolean' || typeof input.whatsappEnabled !== 'boolean' || !input.events || typeof input.events !== 'object' || Array.isArray(input.events)) fail(400, 'Provide valid notification channel settings.');
@@ -1678,6 +1743,7 @@ app.put('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   res.json({ settings, updatedAt: now });
 }));
 app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
   const requestedLimit = Number(req.query.limit || 100);
   const limit = Number.isInteger(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 100;
@@ -1688,6 +1754,7 @@ app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) =
   res.json({ deliveries: rows.map((row) => ({ id: row.id, eventKey: row.event_key, eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id, orderId: row.order_id, returnId: row.return_id, refundAmount: row.refund_amount === null ? null : Number(row.refund_amount), audience: row.audience, recipient: row.audience === 'admin' ? 'Admin' : String(row.email || row.phone || 'Customer').replace(/^(.{2}).+(@.+)$/, '$1***$2'), channel: row.channel, status: row.status, providerMessageId: row.provider_message_id || '', attemptCount: Number(row.attempt_count), lastError: row.last_error || '', createdAt: row.created_at, updatedAt: row.updated_at })) });
 }));
 app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
   const row = await database.get<{ status: string; attempt_count: number }>('SELECT status,attempt_count FROM notification_deliveries WHERE id=?', req.params.deliveryId);
   if (!row) return fail(404, 'Notification delivery not found.');
@@ -1748,42 +1815,47 @@ const seedDemoAdmin = async () => {
   console.info('[qa] Isolated DEMO / QA super-admin account seeded.');
   return true;
 };
-const requestPermission = (path: string): CmsPermission | null => {
-  const route = path.replace(/^\/api\/admin/, '') || '/';
-  if (route.startsWith('/staff')) return 'manage_staff';
-  if (route.startsWith('/cancellation-requests')) return 'manage_orders';
-  if (route.startsWith('/audit-logs')) return 'view_audit_logs';
-  if (route.startsWith('/notifications')) return 'manage_notifications';
-  if (route.startsWith('/notification-')) return 'manage_notifications';
-  if (route.startsWith('/notification-preferences')) return 'manage_notifications';
-  if (route.startsWith('/loyalty')) return 'manage_customers';
-  if (route.startsWith('/insights')) return 'view_advanced_analytics';
-  if (route.startsWith('/campaign-performance')) return 'manage_campaigns';
-  if (route.startsWith('/reviews')) return 'manage_reviews';
-  if (route.startsWith('/search')) return 'view_overview';
-  if (route.startsWith('/analytics')) return 'view_reports';
-  if (route.startsWith('/content/home-banners')) return 'manage_banners';
-  if (route.startsWith('/media')) return 'manage_media';
-  if (route.startsWith('/content')) return 'manage_cms';
-  if (route.startsWith('/newsletter')) return 'manage_cms';
-  if (route.startsWith('/settings')) return 'manage_settings';
-  if (route.startsWith('/contact-inquiries')) return 'manage_contact';
-  if (route.startsWith('/products')) return 'manage_products';
-  if (route.startsWith('/inventory')) return 'manage_inventory';
-  if (route.startsWith('/categories')) return 'manage_categories';
-  if (route.startsWith('/orders')) return 'manage_orders';
-  if (route.startsWith('/shipments')) return 'manage_shipping';
-  if (route.startsWith('/returns')) return 'manage_returns';
-  if (route.startsWith('/refunds')) return 'manage_refunds';
-  if (route.startsWith('/customers')) return 'manage_customers';
-  if (route.startsWith('/coupons')) return 'manage_coupons';
-  if (route.startsWith('/overview')) return 'view_overview';
-  if (route.startsWith('/summary')) return 'view_overview';
-  return null;
+const requestPermissions = (path: string): CmsPermission[] => {
+  const normalized = path.toLowerCase().replace(/^\/api\/admin/, '').replace(/\/+$/, '') || '/';
+  const route = normalized.startsWith('/') ? normalized : `/${normalized}`;
+  if (route === '/staff' || route.startsWith('/staff/')) return ['manage_staff'];
+  if (route === '/cancellation-requests' || route.startsWith('/cancellation-requests/')) return ['manage_orders'];
+  if (route === '/audit-logs' || route.startsWith('/audit-logs/')) return ['view_audit_logs'];
+  if (route === '/notifications' || route.startsWith('/notifications/')) return ['manage_notifications'];
+  if (route.startsWith('/notification-')) return ['manage_notifications'];
+  if (route === '/loyalty' || route.startsWith('/loyalty/')) return ['manage_customers'];
+  if (route === '/insights' || route.startsWith('/insights/')) return ['view_advanced_analytics'];
+  if (route === '/campaign-performance' || route.startsWith('/campaign-performance/')) return ['manage_campaigns'];
+  if (route === '/reviews' || route.startsWith('/reviews/')) return ['manage_reviews'];
+  if (route === '/search' || route.startsWith('/search/')) return ['view_overview'];
+  if (route === '/analytics' || route.startsWith('/analytics/')) return ['view_reports'];
+  if (route === '/content/home-banners' || route.startsWith('/content/home-banners/')) return ['manage_banners'];
+  if (route === '/media' || route.startsWith('/media/')) return ['manage_media'];
+  if (route === '/content' || route.startsWith('/content/')) return ['manage_cms'];
+  if (route === '/newsletter' || route.startsWith('/newsletter/')) return ['manage_cms'];
+  if (route === '/settings' || route.startsWith('/settings/')) return ['manage_settings'];
+  if (route === '/contact-inquiries' || route.startsWith('/contact-inquiries/')) return ['manage_contact'];
+  if (/^\/products\/[^/]+\/threshold$/.test(route)) return ['manage_products', 'manage_inventory'];
+  if (route === '/products' || route.startsWith('/products/')) return ['manage_products'];
+  if (route === '/inventory' || route.startsWith('/inventory/')) return ['manage_inventory'];
+  if (route === '/categories' || route.startsWith('/categories/')) return ['manage_categories'];
+  if (route === '/orders' || route.startsWith('/orders/')) return ['manage_orders'];
+  if (route === '/shipments' || route.startsWith('/shipments/')) return ['manage_shipping'];
+  if (route === '/returns' || route.startsWith('/returns/')) return ['manage_returns'];
+  if (route === '/refunds' || route.startsWith('/refunds/')) return ['manage_refunds'];
+  if (route === '/customers' || route.startsWith('/customers/')) return ['manage_customers'];
+  if (route === '/coupons' || route.startsWith('/coupons/')) return ['manage_coupons'];
+  if (route === '/overview' || route.startsWith('/overview/')) return ['view_overview'];
+  if (route === '/summary' || route.startsWith('/summary/')) return ['view_overview'];
+  return [];
 };
 app.use('/api/admin', requireAuth, (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  const permission = requestPermission(req.originalUrl.split('?')[0]);
-  if (!permission || !effectiveStaffPermissions(req.user!).includes(permission)) {
+  if (req.user?.role !== 'admin') {
+    return res.status(403).json({ error: 'Administrator access is required' });
+  }
+  const requiredAny = requestPermissions(req.path || '/');
+  const userPermissions = effectiveStaffPermissions(req.user);
+  if (requiredAny.length === 0 || !requiredAny.some((perm) => userPermissions.includes(perm))) {
     return res.status(403).json({ error: 'Your staff role does not allow this action.' });
   }
   next();
@@ -2603,6 +2675,8 @@ const collectAdminNotifications = async () => {
   for (const row of pendingReviews) await insertAdminNotification(`review:${row.id}:pending`, 'review_pending', 'info', 'Review awaiting moderation', `${row.user_name} reviewed ${row.product_id}.`, 'reviews', row.id, row.created_at);
 };
 app.get('/api/admin/notifications', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_notifications');
   await collectAdminNotifications();
   const rows = await database.all<Record<string, unknown>>(`SELECT n.*, CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS is_read FROM admin_notifications n LEFT JOIN admin_notification_reads r ON r.notification_id=n.id AND r.user_id=? ORDER BY n.created_at DESC LIMIT 100`, req.user!.id);
   const permissions = new Set(effectiveStaffPermissions(req.user!));
@@ -2611,6 +2685,8 @@ app.get('/api/admin/notifications', ...authenticate(async (req, res) => {
   res.json({ notifications: visibleRows.map((row) => ({ id: row.id, eventKey: row.event_key, type: row.type, severity: row.severity, title: row.title, message: row.message, targetTab: row.target_tab, entityId: row.entity_id, isRead: Number(row.is_read) !== 0, createdAt: row.created_at })), unreadCount: visibleRows.filter((row) => Number(row.is_read) === 0).length });
 }));
 app.patch('/api/admin/notifications/:notificationId/read', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_notifications');
   const exists = await database.get('SELECT id FROM admin_notifications WHERE id=?', req.params.notificationId);
   if (!exists) fail(404, 'Notification not found');
   await database.run(
@@ -2621,6 +2697,8 @@ app.patch('/api/admin/notifications/:notificationId/read', ...authenticate(async
   res.json({ success: true });
 }));
 app.post('/api/admin/notifications/read-all', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_notifications');
   await collectAdminNotifications();
   await database.run(
     'INSERT INTO admin_notification_reads (notification_id,user_id) SELECT id, ? FROM admin_notifications WHERE 1=1 ON CONFLICT (notification_id, user_id) DO NOTHING',
@@ -2631,6 +2709,8 @@ app.post('/api/admin/notifications/read-all', ...authenticate(async (req, res) =
 
 const notificationPreferenceDefaults = { orders: true, inventory: true, customers: true, returns: true, refunds: true, inquiries: true };
 app.get('/api/admin/notification-preferences', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_notifications');
   const row = await database.get<{ preferences_json: string; updated_at: string }>('SELECT preferences_json, updated_at FROM admin_notification_preferences WHERE user_id=?', req.user!.id);
   let preferences = notificationPreferenceDefaults;
   if (row) {
@@ -2639,6 +2719,8 @@ app.get('/api/admin/notification-preferences', ...authenticate(async (req, res) 
   res.json({ preferences, updatedAt: row?.updated_at ?? null });
 }));
 app.put('/api/admin/notification-preferences', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_notifications');
   const input = req.body?.preferences;
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Notification preferences must be an object');
   const preferences = { ...notificationPreferenceDefaults };
@@ -2655,6 +2737,8 @@ app.put('/api/admin/notification-preferences', ...authenticate(async (req, res) 
 }));
 
 app.get('/api/admin/loyalty', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_customers');
   const customers = await database.all<{id:string;name:string;email:string;phone:string;club_tier:string;club_points:number;created_at:string}>(`SELECT id,name,email,phone,club_tier,club_points,created_at FROM users
     WHERE role='customer' ORDER BY club_points DESC, created_at DESC LIMIT 500`);
   const ledgerRows = await database.all<Record<string, unknown>>(`SELECT l.id,l.user_id AS "userId",u.name AS "customerName",u.email AS "customerEmail",l.delta,l.balance_after AS "balanceAfter",l.reason,l.note,l.actor_id AS "actorId",l.created_at AS "createdAt"
@@ -2667,6 +2751,8 @@ app.get('/api/admin/loyalty', ...authenticate(async (req, res) => {
   res.json({ customers: customers.map((c) => ({ id:c.id,name:c.name,email:c.email.endsWith('@phone.vyora.invalid')?'':c.email,phone:c.phone,tier:c.club_tier,points:Number(c.club_points||0),joined:c.created_at })), ledger });
 }));
 app.post('/api/admin/loyalty/adjust', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_customers');
   const customerId = typeof req.body?.customerId === 'string' ? req.body.customerId : '';
   const delta = Number(req.body?.delta);
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
@@ -2710,11 +2796,15 @@ const buildBusinessInsight = async () => {
   return {generatedAt:new Date().toISOString(),source: isPostgres ? 'PostgreSQL order records; linear trend projection' : 'SQLite order records; linear trend projection',metrics:{allTimeRevenue,allTimeOrders:orders.length,averageOrderValue:recognizedOrders.length?allTimeRevenue/recognizedOrders.length:0,latestMonthRevenue:current.revenue,previousMonthRevenue:previous.revenue,latestMonthOrders:current.orders},monthly:series,forecast,observations:orders.length?[]:['No order records are available yet; projections will appear after recorded sales.']};
 };
 app.get('/api/admin/insights', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'view_advanced_analytics');
   const insights=await buildBusinessInsight();
   const snapshots=await database.all<{id:string;granularity:string;metrics:string;createdBy:string;createdAt:string}>('SELECT id,granularity,metrics_json AS metrics,created_by AS "createdBy",created_at AS "createdAt" FROM insight_snapshots ORDER BY created_at DESC LIMIT 30');
   res.json({ insights, snapshots:snapshots.map((s)=>({...s,metrics:JSON.parse(s.metrics)})) });
 }));
 app.post('/api/admin/insights/snapshots', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'view_advanced_analytics');
   const granularity=req.body?.granularity;
   if(granularity!=='weekly'&&granularity!=='monthly') fail(400,'Snapshot cadence must be weekly or monthly');
   const insights=await buildBusinessInsight();const id=randomUUID();
@@ -2724,6 +2814,8 @@ app.post('/api/admin/insights/snapshots', ...authenticate(async (req, res) => {
 }));
 
 app.get('/api/admin/campaign-performance', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_campaigns');
   const rawRows=await database.all<Record<string, unknown>>(`SELECT coupon_code AS code,COUNT(*) AS redemptions,COALESCE(SUM(discount_amount),0) AS "discountGiven",COALESCE(SUM(order_total),0) AS "attributedOrderValue",COUNT(DISTINCT user_id) AS customers,MAX(used_at) AS "lastUsedAt" FROM coupon_usages GROUP BY coupon_code ORDER BY redemptions DESC`);
   const rows = rawRows.map((row) => ({
     code: String(row.code),
@@ -2744,6 +2836,8 @@ app.get('/api/admin/campaign-performance', ...authenticate(async (req, res) => {
 }));
 
 app.get('/api/admin/content/publications', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_cms');
   const history=await database.all('SELECT id,content_key AS "contentKey",action,actor_id AS "actorId",created_at AS "createdAt" FROM cms_publication_history ORDER BY created_at DESC LIMIT 100');
   const bannerRows=await database.all<{id:string;data_json:string}>('SELECT id,data_json FROM home_banners ORDER BY position');
   const now=Date.now();const schedules=bannerRows.map((row)=>{const banner=JSON.parse(row.data_json) as Record<string,unknown>;const starts=typeof banner.startsAt==='string'?Date.parse(banner.startsAt):NaN;const ends=typeof banner.endsAt==='string'?Date.parse(banner.endsAt):NaN;const state=banner.active===false?'paused':Number.isFinite(starts)&&starts>now?'scheduled':Number.isFinite(ends)&&ends<=now?'expired':'live';return {id:row.id,title:banner.title||row.id,state,startsAt:banner.startsAt||null,endsAt:banner.endsAt||null};});
@@ -2751,6 +2845,8 @@ app.get('/api/admin/content/publications', ...authenticate(async (req, res) => {
 }));
 
 app.get('/api/admin/search', ...authenticate(async (req, res) => {
+  if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'view_overview');
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   if (query.length < 2) return res.json({ results: [] });
   const safeQuery = query.replace(/[\\%_]/g, '');
@@ -2773,6 +2869,7 @@ app.get('/api/admin/audit-logs', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') {
     fail(403, 'Administrator access is required');
   }
+  assertStaffPermission(req, 'view_audit_logs');
 
   const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
   const pageSize = Math.min(
@@ -6225,6 +6322,7 @@ const getIsoWeekKey = (date: Date) => {
 
 app.get('/api/admin/summary', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'view_overview');
   const orderRows = await database.all<{ data_json: string; created_at: string }>(
     'SELECT data_json, created_at FROM orders ORDER BY created_at DESC'
   );
@@ -6258,6 +6356,7 @@ app.get('/api/admin/summary', ...authenticate(async (req, res) => {
 
 app.get('/api/admin/analytics', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'view_reports');
 
   const rawRange = String(req.query.range || '30d');
   const range: AnalyticsRange = ['today', 'yesterday', '7d', '30d', '90d', 'thisMonth', 'previousMonth', 'thisYear', '1y', 'all', 'custom'].includes(rawRange)
@@ -6856,6 +6955,7 @@ const saveProduct = async (product: Product, isNew: boolean) => {
 
 app.get('/api/admin/products', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_products');
   const rows = await database.all<ProductDbRow>(
     `SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products ORDER BY updated_at DESC, ${rowidCol()} ASC`
   );
@@ -6864,6 +6964,7 @@ app.get('/api/admin/products', ...authenticate(async (req, res) => {
 
 app.post('/api/admin/products', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_products');
   const product = req.body as Product;
   const categoryExists = typeof product?.category === 'string'
     ? await database.get<{ id: string }>(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
@@ -6923,6 +7024,7 @@ app.post('/api/admin/products', ...authenticate(async (req, res) => {
 
 app.put('/api/admin/products/:productId', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_products');
   const product = req.body as Product;
   const categoryExists = typeof product?.category === 'string'
     ? await database.get<{ id: string }>(`SELECT id FROM categories WHERE ${eqNoCase('id')}`, product.category)
@@ -7002,6 +7104,7 @@ app.put('/api/admin/products/:productId', ...authenticate(async (req, res) => {
 
 app.patch('/api/admin/products/:productId/visibility', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_products');
   if (typeof req.body.isActive !== 'boolean') fail(400, 'Specify whether the product is active');
   const row = await database.get<ProductDbRow>(
     'SELECT id, stock, sku, is_active, low_stock_threshold, updated_at, data_json FROM products WHERE id = ?',
@@ -7026,6 +7129,7 @@ app.patch('/api/admin/products/:productId/visibility', ...authenticate(async (re
 
 app.patch('/api/admin/products/:productId/sku', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_products');
   const rawSku = typeof req.body.sku === 'string' ? req.body.sku.trim().toUpperCase() : '';
   if (!rawSku) fail(400, 'Enter a valid SKU');
   const row = await database.get<ProductDbRow>(
@@ -7048,6 +7152,10 @@ app.patch('/api/admin/products/:productId/sku', ...authenticate(async (req, res)
 
 app.patch('/api/admin/products/:productId/threshold', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  const perms = effectiveStaffPermissions(req.user!);
+  if (!perms.includes('manage_products') && !perms.includes('manage_inventory')) {
+    fail(403, 'Your staff role does not allow this action');
+  }
   const threshold = Number(req.body.lowStockThreshold);
   if (!Number.isInteger(threshold) || threshold < 0 || threshold > 10_000) {
     fail(400, 'Low stock threshold must be a whole number between 0 and 10,000');
@@ -10028,6 +10136,7 @@ app.post('/api/admin/refunds/unmatched/:gatewayRefundId/reconcile', ...authentic
 // Admin Shipping Management Endpoint
 app.get('/api/admin/shipments', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
+  assertStaffPermission(req, 'manage_shipping');
   const rows = await database.all<{
     data_json: string; created_at: string;
     user_name: string | null; user_email: string | null; user_phone: string | null;

@@ -23,6 +23,8 @@ import { ModuleDistribution } from './AdminModuleCharts';
 interface AdminShippingProps {
   data: AdminShipmentSummary | null;
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   onUpdateShipment: (orderId: string, shipment: OrderShipmentInfo) => Promise<boolean>;
 }
 
@@ -119,6 +121,8 @@ const downloadCsv = (filename: string, rows: unknown[][]) => {
 export const AdminShipping: React.FC<AdminShippingProps> = ({
   data,
   loading,
+  loadError,
+  onRetry,
   onUpdateShipment
 }) => {
   const [search, setSearch] = useState('');
@@ -288,6 +292,20 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
 
   return (
     <>
+      {loadError && (
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <span>{loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+            >
+              <RefreshCw className="h-3 w-3" /> Retry
+            </button>
+          )}
+        </div>
+      )}
       {/* KPI Cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
         <button type="button" onClick={() => setStatusFilter('all')} className={`${cardClass} p-5 text-left transition hover:border-[#cfb8a7] cursor-pointer`}>

@@ -36,6 +36,8 @@ interface AdminCustomersProps {
     totalLifetimeValue: number;
   } | null;
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   currentUserId?: string;
   onInspectCustomer: (customerId: string) => Promise<AdminCustomerDetail | null>;
   onToggleCustomerStatus: (customer: AdminCustomer, nextActive: boolean) => Promise<boolean>;
@@ -93,6 +95,8 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
   customers,
   stats,
   loading,
+  loadError,
+  onRetry,
   currentUserId,
   onInspectCustomer,
   onToggleCustomerStatus,
@@ -260,6 +264,20 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
 
   return (
     <div className="space-y-5">
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <span>{loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+            >
+              <RotateCcw className="h-3 w-3" /> Retry
+            </button>
+          )}
+        </div>
+      )}
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#eadfd5] bg-white p-4 sm:p-5">
@@ -268,7 +286,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
             <Users className="h-4 w-4 text-[#5b112b]" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-[#341016] tabular-nums">
-            {totalCount}
+            {(loading || loadError) && !stats ? '—' : totalCount}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Registered customer accounts</p>
         </div>
@@ -279,7 +297,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
             <UserCheck className="h-4 w-4 text-emerald-700" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-emerald-800 tabular-nums">
-            {activeCount}
+            {(loading || loadError) && !stats ? '—' : activeCount}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Eligible to sign in and order</p>
         </div>
@@ -290,7 +308,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
             <UserX className="h-4 w-4 text-rose-700" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-rose-800 tabular-nums">
-            {inactiveCount}
+            {(loading || loadError) && !stats ? '—' : inactiveCount}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Access suspended · records kept</p>
         </div>
@@ -301,7 +319,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
             <Wallet className="h-4 w-4 text-[#a88243]" />
           </div>
           <p className="mt-3 font-serif text-2xl font-semibold text-[#341016] tabular-nums">
-            {money(totalLtv)}
+            {(loading || loadError) && !stats ? '—' : money(totalLtv)}
           </p>
           <p className="mt-1 text-[11px] text-[#8d7b72]">Net completed &amp; active spend</p>
         </div>

@@ -14,6 +14,8 @@ interface Props {
   products: Product[];
   categories: StoreCategory[];
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   range: AnalyticsRange;
   granularity: AnalyticsGranularity;
   startDate: string;
@@ -44,16 +46,31 @@ export const AdminReports: React.FC<Props> = (props) => {
   const canManageReturns = props.canAccess('manage_returns');
   const canManageRefunds = props.canAccess('manage_refunds');
 
+  const loadAux = async (isAlive: () => boolean = () => true) => {
+    try {
+      const [inv, coup, ret, ref] = await Promise.all([
+        canManageInventory ? api.adminInventory() : Promise.resolve(null),
+        canManageCoupons ? api.adminCoupons() : Promise.resolve(null),
+        canManageReturns ? api.adminReturns() : Promise.resolve(null),
+        canManageRefunds ? api.adminRefunds() : Promise.resolve(null)
+      ]);
+      if (isAlive()) {
+        if (inv) setInventory(inv);
+        if (coup) setCoupons(coup);
+        if (ret) setReturns(ret);
+        if (ref) setRefunds(ref);
+        setAuxError('');
+      }
+    } catch (error) {
+      if (isAlive()) {
+        setAuxError((error as Error).message || 'Some operational reports could not be loaded.');
+      }
+    }
+  };
+
   useEffect(() => {
     let alive = true;
-    Promise.all([
-      canManageInventory ? api.adminInventory() : Promise.resolve(null),
-      canManageCoupons ? api.adminCoupons() : Promise.resolve(null),
-      canManageReturns ? api.adminReturns() : Promise.resolve(null),
-      canManageRefunds ? api.adminRefunds() : Promise.resolve(null)
-    ])
-      .then(([inv, coup, ret, ref]) => { if (alive) { if(inv)setInventory(inv); if(coup)setCoupons(coup); if(ret)setReturns(ret); if(ref)setRefunds(ref); setAuxError(''); } })
-      .catch((error: Error) => { if (alive) setAuxError(error.message || 'Some operational reports could not be loaded.'); });
+    void loadAux(() => alive);
     return () => { alive = false; };
   }, [canManageInventory, canManageCoupons, canManageReturns, canManageRefunds]);
 
@@ -390,7 +407,8 @@ export const AdminReports: React.FC<Props> = (props) => {
       <select aria-label="Filter by order status" className={control} value={orderFilter} onChange={(e) => setOrderFilter(e.target.value)}><option value="all">All order statuses</option>{['placed','confirmed','processing','packed','shipped','out_for_delivery','delivered','cancelled'].map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select>
     </div>
     <div className="vyora-no-print flex gap-2 overflow-x-auto pb-1">{kinds.map((item) => <button key={item} type="button" onClick={() => setKind(item)} className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${kind === item ? 'bg-[#5b112b] text-white' : 'border border-[#e7dbd0] bg-white text-[#77675f] hover:border-[#b8995c]'}`}>{item}</button>)}</div>
-    {props.loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map((n) => <div key={n} className="h-28 animate-pulse rounded-2xl bg-[#eee5dc]" />)}</div> : !analytics ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">Reports could not load. Refresh the dashboard to retry.</div> : <>
+    {props.loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map((n) => <div key={n} className="h-28 animate-pulse rounded-2xl bg-[#eee5dc]" />)}</div> : !analytics ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800"><div><p className="font-semibold">Reports could not load</p><p className="mt-1 text-xs">{props.loadError || 'Unable to fetch store analytics. Please retry.'}</p></div>{props.onRetry && <button type="button" onClick={props.onRetry} className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E]"><RefreshCw className="h-3.5 w-3.5"/>Retry</button>}</div> : <>
+    {auxError && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"><span>{auxError}</span><button type="button" onClick={() => void loadAux()} className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1 font-semibold hover:bg-amber-100"><RefreshCw className="h-3 w-3"/>Retry</button></div>}
       <div className="admin-kpi-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
         ['Order Revenue', money(filteredKpis?.orderRevenue ?? analytics.kpis.orderRevenue), 'Paid + pending non-cancelled orders'],
         ['Collected Revenue', money(filteredKpis?.collectedRevenue ?? analytics.kpis.collectedRevenue), `Net ${money(filteredKpis?.netCollectedRevenue ?? analytics.kpis.netCollectedRevenue)} after refunds`],

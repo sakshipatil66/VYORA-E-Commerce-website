@@ -114,6 +114,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
           if (window.location.pathname !== targetUrl) {
             window.history.replaceState({}, '', targetUrl);
           }
+          window.scrollTo({ top: 0, behavior: 'auto' });
         }
         addToast('Your password has been updated and you are now signed in.');
       } catch (resetError) {

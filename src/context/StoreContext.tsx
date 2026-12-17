@@ -1108,6 +1108,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
     setAuthReturnPage(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
     addToast(`Welcome${result.user.name ? `, ${result.user.name}` : ''}!`);
   };
 

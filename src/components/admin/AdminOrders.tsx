@@ -33,6 +33,8 @@ import { api } from '../../lib/api';
 interface AdminOrdersProps {
   orders: Order[];
   products: Product[];
+  loading?: boolean;
+  loadError?: string | null;
   initialStatusFilter?: string;
   updatingOrderId: string;
   selectedOrder: Order | null;
@@ -127,6 +129,8 @@ const statusBadgeClass = (status: OrderStatus) => {
 export const AdminOrders: React.FC<AdminOrdersProps> = ({
   orders,
   products,
+  loading = false,
+  loadError,
   initialStatusFilter = 'all',
   updatingOrderId,
   selectedOrder,
@@ -387,6 +391,21 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
             </span>
           </div>
         </div>
+
+        {loadError && (
+          <div role="alert" className="mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 sm:mx-6">
+            <span>{loadError}</span>
+            {onRefreshOrders && (
+              <button
+                type="button"
+                onClick={() => void onRefreshOrders()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+              >
+                <RefreshCw className="h-3 w-3" /> Retry
+              </button>
+            )}
+          </div>
+        )}
 
         {cancellationError && !cancellationRequests.some((request) => request.status === 'pending') && (
           <p role="alert" className="mx-4 mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 sm:mx-6">
@@ -692,10 +711,16 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                   </tr>
                 );
               })}
-              {!visibleOrders.length && (
+              {loading && orders.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-sm text-[#93837a]">
-                    No orders match your current filters.
+                    Loading store orders…
+                  </td>
+                </tr>
+              ) : !visibleOrders.length && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center text-sm text-[#93837a]">
+                    {loadError ? 'Orders could not be loaded. Use Retry above to fetch orders.' : 'No orders match your current filters.'}
                   </td>
                 </tr>
               )}

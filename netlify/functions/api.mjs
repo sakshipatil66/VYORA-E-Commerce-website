@@ -21,16 +21,21 @@ const FORWARDED_REQUEST_HEADERS = [
 const FORWARDED_RESPONSE_HEADERS = [
   'cache-control',
   'content-length',
+  'content-security-policy',
   'content-type',
   'etag',
   'location',
   'retry-after',
   'vary',
   'x-content-type-options',
+  'x-frame-options',
   'x-ratelimit-limit',
   'x-ratelimit-remaining',
   'x-ratelimit-reset'
 ];
+
+const PROXY_TIMEOUT_MS = 25_000;
+const RETRYABLE_UPSTREAM_STATUSES = new Set([502, 503, 504]);
 
 const sanitizeSingleLine = (value) =>
   typeof value === 'string' && !/[\r\n\0]/.test(value) ? value.trim() : '';
@@ -48,6 +53,8 @@ const resolveTrustedClientIp = (request, context) => {
   }
   return '';
 };
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default async (request, context = {}) => {
   const configuredApiUrl = (process.env.VYORA_API_URL || DEFAULT_API_URL).trim();
@@ -105,18 +112,46 @@ export default async (request, context = {}) => {
     headers.set('x-vyora-proxy-secret', proxySecret);
   }
 
-  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+  const isIdempotentRead = request.method === 'GET' || request.method === 'HEAD';
+  const bodyBuffer = isIdempotentRead ? undefined : await request.arrayBuffer();
+  const maxAttempts = isIdempotentRead ? 2 : 1;
+
   let upstream;
-  try {
-    upstream = await fetch(targetUrl, {
-      method: request.method,
-      headers,
-      ...(hasBody ? { body: await request.arrayBuffer() } : {}),
-      redirect: 'manual'
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      upstream = await fetch(targetUrl, {
+        method: request.method,
+        headers,
+        ...(bodyBuffer !== undefined ? { body: bodyBuffer } : {}),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(PROXY_TIMEOUT_MS)
+      });
+      if (isIdempotentRead && RETRYABLE_UPSTREAM_STATUSES.has(upstream.status) && attempt < maxAttempts) {
+        await sleep(350);
+        continue;
+      }
+      break;
+    } catch (error) {
+      lastError = error;
+      if (isIdempotentRead && attempt < maxAttempts) {
+        await sleep(350);
+        continue;
+      }
+    }
+  }
+
+  if (!upstream) {
+    console.error('VYORA API proxy request failed:', lastError);
+    return jsonResponse(502, 'The VYORA API could not be reached. Check the configured API service or wait for cold start.');
+  }
+
+  if (upstream.status === 403) {
+    console.warn('VYORA API upstream rejected proxied request (HTTP 403). Verify ALLOWED_ORIGINS and VYORA_PROXY_SECRET match between Netlify and Render.', {
+      path: apiPath,
+      hasProxySecretConfigured: Boolean(proxySecret),
+      requestOrigin: headers.get('origin') || ''
     });
-  } catch (error) {
-    console.error('VYORA API proxy request failed:', error);
-    return jsonResponse(502, 'The VYORA API could not be reached. Check the configured API service.');
   }
 
   const responseHeaders = new Headers();

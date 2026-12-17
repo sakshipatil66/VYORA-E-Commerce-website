@@ -21,6 +21,9 @@ import { Product, StoreCategory } from '../../types';
 interface AdminProductsProps {
   products: Product[];
   categories: StoreCategory[];
+  loading?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   initialStockFilter?: string;
   onStartNew: () => void;
   onEdit: (product: Product) => void;
@@ -45,6 +48,9 @@ const dateLabel = (value?: string) => {
 export const AdminProducts: React.FC<AdminProductsProps> = ({
   products,
   categories,
+  loading = false,
+  loadError,
+  onRetry,
   initialStockFilter = 'all',
   onStartNew,
   onEdit,
@@ -237,6 +243,27 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
             </button>
           </div>
         </div>
+
+        {loadError && (
+          <div role="alert" className="mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 sm:mx-6">
+            <span>{loadError}</span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+              >
+                <RotateCcw className="h-3 w-3" /> Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        {loading && products.length === 0 && (
+          <div className="border-t border-[#eee4dc] px-6 py-4 text-xs text-[#8d7b72]">
+            Loading catalog products…
+          </div>
+        )}
 
         {/* Catalog Health Strip */}
         <div className="grid grid-cols-2 gap-3 border-t border-[#eee4dc] bg-[#faf7f4] px-4 py-3.5 sm:grid-cols-4 sm:px-6">

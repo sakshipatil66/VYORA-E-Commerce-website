@@ -32,6 +32,8 @@ import {
 interface AdminOverviewProps {
   analytics: AdminAnalyticsData | null;
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   range: AnalyticsRange;
   granularity: AnalyticsGranularity;
   startDate: string;
@@ -495,8 +497,45 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </div>
       </section>
 
-      {/* Honest Empty-Store Status Banner when live DB genuinely has zero orders/customers */}
-      {!loading && kpis && kpis.totalOrders === 0 && kpis.totalCustomers === 0 && (
+      {/* Error Alert or Honest Empty-Store Status Banner */}
+      {loadError && !loading && !kpis && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-xs text-rose-900"
+        >
+          <div>
+            <p className="font-semibold">Overview analytics could not be loaded</p>
+            <p className="mt-0.5 text-rose-800">{loadError}</p>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#5B112B] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-[#32101E]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Retry
+            </button>
+          )}
+        </div>
+      )}
+      {loadError && kpis && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        >
+          <span>Showing previously loaded analytics. Refresh failed: {loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              <RotateCcw className="h-3 w-3" /> Retry
+            </button>
+          )}
+        </div>
+      )}
+      {!loadError && !loading && kpis && kpis.totalOrders === 0 && kpis.totalCustomers === 0 && (
         <div
           role="status"
           className="rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] px-4 py-3 text-xs text-[#624e46] flex flex-wrap items-center justify-between gap-2"
@@ -517,7 +556,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#897970]">{label}</p>
                   <p className="mt-2 font-serif text-2xl leading-none text-[#32101E] tabular-nums">
-                    {loading && !kpis ? '—' : value}
+                    {(loading || loadError) && !kpis ? '—' : value}
                   </p>
                 </div>
                 <span className={`admin-kpi-icon grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone}`}>

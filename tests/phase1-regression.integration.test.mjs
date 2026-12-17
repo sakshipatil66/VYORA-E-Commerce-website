@@ -115,7 +115,7 @@ test('Phase 1 static storefront invariants: fixed images, 5 hero slides at 3s, r
   const heroSource = readFileSync(join(projectRoot, 'src/components/home/HeroCarousel.tsx'), 'utf8');
   const slideIds = heroSource.match(/id:\s*'slide-\d+'/g) || [];
   assert.equal(slideIds.length, 5, 'All 5 original hero slides must remain intact');
-  assert.match(heroSource, /3000/, 'Original 3-second hero autoplay interval must be preserved');
+  assert.match(heroSource, /2500/, 'Configured 2.5-second (2500ms) hero autoplay interval must be preserved');
 });
 
 test('Phase 1 browser regression: deep-link restore, 401 session expiry, Story Builder RBAC, and login a11y', async () => {

@@ -333,7 +333,7 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
           rightDoorPivot.rotation.y = easedDoor * (Math.PI * 0.54);
 
           const currentAspect = camera.aspect || 1;
-          const startZ = currentAspect < 1 ? Math.min(15.2, 8.6 / Math.max(aspect, 0.56)) : 8.6;
+          const startZ = currentAspect < 1 ? Math.min(15.2, 8.6 / Math.max(currentAspect, 0.56)) : 8.6;
           camera.position.z = startZ - easedDoor * 3.5;
           camera.position.y = 0.35 - easedDoor * 0.12;
           camera.lookAt(0, 0.2, 0);
