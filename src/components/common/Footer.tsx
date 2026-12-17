@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ShieldCheck,
   Truck,
@@ -133,14 +134,20 @@ export const Footer: React.FC = () => {
     <footer className="bg-[#1E040A] text-[#FAF6F2] border-t border-[#4A0E17] mt-14">
       {/* Top 4 Luxury Assurance Pillars */}
       <div className="border-b border-[#4A0E17]/80 bg-[#28060E]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+        >
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
               <Award className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">Certified Authenticity</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">Certified Authenticity</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 Silk Mark, BIS 925, Ayush GMP & warranty backed across 12 categories
               </p>
             </div>
@@ -151,8 +158,8 @@ export const Footer: React.FC = () => {
               <Truck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">Insured Express Dispatch</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">Insured Express Dispatch</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 Priority hub in Pune, Maharashtra, India · Free shipping above ₹999
               </p>
             </div>
@@ -163,8 +170,8 @@ export const Footer: React.FC = () => {
               <RotateCcw className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">7-Day Effortless Returns</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">7-Day Effortless Returns</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 Complimentary doorstep reverse pickup with swift source refund
               </p>
             </div>
@@ -175,13 +182,13 @@ export const Footer: React.FC = () => {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-white">256-Bit Encrypted Checkout</h4>
-              <p className="text-xs text-rose-200/75 mt-0.5 leading-relaxed">
+              <h4 className="typo-h5 text-white">256-Bit Encrypted Checkout</h4>
+              <p className="typo-caption text-rose-200/75 mt-0.5 leading-relaxed">
                 UPI, cards, NetBanking, wallets & Cash on Delivery via payment partners
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* Luxury Newsletter & Private Dispatch Strip */}
@@ -253,7 +260,13 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Main Multi-Column Footer */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.12 }}
+        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16"
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
           {/* Column 1: Brand Identity, Pune Location & Social Channels (4 Cols) */}
           <div className="lg:col-span-4 space-y-5">
@@ -328,7 +341,7 @@ export const Footer: React.FC = () => {
                   type="button"
                   aria-label="VYORA on Instagram"
                   onClick={() => handleSocialClick('Instagram', '@vyoraindia')}
-                  className="w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
@@ -342,7 +355,7 @@ export const Footer: React.FC = () => {
                   type="button"
                   aria-label="VYORA on Pinterest"
                   onClick={() => handleSocialClick('Pinterest', '@vyoramarketplace')}
-                  className="w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="10" />
@@ -356,7 +369,7 @@ export const Footer: React.FC = () => {
                   type="button"
                   aria-label="VYORA on YouTube"
                   onClick={() => handleSocialClick('YouTube', '@VyoraOfficial')}
-                  className="w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
@@ -369,7 +382,7 @@ export const Footer: React.FC = () => {
                   type="button"
                   aria-label="VYORA on X"
                   onClick={() => handleSocialClick('X', '@vyora_in')}
-                  className="w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
@@ -381,7 +394,7 @@ export const Footer: React.FC = () => {
                   type="button"
                   aria-label="VYORA on Facebook"
                   onClick={() => handleSocialClick('Facebook', 'fb.com/vyoraindia')}
-                  className="w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
@@ -663,7 +676,7 @@ export const Footer: React.FC = () => {
             </span>
           </div>
         </div>
-      </div>
+      </motion.div>
     </footer>
   );
 };

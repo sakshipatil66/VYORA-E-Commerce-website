@@ -217,7 +217,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             type="button"
             disabled={isOutOfStock}
             onClick={handleQuickAdd}
-            className={`w-full py-2.5 px-3 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 shadow-lg transition-all ${
+            className={`vyora-btn-press w-full py-2.5 px-3 typo-btn-sm rounded-lg flex items-center justify-center gap-1.5 shadow-lg ${
               isOutOfStock
                 ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
                 : isAddedAnim

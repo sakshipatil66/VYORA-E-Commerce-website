@@ -99,6 +99,14 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
             ? authReturnPage
             : 'home';
         setCurrentUser(result.user);
+        try {
+          if (result.user.role !== 'admin') {
+            window.sessionStorage.removeItem('vyora_royal_entrance_seen');
+            window.sessionStorage.setItem('vyora_royal_entrance_pending', '1');
+          }
+        } catch {
+          // Ignore storage failures
+        }
         setAuthReturnPage(null);
         setActivePage(targetPage);
         if (typeof window !== 'undefined') {

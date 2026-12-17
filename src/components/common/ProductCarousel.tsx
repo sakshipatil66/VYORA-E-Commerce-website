@@ -157,7 +157,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           onClick={() => scrollBySlide(-1)}
           disabled={!canScrollPrev}
           aria-label={`Previous slide in ${title}`}
-          className="w-9 h-9 rounded-full border border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+          className="vyora-btn-press w-9 h-9 rounded-full border border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-2xs cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -166,7 +166,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           onClick={() => scrollBySlide(1)}
           disabled={!canScrollNext}
           aria-label={`Next slide in ${title}`}
-          className="w-9 h-9 rounded-full border border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+          className="vyora-btn-press w-9 h-9 rounded-full border border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-2xs cursor-pointer"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -176,7 +176,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
         <button
           type="button"
           onClick={onViewAll}
-          className="inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5] text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+          className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5] typo-btn-sm shadow-2xs cursor-pointer whitespace-nowrap"
         >
           <span>{viewAllLabel}</span>
           <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -209,20 +209,20 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
       >
         <div className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}>
           {eyebrow && (
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+            <div className="flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span>{eyebrow}</span>
             </div>
           )}
           <h2
             className={`font-serif font-bold text-neutral-900 leading-tight ${
-              compactHeader ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+              compactHeader ? 'text-xl sm:text-2xl' : 'typo-h2'
             }`}
           >
             {title}
           </h2>
           {subtitle && (
-            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
+            <p className="typo-body-sm text-neutral-600 font-light">
               {subtitle}
             </p>
           )}

@@ -495,6 +495,19 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </div>
       </section>
 
+      {/* Honest Empty-Store Status Banner when live DB genuinely has zero orders/customers */}
+      {!loading && kpis && kpis.totalOrders === 0 && kpis.totalCustomers === 0 && (
+        <div
+          role="status"
+          className="rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] px-4 py-3 text-xs text-[#624e46] flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            Live database connected (<strong className="text-[#32101E]">{kpis.totalProducts} products</strong>,{' '}
+            <strong className="text-[#32101E]">{kpis.lowStockProducts} low-stock alerts</strong>). Revenue, order, customer, return, and refund metrics currently read <strong className="text-[#32101E]">0</strong> because no customer orders or accounts have been recorded in this database yet.
+          </span>
+        </div>
+      )}
+
       {/* Primary KPI Grid (10 focused metrics = 2 balanced rows on XL) */}
       <section className={`admin-kpi-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3 ${colSpanClass}`}>
         {primaryKpis.map(({ label, value, note, icon: Icon, tone, delta, onClick }) => {

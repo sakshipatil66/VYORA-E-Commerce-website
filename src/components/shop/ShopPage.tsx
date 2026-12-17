@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { motion } from 'motion/react';
 import {
   SlidersHorizontal,
   RotateCcw,
@@ -372,14 +373,14 @@ export const ShopPage: React.FC = () => {
 
         <div className="relative z-10 p-6 sm:p-9 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>{activeMeta.eyebrow}</span>
             </div>
-            <h1 className="font-serif text-2xl sm:text-4xl font-bold text-white leading-tight">
+            <h1 className="typo-h1 text-white">
               {pageTitle}
             </h1>
-            <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed font-light">
+            <p className="typo-body-sm text-rose-100/85 font-light">
               {pageDescription}
             </p>
           </div>
@@ -957,8 +958,15 @@ export const ShopPage: React.FC = () => {
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
-                {visibleSlice.map((prod) => (
-                  <ProductCard key={prod.id} product={prod} />
+                {visibleSlice.map((prod, idx) => (
+                  <motion.div
+                    key={prod.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.32, delay: Math.min(idx % 6, 5) * 0.035, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <ProductCard product={prod} />
+                  </motion.div>
                 ))}
               </div>
 

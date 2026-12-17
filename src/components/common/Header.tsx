@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
   Heart,
@@ -50,10 +51,18 @@ export const Header: React.FC = () => {
   } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [inputVal, setInputVal] = useState(searchQuery || '');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const searchDesktopRef = useRef<HTMLDivElement>(null);
   const searchMobileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Sync header input when global searchQuery updates (e.g. from SearchResultsPage)
   useEffect(() => {
@@ -294,9 +303,13 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAF7F5]/95 backdrop-blur-md border-b border-[#E6DBD1] transition-all">
+    <header
+      className={`sticky top-0 z-40 bg-[#FAF7F5]/95 backdrop-blur-md border-b border-[#E6DBD1] transition-shadow duration-300 ${
+        isScrolled ? 'shadow-[0_10px_28px_-14px_rgba(45,7,15,0.22)]' : ''
+      }`}
+    >
       {/* Row 1: Brand Wordmark + Pune Location Selector + Modern Inline Search Bar + Actions */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-18 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
         {/* Zone 1: Brand + Desktop Location Selector */}
         <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0 shrink-0">
           <button
@@ -451,7 +464,7 @@ export const Header: React.FC = () => {
       </div>
 
       {/* Mobile & Tablet Search & Pune Location Strip (< lg) */}
-      <div className="lg:hidden px-3 sm:px-6 pb-3 space-y-2 border-t border-[#EFE5DC] pt-2.5 bg-[#FAF7F5]">
+      <div className="lg:hidden px-3 sm:px-6 pb-2.5 space-y-1.5 border-t border-[#EFE5DC] pt-1.5 bg-[#FAF7F5]">
         <div className="flex items-center justify-between gap-2">
           <LocationSelector compact />
           <button
@@ -612,106 +625,114 @@ export const Header: React.FC = () => {
       </div>
 
       {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78vh] overflow-y-auto shadow-xl">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8C6D58] px-2">
-            Shop by Category
-          </p>
-          <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-[#EADFD7]">
-            <button
-              onClick={() => handleNavClick('shop', 'all', null)}
-              className="text-left px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-[#F3ECE7] hover:bg-[#EAE0D7] rounded-md transition-colors"
-            >
-              Shop All ({products.length})
-            </button>
-            <button
-              onClick={() => handleNavClick('shop', 'fashion', '__women__')}
-              className="text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors"
-            >
-              Women’s Fashion
-            </button>
-            <button
-              onClick={() => handleNavClick('shop', 'fashion', '__men__')}
-              className="text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors"
-            >
-              Men’s Ethnic Wear
-            </button>
-            {categories.map((item) => (
+      <AnimatePresence initial={false}>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78vh] overflow-y-auto shadow-xl"
+          >
+            <p className="typo-eyebrow text-[#8C6D58] px-2">
+              Shop by Category
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-[#EADFD7]">
               <button
-                key={item.id}
-                onClick={() => handleNavClick('shop', item.id, null)}
-                className="text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors"
+                onClick={() => handleNavClick('shop', 'all', null)}
+                className="vyora-btn-press text-left px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-[#F3ECE7] hover:bg-[#EAE0D7] rounded-md transition-colors cursor-pointer"
               >
-                {item.label}
+                Shop All ({products.length})
               </button>
-            ))}
-            <button
-              onClick={() => handleNavClick('offers')}
-              className="text-left px-3 py-2 text-xs font-semibold text-[#9F1239] bg-rose-50/70 hover:bg-[#F1E8E0] rounded-md"
-            >
-              Festive Offers
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-1 text-xs text-[#6B584E]">
-            <button
-              onClick={() => handleNavClick('my_orders')}
-              className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium"
-            >
-              My Orders & Live Tracking
-            </button>
-            <button
-              onClick={() => handleNavClick('about')}
-              className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium"
-            >
-              Our Marketplace Story
-            </button>
-            <button
-              onClick={() => handleNavClick('contact')}
-              className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium"
-            >
-              Concierge & Support
-            </button>
-            <button
-              onClick={() => handleNavClick('faq')}
-              className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium"
-            >
-              Authenticity & Returns Guide
-            </button>
-            {!currentUser && (
-              <div className="pt-2 mt-1 border-t border-[#EADFD7] flex flex-wrap gap-2">
+              <button
+                onClick={() => handleNavClick('shop', 'fashion', '__women__')}
+                className="vyora-btn-press text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors cursor-pointer"
+              >
+                Women’s Fashion
+              </button>
+              <button
+                onClick={() => handleNavClick('shop', 'fashion', '__men__')}
+                className="vyora-btn-press text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors cursor-pointer"
+              >
+                Men’s Ethnic Wear
+              </button>
+              {categories.map((item) => (
                 <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setAuthReturnPage(null);
-                    setIsAuthModalOpen(true);
-                  }}
-                  className="flex-1 py-2.5 px-3 rounded-lg bg-[#4A0E17] text-white text-xs font-semibold text-center cursor-pointer"
+                  key={item.id}
+                  onClick={() => handleNavClick('shop', item.id, null)}
+                  className="vyora-btn-press text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors cursor-pointer"
                 >
-                  Customer Login
+                  {item.label}
                 </button>
-                <a
-                  href="/admin/login"
-                  onClick={handleAdminLoginClick}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-white border border-[#DFD2C5] text-[#4A0E17] text-xs font-semibold"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#7A1438]" />
-                  <span>Admin Login</span>
-                </a>
-              </div>
-            )}
-            {currentUser?.role === 'admin' && (
+              ))}
               <button
-                onClick={() => handleNavClick('admin')}
-                className="text-left py-2 px-3 rounded bg-amber-100 text-amber-900 font-semibold"
+                onClick={() => handleNavClick('offers')}
+                className="vyora-btn-press text-left px-3 py-2 text-xs font-semibold text-[#9F1239] bg-rose-50/70 hover:bg-[#F1E8E0] rounded-md cursor-pointer"
               >
-                Store Admin Console
+                Festive Offers
               </button>
-            )}
-          </div>
-        </div>
-      )}
+            </div>
+
+            <div className="flex flex-col gap-1 text-xs text-[#6B584E]">
+              <button
+                onClick={() => handleNavClick('my_orders')}
+                className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
+              >
+                My Orders & Live Tracking
+              </button>
+              <button
+                onClick={() => handleNavClick('about')}
+                className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
+              >
+                Our Marketplace Story
+              </button>
+              <button
+                onClick={() => handleNavClick('contact')}
+                className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
+              >
+                Concierge & Support
+              </button>
+              <button
+                onClick={() => handleNavClick('faq')}
+                className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
+              >
+                Authenticity & Returns Guide
+              </button>
+              {!currentUser && (
+                <div className="pt-2 mt-1 border-t border-[#EADFD7] flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setAuthReturnPage(null);
+                      setIsAuthModalOpen(true);
+                    }}
+                    className="vyora-btn-press flex-1 py-2.5 px-3 rounded-lg bg-[#4A0E17] text-white text-xs font-semibold text-center cursor-pointer"
+                  >
+                    Customer Login
+                  </button>
+                  <a
+                    href="/admin/login"
+                    onClick={handleAdminLoginClick}
+                    className="vyora-btn-press flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-white border border-[#DFD2C5] text-[#4A0E17] text-xs font-semibold"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#7A1438]" />
+                    <span>Admin Login</span>
+                  </a>
+                </div>
+              )}
+              {currentUser?.role === 'admin' && (
+                <button
+                  onClick={() => handleNavClick('admin')}
+                  className="text-left py-2 px-3 rounded bg-amber-100 text-amber-900 font-semibold cursor-pointer"
+                >
+                  Store Admin Console
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 };

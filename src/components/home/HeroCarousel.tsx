@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -19,7 +19,7 @@ const GoldenParticlesLayer = lazy(() =>
   import('../immersive/GoldenParticlesLayer').then((m) => ({ default: m.GoldenParticlesLayer }))
 );
 
-const HERO_AUTOPLAY_INTERVAL_MS = 3000;
+const HERO_AUTOPLAY_INTERVAL_MS = 2500;
 
 interface Slide {
   id: string;
@@ -124,6 +124,8 @@ export const HeroCarousel: React.FC = () => {
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false
   );
+  const touchStartXRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
 
   useEffect(() => {
@@ -211,31 +213,80 @@ export const HeroCarousel: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    setIsHovered(false);
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartXRef.current = touch.clientX;
+    touchStartYRef.current = touch.clientY;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const startX = touchStartXRef.current;
+    const startY = touchStartYRef.current;
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+    if (startX === null || startY === null || slides.length <= 1) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (dx < 0) {
+        setCurrent((prev) => (prev + 1) % slides.length);
+      } else {
+        setCurrent((prev) => (prev - 1 + slides.length) % slides.length);
+      }
+    }
+  };
+
+  const handleCarouselKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (slides.length <= 1) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setCurrent((prev) => (prev + 1) % slides.length);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setCurrent((prev) => (prev - 1 + slides.length) % slides.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setCurrent(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setCurrent(slides.length - 1);
+    }
+  };
+
   return (
     <section
       aria-roledescription="carousel"
       aria-label="Featured marketplace campaigns"
+      tabIndex={0}
+      onKeyDown={handleCarouselKeyDown}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onTouchStart={() => setIsHovered(false)}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       onFocusCapture={() => setIsFocusWithin(true)}
       onBlurCapture={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           setIsFocusWithin(false);
         }
       }}
-      className="relative overflow-hidden bg-[#22050B]"
+      className="relative overflow-hidden bg-[#22050B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
     >
       {/* Main Hero Canvas */}
-      <div className="relative min-h-[540px] sm:min-h-[600px] lg:min-h-[640px] flex items-center">
+      <div className="relative min-h-[500px] sm:min-h-[580px] lg:min-h-[640px] flex items-center">
         {/* Crossfading Background Photography */}
         <AnimatePresence mode="sync" initial={false}>
           <motion.div
             key={slide.id}
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.05 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.045 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.15 : 0.9, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: prefersReducedMotion ? 0.15 : 0.72, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0"
           >
             <picture className="block w-full h-full">
@@ -252,8 +303,8 @@ export const HeroCarousel: React.FC = () => {
                 className="w-full h-full object-cover object-center"
               />
             </picture>
-            <div className="absolute inset-0 bg-gradient-to-r from-[#1E040A]/92 via-[#2A0710]/72 to-[#1E040A]/25" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/80 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1E040A]/92 via-[#2A0710]/72 to-[#1E040A]/25" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E040A]/80 via-transparent to-transparent" />
           </motion.div>
         </AnimatePresence>
 
@@ -262,27 +313,27 @@ export const HeroCarousel: React.FC = () => {
           <GoldenParticlesLayer className="z-[2]" count={48} />
         </Suspense>
 
-        {/* Editorial Foreground Copy */}
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 w-full">
+        {/* Editorial Foreground Copy (always immediately readable, GPU-only subtle reveal) */}
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24 w-full">
           <motion.div
             key={slide.id}
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            initial={prefersReducedMotion ? false : { opacity: 0.92, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.12 : 0.38, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-2xl space-y-5"
+            transition={{ duration: prefersReducedMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-2xl space-y-4 sm:space-y-5"
           >
             {/* Unboxed Editorial Kicker */}
-            <div className="flex items-center gap-2.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+            <div className="flex items-center gap-2.5 typo-eyebrow text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>{slide.kicker}</span>
               <span aria-hidden="true" className="text-rose-200/50">
                 ·
               </span>
-              <span className="text-rose-100/80">{slide.edition}</span>
+              <span className="text-rose-100/85">{slide.edition}</span>
             </div>
 
             {/* Serif Display Headline */}
-            <h1 className="font-serif text-3xl sm:text-5xl lg:text-[3.5rem] font-bold text-white tracking-tight leading-[1.08] text-balance">
+            <h1 className="typo-display text-white">
               {slide.title}
             </h1>
 
@@ -290,7 +341,7 @@ export const HeroCarousel: React.FC = () => {
             <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
 
             {/* Subtitle */}
-            <p className="text-sm sm:text-base text-rose-100/85 leading-relaxed max-w-xl font-light">
+            <p className="typo-body text-rose-100/88 max-w-xl font-light">
               {slide.subtitle}
             </p>
 
@@ -299,7 +350,7 @@ export const HeroCarousel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleCta(slide.category)}
-                className="py-3.5 px-7 text-xs sm:text-sm font-semibold text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full transition-all duration-300 shadow-lg flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
+                className="vyora-btn-press h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-lg inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"
               >
                 <span>{slide.ctaText}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -307,7 +358,7 @@ export const HeroCarousel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleCta(slide.secondaryCategory)}
-                className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 rounded-full transition-all duration-300 cursor-pointer"
+                className="vyora-btn-press h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
               >
                 {slide.secondaryCta}
               </button>

@@ -111,7 +111,16 @@ console.info('[startup] API environment diagnostics', {
     envFileValues.RAZORPAY_KEY_SECRET.trim() !== process.env.RAZORPAY_KEY_SECRET.trim()
   )
 });
-const port = Number(process.env.PORT || process.env.API_PORT) || 3000;
+const cliPortArg = (() => {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg.startsWith('--port=')) return Number(arg.slice(7));
+    if (arg === '--port' && args[i + 1]) return Number(args[i + 1]);
+  }
+  return 0;
+})();
+const port = (Number.isFinite(cliPortArg) && cliPortArg > 0 ? cliPortArg : Number(process.env.PORT || process.env.API_PORT)) || 3000;
 app.set('trust proxy', 1);
 const configuredProxySecret = environmentValue('VYORA_PROXY_SECRET');
 const configuredAppHost = (() => {
@@ -10153,11 +10162,13 @@ async function startServer() {
     if (process.env.CONTROL_PLANE_PORT && !process.env.DISABLE_HMR) {
       process.env.DISABLE_HMR = 'true';
     }
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer }
+        hmr: disableHmr ? false : { server: httpServer },
+        ...(disableHmr ? { ws: false } : {})
       },
       appType: 'spa'
     });

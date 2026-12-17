@@ -109,10 +109,14 @@ export const EditorialSection: React.FC = () => {
 
               {/* 4 Quantitative Marketplace Counters */}
               <div className="pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3.5 tabular-nums">
-                {MILESTONES.map((item) => (
-                  <div
+                {MILESTONES.map((item, idx) => (
+                  <motion.div
                     key={item.label}
-                    className="p-3.5 bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25"
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                    className="p-3.5 bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25 hover:border-[#D4AF37]/55 transition-colors"
                   >
                     <span className="block font-serif text-xl sm:text-2xl font-bold text-[#D4AF37]">
                       {item.value}
@@ -120,7 +124,7 @@ export const EditorialSection: React.FC = () => {
                     <span className="block text-[11px] text-rose-100/80 mt-1 leading-snug">
                       {item.label}
                     </span>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </div>
@@ -128,7 +132,7 @@ export const EditorialSection: React.FC = () => {
             <div className="pt-2 flex flex-wrap items-center gap-4">
               <button
                 onClick={handleReadStory}
-                className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full transition-colors flex items-center gap-2 shadow-md cursor-pointer"
+                className="vyora-btn-press h-11 px-6 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full inline-flex items-center gap-2 shadow-md whitespace-nowrap cursor-pointer"
               >
                 <span>Read Our Marketplace Story</span>
                 <ArrowRight className="w-4 h-4" />
@@ -136,7 +140,7 @@ export const EditorialSection: React.FC = () => {
 
               <button
                 onClick={handleShopAll}
-                className="py-3.5 px-6 text-xs sm:text-sm font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/25 rounded-full transition-colors cursor-pointer"
+                className="vyora-btn-press h-11 px-6 typo-btn text-white bg-white/10 hover:bg-white/20 border border-white/25 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
               >
                 Explore All 12 Departments
               </button>

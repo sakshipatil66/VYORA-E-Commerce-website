@@ -96,22 +96,22 @@ export const FeaturedCollections: React.FC = () => {
         className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
       >
         <div>
-          <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+          <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
             <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
             <span>Signature Lookbooks</span>
             <span aria-hidden="true">·</span>
             <span>Multi-Category Worlds</span>
           </div>
-          <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
+          <h2 className="typo-h1 text-neutral-900 mt-1.5">
             Featured Marketplace Collections
           </h2>
         </div>
 
         <button
           onClick={() => handleOpenWorld('all')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B112B] hover:text-[#380811] group cursor-pointer"
+          className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer"
         >
-          <span className="underline underline-offset-4">Explore All Collections</span>
+          <span>Explore All Collections</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
       </motion.div>

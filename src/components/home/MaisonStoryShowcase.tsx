@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowRight,
   Award,
@@ -265,56 +266,64 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
           </div>
 
           {/* Main Chapter Editorial Panel */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-            {/* Left Visual Portrait */}
-            <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[260px] sm:min-h-[340px] bg-[#160307]">
-              <picture className="block w-full h-full">
-                <source srcSet={activeChapter.webp} type="image/webp" />
-                <img
-                  src={activeChapter.image}
-                  alt={activeChapter.imageAlt}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
-                />
-              </picture>
-              <div className="absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
-              <div className="absolute bottom-4 left-4 right-4 flex flex-wrap gap-2">
-                {activeChapter.highlights.map((hl) => (
-                  <button
-                    key={hl.label}
-                    type="button"
-                    onClick={() => handleOpenCategory(hl.category)}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#1C0308]/90 hover:bg-[#D4AF37] text-rose-100 hover:text-[#1C0308] border border-[#D4AF37]/40 px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Gem className="w-3 h-3 text-[#D4AF37]" />
-                    <span>{hl.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Right Story Copy & Live Curated Pieces */}
-            <div className="lg:col-span-7 flex flex-col justify-between gap-6">
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E4C986]">
-                  <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{activeChapter.eyebrow}</span>
-                </div>
-
-                <h3 className="font-serif text-2xl sm:text-3xl font-bold text-white leading-tight">
-                  {activeChapter.title}
-                </h3>
-
-                <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed font-light">
-                  {activeChapter.summary}
-                </p>
-
-                <div className="rounded-xl border border-white/15 bg-black/25 px-4 py-3 text-xs text-[#F3D77D]/90 leading-relaxed flex items-start gap-2.5">
-                  <Award className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
-                  <span>{activeChapter.craftDetail}</span>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeChapter.id}
+              initial={{ opacity: 0.72, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0.72, y: -6 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
+            >
+              {/* Left Visual Portrait */}
+              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[260px] sm:min-h-[340px] bg-[#160307]">
+                <picture className="block w-full h-full">
+                  <source srcSet={activeChapter.webp} type="image/webp" />
+                  <img
+                    src={activeChapter.image}
+                    alt={activeChapter.imageAlt}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
+                  />
+                </picture>
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
+                <div className="absolute bottom-4 left-4 right-4 flex flex-wrap gap-2">
+                  {activeChapter.highlights.map((hl) => (
+                    <button
+                      key={hl.label}
+                      type="button"
+                      onClick={() => handleOpenCategory(hl.category)}
+                      className="vyora-btn-press inline-flex items-center gap-1 rounded-full bg-[#1C0308]/90 hover:bg-[#D4AF37] text-rose-100 hover:text-[#1C0308] border border-[#D4AF37]/40 px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Gem className="w-3 h-3 text-[#D4AF37]" />
+                      <span>{hl.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
+
+              {/* Right Story Copy & Live Curated Pieces */}
+              <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 typo-eyebrow text-[#E4C986]">
+                    <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>{activeChapter.eyebrow}</span>
+                  </div>
+
+                  <h3 className="typo-h2 text-white leading-tight">
+                    {activeChapter.title}
+                  </h3>
+
+                  <p className="typo-body-sm text-rose-100/85 font-light">
+                    {activeChapter.summary}
+                  </p>
+
+                  <div className="rounded-xl border border-white/15 bg-black/25 px-4 py-3 text-xs text-[#F3D77D]/90 leading-relaxed flex items-start gap-2.5">
+                    <Award className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                    <span>{activeChapter.craftDetail}</span>
+                  </div>
+                </div>
 
               {/* Live Catalog Picks Linked to this Chapter (Real Products Only) */}
               {featuredSampleProducts.length > 0 && (
@@ -404,8 +413,9 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                   </button>
                 )}
               </div>
-            </div>
-          </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </section>

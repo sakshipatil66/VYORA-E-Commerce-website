@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'motion/react';
 import {
   ShoppingBag,
   Star,
@@ -526,7 +527,7 @@ export const ProductDetailPage: React.FC = () => {
                 <div className="inline-flex items-center border border-[#EBE4DD] rounded-md bg-white">
                   <button
                     type="button"
-                    aria-label="Decrease quantity"
+                    aria-label="Decrease product quantity"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
                   >
@@ -537,7 +538,7 @@ export const ProductDetailPage: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    aria-label="Increase quantity"
+                    aria-label="Increase product quantity"
                     onClick={() =>
                       setQuantity((q) => Math.min(Math.max(1, maxAvailableQty), q + 1))
                     }
@@ -557,7 +558,7 @@ export const ProductDetailPage: React.FC = () => {
                 type="button"
                 disabled={isOutOfStock}
                 onClick={handleAddToCart}
-                className="py-3.5 px-4 text-xs sm:text-sm font-semibold text-neutral-900 bg-white hover:bg-[#F3ECE7] border-2 border-[#5B112B] rounded-md transition-all flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="vyora-btn-press h-12 px-4 typo-btn text-neutral-900 bg-white hover:bg-[#F3ECE7] border-2 border-[#5B112B] rounded-md flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <ShoppingBag className="w-4 h-4 text-[#5B112B]" />
                 <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
@@ -566,7 +567,7 @@ export const ProductDetailPage: React.FC = () => {
                 type="button"
                 disabled={isOutOfStock}
                 onClick={handleBuyNow}
-                className="py-3.5 px-4 text-xs sm:text-sm font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="vyora-btn-press h-12 px-4 typo-btn text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <span>{isOutOfStock ? 'Unavailable' : 'Express Buy Now'}</span>
                 {!isOutOfStock && <ArrowRight className="w-4 h-4" />}
@@ -673,8 +674,14 @@ export const ProductDetailPage: React.FC = () => {
 
       {/* Frequently Bought Together Bundle Section */}
       {bundleItems.length > 0 && (
-        <section className="mt-14 p-6 bg-white rounded-2xl border border-[#EBE4DD] shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438] mb-1">
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-14 p-6 bg-white rounded-2xl border border-[#EBE4DD] shadow-xs"
+        >
+          <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438] mb-1">
             <Sparkles className="w-4 h-4" />
             <span>Complete The Ensemble</span>
           </div>
@@ -730,14 +737,14 @@ export const ProductDetailPage: React.FC = () => {
               </div>
               <button
                 onClick={handleAddBundleToBag}
-                className="py-2.5 px-6 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-md shadow-xs flex items-center justify-center gap-1.5 mx-auto lg:ml-auto cursor-pointer"
+                className="vyora-btn-press py-2.5 px-6 bg-[#5B112B] hover:bg-[#430C1F] text-white typo-btn-sm rounded-md shadow-xs flex items-center justify-center gap-1.5 mx-auto lg:ml-auto cursor-pointer"
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>Add All {bundleItems.length + 1} to Bag</span>
               </button>
             </div>
           </div>
-        </section>
+        </motion.section>
       )}
 
       {/* Product Highlights & Specifications */}

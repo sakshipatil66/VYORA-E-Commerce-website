@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { motion } from 'motion/react';
 import {
   Search,
   X,
@@ -212,11 +213,11 @@ export const SearchResultsPage: React.FC = () => {
       <div className="bg-gradient-to-r from-[#2D070F] via-[#4A0E17] to-[#65122F] rounded-2xl p-6 sm:p-8 text-white border border-[#D4AF37]/30 shadow-md space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37] flex flex-wrap items-center gap-1.5">
+            <p className="typo-eyebrow text-[#D4AF37] flex flex-wrap items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>VYORA Centralized Catalog Search · {products.length} Indexed Creations</span>
             </p>
-            <h1 className="font-serif text-2xl sm:text-4xl font-bold text-white">
+            <h1 className="typo-h1 text-white">
               {activeQuery
                 ? `Search Results for “${activeQuery}”`
                 : 'Browse Complete Marketplace Catalog'}
@@ -587,8 +588,15 @@ export const SearchResultsPage: React.FC = () => {
       ) : (
         <div className="space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {displayedProducts.slice(0, visibleCount).map((prod) => (
-              <ProductCard key={prod.id} product={prod} />
+            {displayedProducts.slice(0, visibleCount).map((prod, idx) => (
+              <motion.div
+                key={prod.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: Math.min(idx % 4, 3) * 0.035, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <ProductCard product={prod} />
+              </motion.div>
             ))}
           </div>
 

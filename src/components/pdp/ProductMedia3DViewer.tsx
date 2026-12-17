@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -413,7 +414,11 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
             </div>
           </div>
         ) : (
-          <div
+          <motion.div
+            key={activeImage}
+            initial={{ opacity: 0.82 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
             onClick={() => {
               if (mode === 'studio') setZoomed((prev) => !prev);
             }}
@@ -433,7 +438,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   : undefined
               }
             />
-          </div>
+          </motion.div>
         )}
 
         {/* Product Badge */}

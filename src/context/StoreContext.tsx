@@ -1080,6 +1080,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCart([]);
     }
     sessionExpiryHandledRef.current = false;
+    try {
+      if (result.user.role === 'admin') {
+        window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+      } else {
+        window.sessionStorage.removeItem('vyora_royal_entrance_seen');
+        window.sessionStorage.setItem('vyora_royal_entrance_pending', '1');
+      }
+    } catch {
+      // Ignore storage failures
+    }
     setCurrentUser(result.user);
     setIsAuthLoading(false);
     setIsAuthModalOpen(false);
@@ -1110,6 +1120,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (error) {
       addToast(`Signed out locally, but the server could not invalidate the session: ${(error as Error).message}`, 'warning');
     } finally {
+      try {
+        window.sessionStorage.removeItem('vyora_royal_entrance_seen');
+        window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+      } catch {
+        // Ignore storage failures
+      }
       clearClientSessionState();
       setAuthReturnPage(null);
       setActivePage('login');

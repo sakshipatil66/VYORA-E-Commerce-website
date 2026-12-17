@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Clock,
@@ -210,7 +211,13 @@ export const OrderTrackingPage: React.FC = () => {
                 const isCurrent = idx === activeIdx;
 
                 return (
-                  <div key={step.label} className="flex flex-col items-center text-center relative group">
+                  <motion.div
+                    key={step.label}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex flex-col items-center text-center relative group"
+                  >
                     <div
                       className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
                         isCurrent
@@ -228,7 +235,7 @@ export const OrderTrackingPage: React.FC = () => {
                     <p className="typo-caption text-neutral-500 mt-0.5 leading-tight max-w-[130px]">
                       {step.desc}
                     </p>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>

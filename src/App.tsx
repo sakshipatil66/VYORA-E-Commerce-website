@@ -1,5 +1,5 @@
 import React, { useCallback, useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
-import { motion, MotionConfig } from 'motion/react';
+import { motion, MotionConfig, AnimatePresence } from 'motion/react';
 import { StoreProvider, resolvePageFromPath, useStore } from './context/StoreContext';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
 import { Header } from './components/common/Header';
@@ -14,6 +14,7 @@ import { QuickViewModal } from './components/common/QuickViewModal';
 import { CompareDrawer } from './components/common/CompareDrawer';
 import { ShoppingAssistant } from './components/common/ShoppingAssistant';
 import { ProductCarousel } from './components/common/ProductCarousel';
+import { RoyalEntranceOverlay } from './components/immersive/RoyalEntranceOverlay';
 
 // Home sections
 import { HeroCarousel } from './components/home/HeroCarousel';
@@ -29,9 +30,6 @@ import { CmsMetadata } from './hooks/useCmsContent';
 
 const MaisonStoryShowcase = lazy(() =>
   import('./components/home/MaisonStoryShowcase').then((module) => ({ default: module.MaisonStoryShowcase }))
-);
-const RoyalEntranceOverlay = lazy(() =>
-  import('./components/immersive/RoyalEntranceOverlay').then((module) => ({ default: module.RoyalEntranceOverlay }))
 );
 
 // Pages
@@ -332,7 +330,13 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
 
       {/* 4. Pune, Maharashtra, India Priority Dispatch & Delivery Assurance Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-6">
-        <div className="rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs"
+        >
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0">
               <MapPin className="w-5 h-5" />
@@ -358,20 +362,20 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
             <button
               type="button"
               onClick={requestLocationPicker}
-              className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="vyora-btn-press py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn-sm cursor-pointer"
             >
               Change Location
             </button>
             <button
               type="button"
               onClick={() => navigateToCategory('all')}
-              className="inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+              className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] typo-btn-sm cursor-pointer"
             >
               <span>Shop All {products.length} Creations</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#7A1438]" />
             </button>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* 5. Multi-Slide Carousel 1: Trending Products */}
@@ -379,44 +383,54 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void }> = ({ onReplay
         id="trending-products-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <ProductCarousel
-          eyebrow="Patron Favorites · Trending Across India"
-          title="Trending Products"
-          stackedHeader
-          subtitle="Smoothly slide across multi-category creations trending right now — hover any card to view its secondary angle."
-          products={trendingShowcase}
-          onViewAll={() => navigateToCategory(currentTabConfig.targetCat, { sortBy: 'popular', collectionFilter: 'trending' })}
-          viewAllLabel={
-            activeTab === 'all' ? 'View All Trending' : `View All ${currentTabConfig.label}`
-          }
-          headerRightExtra={
-            <div
-              role="tablist"
-              aria-label="Filter trending creations by department"
-              className="flex w-full flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible sm:pb-0"
-            >
-              {TRENDING_TABS.map((tab) => {
-                const isSelected = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`py-1.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#4A0E17] text-[#FAF7F5] shadow-2xs'
-                        : 'bg-[#F2EAE2] text-[#4A3E39] hover:bg-[#E7DBD0]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          }
-        />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0.75, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0.75, y: -4 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <ProductCarousel
+              eyebrow="Patron Favorites · Trending Across India"
+              title="Trending Products"
+              stackedHeader
+              subtitle="Smoothly slide across multi-category creations trending right now — hover any card to view its secondary angle."
+              products={trendingShowcase}
+              onViewAll={() => navigateToCategory(currentTabConfig.targetCat, { sortBy: 'popular', collectionFilter: 'trending' })}
+              viewAllLabel={
+                activeTab === 'all' ? 'View All Trending' : `View All ${currentTabConfig.label}`
+              }
+              headerRightExtra={
+                <div
+                  role="tablist"
+                  aria-label="Filter trending creations by department"
+                  className="flex w-full flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible sm:pb-0"
+                >
+                  {TRENDING_TABS.map((tab) => {
+                    const isSelected = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`vyora-btn-press py-1.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#4A0E17] text-[#FAF7F5] shadow-2xs'
+                            : 'bg-[#F2EAE2] text-[#4A3E39] hover:bg-[#E7DBD0]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              }
+            />
+          </motion.div>
+        </AnimatePresence>
       </section>
 
       {/* 6. Multi-Slide Carousel 2: Best Sellers */}
@@ -727,19 +741,38 @@ const MainLayout: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!currentUser || currentUser.role === 'admin' || activePage !== 'home') {
+    if (isAuthLoading) return;
+    if (!currentUser) {
+      setShowRoyalEntrance(false);
+      try {
+        window.sessionStorage.removeItem('vyora_royal_entrance_seen');
+        window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+      } catch {
+        // Ignore storage failures
+      }
+      return;
+    }
+    if (currentUser.role === 'admin' || activePage === 'admin' || activePage === 'admin_login') {
+      setShowRoyalEntrance(false);
+      try {
+        window.sessionStorage.removeItem('vyora_royal_entrance_pending');
+      } catch {
+        // Ignore storage failures
+      }
       return;
     }
     try {
+      const pending = window.sessionStorage.getItem('vyora_royal_entrance_pending');
       const seen = window.sessionStorage.getItem('vyora_royal_entrance_seen');
-      if (!seen) {
-        setShowRoyalEntrance(true);
+      if (pending === '1' || (activePage === 'home' && !seen)) {
+        window.sessionStorage.removeItem('vyora_royal_entrance_pending');
         window.sessionStorage.setItem('vyora_royal_entrance_seen', '1');
+        setShowRoyalEntrance(true);
       }
     } catch {
       // Ignore storage failures
     }
-  }, [currentUser, activePage]);
+  }, [currentUser, isAuthLoading, activePage]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -1009,11 +1042,9 @@ const MainLayout: React.FC = () => {
         </main>
       )}
 
-      {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped) */}
+      {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped, immediate 0ms mount) */}
       {showRoyalEntrance && !isAdminRoute && !isAdminLoginRoute && (
-        <Suspense fallback={null}>
-          <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
-        </Suspense>
+        <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
       )}
 
       {/* Luxury Multi-Column Footer */}
