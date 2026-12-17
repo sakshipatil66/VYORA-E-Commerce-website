@@ -7,7 +7,10 @@ const hasExplicitDatabase =
   Boolean(process.env.DATABASE_PATH?.trim()) ||
   Boolean(process.env.DATABASE_URL?.trim());
 
+const useReadonlyPreview = process.env.VYORA_READONLY_PREVIEW === '1';
+
 const useFullServer =
+  !useReadonlyPreview ||
   hasExplicitDatabase ||
   process.env.VYORA_LOCAL_SQLITE === '1' ||
   process.env.NODE_ENV === 'production';
@@ -25,6 +28,20 @@ if (useFullServer) {
       process.env.DATABASE_PATH = isolatedDemoDbPath;
       if (!process.env.VYORA_TEST_MODE) {
         process.env.VYORA_TEST_MODE = '1';
+      }
+    } else {
+      process.env.DATABASE_PATH = resolve(
+        import.meta.dirname,
+        '..',
+        'data',
+        'isolated-test',
+        'vyora-preview.sqlite'
+      );
+      if (!process.env.VYORA_DEMO_MODE) {
+        process.env.VYORA_DEMO_MODE = '1';
+      }
+      if (!process.env.VYORA_AUTO_SEED_DEMO) {
+        process.env.VYORA_AUTO_SEED_DEMO = '1';
       }
     }
   }

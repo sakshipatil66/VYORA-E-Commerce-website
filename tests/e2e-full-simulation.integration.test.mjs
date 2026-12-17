@@ -9,7 +9,7 @@ import test from 'node:test';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const tsxCli = join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-const artifactDir = '/.aistudio/artifacts/brain/191b1d25-824a-41d4-af5f-48efad1af967';
+const artifactDir = process.env.VYORA_QA_ARTIFACT_DIR || join(tmpdir(), 'vyora-e2e-sim-artifacts');
 
 const loadPlaywright = async () => {
   for (const candidate of [

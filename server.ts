@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import tls from 'node:tls';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { isIP } from 'node:net';
+import { connect as netConnect, isIP, Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { AsyncResource } from 'node:async_hooks';
 import type { DbClient } from './src/db/types';
@@ -1603,10 +1603,19 @@ const redactNotificationError = (error: unknown) => {
   return message.replace(/(authorization|password|token|secret|api[-_ ]?key)\s*[:=]?\s*\S+/gi, '$1 [redacted]').slice(0, 400);
 };
 
-const smtpSecureSetting = () => {
+const smtpTransportMode = (): 'implicit_tls' | 'starttls' | null => {
   const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
-  return ['1', 'true', 'yes'].includes(environmentValue('SMTP_SECURE').toLowerCase()) || smtpPort === 465;
+  const secureEnv = environmentValue('SMTP_SECURE').toLowerCase();
+  if (['1', 'true', 'yes'].includes(secureEnv) || smtpPort === 465) {
+    return 'implicit_tls';
+  }
+  if (smtpPort === 587 || smtpPort === 2525) {
+    return 'starttls';
+  }
+  return null;
 };
+
+const smtpSecureSetting = () => smtpTransportMode() !== null;
 
 const isSmtpConfigured = () => {
   if (testDatabaseMode) return Boolean(emailCaptureUrl);
@@ -1659,23 +1668,14 @@ const formatVyoraHtmlEmail = (params: { subject: string; heading?: string; eyebr
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeEmailHtml(params.subject)}</title></head><body style="margin:0;padding:0;background-color:#FAF7F4;font-family:Georgia,'Times New Roman',serif;color:#32101E;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FAF7F4;padding:28px 16px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E6D8CC;border-radius:16px;overflow:hidden;"><tr><td style="background:linear-gradient(135deg,#32101E 0%,#5B112B 100%);padding:26px 28px;border-bottom:2px solid #C5A46D;"><div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.24em;text-transform:uppercase;color:#E7CE9D;">${safeEyebrow}</div><h1 style="margin:10px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;line-height:1.3;color:#FAF7F4;">${safeHeading}</h1></td></tr><tr><td style="padding:26px 28px;font-family:Arial,Helvetica,sans-serif;">${paragraphsHtml}${detailsTableHtml}</td></tr><tr><td style="background-color:#FAF7F4;padding:18px 28px;border-top:1px solid #EDE3DA;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#806F65;"><strong style="color:#5B112B;letter-spacing:0.1em;">VYORA</strong> · Heritage Couture, Polki Jewellery, Brass &amp; Ayurveda Atelier</td></tr></table></td></tr></table></body></html>`;
 };
 
-const runSmtpSession = async (
-  onAuthenticated: (command: (value: string, expected: number[]) => Promise<string>, socket: tls.TLSSocket, waitReply: () => Promise<string>) => Promise<void>
-) => {
-  const host = environmentValue('SMTP_HOST');
-  const port = Number(environmentValue('SMTP_PORT')) || 465;
-  const secure = smtpSecureSetting();
-  const username = environmentValue('SMTP_USER');
-  const password = environmentValue('SMTP_PASSWORD');
-  const from = environmentValue('SMTP_FROM');
-  if (!host || !secure || !username || !password || !from) throw new Error('SMTP is not fully configured for implicit TLS.');
-  if (/[\r\n<>]/.test(from)) throw new Error('Sender email address contains invalid characters.');
-  const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
+const createSmtpReplyReader = (initialSocket: Socket | tls.TLSSocket) => {
+  let activeSocket: Socket | tls.TLSSocket = initialSocket;
   let smtpBuffer = '';
   const replies: Array<(value: string) => void> = [];
   const completedReplies: string[] = [];
   let replyLines: string[] = [];
-  socket.on('data', (chunk) => {
+
+  const onData = (chunk: Buffer) => {
     smtpBuffer += chunk.toString('utf8');
     const lines = smtpBuffer.split(/\r?\n/);
     smtpBuffer = lines.pop() || '';
@@ -1688,35 +1688,114 @@ const runSmtpSession = async (
         replyLines = [];
       }
     }
-  });
+  };
+
+  activeSocket.on('data', onData);
+
+  const attachSocket = (nextSocket: Socket | tls.TLSSocket) => {
+    activeSocket.off('data', onData);
+    smtpBuffer = '';
+    replyLines = [];
+    completedReplies.length = 0;
+    activeSocket = nextSocket;
+    activeSocket.on('data', onData);
+  };
+
   const waitReply = () => new Promise<string>((resolveReply, rejectReply) => {
     if (completedReplies.length) { resolveReply(completedReplies.shift()!); return; }
     let queuedReply: (value: string) => void;
-    const timeout = setTimeout(() => { const index = replies.indexOf(queuedReply); if (index >= 0) replies.splice(index, 1); rejectReply(new Error('SMTP server timed out.')); }, 12000);
+    const timeout = setTimeout(() => {
+      const index = replies.indexOf(queuedReply);
+      if (index >= 0) replies.splice(index, 1);
+      rejectReply(new Error('SMTP server timed out.'));
+    }, 12000);
     const onError = () => { clearTimeout(timeout); rejectReply(new Error('SMTP connection failed.')); };
-    const resolveWithCleanup = (value: string) => { clearTimeout(timeout); socket.off('error', onError); resolveReply(value); };
+    const resolveWithCleanup = (value: string) => { clearTimeout(timeout); activeSocket.off('error', onError); resolveReply(value); };
     queuedReply = resolveWithCleanup;
     replies.push(queuedReply);
-    socket.once('error', onError);
+    activeSocket.once('error', onError);
   });
+
   const command = async (value: string, expected: number[]) => {
     const replyPending = waitReply();
-    socket.write(`${value}\r\n`);
+    activeSocket.write(`${value}\r\n`);
     const reply = await replyPending;
     const code = Number(reply.slice(0, 3));
     if (!expected.includes(code)) throw new Error(`SMTP server rejected a notification (response ${code}).`);
     return reply;
   };
+
+  return { attachSocket, waitReply, command, getSocket: () => activeSocket };
+};
+
+const runSmtpSession = async (
+  onAuthenticated: (command: (value: string, expected: number[]) => Promise<string>, socket: tls.TLSSocket, waitReply: () => Promise<string>) => Promise<void>
+) => {
+  const host = environmentValue('SMTP_HOST');
+  const port = Number(environmentValue('SMTP_PORT')) || 465;
+  const transportMode = smtpTransportMode();
+  const username = environmentValue('SMTP_USER');
+  const password = environmentValue('SMTP_PASSWORD');
+  const from = environmentValue('SMTP_FROM');
+  if (!host || !transportMode || !username || !password || !from) {
+    throw new Error('SMTP is not fully configured for TLS (port 465 implicit TLS or port 587/2525 STARTTLS).');
+  }
+  if (/[\r\n<>]/.test(from)) throw new Error('Sender email address contains invalid characters.');
+  const heloName = environmentValue('SMTP_HELO_NAME') || 'vyora.local';
+
+  let rawTcpSocket: Socket | null = null;
+  let tlsSocket: tls.TLSSocket | null = null;
+
   try {
-    await new Promise<void>((resolveConnect, rejectConnect) => { socket.once('secureConnect', resolveConnect); socket.once('error', () => rejectConnect(new Error('SMTP TLS connection failed.'))); });
-    const greeting = await waitReply();
-    if (!greeting.startsWith('220')) throw new Error('SMTP server did not accept the TLS connection.');
-    await command(`EHLO ${environmentValue('SMTP_HELO_NAME') || 'vyora.local'}`, [250]);
-    await command('AUTH LOGIN', [334]);
-    await command(Buffer.from(username).toString('base64'), [334]);
-    await command(Buffer.from(password).toString('base64'), [235]);
-    await onAuthenticated(command, socket, waitReply);
-  } finally { socket.destroy(); }
+    let reader: ReturnType<typeof createSmtpReplyReader>;
+    if (transportMode === 'implicit_tls') {
+      tlsSocket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
+      reader = createSmtpReplyReader(tlsSocket);
+      await new Promise<void>((resolveConnect, rejectConnect) => {
+        tlsSocket!.once('secureConnect', resolveConnect);
+        tlsSocket!.once('error', () => rejectConnect(new Error('SMTP TLS connection failed.')));
+      });
+      const greeting = await reader.waitReply();
+      if (!greeting.startsWith('220')) throw new Error('SMTP server did not accept the TLS connection.');
+    } else {
+      rawTcpSocket = netConnect({ host, port });
+      reader = createSmtpReplyReader(rawTcpSocket);
+      await new Promise<void>((resolveConnect, rejectConnect) => {
+        rawTcpSocket!.once('connect', resolveConnect);
+        rawTcpSocket!.once('error', () => rejectConnect(new Error('SMTP TCP connection failed.')));
+      });
+      const greeting = await reader.waitReply();
+      if (!greeting.startsWith('220')) throw new Error('SMTP server did not accept the connection.');
+      const preTlsEhlo = await reader.command(`EHLO ${heloName}`, [250]);
+      if (!/\bSTARTTLS\b/i.test(preTlsEhlo)) {
+        throw new Error('SMTP server does not advertise mandatory STARTTLS encryption.');
+      }
+      await reader.command('STARTTLS', [220]);
+      rawTcpSocket.removeAllListeners('data');
+      tlsSocket = tls.connect({ socket: rawTcpSocket, host, servername: host, rejectUnauthorized: true });
+      reader.attachSocket(tlsSocket);
+      await new Promise<void>((resolveConnect, rejectConnect) => {
+        tlsSocket!.once('secureConnect', resolveConnect);
+        tlsSocket!.once('error', () => rejectConnect(new Error('SMTP STARTTLS upgrade failed.')));
+      });
+    }
+
+    const ehloReply = await reader.command(`EHLO ${heloName}`, [250]);
+    const supportsPlain = /\bAUTH\b[^\n]*\bPLAIN\b/i.test(ehloReply);
+    const supportsLogin = /\bAUTH\b[^\n]*\bLOGIN\b/i.test(ehloReply);
+    if (supportsPlain && !supportsLogin) {
+      const plainToken = Buffer.from(`\0${username}\0${password}`, 'utf8').toString('base64');
+      await reader.command(`AUTH PLAIN ${plainToken}`, [235]);
+    } else {
+      await reader.command('AUTH LOGIN', [334]);
+      await reader.command(Buffer.from(username).toString('base64'), [334]);
+      await reader.command(Buffer.from(password).toString('base64'), [235]);
+    }
+    await onAuthenticated(reader.command, tlsSocket!, reader.waitReply);
+  } finally {
+    tlsSocket?.destroy();
+    rawTcpSocket?.destroy();
+  }
 };
 
 const deliverSmtpEmail = async (
@@ -1793,14 +1872,20 @@ const verifySmtpConnection = async (): Promise<{ ok: boolean; configured: boolea
       ok: false,
       configured: false,
       mode: 'live',
-      message: 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 or SMTP_SECURE=true), SMTP_USER, SMTP_PASSWORD, and SMTP_FROM.'
+      message: 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 implicit TLS or 587 STARTTLS), SMTP_USER, SMTP_PASSWORD, and SMTP_FROM.'
     };
   }
   try {
+    const transportMode = smtpTransportMode();
     await runSmtpSession(async (command) => {
       await command('QUIT', [221]).catch(() => undefined);
     });
-    return { ok: true, configured: true, mode: 'live', message: 'SMTP implicit TLS connection and authentication succeeded.' };
+    return {
+      ok: true,
+      configured: true,
+      mode: 'live',
+      message: `SMTP ${transportMode === 'starttls' ? 'STARTTLS' : 'implicit TLS'} connection and authentication succeeded.`
+    };
   } catch (error) {
     return { ok: false, configured: true, mode: 'live', message: redactNotificationError(error) };
   }
@@ -2106,7 +2191,13 @@ app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest
     const result = channel === 'email' ? await verifySmtpConnection() : await verifyWhatsAppConnection();
     const { mode: providerMode, ...verifyDetails } = result;
     await recordAdminActivity(req, 'notification.provider_verified', 'notification_settings', channel, { ok: result.ok, configured: result.configured, providerMode });
-    return res.status(result.ok ? 200 : result.configured ? 502 : 503).json({ channel, mode, providerMode, ...verifyDetails });
+    return res.status(result.ok ? 200 : result.configured ? 502 : 503).json({
+      channel,
+      mode,
+      providerMode,
+      ...verifyDetails,
+      ...(result.ok ? {} : { error: result.message })
+    });
   }
 
   if (channel === 'email') {

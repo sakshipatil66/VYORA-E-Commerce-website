@@ -449,7 +449,7 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
       continue;
     }
 
-    const payload = await response.json().catch(() => ({})) as { error?: string; sessionToken?: string } & T;
+    const payload = await response.json().catch(() => ({})) as { error?: string; message?: string; sessionToken?: string } & T;
     if (!response.ok) {
       if (response.status === 401) {
         const sameEpoch = requestEpoch === authEpoch;
@@ -458,10 +458,11 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
           unauthorizedSessionHandler?.(path);
         }
       }
-      if ([502, 503, 504].includes(response.status) && !payload.error) {
+      const serverDetail = payload.error || payload.message;
+      if ([502, 503, 504].includes(response.status) && !serverDetail) {
         throw new Error(`Store backend is temporarily unavailable (${response.status}). Please retry in a moment.`);
       }
-      throw new Error(payload.error || `Request failed (${response.status})`);
+      throw new Error(serverDetail || `Request failed (${response.status})`);
     }
     if (typeof payload.sessionToken === 'string' && payload.sessionToken) {
       setSessionToken(payload.sessionToken);

@@ -225,7 +225,7 @@ export const AdminNotificationChannels: React.FC = () => {
               </span>
               <span className="mt-1 block text-xs text-[#806f65]">
                 SMTP TLS: {providers?.emailConfigured ? 'Configured on server' : 'Not configured'}
-                {providers?.emailConfigured && providers?.smtpSecure ? ' · Implicit TLS verified' : ''}
+                {providers?.emailConfigured && providers?.smtpSecure ? ' · TLS / STARTTLS enabled' : ''}
               </span>
             </span>
           </label>
