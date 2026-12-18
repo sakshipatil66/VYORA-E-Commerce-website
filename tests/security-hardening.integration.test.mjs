@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import tls, { createServer as createTlsServer } from 'node:tls';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -1475,6 +1477,499 @@ test('Per-account login lockout blocks brute-force attempts across rotating IPs 
     await server.stop();
   }
 });
+
+const createTestTlsCert = () => {
+  const dir = join(tmpdir(), `vyora-smtp-cert-${process.pid}-${Date.now()}`);
+  mkdirSync(dir, { recursive: true });
+  const keyPath = join(dir, 'key.pem');
+  const certPath = join(dir, 'cert.pem');
+  const confPath = join(dir, 'openssl.cnf');
+  writeFileSync(
+    confPath,
+    [
+      '[req]',
+      'default_bits = 2048',
+      'prompt = no',
+      'default_md = sha256',
+      'x509_extensions = v3_req',
+      'distinguished_name = dn',
+      '[dn]',
+      'CN = 127.0.0.1',
+      '[v3_req]',
+      'subjectAltName = @alt_names',
+      '[alt_names]',
+      'DNS.1 = localhost',
+      'IP.1 = 127.0.0.1'
+    ].join('\n')
+  );
+  const res = spawnSync('openssl', ['req', '-x509', '-nodes', '-days', '1', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath, '-config', confPath], {
+    encoding: 'utf8'
+  });
+  assert.equal(res.status, 0, `openssl failed: ${res.stderr}`);
+  return {
+    dir,
+    key: readFileSync(keyPath, 'utf8'),
+    cert: readFileSync(certPath, 'utf8'),
+    certPath,
+    cleanup: () => rmSync(dir, { recursive: true, force: true })
+  };
+};
+
+const startMockSmtpServer = async ({ mode, key, cert, port = 0 }) => {
+  const sessions = [];
+  const handleSmtpSocket = (initialSocket, upgradedInitially) => {
+    const session = { ehloDomains: [], mailFrom: [], rcptTo: [], messages: [], upgraded: upgradedInitially };
+    sessions.push(session);
+    let activeSocket = initialSocket;
+    let buffer = '';
+    let inData = false;
+    let dataLines = [];
+    let authStep = 0;
+
+    const writeLine = (line) => {
+      if (!activeSocket.destroyed) activeSocket.write(`${line}\r\n`);
+    };
+
+    const attach = (sock) => {
+      activeSocket = sock;
+      buffer = '';
+      sock.on('data', onData);
+      sock.on('error', () => {});
+    };
+
+    const onData = (chunk) => {
+      buffer += chunk.toString('utf8');
+      while (true) {
+        const nlIdx = buffer.indexOf('\n');
+        if (nlIdx === -1) break;
+        const rawLine = buffer.slice(0, nlIdx).replace(/\r$/, '');
+        buffer = buffer.slice(nlIdx + 1);
+
+        if (inData) {
+          if (rawLine === '.') {
+            inData = false;
+            session.messages.push(dataLines.join('\r\n'));
+            dataLines = [];
+            writeLine('250 2.0.0 OK queued');
+          } else {
+            dataLines.push(rawLine);
+          }
+          continue;
+        }
+
+        if (authStep > 0) {
+          authStep += 1;
+          if (authStep === 2) {
+            writeLine('334 UGFzc3dvcmQ6');
+          } else {
+            authStep = 0;
+            writeLine('235 2.7.0 Authentication successful');
+          }
+          continue;
+        }
+
+        const upper = rawLine.toUpperCase();
+        if (upper.startsWith('EHLO ') || upper.startsWith('HELO ')) {
+          session.ehloDomains.push(rawLine.slice(5).trim());
+          if (!session.upgraded && mode === 'starttls') {
+            writeLine('250-127.0.0.1 Hello');
+            writeLine('250-STARTTLS');
+            writeLine('250 AUTH PLAIN LOGIN');
+          } else {
+            writeLine('250-127.0.0.1 Hello');
+            writeLine('250 AUTH PLAIN LOGIN');
+          }
+        } else if (upper === 'STARTTLS' && mode === 'starttls' && !session.upgraded) {
+          writeLine('220 2.0.0 Ready to start TLS');
+          activeSocket.off('data', onData);
+          const tlsSock = new tls.TLSSocket(activeSocket, { isServer: true, key, cert });
+          session.upgraded = true;
+          attach(tlsSock);
+        } else if (upper.startsWith('AUTH PLAIN')) {
+          writeLine('235 2.7.0 Authentication successful');
+        } else if (upper === 'AUTH LOGIN') {
+          authStep = 1;
+          writeLine('334 VXNlcm5hbWU6');
+        } else if (upper.startsWith('MAIL FROM:')) {
+          session.mailFrom.push(rawLine.slice('MAIL FROM:'.length).trim());
+          writeLine('250 2.1.0 Ok');
+        } else if (upper.startsWith('RCPT TO:')) {
+          session.rcptTo.push(rawLine.slice('RCPT TO:'.length).trim());
+          writeLine('250 2.1.5 Ok');
+        } else if (upper === 'DATA') {
+          inData = true;
+          dataLines = [];
+          writeLine('354 End data with <CR><LF>.<CR><LF>');
+        } else if (upper === 'QUIT') {
+          writeLine('221 2.0.0 Bye');
+          activeSocket.end();
+        } else {
+          writeLine('502 Command not implemented');
+        }
+      }
+    };
+
+    attach(initialSocket);
+    writeLine('220 127.0.0.1 ESMTP Test Server');
+  };
+
+  const server =
+    mode === 'implicit_tls'
+      ? createTlsServer({ key, cert }, (socket) => handleSmtpSocket(socket, true))
+      : createNetServer((socket) => handleSmtpSocket(socket, false));
+
+  await new Promise((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(port, '127.0.0.1', resolveListen);
+  });
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  return {
+    port: addr.port,
+    sessions,
+    close: () => new Promise((resolveClose) => server.close(() => resolveClose()))
+  };
+};
+
+test('Phase 1A: Production OTP security protects real customers even with VYORA_DEMO_MODE=1 and hides OTP once SMTP is configured', async () => {
+  const certBundle = createTestTlsCert();
+  const smtpServer = await startMockSmtpServer({ mode: 'implicit_tls', key: certBundle.key, cert: certBundle.cert });
+  const dbUnconfigured = join(tmpdir(), `vyora-p1a-otp-unconf-${process.pid}-${Date.now()}.sqlite`);
+  const dbConfigured = join(tmpdir(), `vyora-p1a-otp-smtp-${process.pid}-${Date.now()}.sqlite`);
+
+  const serverUnconfigured = await startServerProcess({
+    dbPath: dbUnconfigured,
+    env: {
+      NODE_ENV: 'production',
+      VYORA_TEST_MODE: '',
+      VYORA_DEMO_MODE: '1',
+      VYORA_AUTO_SEED_DEMO: '1',
+      RAZORPAY_MODE: 'test',
+      ADMIN_EMAIL: 'demo.admin@vyora.local',
+      SMTP_HOST: '',
+      SMTP_USER: '',
+      SMTP_PASSWORD: '',
+      SMTP_FROM: ''
+    }
+  });
+
+  let serverConfigured;
+  try {
+    // Sign up real email customer and real phone-only customer in production + demo mode
+    const emailSignup = await fetch(`${serverUnconfigured.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Real Email Patron', email: 'real-patron@example.in', password: 'StrongPassword#2026' })
+    });
+    assert.equal(emailSignup.status, 201);
+
+    const phoneSignup = await fetch(`${serverUnconfigured.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Real Phone Patron', phone: '9822001122', password: 'StrongPassword#2026' })
+    });
+    assert.equal(phoneSignup.status, 201);
+
+    // 1. Real email customer fails closed 503 with NO simulatedVerificationCode
+    const realForgot = await fetch(`${serverUnconfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'real-patron@example.in' })
+    });
+    assert.equal(realForgot.status, 503);
+    const realForgotPayload = await realForgot.json();
+    assert.equal(realForgotPayload.simulatedVerificationCode, undefined);
+
+    // 2. Real phone-only customer also fails closed 503 with NO simulatedVerificationCode
+    const phoneForgot = await fetch(`${serverUnconfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: '9822001122' })
+    });
+    assert.equal(phoneForgot.status, 503);
+    const phoneForgotPayload = await phoneForgot.json();
+    assert.equal(phoneForgotPayload.simulatedVerificationCode, undefined);
+
+    // 3. Unknown identity fails closed 503 (no enumeration oracle and no OTP)
+    const unknownForgot = await fetch(`${serverUnconfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'never-existed@example.in' })
+    });
+    assert.equal(unknownForgot.status, 503);
+    assert.equal((await unknownForgot.json()).simulatedVerificationCode, undefined);
+
+    // 4. Positively identified seeded demo account retains simulated OTP when SMTP is unconfigured
+    const demoForgot = await fetch(`${serverUnconfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'swapnali.patil@example.in' })
+    });
+    assert.equal(demoForgot.status, 200);
+    const demoForgotPayload = await demoForgot.json();
+    assert.match(String(demoForgotPayload.simulatedVerificationCode || ''), /^\d{6}$/);
+
+    await serverUnconfigured.stop();
+
+    // 5. Once SMTP is configured, simulatedVerificationCode is NEVER exposed for ANY account (even seeded demo)
+    // and deliverable email stays required for real customers regardless of VYORA_DEMO_MODE=1.
+    serverConfigured = await startServerProcess({
+      dbPath: dbConfigured,
+      env: {
+        NODE_ENV: 'production',
+        NODE_EXTRA_CA_CERTS: certBundle.certPath,
+        VYORA_TEST_MODE: '',
+        VYORA_DEMO_MODE: '1',
+        VYORA_AUTO_SEED_DEMO: '1',
+        RAZORPAY_MODE: 'test',
+        ADMIN_EMAIL: 'demo.admin@vyora.local',
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: String(smtpServer.port),
+        SMTP_SECURE: 'true',
+        SMTP_USER: 'smtp-user',
+        SMTP_PASSWORD: 'smtp-password',
+        SMTP_FROM: 'VYORA Concierge <concierge@vyora-mail.example>'
+      }
+    });
+
+    const realSignup2 = await fetch(`${serverConfigured.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Real SMTP Patron', email: 'real-smtp-patron@example.in', password: 'StrongPassword#2026' })
+    });
+    assert.equal(realSignup2.status, 201);
+
+    const phoneSignup2 = await fetch(`${serverConfigured.baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Phone Only Patron', phone: '9822003344', password: 'StrongPassword#2026' })
+    });
+    assert.equal(phoneSignup2.status, 201);
+
+    const demoForgotWithSmtp = await fetch(`${serverConfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'swapnali.patil@example.in' })
+    });
+    assert.equal(demoForgotWithSmtp.status, 200);
+    const demoWithSmtpPayload = await demoForgotWithSmtp.json();
+    assert.equal(demoWithSmtpPayload.simulatedVerificationCode, undefined);
+
+    const realForgotWithSmtp = await fetch(`${serverConfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'real-smtp-patron@example.in' })
+    });
+    assert.equal(realForgotWithSmtp.status, 200);
+    assert.equal((await realForgotWithSmtp.json()).simulatedVerificationCode, undefined);
+
+    const phoneForgotWithSmtp = await fetch(`${serverConfigured.baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: '9822003344' })
+    });
+    assert.equal(phoneForgotWithSmtp.status, 200);
+    assert.equal((await phoneForgotWithSmtp.json()).simulatedVerificationCode, undefined);
+
+    // Verify SMTP sessions delivered swapnali + real-smtp-patron, and never delivered to @phone.vyora.invalid
+    const sentRcpts = smtpServer.sessions.flatMap((s) => s.rcptTo);
+    assert.ok(sentRcpts.includes('<swapnali.patil@example.in>'));
+    assert.ok(sentRcpts.includes('<real-smtp-patron@example.in>'));
+    assert.ok(!sentRcpts.some((r) => r.includes('phone.vyora.invalid')));
+  } finally {
+    await serverUnconfigured.stop().catch(() => {});
+    if (serverConfigured) await serverConfigured.stop().catch(() => {});
+    await smtpServer.close();
+    certBundle.cleanup();
+  }
+});
+
+test('Phase 1A: SMTP transport enforces TLS/STARTTLS modes, SMTP_FROM formatting & HELO/Message-ID domain, rejects insecure configs, and times out stalled handshakes', async () => {
+  const certBundle = createTestTlsCert();
+  const implicitTlsServer = await startMockSmtpServer({ mode: 'implicit_tls', key: certBundle.key, cert: certBundle.cert });
+  let starttlsServer;
+  let starttlsPort = 2525;
+  try {
+    starttlsServer = await startMockSmtpServer({ mode: 'starttls', key: certBundle.key, cert: certBundle.cert, port: 2525 });
+  } catch {
+    starttlsServer = await startMockSmtpServer({ mode: 'starttls', key: certBundle.key, cert: certBundle.cert, port: 0 });
+    starttlsPort = starttlsServer.port;
+  }
+  // Blackholed TLS server: accepts TCP connection but never sends TLS handshake bytes
+  const stalledSockets = new Set();
+  const stalledServer = createNetServer((socket) => {
+    stalledSockets.add(socket);
+    socket.on('close', () => stalledSockets.delete(socket));
+    socket.on('error', () => {});
+  });
+  await new Promise((resolveListen) => stalledServer.listen(0, '127.0.0.1', resolveListen));
+  const stalledPort = stalledServer.address().port;
+
+  const adminPassword = 'SmtpTestAdminSecret#2026!';
+  const servers = [];
+  const runAdminServer = async (extraEnv) => {
+    const dbPath = join(tmpdir(), `vyora-p1a-smtp-${process.pid}-${Date.now()}-${servers.length}.sqlite`);
+    const srv = await startServerProcess({
+      dbPath,
+      env: {
+        NODE_ENV: 'production',
+        NODE_EXTRA_CA_CERTS: certBundle.certPath,
+        VYORA_TEST_MODE: '',
+        VYORA_DEMO_MODE: '1',
+        VYORA_AUTO_SEED_DEMO: '1',
+        RAZORPAY_MODE: 'test',
+        ADMIN_EMAIL: 'demo.admin@vyora.local',
+        ADMIN_PASSWORD: adminPassword,
+        SMTP_HOST: '127.0.0.1',
+        SMTP_USER: 'vyora-mailer',
+        SMTP_PASSWORD: 'vyora-secret-password',
+        ...extraEnv
+      }
+    });
+    servers.push(srv);
+    const loginRes = await fetch(`${srv.baseUrl}/auth/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: 'demo.admin@vyora.local', password: adminPassword })
+    });
+    assert.equal(loginRes.status, 200);
+    const { sessionToken } = await loginRes.json();
+    return { srv, token: sessionToken };
+  };
+
+  try {
+    // 1. Implicit TLS + display-name SMTP_FROM -> verify & send, check EHLO, MAIL FROM, From, Message-ID domain
+    const tlsCtx = await runAdminServer({
+      SMTP_PORT: String(implicitTlsServer.port),
+      SMTP_SECURE: 'true',
+      SMTP_FROM: 'VYORA Concierge <concierge@mailer.vyora.example>'
+    });
+    const tlsVerify = await fetch(`${tlsCtx.srv.baseUrl}/admin/notification-test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tlsCtx.token}` },
+      body: JSON.stringify({ channel: 'email', mode: 'verify' })
+    });
+    assert.equal(tlsVerify.status, 200);
+    assert.match((await tlsVerify.json()).message, /implicit TLS/i);
+
+    const tlsSend = await fetch(`${tlsCtx.srv.baseUrl}/admin/notification-test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tlsCtx.token}` },
+      body: JSON.stringify({ channel: 'email', mode: 'send', recipient: 'patron@example.in' })
+    });
+    assert.equal(tlsSend.status, 200);
+    const sentSession = implicitTlsServer.sessions.find((s) => s.messages.length > 0);
+    assert.ok(sentSession);
+    assert.ok(sentSession.ehloDomains.includes('mailer.vyora.example'));
+    assert.deepEqual(sentSession.mailFrom, ['<concierge@mailer.vyora.example>']);
+    const mime = sentSession.messages[0];
+    assert.match(mime, /^From: "VYORA Concierge" <concierge@mailer\.vyora\.example>$/m);
+    assert.match(mime, /^Message-ID: <[^<>@]+@mailer\.vyora\.example>$/m);
+
+    // 2. Mandatory STARTTLS on 2525 (or starttls mode) even when SMTP_SECURE=true
+    const starttlsCtx = await runAdminServer({
+      SMTP_PORT: String(starttlsPort),
+      SMTP_SECURE: starttlsPort === 2525 ? 'true' : 'starttls',
+      SMTP_FROM: 'concierge@starttls.vyora.example'
+    });
+    const starttlsVerify = await fetch(`${starttlsCtx.srv.baseUrl}/admin/notification-test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${starttlsCtx.token}` },
+      body: JSON.stringify({ channel: 'email', mode: 'verify' })
+    });
+    assert.equal(starttlsVerify.status, 200);
+    assert.match((await starttlsVerify.json()).message, /STARTTLS/i);
+
+    // 3. Port 587 with SMTP_SECURE=true must choose TCP+STARTTLS (never implicit TLS!)
+    const port587Ctx = await runAdminServer({
+      SMTP_PORT: '587',
+      SMTP_SECURE: 'true',
+      SMTP_FROM: 'concierge@port587.vyora.example'
+    });
+    const port587Settings = await fetch(`${port587Ctx.srv.baseUrl}/admin/notification-settings`, {
+      headers: { Authorization: `Bearer ${port587Ctx.token}` }
+    }).then((r) => r.json());
+    assert.equal(port587Settings.providers.emailConfigured, true);
+    assert.equal(port587Settings.providers.smtpSecure, true);
+    const port587Verify = await fetch(`${port587Ctx.srv.baseUrl}/admin/notification-test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${port587Ctx.token}` },
+      body: JSON.stringify({ channel: 'email', mode: 'verify' })
+    });
+    const port587VerifyPayload = await port587Verify.json();
+    assert.equal(port587VerifyPayload.configured, true);
+    assert.doesNotMatch(String(port587VerifyPayload.error || ''), /SMTP TLS connection failed/i);
+
+    // 4. Reject unsupported / unencrypted SMTP configurations (port 25 and unencrypted custom port)
+    const port25Ctx = await runAdminServer({
+      SMTP_PORT: '25',
+      SMTP_SECURE: 'false',
+      SMTP_FROM: 'concierge@vyora.example'
+    });
+    const port25Settings = await fetch(`${port25Ctx.srv.baseUrl}/admin/notification-settings`, {
+      headers: { Authorization: `Bearer ${port25Ctx.token}` }
+    }).then((r) => r.json());
+    assert.equal(port25Settings.providers.emailConfigured, false);
+    assert.equal(port25Settings.providers.smtpSecure, false);
+    assert.equal(
+      (await fetch(`${port25Ctx.srv.baseUrl}/admin/notification-test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${port25Ctx.token}` },
+        body: JSON.stringify({ channel: 'email', mode: 'verify' })
+      })).status,
+      503
+    );
+
+    const unencryptedCustomCtx = await runAdminServer({
+      SMTP_PORT: '2526',
+      SMTP_SECURE: 'false',
+      SMTP_FROM: 'concierge@vyora.example'
+    });
+    const customSettings = await fetch(`${unencryptedCustomCtx.srv.baseUrl}/admin/notification-settings`, {
+      headers: { Authorization: `Bearer ${unencryptedCustomCtx.token}` }
+    }).then((r) => r.json());
+    assert.equal(customSettings.providers.emailConfigured, false);
+    assert.equal(customSettings.providers.smtpSecure, false);
+
+    // 5. Reject header-injected SMTP_FROM
+    const injectedFromCtx = await runAdminServer({
+      SMTP_PORT: String(implicitTlsServer.port),
+      SMTP_SECURE: 'true',
+      SMTP_FROM: 'Evil\r\nBcc: pwn@evil.test <concierge@vyora.example>'
+    });
+    const injectedSettings = await fetch(`${injectedFromCtx.srv.baseUrl}/admin/notification-settings`, {
+      headers: { Authorization: `Bearer ${injectedFromCtx.token}` }
+    }).then((r) => r.json());
+    assert.equal(injectedSettings.providers.emailConfigured, false);
+
+    // 6. Bounded connection timeout on stalled TLS handshake
+    const timeoutCtx = await runAdminServer({
+      SMTP_PORT: String(stalledPort),
+      SMTP_SECURE: 'true',
+      SMTP_CONNECT_TIMEOUT_MS: '500',
+      SMTP_FROM: 'concierge@timeout.vyora.example'
+    });
+    const startedAt = Date.now();
+    const timeoutVerify = await fetch(`${timeoutCtx.srv.baseUrl}/admin/notification-test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${timeoutCtx.token}` },
+      body: JSON.stringify({ channel: 'email', mode: 'verify' })
+    });
+    const elapsedMs = Date.now() - startedAt;
+    assert.equal(timeoutVerify.status, 502);
+    assert.ok(elapsedMs < 4000, `Expected bounded SMTP timeout <4000ms, got ${elapsedMs}ms`);
+    assert.match((await timeoutVerify.json()).error, /timed out/i);
+  } finally {
+    await Promise.all(servers.map((srv) => srv.stop().catch(() => {})));
+    await implicitTlsServer.close();
+    await starttlsServer.close();
+    for (const sock of stalledSockets) sock.destroy();
+    stalledServer.closeAllConnections?.();
+    await new Promise((resolveClose) => stalledServer.close(() => resolveClose()));
+    certBundle.cleanup();
+  }
+});
+
 
 
 

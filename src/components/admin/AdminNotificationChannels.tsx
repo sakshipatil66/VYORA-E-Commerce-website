@@ -452,6 +452,11 @@ export const AdminNotificationChannels: React.FC = () => {
                       {delivery.lastError}
                     </p>
                   )}
+                  {delivery.status === 'failed' && delivery.retryEligible && delivery.nextRetryAt && (
+                    <p className="text-[10px] text-[#742d49]">
+                      Auto-retry scheduled: {new Date(delivery.nextRetryAt).toLocaleString()} ({delivery.attemptCount}/5 attempts)
+                    </p>
+                  )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#806f65]">
                     <span>{new Date(delivery.updatedAt).toLocaleString()}</span>
@@ -524,6 +529,11 @@ export const AdminNotificationChannels: React.FC = () => {
                         {deliveryStatus(delivery.status)}
                       </span>
                       {delivery.lastError && <p className="mt-1 max-w-[240px] text-[10px] text-rose-700">{delivery.lastError}</p>}
+                      {delivery.status === 'failed' && delivery.retryEligible && delivery.nextRetryAt && (
+                        <p className="mt-1 text-[10px] text-[#742d49]">
+                          Next auto-retry: {new Date(delivery.nextRetryAt).toLocaleString()} ({delivery.attemptCount}/5)
+                        </p>
+                      )}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-3">{new Date(delivery.updatedAt).toLocaleString()}</td>
                     <td className="py-3">

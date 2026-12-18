@@ -503,6 +503,22 @@ export const ensureSqliteSchema = async (db: DbClient): Promise<SqliteSchemaInit
     CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_created ON newsletter_subscribers(created_at DESC);
   `);
 
+  const notificationDeliveryColumns = new Set(await db.getTableColumns('notification_deliveries'));
+  const ensureNotificationDeliveryColumn = async (name: string, definition: string) => {
+    if (!notificationDeliveryColumns.has(name)) {
+      await db.exec(`ALTER TABLE notification_deliveries ADD COLUMN ${name} ${definition}`);
+      notificationDeliveryColumns.add(name);
+    }
+  };
+  await ensureNotificationDeliveryColumn('next_retry_at', "TEXT NOT NULL DEFAULT ''");
+  await ensureNotificationDeliveryColumn('retry_eligible', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureNotificationDeliveryColumn('claim_token', "TEXT NOT NULL DEFAULT ''");
+  await ensureNotificationDeliveryColumn('claimed_until', "TEXT NOT NULL DEFAULT ''");
+  await ensureNotificationDeliveryColumn('dispatch_started', 'INTEGER NOT NULL DEFAULT 0');
+  await db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_notification_deliveries_worker ON notification_deliveries(status, retry_eligible, attempt_count, next_retry_at, claimed_until)'
+  );
+
   const cmsSettingsColumns = new Set(await db.getTableColumns('cms_settings'));
   const usesLegacyCmsSettingsSchema =
     cmsSettingsColumns.has('key') &&

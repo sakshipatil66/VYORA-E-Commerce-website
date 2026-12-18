@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { connect as netConnect, isIP, Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { AsyncResource } from 'node:async_hooks';
-import type { DbClient } from './src/db/types';
+import type { DbClient, DbExecutor } from './src/db/types';
 import { createPostgresAdapter } from './src/db/postgres-adapter';
 import { createSqliteAdapter } from './src/db/sqlite-adapter';
 import { ensurePostgresSchema } from './src/db/schema-postgres';
@@ -1488,6 +1488,90 @@ type NotificationEvent =
   | 'admin_refund_failed'
   | 'admin_refund_reconciliation';
 class NotificationDeliveryUnconfirmed extends Error {}
+class TransientNotificationError extends Error {
+  readonly retryAfterMs?: number;
+  readonly cooldownMs?: number;
+  constructor(message: string, options?: { retryAfterMs?: number; cooldownMs?: number }) {
+    super(message);
+    this.name = 'TransientNotificationError';
+    this.retryAfterMs = options?.retryAfterMs;
+    this.cooldownMs = options?.cooldownMs;
+  }
+}
+class PermanentNotificationError extends Error {}
+class NotificationNotConfiguredError extends Error {}
+
+const MAX_NOTIFICATION_ATTEMPTS = 5;
+const NOTIFICATION_CLAIM_LEASE_MS = 90_000;
+const NOTIFICATION_RETRY_MIN_DELAY_MS = 5_000;
+const NOTIFICATION_RETRY_MAX_DELAY_MS = 1_800_000;
+const NOTIFICATION_RETRY_BASE_MS = [60_000, 180_000, 540_000, 1_620_000, 1_800_000] as const;
+const NOTIFICATION_WHATSAPP_TIMEOUT_MS = 15_000;
+const PRE_TRANSMISSION_NETWORK_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH'
+]);
+const WHATSAPP_RATE_LIMIT_CODES = new Set([4, 613, 80007, 130429, 131048, 131056]);
+const WHATSAPP_TRANSIENT_503_CODES = new Set([2, 131016]);
+const SMTP_TRANSIENT_REPLY_CODES = new Set([421, 450, 451, 452]);
+
+const clampNotificationDelayMs = (rawMs: number) =>
+  Math.min(NOTIFICATION_RETRY_MAX_DELAY_MS, Math.max(NOTIFICATION_RETRY_MIN_DELAY_MS, Math.round(rawMs)));
+
+const parseRetryAfterMs = (rawHeader: string | null | undefined): number | undefined => {
+  const trimmed = String(rawHeader || '').trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) ? clampNotificationDelayMs(seconds * 1000) : undefined;
+  }
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp)) return undefined;
+  return clampNotificationDelayMs(timestamp - Date.now());
+};
+
+const isPreTransmissionNetworkError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { name?: string; code?: unknown; cause?: { code?: unknown; name?: string; cause?: { code?: unknown } } };
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return false;
+  if (err.cause?.name === 'TimeoutError' || err.cause?.name === 'AbortError') return false;
+  const code =
+    typeof err.cause?.cause?.code === 'string'
+      ? err.cause.cause.code
+      : typeof err.cause?.code === 'string'
+        ? err.cause.code
+        : typeof err.code === 'string'
+          ? err.code
+          : '';
+  return PRE_TRANSMISSION_NETWORK_CODES.has(code);
+};
+
+const utcIsoNow = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
+
+const computeNextRetryAtIso = (attemptCount: number, retryAfterMs?: number): string => {
+  if (testDatabaseMode) {
+    const overrideBase = Number(environmentValue('VYORA_TEST_NOTIFICATION_RETRY_BASE_MS'));
+    if (Number.isFinite(overrideBase) && overrideBase >= 10 && overrideBase <= 60_000) {
+      const effectiveMs =
+        typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs)
+          ? Math.max(overrideBase, Math.min(overrideBase * 4, retryAfterMs))
+          : overrideBase;
+      return utcIsoNow(effectiveMs);
+    }
+  }
+  if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs)) {
+    const jitterMs = retryAfterMs < 60_000 ? Math.floor(Math.random() * 5_000) : 0;
+    return utcIsoNow(clampNotificationDelayMs(retryAfterMs + jitterMs));
+  }
+  const index = Math.min(NOTIFICATION_RETRY_BASE_MS.length - 1, Math.max(0, attemptCount - 1));
+  const baseMs = NOTIFICATION_RETRY_BASE_MS[index];
+  const jitterMs = Math.floor(baseMs * Math.random() * 0.15);
+  return utcIsoNow(Math.min(NOTIFICATION_RETRY_MAX_DELAY_MS, baseMs + jitterMs));
+};
+
 type NotificationSettings = { emailEnabled: boolean; whatsappEnabled: boolean; events: Record<NotificationEvent, boolean> };
 const notificationEventDefaults: Record<NotificationEvent, boolean> = {
   account_welcome: true,
@@ -1598,34 +1682,128 @@ const notificationDetails = (
   }
   return `${copy.summary}\nOrder ID: ${orderId || '—'}\nReturn ID: ${returnId || '—'}\nRefund ID: ${refundId || '—'}\nRefund amount: ${amount === null ? '—' : `₹${Number(amount).toFixed(2)}`}\nCurrent status: ${status}`;
 };
-const redactNotificationError = (error: unknown) => {
-  const message = error instanceof Error ? error.message : 'Provider request failed';
-  return message.replace(/(authorization|password|token|secret|api[-_ ]?key)\s*[:=]?\s*\S+/gi, '$1 [redacted]').slice(0, 400);
+export const redactNotificationError = (error: unknown) => {
+  const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : 'Provider request failed';
+  let scrubbed = rawMessage
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+(?::[^/\s@]*)?@/gi, '$1***@')
+    .replace(/([?&](?:password|pass|passwd|pwd|token|secret|api[-_]?key|apikey|access[-_]?token|auth|session)=)[^&\s"'`]+/gi, '$1[redacted]')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted]')
+    .replace(
+      /\b(authorization|password|passwd|pwd|pass|token|secret|api[-_ ]?key|apikey|access[-_ ]?token|smtp[-_ ]?pass(?:word)?|whatsapp[-_ ]?access[-_ ]?token)\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;'"&]+)/gi,
+      '$1: [redacted]'
+    )
+    .replace(/\b(password|passwd|pwd|token|secret|api[-_ ]?key|apikey)\s+(?!\[redacted\])[^\s,;'"&]+/gi, '$1 [redacted]');
+  for (const envKey of ['SMTP_PASSWORD', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'RAZORPAY_KEY_SECRET']) {
+    const secretValue = environmentValue(envKey);
+    if (secretValue.length >= 6) {
+      scrubbed = scrubbed.replaceAll(secretValue, '[redacted]');
+    }
+  }
+  return scrubbed.slice(0, 400);
 };
 
 const smtpTransportMode = (): 'implicit_tls' | 'starttls' | null => {
-  const smtpPort = Number(environmentValue('SMTP_PORT')) || 465;
+  const rawPort = environmentValue('SMTP_PORT');
+  const smtpPort = rawPort === '' ? 465 : Number(rawPort);
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535 || smtpPort === 25) {
+    return null;
+  }
   const secureEnv = environmentValue('SMTP_SECURE').toLowerCase();
-  if (['1', 'true', 'yes'].includes(secureEnv) || smtpPort === 465) {
+  const explicitTrue = ['1', 'true', 'yes'].includes(secureEnv);
+  const explicitFalse = ['0', 'false', 'no', 'off'].includes(secureEnv);
+  const explicitStarttls = secureEnv === 'starttls';
+
+  if (smtpPort === 587 || smtpPort === 2525) {
+    if (!secureEnv || explicitTrue || explicitFalse || explicitStarttls) {
+      return 'starttls';
+    }
+    return null;
+  }
+  if (smtpPort === 465) {
+    if (!secureEnv || explicitTrue) {
+      return 'implicit_tls';
+    }
+    return null;
+  }
+  if (explicitTrue) {
     return 'implicit_tls';
   }
-  if (smtpPort === 587 || smtpPort === 2525) {
+  if (explicitStarttls) {
     return 'starttls';
   }
   return null;
 };
 
+type ParsedSmtpFrom = {
+  address: string;
+  domain: string;
+  headerValue: string;
+};
+
+const parseSmtpFrom = (rawValue: string): ParsedSmtpFrom | null => {
+  const trimmed = rawValue.trim();
+  if (!trimmed || trimmed.length > 320 || /[\r\n\0]/.test(trimmed)) {
+    return null;
+  }
+  const addressPattern = /^[^\s@<>",;:\\]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$/;
+  const bracketMatch = trimmed.match(/^(.*)<([^<>]+)>$/);
+  if (!bracketMatch) {
+    if (/[<>]/.test(trimmed)) return null;
+    const addressMatch = trimmed.match(addressPattern);
+    if (!addressMatch) return null;
+    return {
+      address: trimmed,
+      domain: addressMatch[1].toLowerCase(),
+      headerValue: `<${trimmed}>`
+    };
+  }
+
+  let displayPart = bracketMatch[1].trim();
+  const address = bracketMatch[2].trim();
+  const addressMatch = address.match(addressPattern);
+  if (!addressMatch) return null;
+  const domain = addressMatch[1].toLowerCase();
+  if (/[<>\r\n\0]/.test(displayPart)) return null;
+  if (displayPart.startsWith('"') && displayPart.endsWith('"') && displayPart.length >= 2) {
+    displayPart = displayPart.slice(1, -1).replace(/\\(["\\])/g, '$1').trim();
+  }
+  if (/[\x00-\x1f\x7f]/.test(displayPart)) return null;
+  if (!displayPart) {
+    return { address, domain, headerValue: `<${address}>` };
+  }
+  const isAscii = /^[\x20-\x7E]+$/.test(displayPart);
+  const formattedDisplay = isAscii
+    ? `"${displayPart.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+    : `=?UTF-8?B?${Buffer.from(displayPart, 'utf8').toString('base64')}?=`;
+  return {
+    address,
+    domain,
+    headerValue: `${formattedDisplay} <${address}>`
+  };
+};
+
 const smtpSecureSetting = () => smtpTransportMode() !== null;
 
+const smtpConnectTimeoutMs = () => {
+  const raw = Number(environmentValue('SMTP_CONNECT_TIMEOUT_MS'));
+  return Number.isFinite(raw) && raw >= 300 ? Math.min(15000, raw) : 10000;
+};
+
+const isLoopbackSmtpHost = (host: string) =>
+  ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host.trim().toLowerCase());
+
 const isSmtpConfigured = () => {
-  if (testDatabaseMode) return Boolean(emailCaptureUrl);
-  return Boolean(
+  const hasRealSmtpConfig = Boolean(
     environmentValue('SMTP_HOST') &&
     smtpSecureSetting() &&
     environmentValue('SMTP_USER') &&
     environmentValue('SMTP_PASSWORD') &&
-    environmentValue('SMTP_FROM')
+    parseSmtpFrom(environmentValue('SMTP_FROM'))
   );
+  if (testDatabaseMode) {
+    return Boolean(emailCaptureUrl) || (hasRealSmtpConfig && isLoopbackSmtpHost(environmentValue('SMTP_HOST')));
+  }
+  return hasRealSmtpConfig;
 };
 
 const escapeEmailHtml = (value: string) =>
@@ -1703,17 +1881,43 @@ const createSmtpReplyReader = (initialSocket: Socket | tls.TLSSocket) => {
 
   const waitReply = () => new Promise<string>((resolveReply, rejectReply) => {
     if (completedReplies.length) { resolveReply(completedReplies.shift()!); return; }
+    let settled = false;
     let queuedReply: (value: string) => void;
-    const timeout = setTimeout(() => {
+    const cleanup = () => {
+      clearTimeout(timeout);
       const index = replies.indexOf(queuedReply);
       if (index >= 0) replies.splice(index, 1);
-      rejectReply(new Error('SMTP server timed out.'));
+      activeSocket.off('error', onError);
+      activeSocket.off('close', onClose);
+    };
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectReply(new TransientNotificationError('SMTP connection failed.'));
+    };
+    const onClose = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectReply(new TransientNotificationError('SMTP connection closed unexpectedly.'));
+    };
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectReply(new TransientNotificationError('SMTP server timed out.'));
     }, 12000);
-    const onError = () => { clearTimeout(timeout); rejectReply(new Error('SMTP connection failed.')); };
-    const resolveWithCleanup = (value: string) => { clearTimeout(timeout); activeSocket.off('error', onError); resolveReply(value); };
+    const resolveWithCleanup = (value: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolveReply(value);
+    };
     queuedReply = resolveWithCleanup;
     replies.push(queuedReply);
     activeSocket.once('error', onError);
+    activeSocket.once('close', onClose);
   });
 
   const command = async (value: string, expected: number[]) => {
@@ -1721,27 +1925,83 @@ const createSmtpReplyReader = (initialSocket: Socket | tls.TLSSocket) => {
     activeSocket.write(`${value}\r\n`);
     const reply = await replyPending;
     const code = Number(reply.slice(0, 3));
-    if (!expected.includes(code)) throw new Error(`SMTP server rejected a notification (response ${code}).`);
+    if (!expected.includes(code)) {
+      if (SMTP_TRANSIENT_REPLY_CODES.has(code)) {
+        throw new TransientNotificationError(
+          `SMTP server temporarily unavailable (response ${code}).`,
+          code === 421 ? { cooldownMs: 15_000 } : undefined
+        );
+      }
+      if (code >= 500 && code <= 599) {
+        throw new PermanentNotificationError(`SMTP server rejected a notification (response ${code}).`);
+      }
+      throw new TransientNotificationError(`SMTP server did not accept command (response ${code}).`);
+    }
     return reply;
   };
 
   return { attachSocket, waitReply, command, getSocket: () => activeSocket };
 };
 
+const awaitSmtpSocketReady = (
+  socket: Socket | tls.TLSSocket,
+  readyEvent: 'connect' | 'secureConnect',
+  timeoutMs: number,
+  timeoutMessage: string,
+  failureMessage: string
+) =>
+  new Promise<void>((resolveConnect, rejectConnect) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      socket.off(readyEvent, onReady);
+      socket.off('error', onError);
+      socket.destroy();
+      rejectConnect(new TransientNotificationError(timeoutMessage));
+    }, timeoutMs);
+    const onReady = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.off('error', onError);
+      resolveConnect();
+    };
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.off(readyEvent, onReady);
+      rejectConnect(new TransientNotificationError(failureMessage));
+    };
+    socket.once(readyEvent, onReady);
+    socket.once('error', onError);
+  });
+
 const runSmtpSession = async (
-  onAuthenticated: (command: (value: string, expected: number[]) => Promise<string>, socket: tls.TLSSocket, waitReply: () => Promise<string>) => Promise<void>
+  onAuthenticated: (
+    command: (value: string, expected: number[]) => Promise<string>,
+    socket: tls.TLSSocket,
+    waitReply: () => Promise<string>,
+    parsedFrom: ParsedSmtpFrom
+  ) => Promise<void>
 ) => {
   const host = environmentValue('SMTP_HOST');
-  const port = Number(environmentValue('SMTP_PORT')) || 465;
+  const rawPort = environmentValue('SMTP_PORT');
+  const port = rawPort === '' ? 465 : Number(rawPort);
   const transportMode = smtpTransportMode();
   const username = environmentValue('SMTP_USER');
   const password = environmentValue('SMTP_PASSWORD');
-  const from = environmentValue('SMTP_FROM');
-  if (!host || !transportMode || !username || !password || !from) {
+  const parsedFrom = parseSmtpFrom(environmentValue('SMTP_FROM'));
+  if (!host || !transportMode || !username || !password || !parsedFrom) {
     throw new Error('SMTP is not fully configured for TLS (port 465 implicit TLS or port 587/2525 STARTTLS).');
   }
-  if (/[\r\n<>]/.test(from)) throw new Error('Sender email address contains invalid characters.');
-  const heloName = environmentValue('SMTP_HELO_NAME') || 'vyora.local';
+  const configuredHelo = environmentValue('SMTP_HELO_NAME');
+  if (configuredHelo && !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/.test(configuredHelo)) {
+    throw new Error('SMTP HELO name contains invalid characters.');
+  }
+  const heloName = configuredHelo || parsedFrom.domain;
+  const connectTimeoutMs = smtpConnectTimeoutMs();
 
   let rawTcpSocket: Socket | null = null;
   let tlsSocket: tls.TLSSocket | null = null;
@@ -1751,47 +2011,68 @@ const runSmtpSession = async (
     if (transportMode === 'implicit_tls') {
       tlsSocket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
       reader = createSmtpReplyReader(tlsSocket);
-      await new Promise<void>((resolveConnect, rejectConnect) => {
-        tlsSocket!.once('secureConnect', resolveConnect);
-        tlsSocket!.once('error', () => rejectConnect(new Error('SMTP TLS connection failed.')));
-      });
-      const greeting = await reader.waitReply();
-      if (!greeting.startsWith('220')) throw new Error('SMTP server did not accept the TLS connection.');
-    } else {
-      rawTcpSocket = netConnect({ host, port });
-      reader = createSmtpReplyReader(rawTcpSocket);
-      await new Promise<void>((resolveConnect, rejectConnect) => {
-        rawTcpSocket!.once('connect', resolveConnect);
-        rawTcpSocket!.once('error', () => rejectConnect(new Error('SMTP TCP connection failed.')));
-      });
-      const greeting = await reader.waitReply();
-      if (!greeting.startsWith('220')) throw new Error('SMTP server did not accept the connection.');
-      const preTlsEhlo = await reader.command(`EHLO ${heloName}`, [250]);
-      if (!/\bSTARTTLS\b/i.test(preTlsEhlo)) {
-        throw new Error('SMTP server does not advertise mandatory STARTTLS encryption.');
+      await awaitSmtpSocketReady(
+        tlsSocket,
+        'secureConnect',
+        connectTimeoutMs,
+        'SMTP TLS connection timed out.',
+        'SMTP TLS connection failed.'
+      );
+    const greeting = await reader.waitReply();
+    if (!greeting.startsWith('220')) {
+      const code = Number(greeting.slice(0, 3));
+      if (code >= 500 && code <= 599) {
+        throw new PermanentNotificationError(`SMTP server rejected the connection (response ${code}).`);
       }
-      await reader.command('STARTTLS', [220]);
-      rawTcpSocket.removeAllListeners('data');
-      tlsSocket = tls.connect({ socket: rawTcpSocket, host, servername: host, rejectUnauthorized: true });
-      reader.attachSocket(tlsSocket);
-      await new Promise<void>((resolveConnect, rejectConnect) => {
-        tlsSocket!.once('secureConnect', resolveConnect);
-        tlsSocket!.once('error', () => rejectConnect(new Error('SMTP STARTTLS upgrade failed.')));
-      });
+      throw new TransientNotificationError('SMTP server did not accept the TLS connection.');
     }
+  } else {
+    rawTcpSocket = netConnect({ host, port });
+    reader = createSmtpReplyReader(rawTcpSocket);
+    await awaitSmtpSocketReady(
+      rawTcpSocket,
+      'connect',
+      connectTimeoutMs,
+      'SMTP TCP connection timed out.',
+      'SMTP TCP connection failed.'
+    );
+    const greeting = await reader.waitReply();
+    if (!greeting.startsWith('220')) {
+      const code = Number(greeting.slice(0, 3));
+      if (code >= 500 && code <= 599) {
+        throw new PermanentNotificationError(`SMTP server rejected the connection (response ${code}).`);
+      }
+      throw new TransientNotificationError('SMTP server did not accept the connection.');
+    }
+    const preTlsEhlo = await reader.command(`EHLO ${heloName}`, [250]);
+    if (!/\bSTARTTLS\b/i.test(preTlsEhlo)) {
+      throw new PermanentNotificationError('SMTP server does not advertise mandatory STARTTLS encryption.');
+    }
+    await reader.command('STARTTLS', [220]);
+    rawTcpSocket.removeAllListeners('data');
+    tlsSocket = tls.connect({ socket: rawTcpSocket, host, servername: host, rejectUnauthorized: true });
+    reader.attachSocket(tlsSocket);
+    await awaitSmtpSocketReady(
+      tlsSocket,
+      'secureConnect',
+      connectTimeoutMs,
+      'SMTP STARTTLS handshake timed out.',
+      'SMTP STARTTLS upgrade failed.'
+    );
+  }
 
-    const ehloReply = await reader.command(`EHLO ${heloName}`, [250]);
-    const supportsPlain = /\bAUTH\b[^\n]*\bPLAIN\b/i.test(ehloReply);
-    const supportsLogin = /\bAUTH\b[^\n]*\bLOGIN\b/i.test(ehloReply);
-    if (supportsPlain && !supportsLogin) {
-      const plainToken = Buffer.from(`\0${username}\0${password}`, 'utf8').toString('base64');
-      await reader.command(`AUTH PLAIN ${plainToken}`, [235]);
-    } else {
-      await reader.command('AUTH LOGIN', [334]);
-      await reader.command(Buffer.from(username).toString('base64'), [334]);
-      await reader.command(Buffer.from(password).toString('base64'), [235]);
-    }
-    await onAuthenticated(reader.command, tlsSocket!, reader.waitReply);
+  const ehloReply = await reader.command(`EHLO ${heloName}`, [250]);
+  const supportsPlain = /\bAUTH\b[^\n]*\bPLAIN\b/i.test(ehloReply);
+  const supportsLogin = /\bAUTH\b[^\n]*\bLOGIN\b/i.test(ehloReply);
+  if (supportsPlain && !supportsLogin) {
+    const plainToken = Buffer.from(`\0${username}\0${password}`, 'utf8').toString('base64');
+    await reader.command(`AUTH PLAIN ${plainToken}`, [235]);
+  } else {
+    await reader.command('AUTH LOGIN', [334]);
+    await reader.command(Buffer.from(username).toString('base64'), [334]);
+    await reader.command(Buffer.from(password).toString('base64'), [235]);
+  }
+  await onAuthenticated(reader.command, tlsSocket!, reader.waitReply, parsedFrom);
   } finally {
     tlsSocket?.destroy();
     rawTcpSocket?.destroy();
@@ -1805,31 +2086,54 @@ const deliverSmtpEmail = async (
   messageId: string,
   options?: { heading?: string; eyebrow?: string }
 ) => {
-  if (testDatabaseMode && !emailCaptureUrl) throw new Error('Test mode permits local email capture only.');
+  if (testDatabaseMode && !emailCaptureUrl && !isLoopbackSmtpHost(environmentValue('SMTP_HOST'))) {
+    throw new NotificationNotConfiguredError('Test mode permits local email capture or loopback SMTP mock only.');
+  }
   const htmlBody = formatVyoraHtmlEmail({ subject, heading: options?.heading, eyebrow: options?.eyebrow, body });
   if (emailCaptureUrl) {
-    const response = await fetch(emailCaptureUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ to: recipient, subject, text: body, html: htmlBody, messageId })
-    });
-    if (!response.ok) throw new Error(`Local email capture returned HTTP ${response.status}`);
+    let captureResponse: globalThis.Response;
+    try {
+      captureResponse = await fetch(emailCaptureUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ to: recipient, subject, text: body, html: htmlBody, messageId }),
+        signal: AbortSignal.timeout(NOTIFICATION_WHATSAPP_TIMEOUT_MS)
+      });
+    } catch (error) {
+      if (isPreTransmissionNetworkError(error)) {
+        throw new TransientNotificationError('Local email capture is temporarily unreachable.');
+      }
+      throw new NotificationDeliveryUnconfirmed('Email capture acceptance is unconfirmed; check provider logs before retrying.');
+    }
+    if (!captureResponse.ok) {
+      const retryAfterMs = parseRetryAfterMs(captureResponse.headers.get('retry-after'));
+      if ([408, 425, 429, 503].includes(captureResponse.status)) {
+        throw new TransientNotificationError(`Local email capture returned HTTP ${captureResponse.status}`, { retryAfterMs });
+      }
+      if (captureResponse.status >= 500) {
+        throw new NotificationDeliveryUnconfirmed(`Local email capture returned ambiguous HTTP ${captureResponse.status}`);
+      }
+      throw new PermanentNotificationError(`Local email capture returned HTTP ${captureResponse.status}`);
+    }
     return { messageId: `capture-${randomUUID()}` };
   }
-  const from = environmentValue('SMTP_FROM');
-  if (/[\r\n<>]/.test(recipient) || /[\r\n<>]/.test(from)) throw new Error('Email address contains invalid characters.');
-  await runSmtpSession(async (command, socket, waitReply) => {
-    await command(`MAIL FROM:<${from}>`, [250]);
-    await command(`RCPT TO:<${recipient}>`, [250, 251]);
+  const cleanRecipient = recipient.trim();
+  if (/[\r\n<>]/.test(cleanRecipient) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(cleanRecipient)) {
+    throw new NotificationNotConfiguredError('Email address contains invalid characters.');
+  }
+  const safeMessageId = messageId.replace(/[^A-Za-z0-9._-]/g, '') || randomUUID();
+  await runSmtpSession(async (command, socket, waitReply, parsedFrom) => {
+    await command(`MAIL FROM:<${parsedFrom.address}>`, [250]);
+    await command(`RCPT TO:<${cleanRecipient}>`, [250, 251]);
     await command('DATA', [354]);
     const boundary = `vyora-alt-${randomUUID().replace(/-/g, '')}`;
     const safeSubject = Buffer.from(subject.replace(/[\r\n]/g, ' '), 'utf8').toString('base64');
     const encodedText = Buffer.from(body.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') || '';
     const encodedHtml = Buffer.from(htmlBody.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') || '';
     const mimePayload = [
-      `From: <${from}>`,
-      `To: <${recipient}>`,
-      `Message-ID: <${messageId}@vyora.local>`,
+      `From: ${parsedFrom.headerValue}`,
+      `To: <${cleanRecipient}>`,
+      `Message-ID: <${safeMessageId}@${parsedFrom.domain}>`,
       `Subject: =?UTF-8?B?${safeSubject}?=`,
       'MIME-Version: 1.0',
       `Content-Type: multipart/alternative; boundary="${boundary}"`,
@@ -1850,11 +2154,20 @@ const deliverSmtpEmail = async (
       '.',
       ''
     ].join('\r\n');
-    socket.write(mimePayload);
     let accepted: string;
-    try { accepted = await waitReply(); }
-    catch { throw new NotificationDeliveryUnconfirmed('SMTP acceptance is unconfirmed; check provider logs before retrying.'); }
-    if (!accepted.startsWith('250')) throw new Error(`SMTP server rejected a notification (response ${accepted.slice(0, 3)}).`);
+    try {
+      socket.write(mimePayload);
+      accepted = await waitReply();
+    } catch {
+      throw new NotificationDeliveryUnconfirmed('SMTP acceptance is unconfirmed; check provider logs before retrying.');
+    }
+    const postDataCode = Number(accepted.slice(0, 3));
+    if (postDataCode !== 250) {
+      if (postDataCode >= 500 && postDataCode <= 599) {
+        throw new PermanentNotificationError(`SMTP server rejected a notification (response ${postDataCode}).`);
+      }
+      throw new NotificationDeliveryUnconfirmed(`SMTP acceptance is unconfirmed after DATA (response ${accepted.slice(0, 3) || 'unknown'}); check provider logs before retrying.`);
+    }
     await command('QUIT', [221]).catch(() => undefined);
   });
   return { messageId: `smtp-${randomUUID()}` };
@@ -1872,7 +2185,7 @@ const verifySmtpConnection = async (): Promise<{ ok: boolean; configured: boolea
       ok: false,
       configured: false,
       mode: 'live',
-      message: 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 implicit TLS or 587 STARTTLS), SMTP_USER, SMTP_PASSWORD, and SMTP_FROM.'
+      message: 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 implicit TLS or 587/2525 STARTTLS), SMTP_USER, SMTP_PASSWORD, and a valid SMTP_FROM.'
     };
   }
   try {
@@ -1892,27 +2205,139 @@ const verifySmtpConnection = async (): Promise<{ ok: boolean; configured: boolea
 };
 
 const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEvent, details: string) => {
-  if (testDatabaseMode && !whatsappMockUrl) throw new Error('Test mode permits a local WhatsApp mock only.');
+  if (testDatabaseMode && !whatsappMockUrl) {
+    throw new NotificationNotConfiguredError('Test mode permits a local WhatsApp mock only.');
+  }
   const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
   const phoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
   const version = environmentValue('WHATSAPP_API_VERSION');
   const templateEnv = notificationTemplateEnvironment[eventType];
-  if (!templateEnv) throw new Error(`Event ${eventType} does not use a WhatsApp template.`);
+  if (!templateEnv) throw new NotificationNotConfiguredError(`Event ${eventType} does not use a WhatsApp template.`);
   const templateName = environmentValue(templateEnv);
   const digits = phone.replace(/\D/g, '');
-  if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) throw new Error('WhatsApp Cloud API or approved event template is not configured.');
-  if (digits.length < 8 || digits.length > 15) throw new Error('Recipient phone is not a valid international WhatsApp number.');
+  if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) {
+    throw new NotificationNotConfiguredError('WhatsApp Cloud API or approved event template is not configured.');
+  }
+  if (digits.length < 8 || digits.length > 15) {
+    throw new NotificationNotConfiguredError('Recipient phone is not a valid international WhatsApp number.');
+  }
   const url = whatsappMockUrl || `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneNumberId)}/messages`;
   const params = details.split('\n').slice(1).map((text) => ({ type: 'text', text }));
   let response: globalThis.Response;
-  try { response = await fetch(url, {
-    method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to: digits, type: 'template', template: { name: templateName || `qa_${eventType}`, language: { code: environmentValue('WHATSAPP_TEMPLATE_LANGUAGE') || 'en' }, components: [{ type: 'body', parameters: params }] } })
-  }); } catch { throw new NotificationDeliveryUnconfirmed('WhatsApp provider acceptance is unconfirmed; check provider logs before retrying.'); }
-  if (response.status >= 500) throw new NotificationDeliveryUnconfirmed(`WhatsApp provider acceptance is unconfirmed (HTTP ${response.status}); check provider logs before retrying.`);
-  if (!response.ok) throw new Error(`WhatsApp provider returned HTTP ${response.status}.`);
-  const result = await response.json().catch(() => ({})) as { messages?: { id?: string }[] };
-  return { messageId: result.messages?.[0]?.id || `whatsapp-${randomUUID()}` };
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: digits,
+        type: 'template',
+        template: {
+          name: templateName || `qa_${eventType}`,
+          language: { code: environmentValue('WHATSAPP_TEMPLATE_LANGUAGE') || 'en' },
+          components: [{ type: 'body', parameters: params }]
+        }
+      }),
+      signal: AbortSignal.timeout(NOTIFICATION_WHATSAPP_TIMEOUT_MS)
+    });
+  } catch (error) {
+    if (isPreTransmissionNetworkError(error)) {
+      throw new TransientNotificationError('WhatsApp provider could not be reached before transmission.');
+    }
+    throw new NotificationDeliveryUnconfirmed('WhatsApp provider acceptance is unconfirmed; check provider logs before retrying.');
+  }
+
+  const rawBody = await response.text().catch(() => '');
+  let parsedPayload: unknown = null;
+  if (rawBody.trim()) {
+    try {
+      parsedPayload = JSON.parse(rawBody);
+    } catch {
+      parsedPayload = null;
+    }
+  }
+  const payloadObj =
+    parsedPayload && typeof parsedPayload === 'object' && !Array.isArray(parsedPayload)
+      ? (parsedPayload as {
+          messages?: unknown;
+          error?: {
+            code?: unknown;
+            error_subcode?: unknown;
+            type?: unknown;
+            message?: unknown;
+            fbtrace_id?: unknown;
+            is_transient?: unknown;
+          };
+        })
+      : null;
+
+  if (response.ok) {
+    const messages = payloadObj?.messages;
+    const rawId =
+      !payloadObj?.error && Array.isArray(messages) && messages.length > 0 && messages[0] && typeof messages[0] === 'object'
+        ? (messages[0] as { id?: unknown }).id
+        : undefined;
+    const validatedId = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!validatedId) {
+      throw new NotificationDeliveryUnconfirmed(
+        `WhatsApp provider returned HTTP ${response.status} without a valid message ID; acceptance is unconfirmed.`
+      );
+    }
+    return { messageId: validatedId };
+  }
+
+  const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
+  const hasMessages = Boolean(payloadObj && Array.isArray(payloadObj.messages) && payloadObj.messages.length > 0);
+  const errorObj = payloadObj?.error && typeof payloadObj.error === 'object' && !Array.isArray(payloadObj.error)
+    ? payloadObj.error
+    : null;
+  const errorCode = errorObj ? Number(errorObj.code) : NaN;
+  const isTransientFlag = errorObj?.is_transient === true;
+  const hasMetaEnvelope = Boolean(
+    errorObj &&
+      (typeof errorObj.fbtrace_id === 'string' ||
+        typeof errorObj.type === 'string' ||
+        typeof errorObj.error_subcode === 'number' ||
+        typeof errorObj.message === 'string')
+  );
+
+  if (response.status === 429) {
+    if (!hasMessages && errorObj && (isTransientFlag || WHATSAPP_RATE_LIMIT_CODES.has(errorCode))) {
+      throw new TransientNotificationError('WhatsApp provider rate-limited request (HTTP 429).', {
+        retryAfterMs,
+        cooldownMs: retryAfterMs ?? 30_000
+      });
+    }
+    if (!hasMessages && errorObj) {
+      throw new PermanentNotificationError(`WhatsApp provider rejected request (HTTP 429, code ${Number.isFinite(errorCode) ? errorCode : 'unknown'}).`);
+    }
+    throw new NotificationDeliveryUnconfirmed('WhatsApp provider acceptance is unconfirmed (HTTP 429); check provider logs before retrying.');
+  }
+
+  if (response.status === 503) {
+    if (!hasMessages && errorObj && hasMetaEnvelope && (isTransientFlag || WHATSAPP_TRANSIENT_503_CODES.has(errorCode))) {
+      throw new TransientNotificationError('WhatsApp provider rejected request before acceptance (HTTP 503).', {
+        retryAfterMs,
+        cooldownMs: retryAfterMs ?? 30_000
+      });
+    }
+    throw new NotificationDeliveryUnconfirmed('WhatsApp provider acceptance is unconfirmed (HTTP 503); check provider logs before retrying.');
+  }
+
+  if (response.status >= 500) {
+    throw new NotificationDeliveryUnconfirmed(`WhatsApp provider acceptance is unconfirmed (HTTP ${response.status}); check provider logs before retrying.`);
+  }
+
+  if (response.status === 408 || response.status === 425) {
+    if (!hasMessages && errorObj && isTransientFlag) {
+      throw new TransientNotificationError(`WhatsApp provider temporarily rejected request (HTTP ${response.status}).`, {
+        retryAfterMs
+      });
+    }
+    throw new NotificationDeliveryUnconfirmed(`WhatsApp provider acceptance is unconfirmed (HTTP ${response.status}); check provider logs before retrying.`);
+  }
+
+  throw new PermanentNotificationError(`WhatsApp provider returned HTTP ${response.status}.`);
 };
 
 const verifyWhatsAppConnection = async (): Promise<{ ok: boolean; configured: boolean; mode: string; verifiedName?: string; displayPhoneNumber?: string; message: string }> => {
@@ -1966,94 +2391,585 @@ const verifyWhatsAppConnection = async (): Promise<{ ok: boolean; configured: bo
   }
 };
 
-const notificationAsyncContext = new AsyncResource('vyora.notification');
-const scheduleNotificationDelivery = (deliveryId: string) => {
-  setImmediate(() => {
-    notificationAsyncContext.runInAsyncScope(() => {
-      void attemptNotificationDelivery(deliveryId).catch((error) => {
-        console.warn('[notifications] Async delivery skipped:', redactNotificationError(error));
-      });
-    });
+type NotificationDeliveryRow = Record<string, unknown>;
+
+const POSTGRES_CLAIM_NEXT_DELIVERY_SQL = `
+WITH candidate AS (
+  SELECT id
+  FROM notification_deliveries
+  WHERE channel = ?
+    AND attempt_count < 5
+    AND (
+      (
+        status = 'queued'
+        AND (
+          claim_token = ''
+          OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+        )
+        AND (next_retry_at = '' OR next_retry_at <= ?)
+      )
+      OR (
+        status = 'failed'
+        AND retry_eligible = 1
+        AND (
+          claim_token = ''
+          OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+        )
+        AND (next_retry_at = '' OR next_retry_at <= ?)
+      )
+    )
+  ORDER BY
+    CASE WHEN status = 'queued' THEN 0 ELSE 1 END ASC,
+    CASE WHEN next_retry_at = '' THEN updated_at ELSE next_retry_at END ASC,
+    updated_at ASC
+  LIMIT 1
+  FOR UPDATE OF notification_deliveries SKIP LOCKED
+)
+UPDATE notification_deliveries AS d
+SET status = 'queued',
+    attempt_count = d.attempt_count + 1,
+    claim_token = ?,
+    claimed_until = ?,
+    dispatch_started = 0,
+    next_retry_at = '',
+    last_error = '',
+    updated_at = ?
+FROM candidate
+WHERE d.id = candidate.id
+  AND d.attempt_count < 5
+  AND d.status IN ('queued', 'failed')
+RETURNING d.*`;
+
+const POSTGRES_CLAIM_BY_ID_SQL = `
+UPDATE notification_deliveries
+SET status = 'queued',
+    attempt_count = attempt_count + 1,
+    claim_token = ?,
+    claimed_until = ?,
+    dispatch_started = 0,
+    next_retry_at = '',
+    last_error = '',
+    updated_at = ?
+WHERE id = ?
+  AND status = 'queued'
+  AND attempt_count < 5
+  AND (next_retry_at = '' OR next_retry_at <= ?)
+  AND (
+    claim_token = ''
+    OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+  )
+RETURNING *`;
+
+const POSTGRES_RECOVER_STALE_DISPATCHED_SQL = `
+WITH candidate AS (
+  SELECT id
+  FROM notification_deliveries
+  WHERE status = 'queued'
+    AND dispatch_started = 1
+    AND claim_token <> ''
+    AND claimed_until <> ''
+    AND claimed_until <= ?
+  ORDER BY claimed_until ASC
+  LIMIT 25
+  FOR UPDATE OF notification_deliveries SKIP LOCKED
+)
+UPDATE notification_deliveries AS d
+SET status = 'unconfirmed',
+    retry_eligible = 0,
+    claim_token = '',
+    claimed_until = '',
+    dispatch_started = 0,
+    next_retry_at = '',
+    last_error = ?,
+    updated_at = ?
+FROM candidate
+WHERE d.id = candidate.id
+  AND d.status = 'queued'
+  AND d.dispatch_started = 1
+  AND d.claim_token <> ''
+RETURNING d.*`;
+
+const POSTGRES_RECOVER_EXHAUSTED_PREDISPATCH_SQL = `
+WITH candidate AS (
+  SELECT id
+  FROM notification_deliveries
+  WHERE status = 'queued'
+    AND dispatch_started = 0
+    AND attempt_count >= 5
+    AND claim_token <> ''
+    AND claimed_until <> ''
+    AND claimed_until <= ?
+  ORDER BY claimed_until ASC
+  LIMIT 25
+  FOR UPDATE OF notification_deliveries SKIP LOCKED
+)
+UPDATE notification_deliveries AS d
+SET status = 'failed',
+    retry_eligible = 0,
+    claim_token = '',
+    claimed_until = '',
+    dispatch_started = 0,
+    next_retry_at = '',
+    last_error = ?,
+    updated_at = ?
+FROM candidate
+WHERE d.id = candidate.id
+  AND d.status = 'queued'
+  AND d.dispatch_started = 0
+  AND d.attempt_count >= 5
+RETURNING d.*`;
+
+const channelCooldownUntil: Record<'email' | 'whatsapp', number> = {
+  email: 0,
+  whatsapp: 0
+};
+const setChannelCooldown = (channel: 'email' | 'whatsapp', cooldownMs: number | undefined) => {
+  if (typeof cooldownMs !== 'number' || !Number.isFinite(cooldownMs) || cooldownMs <= 0) return;
+  let clamped = Math.min(NOTIFICATION_RETRY_MAX_DELAY_MS, cooldownMs);
+  if (testDatabaseMode) {
+    const overrideBase = Number(environmentValue('VYORA_TEST_NOTIFICATION_RETRY_BASE_MS'));
+    const testCap = Number.isFinite(overrideBase) && overrideBase >= 10 && overrideBase <= 60_000 ? overrideBase : 2_000;
+    clamped = Math.min(testCap, cooldownMs);
+  }
+  channelCooldownUntil[channel] = Math.max(channelCooldownUntil[channel], Date.now() + clamped);
+};
+
+let notificationWorkerStopping = false;
+let notificationRetryTimer: ReturnType<typeof setInterval> | null = null;
+let notificationCycleInFlight: Promise<void> | null = null;
+const inFlightNotificationDeliveries = new Set<Promise<void>>();
+
+const trackNotificationWork = (work: Promise<void>): Promise<void> => {
+  inFlightNotificationDeliveries.add(work);
+  work.finally(() => {
+    inFlightNotificationDeliveries.delete(work);
+  });
+  return work;
+};
+
+const manualNonRetryableIds = new Set<string>();
+const runSerializedNotificationWrite = async <T>(work: (db: DbExecutor) => Promise<T>): Promise<T> => {
+  if (isPostgres) {
+    return work(database);
+  }
+  return database.transaction((tx) => work(tx));
+};
+
+const recoverStaleNotificationLeases = async () => {
+  const nowIso = utcIsoNow();
+  const dispatchedNote =
+    'Previous delivery attempt expired after external dispatch started; check provider logs before retrying.';
+  const exhaustedNote = 'Delivery failed after reaching the maximum attempt limit.';
+  if (isPostgres) {
+    const recoveredDispatched = await database.all<NotificationDeliveryRow>(
+      POSTGRES_RECOVER_STALE_DISPATCHED_SQL,
+      nowIso,
+      dispatchedNote,
+      nowIso
+    );
+    const recoveredExhausted = await database.all<NotificationDeliveryRow>(
+      POSTGRES_RECOVER_EXHAUSTED_PREDISPATCH_SQL,
+      nowIso,
+      exhaustedNote,
+      nowIso
+    );
+    return {
+      dispatchedCount: recoveredDispatched.length,
+      exhaustedCount: recoveredExhausted.length
+    };
+  }
+  const hasStale = await database.get<{ found: number }>(
+    `SELECT 1 AS found
+     FROM notification_deliveries
+     WHERE status = 'queued'
+       AND claim_token <> ''
+       AND claimed_until <> ''
+       AND claimed_until <= ?
+       AND (dispatch_started = 1 OR attempt_count >= ?)
+     LIMIT 1`,
+    nowIso,
+    MAX_NOTIFICATION_ATTEMPTS
+  );
+  if (!hasStale) {
+    return { dispatchedCount: 0, exhaustedCount: 0 };
+  }
+  return runSerializedNotificationWrite(async (tx) => {
+    const dispatchedRes = await tx.run(
+      `UPDATE notification_deliveries
+       SET status = 'unconfirmed',
+           retry_eligible = 0,
+           claim_token = '',
+           claimed_until = '',
+           dispatch_started = 0,
+           next_retry_at = '',
+           last_error = ?,
+           updated_at = ?
+       WHERE status = 'queued'
+         AND dispatch_started = 1
+         AND claim_token <> ''
+         AND claimed_until <> ''
+         AND claimed_until <= ?`,
+      dispatchedNote,
+      nowIso,
+      nowIso
+    );
+    const exhaustedRes = await tx.run(
+      `UPDATE notification_deliveries
+       SET status = 'failed',
+           retry_eligible = 0,
+           claim_token = '',
+           claimed_until = '',
+           dispatch_started = 0,
+           next_retry_at = '',
+           last_error = ?,
+           updated_at = ?
+       WHERE status = 'queued'
+         AND dispatch_started = 0
+         AND attempt_count >= ?
+         AND claim_token <> ''
+         AND claimed_until <> ''
+         AND claimed_until <= ?`,
+      exhaustedNote,
+      nowIso,
+      MAX_NOTIFICATION_ATTEMPTS,
+      nowIso
+    );
+    return {
+      dispatchedCount: dispatchedRes.changes,
+      exhaustedCount: exhaustedRes.changes
+    };
   });
 };
 
-const attemptNotificationDelivery = async (deliveryId: string) => {
-  const row = await database.get<Record<string, unknown>>('SELECT * FROM notification_deliveries WHERE id=?', deliveryId);
-  if (!row || !['queued', 'failed'].includes(String(row.status)) || Number(row.attempt_count) >= 5) return;
+const claimNextNotificationDelivery = async (
+  channel: 'email' | 'whatsapp'
+): Promise<NotificationDeliveryRow | undefined> => {
+  const nowIso = utcIsoNow();
+  const claimToken = randomUUID();
+  const leaseUntilIso = utcIsoNow(NOTIFICATION_CLAIM_LEASE_MS);
+  if (isPostgres) {
+    return database.get<NotificationDeliveryRow>(
+      POSTGRES_CLAIM_NEXT_DELIVERY_SQL,
+      channel,
+      nowIso,
+      nowIso,
+      nowIso,
+      nowIso,
+      claimToken,
+      leaseUntilIso,
+      nowIso
+    );
+  }
+  const hasCandidate = await database.get<{ id: string }>(
+    `SELECT id
+     FROM notification_deliveries
+     WHERE channel = ?
+       AND attempt_count < ?
+       AND (
+         (
+           status = 'queued'
+           AND (
+             claim_token = ''
+             OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+           )
+           AND (next_retry_at = '' OR next_retry_at <= ?)
+         )
+         OR (
+           status = 'failed'
+           AND retry_eligible = 1
+           AND (
+             claim_token = ''
+             OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+           )
+           AND (next_retry_at = '' OR next_retry_at <= ?)
+         )
+       )
+     LIMIT 1`,
+    channel,
+    MAX_NOTIFICATION_ATTEMPTS,
+    nowIso,
+    nowIso,
+    nowIso,
+    nowIso
+  );
+  if (!hasCandidate) return undefined;
+  return runSerializedNotificationWrite((tx) =>
+    tx.get<NotificationDeliveryRow>(
+      `UPDATE notification_deliveries
+       SET status = 'queued',
+           attempt_count = attempt_count + 1,
+           claim_token = ?,
+           claimed_until = ?,
+           dispatch_started = 0,
+           next_retry_at = '',
+           last_error = '',
+           updated_at = ?
+       WHERE id = (
+         SELECT id
+         FROM notification_deliveries
+         WHERE channel = ?
+           AND attempt_count < ?
+           AND (
+             (
+               status = 'queued'
+               AND (
+                 claim_token = ''
+                 OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+               )
+               AND (next_retry_at = '' OR next_retry_at <= ?)
+             )
+             OR (
+               status = 'failed'
+               AND retry_eligible = 1
+               AND (
+                 claim_token = ''
+                 OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+               )
+               AND (next_retry_at = '' OR next_retry_at <= ?)
+             )
+           )
+         ORDER BY
+           CASE WHEN status = 'queued' THEN 0 ELSE 1 END ASC,
+           CASE WHEN next_retry_at = '' THEN updated_at ELSE next_retry_at END ASC,
+           updated_at ASC
+         LIMIT 1
+       )
+         AND attempt_count < ?
+         AND (
+           (
+             status = 'queued'
+             AND (
+               claim_token = ''
+               OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+             )
+             AND (next_retry_at = '' OR next_retry_at <= ?)
+           )
+           OR (
+             status = 'failed'
+             AND retry_eligible = 1
+             AND (
+               claim_token = ''
+               OR (claimed_until <> '' AND claimed_until <= ? AND dispatch_started = 0)
+             )
+             AND (next_retry_at = '' OR next_retry_at <= ?)
+           )
+         )
+       RETURNING *`,
+      claimToken,
+      leaseUntilIso,
+      nowIso,
+      channel,
+      MAX_NOTIFICATION_ATTEMPTS,
+      nowIso,
+      nowIso,
+      nowIso,
+      nowIso,
+      MAX_NOTIFICATION_ATTEMPTS,
+      nowIso,
+      nowIso,
+      nowIso,
+      nowIso
+    )
+  );
+};
+
+const claimNotificationDeliveryById = async (
+  deliveryId: string
+): Promise<NotificationDeliveryRow | undefined> => {
+  const nowIso = utcIsoNow();
+  const claimToken = randomUUID();
+  const leaseUntilIso = utcIsoNow(NOTIFICATION_CLAIM_LEASE_MS);
+  if (isPostgres) {
+    return database.get<NotificationDeliveryRow>(
+      POSTGRES_CLAIM_BY_ID_SQL,
+      claimToken,
+      leaseUntilIso,
+      nowIso,
+      deliveryId,
+      nowIso,
+      nowIso
+    );
+  }
+  return runSerializedNotificationWrite((tx) =>
+    tx.get<NotificationDeliveryRow>(
+      POSTGRES_CLAIM_BY_ID_SQL,
+      claimToken,
+      leaseUntilIso,
+      nowIso,
+      deliveryId,
+      nowIso,
+      nowIso
+    )
+  );
+};
+
+const markDeliveryDispatchStarted = async (deliveryId: string, claimToken: string): Promise<boolean> => {
+  const nowIso = utcIsoNow();
+  const res = await runSerializedNotificationWrite((tx) =>
+    tx.run(
+      `UPDATE notification_deliveries
+       SET dispatch_started = 1,
+           updated_at = ?
+       WHERE id = ?
+         AND claim_token = ?
+         AND status = 'queued'`,
+      nowIso,
+      deliveryId,
+      claimToken
+    )
+  );
+  return res.changes === 1;
+};
+
+const finalizeNotificationDelivery = async (
+  deliveryId: string,
+  claimToken: string,
+  outcome: {
+    status: 'sent' | 'failed' | 'unconfirmed' | 'not_configured' | 'disabled';
+    providerMessageId?: string;
+    retryEligible: boolean;
+    nextRetryAt: string;
+    lastError: string;
+  }
+): Promise<boolean> => {
+  const res = await runSerializedNotificationWrite((tx) =>
+    tx.run(
+      `UPDATE notification_deliveries
+       SET status = ?,
+           provider_message_id = ?,
+           retry_eligible = ?,
+           next_retry_at = ?,
+           last_error = ?,
+           claim_token = '',
+           claimed_until = '',
+           dispatch_started = 0,
+           updated_at = ?
+       WHERE id = ?
+         AND claim_token = ?`,
+      outcome.status,
+      outcome.providerMessageId || '',
+      outcome.retryEligible ? 1 : 0,
+      outcome.nextRetryAt,
+      outcome.lastError,
+      utcIsoNow(),
+      deliveryId,
+      claimToken
+    )
+  );
+  if (res.changes === 1) {
+    manualNonRetryableIds.delete(deliveryId);
+  }
+  return res.changes === 1;
+};
+
+const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) => {
+  const deliveryId = String(row.id);
+  const claimToken = String(row.claim_token || '');
+  const attemptNumber = Number(row.attempt_count || 1);
+  if (!claimToken) return;
+
   const channel = String(row.channel) as 'email' | 'whatsapp';
   const eventType = String(row.event_type) as NotificationEvent;
-  const settings = await readNotificationSettings();
-  const enabled = channel === 'email' ? settings.emailEnabled : settings.whatsappEnabled;
-  if (!enabled || !settings.events[eventType]) {
-    await database.run("UPDATE notification_deliveries SET status='disabled',updated_at=? WHERE id=?", new Date().toISOString(), deliveryId);
-    return;
-  }
-  const customer = await database.get<{ name: string; email: string; phone: string }>('SELECT name,email,phone FROM users WHERE id=?', String(row.recipient_user_id));
-  if (!customer) return;
-  const entityType = String(row.entity_type);
-  let status = eventType.replaceAll('_', ' ');
-  let amount = row.refund_amount === null ? null : Number(row.refund_amount);
-  let detailsContext: {
-    entityId?: string;
-    courierName?: string;
-    trackingNumber?: string;
-    estimatedDeliveryDate?: string;
-    inquirySubject?: string;
-    inquiryName?: string;
-    customerName?: string;
-    customerEmail?: string;
-  } = { entityId: String(row.entity_id || ''), customerName: customer.name || '', customerEmail: customer.email || '' };
-  let recipientEmailOverride = '';
 
-  if (entityType === 'user') {
-    status = 'registered';
-  } else if (entityType === 'order' || entityType === 'shipment') {
-    const orderRow = await database.get<{ status: string; data_json: string }>(
-      'SELECT status, data_json FROM orders WHERE id=?',
-      String(row.order_id || row.entity_id)
-    );
-    let parsedOrder: Partial<Order> = {};
-    if (orderRow?.data_json) {
-      try { parsedOrder = JSON.parse(orderRow.data_json) as Partial<Order>; } catch { /* ignore */ }
-    }
-    status = entityType === 'shipment'
-      ? String(parsedOrder.shipment?.shipmentStatus || orderRow?.status || status)
-      : String(orderRow?.status || status);
-    if (amount === null && typeof parsedOrder.total === 'number') amount = parsedOrder.total;
-    detailsContext = {
-      ...detailsContext,
-      courierName: parsedOrder.shipment?.courierName || parsedOrder.courierName,
-      trackingNumber: parsedOrder.shipment?.trackingNumber || parsedOrder.trackingNumber,
-      estimatedDeliveryDate: parsedOrder.shipment?.estimatedDeliveryDate || parsedOrder.estimatedDeliveryDate
-    };
-  } else if (entityType === 'inquiry') {
-    const inquiryRow = await database.get<{ name: string; email: string; subject: string; status: string }>(
-      'SELECT name,email,subject,status FROM contact_inquiries WHERE id=?',
-      String(row.entity_id)
-    );
-    status = String(inquiryRow?.status || 'new');
-    recipientEmailOverride = String(inquiryRow?.email || '');
-    detailsContext = {
-      ...detailsContext,
-      inquirySubject: inquiryRow?.subject || '',
-      inquiryName: inquiryRow?.name || customer.name || ''
-    };
-  } else {
-    const eventStatusRow = entityType === 'refund'
-      ? await database.get<{ status: string; estimated_refund_amount?: number }>('SELECT status FROM refund_records WHERE id=?', String(row.entity_id))
-      : await database.get<{ status: string; estimated_refund_amount: number }>('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?', String(row.return_id || row.entity_id));
-    status = String(eventStatusRow?.status || status);
-    if (amount === null) amount = eventStatusRow?.estimated_refund_amount ?? null;
-  }
-
-  const details = notificationDetails(eventType, String(row.order_id || ''), String(row.return_id || ''), entityType === 'refund' ? String(row.entity_id) : '', amount, status, detailsContext);
-  const now = new Date().toISOString();
-  await database.run("UPDATE notification_deliveries SET attempt_count=attempt_count+1,status='queued',last_error='',updated_at=? WHERE id=?", now, deliveryId);
   try {
-    let providerResult: { messageId: string };
+    const settings = await readNotificationSettings();
+    const enabled = channel === 'email' ? settings.emailEnabled : settings.whatsappEnabled;
+    if (!enabled || !settings.events[eventType]) {
+      await finalizeNotificationDelivery(deliveryId, claimToken, {
+        status: 'disabled',
+        providerMessageId: '',
+        retryEligible: false,
+        nextRetryAt: '',
+        lastError: ''
+      });
+      return;
+    }
+
+    const customer = await database.get<{ name: string; email: string; phone: string }>(
+      'SELECT name,email,phone FROM users WHERE id=?',
+      String(row.recipient_user_id)
+    );
+    if (!customer) {
+      await finalizeNotificationDelivery(deliveryId, claimToken, {
+        status: 'failed',
+        providerMessageId: '',
+        retryEligible: false,
+        nextRetryAt: '',
+        lastError: 'Notification recipient account no longer exists.'
+      });
+      return;
+    }
+
+    const entityType = String(row.entity_type);
+    let status = eventType.replaceAll('_', ' ');
+    let amount = row.refund_amount === null ? null : Number(row.refund_amount);
+    let detailsContext: {
+      entityId?: string;
+      courierName?: string;
+      trackingNumber?: string;
+      estimatedDeliveryDate?: string;
+      inquirySubject?: string;
+      inquiryName?: string;
+      customerName?: string;
+      customerEmail?: string;
+    } = { entityId: String(row.entity_id || ''), customerName: customer.name || '', customerEmail: customer.email || '' };
+    let recipientEmailOverride = '';
+
+    if (entityType === 'user') {
+      status = 'registered';
+    } else if (entityType === 'order' || entityType === 'shipment') {
+      const orderRow = await database.get<{ status: string; data_json: string }>(
+        'SELECT status, data_json FROM orders WHERE id=?',
+        String(row.order_id || row.entity_id)
+      );
+      let parsedOrder: Partial<Order> = {};
+      if (orderRow?.data_json) {
+        try { parsedOrder = JSON.parse(orderRow.data_json) as Partial<Order>; } catch { /* ignore */ }
+      }
+      status = entityType === 'shipment'
+        ? String(parsedOrder.shipment?.shipmentStatus || orderRow?.status || status)
+        : String(orderRow?.status || status);
+      if (amount === null && typeof parsedOrder.total === 'number') amount = parsedOrder.total;
+      detailsContext = {
+        ...detailsContext,
+        courierName: parsedOrder.shipment?.courierName || parsedOrder.courierName,
+        trackingNumber: parsedOrder.shipment?.trackingNumber || parsedOrder.trackingNumber,
+        estimatedDeliveryDate: parsedOrder.shipment?.estimatedDeliveryDate || parsedOrder.estimatedDeliveryDate
+      };
+    } else if (entityType === 'inquiry') {
+      const inquiryRow = await database.get<{ name: string; email: string; subject: string; status: string }>(
+        'SELECT name,email,subject,status FROM contact_inquiries WHERE id=?',
+        String(row.entity_id)
+      );
+      status = String(inquiryRow?.status || 'new');
+      recipientEmailOverride = String(inquiryRow?.email || '');
+      detailsContext = {
+        ...detailsContext,
+        inquirySubject: inquiryRow?.subject || '',
+        inquiryName: inquiryRow?.name || customer.name || ''
+      };
+    } else {
+      const eventStatusRow = entityType === 'refund'
+        ? await database.get<{ status: string; estimated_refund_amount?: number }>('SELECT status FROM refund_records WHERE id=?', String(row.entity_id))
+        : await database.get<{ status: string; estimated_refund_amount: number }>('SELECT status,estimated_refund_amount FROM return_requests WHERE id=?', String(row.return_id || row.entity_id));
+      status = String(eventStatusRow?.status || status);
+      if (amount === null) amount = eventStatusRow?.estimated_refund_amount ?? null;
+    }
+
+    let emailRecipient = '';
+    let emailSubject = '';
+    let emailTitle = '';
     if (channel === 'email') {
-      const recipient = String((String(row.audience) === 'customer' && recipientEmailOverride) ? recipientEmailOverride : customer.email || '');
-      if (!recipient || recipient.endsWith('@phone.vyora.invalid')) throw new Error('Recipient has no deliverable email address.');
+      emailRecipient = String((String(row.audience) === 'customer' && recipientEmailOverride) ? recipientEmailOverride : customer.email || '').trim();
+      if (!emailRecipient || emailRecipient.endsWith('@phone.vyora.invalid')) {
+        throw new NotificationNotConfiguredError('Recipient has no deliverable email address.');
+      }
+      if (/[\r\n<>]/.test(emailRecipient) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(emailRecipient)) {
+        throw new NotificationNotConfiguredError('Email address contains invalid characters.');
+      }
+      if (!isSmtpConfigured()) {
+        throw new NotificationNotConfiguredError('SMTP is not configured for email delivery.');
+      }
       const isDeliveredOrderEvent = (eventType === 'order_status_updated' || eventType === 'shipment_updated') && status === 'delivered';
       const subjectRef = entityType === 'user'
         ? 'Patron Account'
@@ -2062,37 +2978,211 @@ const attemptNotificationDelivery = async (deliveryId: string) => {
           : row.order_id
             ? `Order ${row.order_id}`
             : String(row.entity_id || 'Update');
-      const emailTitle = eventType === 'account_welcome'
+      emailTitle = eventType === 'account_welcome'
         ? 'Welcome to VYORA'
         : isDeliveredOrderEvent
           ? 'Order Delivered'
           : notificationEventCopy[eventType].title;
-      const subjectLine = eventType === 'account_welcome'
+      emailSubject = eventType === 'account_welcome'
         ? 'VYORA · Welcome to VYORA'
         : `VYORA · ${emailTitle} · ${subjectRef}`;
-      providerResult = await deliverSmtpEmail(
-        recipient,
-        subjectLine,
-        `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`,
-        deliveryId,
-        { heading: emailTitle }
-      );
     } else {
-      providerResult = await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
+      const templateEnv = notificationTemplateEnvironment[eventType];
+      if (!templateEnv) {
+        throw new NotificationNotConfiguredError(`Event ${eventType} does not use a WhatsApp template.`);
+      }
+      const digits = String(customer.phone || '').replace(/\D/g, '');
+      if (digits.length < 8 || digits.length > 15) {
+        throw new NotificationNotConfiguredError('Recipient phone is not a valid international WhatsApp number.');
+      }
+      const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
+      const phoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
+      const version = environmentValue('WHATSAPP_API_VERSION');
+      const templateName = environmentValue(templateEnv);
+      if (testDatabaseMode && !whatsappMockUrl) {
+        throw new NotificationNotConfiguredError('Test mode permits a local WhatsApp mock only.');
+      }
+      if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) {
+        throw new NotificationNotConfiguredError('WhatsApp Cloud API or approved event template is not configured.');
+      }
     }
-    await database.run(
-      "UPDATE notification_deliveries SET status='sent',provider_message_id=?,last_error='',updated_at=? WHERE id=?",
-      providerResult.messageId, new Date().toISOString(), deliveryId
+
+    const details = notificationDetails(
+      eventType,
+      String(row.order_id || ''),
+      String(row.return_id || ''),
+      entityType === 'refund' ? String(row.entity_id) : '',
+      amount,
+      status,
+      detailsContext
     );
+
+    const dispatchMarked = await markDeliveryDispatchStarted(deliveryId, claimToken);
+    if (!dispatchMarked) return;
+
+    const providerResult =
+      channel === 'email'
+        ? await deliverSmtpEmail(
+            emailRecipient,
+            emailSubject,
+            `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`,
+            deliveryId,
+            { heading: emailTitle }
+          )
+        : await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
+
+    await finalizeNotificationDelivery(deliveryId, claimToken, {
+      status: 'sent',
+      providerMessageId: providerResult.messageId,
+      retryEligible: false,
+      nextRetryAt: '',
+      lastError: ''
+    });
   } catch (error) {
     const message = redactNotificationError(error);
-    const unconfigured = /not configured|no deliverable email|not a valid international|does not use a WhatsApp template/i.test(message);
-    const unconfirmed = error instanceof NotificationDeliveryUnconfirmed;
-    await database.run(
-      'UPDATE notification_deliveries SET status=?,last_error=?,updated_at=? WHERE id=?',
-      unconfigured ? 'not_configured' : unconfirmed ? 'unconfirmed' : 'failed', message, new Date().toISOString(), deliveryId
-    );
-    if (!unconfigured) console.warn('[notifications] Delivery failed or is unconfirmed', { deliveryId, channel, attemptCount: Number(row.attempt_count) + 1 });
+    const unconfigured =
+      error instanceof NotificationNotConfiguredError ||
+      /not configured|no deliverable email|not a valid international|does not use a WhatsApp template/i.test(message);
+    if (unconfigured) {
+      await finalizeNotificationDelivery(deliveryId, claimToken, {
+        status: 'not_configured',
+        providerMessageId: '',
+        retryEligible: false,
+        nextRetryAt: '',
+        lastError: message
+      });
+      return;
+    }
+
+    if (error instanceof NotificationDeliveryUnconfirmed) {
+      await finalizeNotificationDelivery(deliveryId, claimToken, {
+        status: 'unconfirmed',
+        providerMessageId: '',
+        retryEligible: false,
+        nextRetryAt: '',
+        lastError: message
+      });
+      console.warn('[notifications] Delivery outcome is unconfirmed', { deliveryId, channel, attemptCount: attemptNumber });
+      return;
+    }
+
+    if (error instanceof TransientNotificationError) {
+      setChannelCooldown(channel, error.cooldownMs ?? error.retryAfterMs);
+      let suppressManualAutoRetry =
+        Number(row.retry_eligible || 0) === 0 && manualNonRetryableIds.has(deliveryId);
+      if (!suppressManualAutoRetry && Number(row.retry_eligible || 0) === 0 && attemptNumber >= 2) {
+        const manualRetryAudit = await database.get<{ id: string }>(
+          "SELECT id FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_id = ? LIMIT 1",
+          deliveryId
+        );
+        if (manualRetryAudit) {
+          suppressManualAutoRetry = true;
+        }
+      }
+      const canRetry = !suppressManualAutoRetry && attemptNumber < MAX_NOTIFICATION_ATTEMPTS;
+      const nextRetryAt = canRetry ? computeNextRetryAtIso(attemptNumber, error.retryAfterMs) : '';
+      await finalizeNotificationDelivery(deliveryId, claimToken, {
+        status: 'failed',
+        providerMessageId: '',
+        retryEligible: canRetry,
+        nextRetryAt,
+        lastError: message
+      });
+      console.warn('[notifications] Delivery encountered transient failure', {
+        deliveryId,
+        channel,
+        attemptCount: attemptNumber,
+        retryEligible: canRetry
+      });
+      return;
+    }
+
+    await finalizeNotificationDelivery(deliveryId, claimToken, {
+      status: 'failed',
+      providerMessageId: '',
+      retryEligible: false,
+      nextRetryAt: '',
+      lastError: message
+    });
+    console.warn('[notifications] Delivery permanently failed', { deliveryId, channel, attemptCount: attemptNumber });
+  }
+};
+
+const notificationAsyncContext = new AsyncResource('vyora.notification');
+const scheduleNotificationDelivery = (deliveryId: string) => {
+  if (notificationWorkerStopping) return;
+  setImmediate(() => {
+    if (notificationWorkerStopping) return;
+    notificationAsyncContext.runInAsyncScope(() => {
+      const work = trackNotificationWork(
+        (async () => {
+          const claimed = await claimNotificationDeliveryById(deliveryId);
+          if (claimed) {
+            await processClaimedNotificationDelivery(claimed);
+          }
+        })().catch((error) => {
+          console.warn('[notifications] Async delivery skipped:', redactNotificationError(error));
+        })
+      );
+      void work;
+    });
+  });
+};
+
+const runNotificationRetryCycle = async () => {
+  if (notificationWorkerStopping || notificationCycleInFlight) {
+    return notificationCycleInFlight ?? undefined;
+  }
+  const cycle = trackNotificationWork(
+    (async () => {
+      try {
+        await recoverStaleNotificationLeases();
+        for (const channel of ['email', 'whatsapp'] as const) {
+          if (notificationWorkerStopping) break;
+          if (Date.now() < channelCooldownUntil[channel]) continue;
+          for (let processed = 0; processed < 10; processed += 1) {
+            if (notificationWorkerStopping || Date.now() < channelCooldownUntil[channel]) break;
+            const claimed = await claimNextNotificationDelivery(channel);
+            if (!claimed) break;
+            await processClaimedNotificationDelivery(claimed);
+          }
+        }
+      } catch (error) {
+        console.warn('[notifications] Retry worker tick failed:', redactNotificationError(error));
+      } finally {
+        notificationCycleInFlight = null;
+      }
+    })()
+  );
+  notificationCycleInFlight = cycle;
+  return cycle;
+};
+
+const startNotificationRetryWorker = () => {
+  if (notificationRetryTimer) return;
+  const pollOverride = testDatabaseMode ? Number(environmentValue('VYORA_TEST_NOTIFICATION_POLL_MS')) : NaN;
+  const pollMs = Number.isFinite(pollOverride) && pollOverride >= 25 && pollOverride <= 60_000 ? pollOverride : 15_000;
+  setImmediate(() => {
+    void runNotificationRetryCycle();
+  });
+  notificationRetryTimer = setInterval(() => {
+    void runNotificationRetryCycle();
+  }, pollMs);
+  notificationRetryTimer.unref();
+};
+
+const stopNotificationRetryWorker = async () => {
+  notificationWorkerStopping = true;
+  if (notificationRetryTimer) {
+    clearInterval(notificationRetryTimer);
+    notificationRetryTimer = null;
+  }
+  const active = [...inFlightNotificationDeliveries];
+  if (active.length > 0) {
+    await Promise.race([
+      Promise.allSettled(active),
+      new Promise<void>((resolve) => setTimeout(resolve, 4_000))
+    ]);
   }
 };
 
@@ -2140,6 +3230,7 @@ const enqueueNotificationEvent = async (
       })
       .map((admin) => ({ id: admin.id, phone: admin.phone || '' }));
   const supportsWhatsApp = Boolean(notificationTemplateEnvironment[eventType]);
+  const pendingEntries: Array<{ id: string; recipientId: string; channel: 'email' | 'whatsapp'; status: string; nowIso: string }> = [];
   for (const recipient of recipients) {
     const adminDigits = String(recipient.phone || '').replace(/\D/g, '');
     const recipientChannels: Array<'email' | 'whatsapp'> = audience === 'customer'
@@ -2147,16 +3238,32 @@ const enqueueNotificationEvent = async (
       : (supportsWhatsApp && adminDigits.length >= 8 && adminDigits.length <= 15 ? ['email', 'whatsapp'] : ['email']);
     for (const channel of recipientChannels) {
       const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
-      const id = randomUUID();
-      const nowIso = new Date().toISOString();
-      const result = await database.run(
+      pendingEntries.push({
+        id: randomUUID(),
+        recipientId: recipient.id,
+        channel,
+        status,
+        nowIso: new Date().toISOString()
+      });
+    }
+  }
+  if (pendingEntries.length === 0) return;
+  const queuedDeliveryIds: string[] = [];
+  await runSerializedNotificationWrite(async (tx) => {
+    for (const entry of pendingEntries) {
+      const result = await tx.run(
         `INSERT INTO notification_deliveries(id,event_key,event_type,entity_type,entity_id,order_id,return_id,refund_amount,recipient_user_id,audience,channel,status,created_at,updated_at)
          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT (event_key, recipient_user_id, channel) DO NOTHING`,
-        id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, recipient.id, audience, channel, status, nowIso, nowIso
+        entry.id, eventKey, eventType, entityType, entityId, orderId, returnId, amount, entry.recipientId, audience, entry.channel, entry.status, entry.nowIso, entry.nowIso
       );
-      if (result.changes && status === 'queued') scheduleNotificationDelivery(id);
+      if (result.changes && entry.status === 'queued') {
+        queuedDeliveryIds.push(entry.id);
+      }
     }
+  });
+  for (const deliveryId of queuedDeliveryIds) {
+    scheduleNotificationDelivery(deliveryId);
   }
 };
 
@@ -2259,14 +3366,49 @@ app.put('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   const mergedEvents = { ...current.events, ...(input.events as Partial<Record<NotificationEvent, boolean>>) } as Record<NotificationEvent, boolean>;
   const settings: NotificationSettings = { emailEnabled: input.emailEnabled, whatsappEnabled: input.whatsappEnabled, events: mergedEvents };
   const now = new Date().toISOString();
-  await database.run(
-    `INSERT INTO notification_channel_settings(id,settings_json,updated_by,updated_at) VALUES('global',?,?,?)
-     ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
-    JSON.stringify(settings), req.user!.id, now
+  await runSerializedNotificationWrite((tx) =>
+    tx.run(
+      `INSERT INTO notification_channel_settings(id,settings_json,updated_by,updated_at) VALUES('global',?,?,?)
+       ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+      JSON.stringify(settings), req.user!.id, now
+    )
   );
   await recordAdminActivity(req, 'notification.channels_updated', 'notification_settings', 'global', { emailEnabled: settings.emailEnabled, whatsappEnabled: settings.whatsappEnabled });
   res.json({ settings, updatedAt: now });
 }));
+const maskNotificationEmail = (rawEmail: string) => {
+  const email = rawEmail.trim();
+  const atIndex = email.indexOf('@');
+  if (atIndex <= 0) return '';
+  const local = email.slice(0, atIndex);
+  const domain = email.slice(atIndex);
+  const prefix = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${prefix}***${domain}`;
+};
+
+const maskNotificationPhone = (rawPhone: string) => {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length <= 4) return '****';
+  if (digits.length <= 6) return `****${digits.slice(-2)}`;
+  return `${'*'.repeat(digits.length - 4)}${digits.slice(-4)}`;
+};
+
+const formatMaskedNotificationRecipient = (row: Record<string, unknown>) => {
+  if (row.audience === 'admin') return 'Admin';
+  const rawEmail = String(row.email || '').trim();
+  const deliverableEmail = rawEmail && !rawEmail.endsWith('@phone.vyora.invalid') ? rawEmail : '';
+  const rawPhone = String(row.phone || '').trim();
+  if (row.channel === 'whatsapp') {
+    if (rawPhone) return maskNotificationPhone(rawPhone);
+    if (deliverableEmail) return maskNotificationEmail(deliverableEmail);
+    return 'Customer';
+  }
+  if (deliverableEmail) return maskNotificationEmail(deliverableEmail);
+  if (rawPhone) return maskNotificationPhone(rawPhone);
+  return 'Customer';
+};
+
 app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
@@ -2276,17 +3418,88 @@ app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) =
     "SELECT d.*,COALESCE(NULLIF(ci.email,''),u.email) AS email,u.phone FROM notification_deliveries d JOIN users u ON u.id=d.recipient_user_id LEFT JOIN contact_inquiries ci ON d.entity_type='inquiry' AND ci.id=d.entity_id ORDER BY d.created_at DESC LIMIT ?",
     limit
   );
-  res.json({ deliveries: rows.map((row) => ({ id: row.id, eventKey: row.event_key, eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id, orderId: row.order_id, returnId: row.return_id, refundAmount: row.refund_amount === null ? null : Number(row.refund_amount), audience: row.audience, recipient: row.audience === 'admin' ? 'Admin' : String(row.email || row.phone || 'Customer').replace(/^(.{2}).+(@.+)$/, '$1***$2'), channel: row.channel, status: row.status, providerMessageId: row.provider_message_id || '', attemptCount: Number(row.attempt_count), lastError: row.last_error || '', createdAt: row.created_at, updatedAt: row.updated_at })) });
+  res.json({
+    deliveries: rows.map((row) => ({
+      id: row.id,
+      eventKey: row.event_key,
+      eventType: row.event_type,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      orderId: row.order_id,
+      returnId: row.return_id,
+      refundAmount: row.refund_amount === null ? null : Number(row.refund_amount),
+      audience: row.audience,
+      recipient: formatMaskedNotificationRecipient(row),
+      channel: row.channel,
+      status: row.status,
+      providerMessageId: row.provider_message_id || '',
+      attemptCount: Number(row.attempt_count),
+      retryEligible: Boolean(Number(row.retry_eligible || 0)),
+      nextRetryAt: String(row.next_retry_at || ''),
+      lastError: row.last_error || '',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    }))
+  });
 }));
 app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
-  const row = await database.get<{ status: string; attempt_count: number }>('SELECT status,attempt_count FROM notification_deliveries WHERE id=?', req.params.deliveryId);
+  const row = await database.get<{
+    status: string;
+    attempt_count: number;
+    retry_eligible: number;
+    claim_token: string;
+    claimed_until: string;
+  }>(
+    'SELECT status,attempt_count,retry_eligible,claim_token,claimed_until FROM notification_deliveries WHERE id=?',
+    req.params.deliveryId
+  );
   if (!row) return fail(404, 'Notification delivery not found.');
-  if (row.status !== 'failed' || Number(row.attempt_count) >= 5) return fail(409, 'Only failed notifications with fewer than five attempts can be retried.');
-  const changed = (await database.run("UPDATE notification_deliveries SET status='queued',last_error='',updated_at=? WHERE id=? AND status='failed' AND attempt_count<5",
-    new Date().toISOString(), req.params.deliveryId)).changes;
+  const nowIso = utcIsoNow();
+  if (Boolean(row.claim_token) && String(row.claimed_until || '') > nowIso) {
+    return fail(409, 'This notification is currently being processed by a worker.');
+  }
+  if (row.status === 'unconfirmed') {
+    return fail(409, 'Delivery outcome is unconfirmed; check provider logs before manually overriding.');
+  }
+  if (row.status === 'not_configured') {
+    return fail(409, 'Configure the notification channel or recipient before retrying.');
+  }
+  if (row.status === 'disabled') {
+    return fail(409, 'Notification delivery is disabled by settings.');
+  }
+  if (row.status !== 'failed' || Number(row.attempt_count) >= MAX_NOTIFICATION_ATTEMPTS) {
+    return fail(409, 'Only failed notifications with fewer than five attempts can be retried.');
+  }
+  const changed = (
+    await runSerializedNotificationWrite((tx) =>
+      tx.run(
+        `UPDATE notification_deliveries
+         SET status = 'queued',
+             next_retry_at = '',
+             claim_token = '',
+             claimed_until = '',
+             dispatch_started = 0,
+             last_error = '',
+             updated_at = ?
+         WHERE id = ?
+           AND status = 'failed'
+           AND attempt_count < ?
+           AND (claim_token = '' OR claimed_until = '' OR claimed_until <= ?)`,
+        nowIso,
+        req.params.deliveryId,
+        MAX_NOTIFICATION_ATTEMPTS,
+        nowIso
+      )
+    )
+  ).changes;
   if (!changed) return fail(409, 'This notification is already queued or is no longer eligible for retry.');
+  if (Number(row.retry_eligible || 0) === 0) {
+    manualNonRetryableIds.add(req.params.deliveryId);
+  } else {
+    manualNonRetryableIds.delete(req.params.deliveryId);
+  }
   await recordAdminActivity(req, 'notification.delivery_retried', 'notification_delivery', req.params.deliveryId);
   scheduleNotificationDelivery(req.params.deliveryId);
   res.status(202).json({ queued: true });
@@ -2306,17 +3519,26 @@ app.post('/api/webhooks/whatsapp', asyncRoute(async (req, res) => {
   const received = Buffer.from(signature.slice(7), 'hex');
   if (received.length !== expected.length || !timingSafeEqual(expected, received)) return res.sendStatus(401);
   const statuses = Array.isArray(req.body?.entry) ? req.body.entry.flatMap((entry: any) => entry?.changes || []).flatMap((change: any) => change?.value?.statuses || []) : [];
+  const updates: Array<{ providerStatus: string; error: string; id: string }> = [];
   for (const status of statuses) {
     const providerStatus = String(status?.status || '');
     if (!['sent', 'delivered', 'read', 'failed'].includes(providerStatus) || typeof status?.id !== 'string') continue;
-    const error = providerStatus === 'failed' ? String(status?.errors?.[0]?.title || 'WhatsApp delivery failed').slice(0, 300) : '';
-    await database.run(
-      `UPDATE notification_deliveries
-       SET status=CASE status WHEN 'read' THEN 'read' WHEN 'failed' THEN 'failed' WHEN 'delivered' THEN CASE WHEN ?='read' THEN 'read' ELSE 'delivered' END ELSE ? END,
-           last_error=CASE WHEN ?='failed' THEN ? ELSE '' END, updated_at=?
-       WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered','read','failed')`,
-      providerStatus, providerStatus, providerStatus, error, new Date().toISOString(), status.id
-    );
+    const error = providerStatus === 'failed' ? redactNotificationError(String(status?.errors?.[0]?.title || 'WhatsApp delivery failed')).slice(0, 300) : '';
+    updates.push({ providerStatus, error, id: status.id });
+  }
+  if (updates.length > 0) {
+    await runSerializedNotificationWrite(async (tx) => {
+      const now = new Date().toISOString();
+      for (const entry of updates) {
+        await tx.run(
+          `UPDATE notification_deliveries
+           SET status=CASE status WHEN 'read' THEN 'read' WHEN 'failed' THEN 'failed' WHEN 'delivered' THEN CASE WHEN ?='read' THEN 'read' ELSE 'delivered' END ELSE ? END,
+               last_error=CASE WHEN ?='failed' THEN ? ELSE '' END, updated_at=?
+           WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered','read','failed')`,
+          entry.providerStatus, entry.providerStatus, entry.providerStatus, entry.error, now, entry.id
+        );
+      }
+    });
   }
   res.json({ received: true });
 }));
@@ -5409,7 +6631,6 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
   if (!identity || identity.length > 254) fail(400, 'Enter your email address or phone number');
 
   const smtpConfigured = isSmtpConfigured();
-  const exposeSimulatedCode = (!isProductionEnv || demoModeEnabled) && (testDatabaseMode || !smtpConfigured);
   if (isProductionEnv && !smtpConfigured && !demoModeEnabled) {
     return fail(503, 'Password reset email delivery is currently unavailable. Please try again later or contact support.');
   }
@@ -5429,7 +6650,16 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
     normalizedPhone
   );
 
-  if (!row || Number(row.is_active ?? 1) === 0 || normalizeUserRole(row.role) !== 'customer') {
+  const isActiveCustomer = Boolean(row && Number(row.is_active ?? 1) !== 0 && normalizeUserRole(row.role) === 'customer');
+  const isSeededDemoAccount = Boolean(row && isDemoUserRecord({ id: row.id, email: row.email }));
+
+  if (isProductionEnv && !smtpConfigured) {
+    if (!(demoModeEnabled && isActiveCustomer && isSeededDemoAccount)) {
+      return fail(503, 'Password reset email delivery is currently unavailable. Please try again later or contact support.');
+    }
+  }
+
+  if (!isActiveCustomer || !row) {
     return res.json({
       success: true,
       message: 'If an eligible customer account exists for that email or phone number, a password reset code has been issued.'
@@ -5438,12 +6668,15 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
 
   const recipientEmail = String(row.email || '').trim();
   const hasDeliverableEmail = Boolean(recipientEmail) && !recipientEmail.endsWith('@phone.vyora.invalid');
-  if (isProductionEnv && !demoModeEnabled && !hasDeliverableEmail) {
+  if (isProductionEnv && !hasDeliverableEmail && !(demoModeEnabled && isSeededDemoAccount && !smtpConfigured)) {
     return res.json({
       success: true,
       message: 'If an eligible customer account exists for that email or phone number, a password reset code has been issued.'
     });
   }
+
+  const exposeSimulatedCode =
+    !smtpConfigured && (!isProductionEnv || (demoModeEnabled && isSeededDemoAccount));
 
   const tokenId = randomUUID();
   const code = String(randomInt(100000, 1000000));
@@ -11657,12 +12890,14 @@ async function startServer() {
     });
 
   await listenWithRetry();
+  startNotificationRetryWorker();
 
   let shuttingDown = false;
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
     Promise.allSettled([
+      stopNotificationRetryWorker(),
       new Promise<void>((resolve) => httpServer.close(() => resolve())),
       viteServer ? viteServer.close() : Promise.resolve()
     ])
@@ -11678,7 +12913,9 @@ async function startServer() {
   process.once('SIGTERM', shutdown);
 }
 
-startServer().catch((error) => {
-  console.error('Failed to start VYORA server:', error);
-  process.exit(1);
-});
+if (!(testDatabaseMode && environmentValue('VYORA_IMPORT_HELPERS') === '1')) {
+  startServer().catch((error) => {
+    console.error('Failed to start VYORA server:', error);
+    process.exit(1);
+  });
+}

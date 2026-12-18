@@ -620,6 +620,7 @@ export const VYORA_EXPECTED_INDEXES: readonly string[] = [
   'idx_insight_snapshots_created',
   'idx_notification_deliveries_history',
   'idx_notification_deliveries_retry',
+  'idx_notification_deliveries_worker',
   'idx_payment_rollback_refunds_status',
   'idx_product_reviews_product_status',
   'idx_product_reviews_status',
@@ -653,6 +654,18 @@ const MIGRATION_002_NEWSLETTER_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_created ON newsletter_subscribers (created_at DESC)`
 ];
 
+/**
+ * Migration 003: Persistent notification retry worker lease, backoff, and dispatch tracking columns.
+ */
+const MIGRATION_003_NOTIFICATION_RETRY_STATEMENTS: readonly string[] = [
+  `ALTER TABLE notification_deliveries ADD COLUMN IF NOT EXISTS next_retry_at TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE notification_deliveries ADD COLUMN IF NOT EXISTS retry_eligible INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE notification_deliveries ADD COLUMN IF NOT EXISTS claim_token TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE notification_deliveries ADD COLUMN IF NOT EXISTS claimed_until TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE notification_deliveries ADD COLUMN IF NOT EXISTS dispatch_started INTEGER NOT NULL DEFAULT 0`,
+  `CREATE INDEX IF NOT EXISTS idx_notification_deliveries_worker ON notification_deliveries (status, retry_eligible, attempt_count, next_retry_at, claimed_until)`
+];
+
 export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] = [
   {
     version: '001_initial_vyora_schema',
@@ -665,6 +678,12 @@ export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] 
     description:
       'Add newsletter_subscribers table with case-insensitive unique email index',
     statements: MIGRATION_002_NEWSLETTER_STATEMENTS
+  },
+  {
+    version: '003_notification_retry_worker',
+    description:
+      'Add five persistent notification retry worker columns and worker polling index on notification_deliveries',
+    statements: MIGRATION_003_NOTIFICATION_RETRY_STATEMENTS
   }
 ];
 

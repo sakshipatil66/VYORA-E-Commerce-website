@@ -213,7 +213,7 @@ export interface NotificationDelivery {
   id: string; eventKey: string; eventType: DeliveryNotificationEvent; entityType: 'user' | 'return' | 'refund' | 'order' | 'shipment' | 'inquiry'; entityId: string;
   orderId: string; returnId: string; refundAmount: number | null; audience: 'customer' | 'admin'; recipient: string;
   channel: 'email' | 'whatsapp'; status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'unconfirmed' | 'not_configured' | 'disabled';
-  providerMessageId: string; attemptCount: number; lastError: string; createdAt: string; updatedAt: string;
+  providerMessageId: string; attemptCount: number; retryEligible?: boolean; nextRetryAt?: string; lastError: string; createdAt: string; updatedAt: string;
 }
 export interface AdminChannelNotificationResponse {
   settings: AdminChannelNotificationSettings;

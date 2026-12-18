@@ -251,6 +251,18 @@ test('isolated return to manual refund workflow and inspection validation', asyn
       }
       assert.fail(`Timed out waiting for ${eventType}/${audience}/${channel}/${status}; observed=${JSON.stringify(observed)}; server=${serverOutput.slice(-1500)}`);
     };
+    const waitForNotificationsSettled = async (timeout = 5000) => {
+      const until = Date.now() + timeout;
+      let queued = [];
+      while (Date.now() < until) {
+        const history = await call('/admin/notification-deliveries?limit=200', { token: adminToken });
+        assert.equal(history.status, 200, JSON.stringify(history.payload));
+        queued = history.payload.deliveries.filter((entry) => entry.status === 'queued');
+        if (queued.length === 0) return;
+        await delay(25);
+      }
+      assert.fail(`Timed out waiting for queued notifications to settle; queued=${JSON.stringify(queued)}; server=${serverOutput.slice(-1500)}`);
+    };
     const submittedEmail = await waitForDelivery('return_requested', 'customer', 'email', 'sent');
     assert.match(submittedEmail.recipient, /^qa\*\*\*/);
     await waitForDelivery('admin_new_return', 'admin', 'email', 'sent');
@@ -264,6 +276,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     const deniedRead = await call(`/returns/${encodeURIComponent(returnRequest.id)}`, { token: otherCustomerToken });
     assert.equal(deniedRead.status, 404, 'another customer must not read this return');
 
+    await waitForNotificationsSettled();
     const otherAsAnalystDb = new DatabaseSync(databasePath);
     otherAsAnalystDb.prepare("UPDATE users SET role='admin', staff_role='analyst', permissions_json='[\"view_reports\"]' WHERE email = ?")
       .run('qa-other@vyora.invalid');
@@ -337,6 +350,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     const rejectedOrder = rejectedOrderResult.payload.order;
     for (const status of ['processing', 'shipped', 'delivered']) assert.equal((await call(`/orders/${encodeURIComponent(rejectedOrder.id)}/status`, { token: adminToken, method: 'PATCH', body: { status } })).status, 200);
     // Legacy delivered orders without any verifiable delivery timestamp must fail closed.
+    await waitForNotificationsSettled();
     const legacyDb = new DatabaseSync(databasePath);
     const legacyStored = legacyDb.prepare('SELECT data_json FROM orders WHERE id = ?').get(rejectedOrder.id);
     const legacyDeliveredHistory = legacyDb.prepare("SELECT rowid, created_at FROM shipment_history WHERE order_id = ? AND shipment_status = 'delivered'").all(rejectedOrder.id);
@@ -355,6 +369,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     });
     assert.equal(unverifiedDeliveryReturn.status, 400, 'missing delivery evidence must not start a new return window');
     assert.match(unverifiedDeliveryReturn.payload.error, /cannot verify the delivery date/i);
+    await waitForNotificationsSettled();
     const restoreLegacyDb = new DatabaseSync(databasePath);
     restoreLegacyDb.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(legacyStored.data_json, rejectedOrder.id);
     const restoreHistoryDate = restoreLegacyDb.prepare('UPDATE shipment_history SET created_at = ? WHERE rowid = ?');
@@ -464,6 +479,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
       const update = await call(`/orders/${encodeURIComponent(onlineOrder.id)}/status`, { token: adminToken, method: 'PATCH', body: { status } });
       assert.equal(update.status, 200, JSON.stringify(update.payload));
     }
+    await waitForNotificationsSettled();
     const onlineDb = new DatabaseSync(databasePath);
     const storedOnlineOrder = onlineDb.prepare('SELECT data_json FROM orders WHERE id = ?').get(onlineOrder.id);
     const onlineData = JSON.parse(storedOnlineOrder.data_json);
@@ -568,6 +584,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     const completedOnlineReturn = fullyRefunded.payload.returns.find((entry) => entry.id === onlineReturn.id);
     assert.equal(completedOnlineReturn.status, 'refunded');
     assert.equal(completedOnlineReturn.refundedAmount, onlineReturn.estimatedRefundAmount, 'multiple online partial refunds must sum to the verified return cap');
+    await waitForNotificationsSettled();
     const notificationDb = new DatabaseSync(databasePath);
     const successfulEventDeliveries = notificationDb.prepare('SELECT COUNT(*) AS count FROM notification_deliveries WHERE event_key=?').get(`refund:${unconfirmed.id}:successful`);
     assert.equal(successfulEventDeliveries.count, 2, 'duplicate webhook and sync processing must not duplicate the customer email/WhatsApp event rows');
@@ -611,6 +628,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     assert.equal(autoReconciledCod.paymentStatus, 'Paid', 'delivered COD order must auto-reconcile Pending COD -> Paid');
 
     // Simulate legacy delivered order still stuck in Pending COD
+    await waitForNotificationsSettled();
     const auditDb = new DatabaseSync(databasePath);
     const storedCodRow = auditDb.prepare('SELECT data_json FROM orders WHERE id = ?').get(legacyCodOrder.id);
     const codJson = JSON.parse(storedCodRow.data_json);
@@ -684,6 +702,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
       assert.equal((await call(`/orders/${encodeURIComponent(expiredOrder.id)}/status`, { token: adminToken, method: 'PATCH', body: { status: s } })).status, 200);
     }
     const nineDaysAgoIso = new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString();
+    await waitForNotificationsSettled();
     const tsDb = new DatabaseSync(databasePath);
     const expRow = tsDb.prepare('SELECT data_json FROM orders WHERE id = ?').get(expiredOrder.id);
     const expJson = JSON.parse(expRow.data_json);
@@ -799,6 +818,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     for (const s of ['processing', 'shipped', 'delivered']) {
       assert.equal((await call(`/orders/${encodeURIComponent(online2Order.id)}/status`, { token: adminToken, method: 'PATCH', body: { status: s } })).status, 200);
     }
+    await waitForNotificationsSettled();
     const o2Db = new DatabaseSync(databasePath);
     const o2Row = o2Db.prepare('SELECT data_json FROM orders WHERE id = ?').get(online2Order.id);
     const o2Data = JSON.parse(o2Row.data_json);
@@ -908,6 +928,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     });
     assert.equal(paidCancelRes.status, 201);
     const paidCancelOrder = paidCancelRes.payload.order;
+    await waitForNotificationsSettled();
     const cancelDb = new DatabaseSync(databasePath);
     const cancelRow = cancelDb.prepare('SELECT data_json FROM orders WHERE id = ?').get(paidCancelOrder.id);
     const cancelJson = JSON.parse(cancelRow.data_json);
@@ -1008,6 +1029,18 @@ test('simulated razorpay refund lifecycle and rollback reconciliation', async ()
       }
     });
     const order = ordRes.payload.order;
+    {
+      const settleUntil = Date.now() + 5000;
+      let queued = [];
+      while (Date.now() < settleUntil) {
+        const history = await call('/admin/notification-deliveries?limit=200', { token: adminToken });
+        assert.equal(history.status, 200, JSON.stringify(history.payload));
+        queued = history.payload.deliveries.filter((entry) => entry.status === 'queued');
+        if (queued.length === 0) break;
+        await delay(25);
+      }
+      assert.equal(queued.length, 0, `Timed out waiting for queued simulated notifications to settle: ${JSON.stringify(queued)}`);
+    }
     const db = new DatabaseSync(simDbPath);
     const row = db.prepare('SELECT data_json FROM orders WHERE id = ?').get(order.id);
     const data = JSON.parse(row.data_json);

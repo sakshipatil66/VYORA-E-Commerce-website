@@ -238,11 +238,12 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
   assert.equal(named.text, 'SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR (id = $2 AND role <> $3 AND updated_at = $1)');
   assert.deepEqual(named.values, ['owner@vyora.in', 'u1', 'customer']);
 
-  // 33 tables & 40 indexes + 2 immutable migrations checksum stability
+  // 33 tables & 41 indexes + 3 additive migrations with immutable 001/002 checksum stability
   assert.equal(VYORA_CORE_TABLES.length, 33);
-  assert.equal(VYORA_EXPECTED_INDEXES.length, 40);
-  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 2);
+  assert.equal(VYORA_EXPECTED_INDEXES.length, 41);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 3);
   assert.equal(POSTGRES_SCHEMA_MIGRATIONS[1].version, '002_newsletter_subscribers');
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS[2].version, '003_notification_retry_worker');
   const checksum1 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
   const checksum2 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
   assert.equal(checksum1, checksum2);
@@ -260,7 +261,7 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
     assert.equal(/\bORDER\s+BY\s+rowid\b/i.test(content), false, `${relPath} must not reference SQLite rowid`);
   }
 
-  // Mock PG verifyPostgresSchema check for all 33 tables & 40 indexes
+  // Mock PG verifyPostgresSchema check for all 33 tables & 41 indexes
   const mockPgDb = {
     dialect: 'postgres',
     async get() { return undefined; },
@@ -286,6 +287,43 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
   assert.equal(pgCheck.valid, true);
   assert.deepEqual(pgCheck.missingTables, []);
   assert.deepEqual(pgCheck.missingIndexes, []);
+
+  // Phase 1B migration 003 adds the exact five columns and preserves 001/002 immutability
+  const migration003 = POSTGRES_SCHEMA_MIGRATIONS[2];
+  const migration003Sql = migration003.statements.join('\n');
+  for (const column of ['next_retry_at', 'retry_eligible', 'claim_token', 'claimed_until', 'dispatch_started']) {
+    assert.match(migration003Sql, new RegExp(`ADD COLUMN IF NOT EXISTS\\s+${column}\\b`, 'i'));
+  }
+  assert.match(migration003Sql, /idx_notification_deliveries_worker/i);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS[0].version, '001_initial_vyora_schema');
+
+  // Verify PostgreSQL atomic claim & stale-recovery CTE SQL syntax & clause ordering from server.ts
+  const serverSource = readFileSync(join(projectRoot, 'server.ts'), 'utf8');
+  for (const constName of [
+    'POSTGRES_CLAIM_NEXT_DELIVERY_SQL',
+    'POSTGRES_RECOVER_STALE_DISPATCHED_SQL',
+    'POSTGRES_RECOVER_EXHAUSTED_PREDISPATCH_SQL'
+  ]) {
+    const match = serverSource.match(new RegExp(`const ${constName} = \`([\\s\\S]*?)\`;`));
+    assert.ok(match, `${constName} must be defined in server.ts`);
+    const sqlText = match[1];
+    assert.match(sqlText, /LIMIT \d+\s+FOR UPDATE OF notification_deliveries SKIP LOCKED/i, `${constName} must place LIMIT before FOR UPDATE OF ... SKIP LOCKED`);
+    assert.match(sqlText, /RETURNING d\.\*/i, `${constName} must use UPDATE ... RETURNING d.*`);
+  }
+  const claimMatch = serverSource.match(/const POSTGRES_CLAIM_NEXT_DELIVERY_SQL = `([\s\S]*?)`;/);
+  const translatedClaim = translateSqlAndParams(claimMatch[1], [
+    'email',
+    '2026-12-18T00:00:00.000Z',
+    '2026-12-18T00:00:00.000Z',
+    '2026-12-18T00:00:00.000Z',
+    '2026-12-18T00:00:00.000Z',
+    'claim-uuid-1',
+    '2026-12-18T00:01:30.000Z',
+    '2026-12-18T00:00:00.000Z'
+  ]);
+  assert.equal(translatedClaim.values.length, 8);
+  assert.match(translatedClaim.text, /WHERE channel = \$1/);
+  assert.match(translatedClaim.text, /SET status = 'queued',\s+attempt_count = d\.attempt_count \+ 1,\s+claim_token = \$6/);
 });
 
 test('Production startup fails closed for ephemeral /tmp/vyora SQLite and when VYORA_DEMO_MODE=1 conflicts with RAZORPAY_MODE=live', async () => {
