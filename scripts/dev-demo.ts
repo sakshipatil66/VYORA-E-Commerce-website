@@ -205,10 +205,10 @@ if (useFullServer) {
     new Promise((resolveListen, rejectListen) => {
       const onError = (err: NodeJS.ErrnoException) => {
         httpServer.off('listening', onListening);
-        if (err.code === 'EADDRINUSE' && attempt < 6) {
+        if (err.code === 'EADDRINUSE' && attempt < 15) {
           setTimeout(() => {
             listenWithRetry(attempt + 1).then(resolveListen, rejectListen);
-          }, 350);
+          }, 300);
           return;
         }
         rejectListen(err);
@@ -229,10 +229,22 @@ if (useFullServer) {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    const forceExitTimer = setTimeout(() => {
+      process.exit(0);
+    }, 1500);
+    forceExitTimer.unref();
+    const closeHttp = new Promise<void>((resolveClose) => {
+      httpServer.close(() => resolveClose());
+      httpServer.closeIdleConnections?.();
+      httpServer.closeAllConnections?.();
+    });
     Promise.allSettled([
-      new Promise<void>((resolveClose) => httpServer.close(() => resolveClose())),
+      closeHttp,
       vite.close()
-    ]).finally(() => process.exit(0));
+    ]).finally(() => {
+      clearTimeout(forceExitTimer);
+      process.exit(0);
+    });
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);

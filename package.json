@@ -22,7 +22,8 @@
     "test:returns": "node --test tests/returns-refunds.integration.test.mjs",
     "test:security": "node --test tests/security-hardening.integration.test.mjs",
     "test:dashboard": "node --test tests/dashboard-visibility-rbac.integration.test.mjs",
-    "test:demo": "node --test tests/demo-postgres-setup.integration.test.mjs"
+    "test:demo": "node --test tests/demo-postgres-setup.integration.test.mjs",
+    "test:pg16": "node --test tests/postgres16-runtime.integration.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

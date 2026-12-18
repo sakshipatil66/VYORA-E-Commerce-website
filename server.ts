@@ -12928,107 +12928,144 @@ const bootstrapRenderDemoAndAdmin = async (): Promise<void> => {
   }
 };
 
-async function startServer() {
-  await initializeDatabase();
-  if (testDatabaseMode) {
-    await seedDemoAdmin();
-  } else {
-    await bootstrapRenderDemoAndAdmin();
-  }
-  const httpServer = createServer(app);
-  let viteServer: { close: () => Promise<void> } | null = null;
+let startServerPromise: Promise<void> | null = null;
+let shutdownHandlersRegistered = false;
 
-  if (process.env.NODE_ENV !== 'production') {
-    if (process.env.CONTROL_PLANE_PORT && !process.env.DISABLE_HMR) {
-      process.env.DISABLE_HMR = 'true';
+async function startServer(): Promise<void> {
+  if (startServerPromise) return startServerPromise;
+  startServerPromise = (async () => {
+    let shuttingDown = false;
+    let httpServer: ReturnType<typeof createServer> | null = null;
+    let viteServer: { close: () => Promise<void> } | null = null;
+
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      const forceExitTimer = setTimeout(() => {
+        process.exit(0);
+      }, 1500);
+      forceExitTimer.unref();
+
+      const closeHttp = httpServer
+        ? new Promise<void>((resolve) => {
+            httpServer!.close(() => resolve());
+            httpServer!.closeIdleConnections?.();
+            httpServer!.closeAllConnections?.();
+          })
+        : Promise.resolve();
+
+      Promise.allSettled([
+        closeHttp,
+        stopNotificationRetryWorker(),
+        viteServer ? viteServer.close() : Promise.resolve()
+      ])
+        .then(() => database.close())
+        .catch((closeError) => {
+          console.error('[shutdown] Failed to close database cleanly:', closeError);
+        })
+        .finally(() => {
+          clearTimeout(forceExitTimer);
+          process.exit(0);
+        });
+    };
+
+    if (!shutdownHandlersRegistered) {
+      shutdownHandlersRegistered = true;
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
     }
-    const disableHmr = process.env.DISABLE_HMR === 'true';
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: disableHmr ? false : { server: httpServer },
-        ...(disableHmr ? { ws: false } : {})
-      },
-      appType: 'spa'
-    });
-    viteServer = vite;
-    app.use(vite.middlewares);
-  } else {
-    const customDistDir =
-      (process.env.VYORA_DEMO_MODE === '1' || process.env.VYORA_TEST_MODE === '1') &&
-      process.env.VYORA_DIST_DIR
-        ? resolve(process.env.VYORA_DIST_DIR)
-        : '';
-    const distPath = customDistDir || join(serverDirectory, 'dist');
-    const indexHtmlPath = join(distPath, 'index.html');
-    if (existsSync(indexHtmlPath)) {
-      app.use(express.static(distPath, {
-        index: false,
-        maxAge: '7d',
-        setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          }
-        }
-      }));
-      app.get('*', (_req, res) => {
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.sendFile(indexHtmlPath);
-      });
+
+    await initializeDatabase();
+    if (shuttingDown) return;
+    if (testDatabaseMode) {
+      await seedDemoAdmin();
     } else {
-      app.get('*', (_req, res) => {
-        res.status(404).json({ error: 'Frontend bundle is not built on this API server.' });
-      });
+      await bootstrapRenderDemoAndAdmin();
     }
-  }
+    if (shuttingDown) return;
 
-  await database.run('DELETE FROM sessions WHERE expires_at <= ?', Date.now());
+    httpServer = createServer(app);
 
-  const listenWithRetry = (attempt = 0): Promise<void> =>
-    new Promise((resolve, reject) => {
-      const onError = (err: NodeJS.ErrnoException) => {
-        httpServer.off('listening', onListening);
-        if (err.code === 'EADDRINUSE' && attempt < 6) {
-          setTimeout(() => {
-            listenWithRetry(attempt + 1).then(resolve, reject);
-          }, 350);
+    if (process.env.NODE_ENV !== 'production') {
+      if (process.env.CONTROL_PLANE_PORT && !process.env.DISABLE_HMR) {
+        process.env.DISABLE_HMR = 'true';
+      }
+      const disableHmr = process.env.DISABLE_HMR === 'true';
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: disableHmr ? false : { server: httpServer },
+          ...(disableHmr ? { ws: false } : {})
+        },
+        appType: 'spa'
+      });
+      viteServer = vite;
+      app.use(vite.middlewares);
+    } else {
+      const customDistDir =
+        (process.env.VYORA_DEMO_MODE === '1' || process.env.VYORA_TEST_MODE === '1') &&
+        process.env.VYORA_DIST_DIR
+          ? resolve(process.env.VYORA_DIST_DIR)
+          : '';
+      const distPath = customDistDir || join(serverDirectory, 'dist');
+      const indexHtmlPath = join(distPath, 'index.html');
+      if (existsSync(indexHtmlPath)) {
+        app.use(express.static(distPath, {
+          index: false,
+          maxAge: '7d',
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('.html')) {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            }
+          }
+        }));
+        app.get('*', (_req, res) => {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.sendFile(indexHtmlPath);
+        });
+      } else {
+        app.get('*', (_req, res) => {
+          res.status(404).json({ error: 'Frontend bundle is not built on this API server.' });
+        });
+      }
+    }
+
+    await database.run('DELETE FROM sessions WHERE expires_at <= ?', Date.now());
+    if (shuttingDown) return;
+
+    const listenWithRetry = (attempt = 0): Promise<void> =>
+      new Promise((resolve, reject) => {
+        if (shuttingDown || !httpServer) {
+          resolve();
           return;
         }
-        reject(err);
-      };
-      const onListening = () => {
-        httpServer.off('error', onError);
-        console.log(`VYORA listening on http://0.0.0.0:${port}`);
-        resolve();
-      };
-      httpServer.once('error', onError);
-      httpServer.once('listening', onListening);
-      httpServer.listen(port, '0.0.0.0');
-    });
-
-  await listenWithRetry();
-  startNotificationRetryWorker();
-
-  let shuttingDown = false;
-  const shutdown = () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    Promise.allSettled([
-      stopNotificationRetryWorker(),
-      new Promise<void>((resolve) => httpServer.close(() => resolve())),
-      viteServer ? viteServer.close() : Promise.resolve()
-    ])
-      .then(() => database.close())
-      .catch((closeError) => {
-        console.error('[shutdown] Failed to close database cleanly:', closeError);
-      })
-      .finally(() => {
-        process.exit(0);
+        const serverRef = httpServer;
+        const onError = (err: NodeJS.ErrnoException) => {
+          serverRef.off('listening', onListening);
+          if (err.code === 'EADDRINUSE' && attempt < 15 && !shuttingDown) {
+            setTimeout(() => {
+              listenWithRetry(attempt + 1).then(resolve, reject);
+            }, 300);
+            return;
+          }
+          reject(err);
+        };
+        const onListening = () => {
+          serverRef.off('error', onError);
+          console.log(`VYORA listening on http://0.0.0.0:${port}`);
+          resolve();
+        };
+        serverRef.once('error', onError);
+        serverRef.once('listening', onListening);
+        serverRef.listen(port, '0.0.0.0');
       });
-  };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+
+    await listenWithRetry();
+    if (shuttingDown) return;
+    startNotificationRetryWorker();
+  })();
+  return startServerPromise;
 }
 
 if (!(testDatabaseMode && environmentValue('VYORA_IMPORT_HELPERS') === '1')) {

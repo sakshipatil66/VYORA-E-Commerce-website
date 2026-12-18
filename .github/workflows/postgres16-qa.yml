@@ -1,0 +1,102 @@
+name: VYORA PostgreSQL 16 QA Verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pg16-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pg16-runtime-qa:
+    name: PostgreSQL 16 Runtime & Guard Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: vyora_qa_runtime
+          POSTGRES_USER: vyora_qa_runner
+          POSTGRES_PASSWORD: vyora_qa_ephemeral_ci_2026
+        ports:
+          - 127.0.0.1:54329:5432
+        options: >-
+          --health-cmd="pg_isready -U vyora_qa_runner -d vyora_qa_runtime"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: TypeScript check (npm run lint)
+        run: npm run lint
+
+      - name: Production bundle check (npm run build)
+        run: npm run build
+
+      - name: Wait for loopback PostgreSQL 16 service readiness
+        run: |
+          node -e '
+            const net = require("node:net");
+            const deadline = Date.now() + 60000;
+            function probe() {
+              const sock = net.createConnection({ host: "127.0.0.1", port: 54329 });
+              sock.once("connect", () => {
+                sock.end();
+                console.log("Loopback PostgreSQL 16 socket is accepting connections on 127.0.0.1:54329.");
+                process.exit(0);
+              });
+              sock.once("error", () => {
+                sock.destroy();
+                if (Date.now() >= deadline) {
+                  console.error("Timed out waiting for 127.0.0.1:54329.");
+                  process.exit(1);
+                }
+                setTimeout(probe, 1000);
+              });
+            }
+            probe();
+          '
+
+      - name: Prepare masked disposable QA connection target
+        shell: bash
+        env:
+          PG_QA_USER: vyora_qa_runner
+          PG_QA_PASS: vyora_qa_ephemeral_ci_2026
+          PG_QA_DB: vyora_qa_runtime
+        run: |
+          set -euo pipefail
+          echo "::add-mask::${PG_QA_PASS}"
+          DB_URL="postgresql://${PG_QA_USER}:${PG_QA_PASS}@127.0.0.1:54329/${PG_QA_DB}?sslmode=disable"
+          echo "::add-mask::${DB_URL}"
+          echo "DATABASE_URL=${DB_URL}" >> "${GITHUB_ENV}"
+
+      - name: Run fail-closed PG16 QA guard and runtime suite
+        env:
+          NODE_ENV: test
+          VYORA_TEST_POSTGRES: "1"
+          VYORA_DISPOSABLE_PG_CONFIRM: DISPOSABLE_QA_ONLY
+          VYORA_TEST_PG_HOST: "127.0.0.1"
+          VYORA_TEST_PG_PORT: "54329"
+          VYORA_TEST_PG_DB: vyora_qa_runtime
+          VYORA_TEST_PG_ALLOW_DOCKER_BRIDGE: "1"
+          DATABASE_SSL_MODE: disable
+          RAZORPAY_MODE: test
+        run: npm run test:pg16
