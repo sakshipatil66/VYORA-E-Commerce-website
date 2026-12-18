@@ -555,8 +555,159 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
           />
         </div>
 
-        {/* Orders Table */}
-        <div className="overflow-x-auto">
+        {/* Orders Mobile Cards (< md) */}
+        <div className="divide-y divide-[#f1e9e2] md:hidden">
+          {visibleOrders.map((order) => {
+            const allowedNext = ALLOWED_TRANSITIONS[order.status] || [];
+            const canCancel = allowedNext.includes('cancelled');
+            const tracking = order.shipment?.trackingNumber || order.trackingNumber;
+            const leadItem = order.items[0];
+            const leadCatalog = leadItem ? products.find((p) => p.id === leadItem.productId) : undefined;
+            const leadImg = leadItem?.image || leadCatalog?.primaryImage;
+            const unitCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+            return (
+              <article key={order.id} className="space-y-3 p-4 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono font-semibold text-[#4c2226]">#{order.id}</p>
+                    <p className="mt-0.5 text-[10px] text-[#97867c]">
+                      {dateLabel(order.createdAt || order.date)}
+                      {tracking ? ` · AWB: ${tracking}` : ''}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusBadgeClass(order.status)}`}
+                  >
+                    {humanize(order.status)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {leadImg ? (
+                    <img src={leadImg} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-[#eee4dc] bg-[#f5efea] object-cover" />
+                  ) : (
+                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[#eee4dc] bg-[#f5efea] text-[#9c8980]">
+                      <Package className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-[#3d302b]">
+                      {order.customerName || order.shippingAddress.fullName}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[#97867c]">
+                      {order.shippingAddress.city} · {order.shippingAddress.phone}
+                    </p>
+                    {leadItem && (
+                      <p className="mt-0.5 truncate text-[10px] font-medium text-[#742D49]">
+                        {leadItem.name}
+                        {order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#faf6f2] px-3 py-2">
+                  <div>
+                    <span className="font-mono font-semibold text-[#3d302b] tabular-nums">{money(order.total)}</span>
+                    <span className="ml-2 text-[10px] text-[#97867c]">
+                      {unitCount} unit{unitCount === 1 ? '' : 's'}
+                      {order.couponApplied ? ` · ${order.couponApplied}` : ''}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-[#55463f]">{order.paymentMethod}</span>
+                    <span
+                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        order.paymentStatus === 'Paid'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : order.paymentStatus === 'Partially Refunded'
+                            ? 'bg-sky-50 text-sky-800'
+                            : order.paymentStatus === 'Refunded'
+                              ? 'bg-stone-100 text-stone-700'
+                              : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {order.paymentStatus}
+                    </span>
+                    {order.isSimulatedPayment && (
+                      <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
+                        Sandbox Payment
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="min-w-0 flex-1">
+                    {allowedNext.length > 0 ? (
+                      <select
+                        aria-label={`Update order ${order.id} status`}
+                        disabled={updatingOrderId === order.id}
+                        value={order.status}
+                        onChange={(event) => {
+                          const next = event.target.value as OrderStatus;
+                          if (next !== order.status) {
+                            void handleStatusUpdate(order, next);
+                          }
+                        }}
+                        className="w-full max-w-[200px] rounded-full border border-[#e7dcd3] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#5b2631] outline-none focus:border-[#9b5363] disabled:opacity-60"
+                      >
+                        <option value={order.status}>{humanize(order.status)} (Current)</option>
+                        {allowedNext.map((nextStatus) => (
+                          <option key={nextStatus} value={nextStatus}>
+                            → {humanize(nextStatus)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-[10px] italic text-[#9b8a80]">
+                        {order.status === 'cancelled' ? 'Cancelled · Locked' : 'Completed'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="inline-flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onSelectOrder(order)}
+                      aria-label={`Inspect order ${order.id}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f5ece6]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Inspect
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInvoiceOrder(order)}
+                      aria-label={`Print invoice for order ${order.id}`}
+                      className="rounded-full border border-[#e7dbd0] bg-white p-1.5 text-[#8b6a61] hover:bg-[#f5ece6] hover:text-[#5b112b]"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                    </button>
+                    {canCancel && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelTargetOrder(order)}
+                        aria-label={`Cancel order ${order.id}`}
+                        className="rounded-full border border-rose-200 bg-rose-50/70 p-1.5 text-rose-700 hover:bg-rose-100"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {loading && orders.length === 0 ? (
+            <p className="px-4 py-12 text-center text-sm text-[#93837a]">Loading store orders…</p>
+          ) : !visibleOrders.length && (
+            <p className="px-4 py-12 text-center text-sm text-[#93837a]">
+              {loadError ? 'Orders could not be loaded. Use Retry above to fetch orders.' : 'No orders match your current filters.'}
+            </p>
+          )}
+        </div>
+
+        {/* Orders Table (Desktop >= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[920px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>

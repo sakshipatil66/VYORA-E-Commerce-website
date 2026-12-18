@@ -401,7 +401,81 @@ export const AdminNotificationChannels: React.FC = () => {
             No email or WhatsApp delivery events have been generated yet.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <div className="divide-y divide-[#f1e9e2] md:hidden">
+              {deliveries.map((delivery) => (
+                <article key={delivery.id} className="space-y-2.5 py-3.5 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#32101E]">
+                        {eventLabels[delivery.eventType] || delivery.eventType}
+                      </p>
+                      <p className="mt-0.5 break-all text-[11px] text-[#806f65]">
+                        {delivery.audience} · {delivery.recipient}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${
+                        delivery.status === 'failed'
+                          ? 'bg-rose-50 text-rose-800'
+                          : delivery.status === 'not_configured'
+                            ? 'bg-amber-50 text-amber-800'
+                            : delivery.status === 'delivered' || delivery.status === 'read'
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-[#f5eee8] text-[#5b112b]'
+                      }`}
+                    >
+                      {deliveryStatus(delivery.status)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5b4b44]">
+                    <div>
+                      <span className="font-mono font-semibold">{delivery.orderId || delivery.entityId || '—'}</span>
+                      <span className="ml-2 text-[10px] text-[#806f65]">
+                        {delivery.returnId ||
+                          (delivery.entityType === 'inquiry'
+                            ? `Inquiry · ${delivery.entityId}`
+                            : delivery.entityType === 'user'
+                              ? 'Patron account'
+                              : delivery.entityId)}
+                        {delivery.refundAmount !== null ? ` · ₹${delivery.refundAmount.toFixed(2)}` : ''}
+                      </span>
+                    </div>
+                    <span className="rounded-full bg-[#faf6f2] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#5b2631]">
+                      {delivery.channel}
+                    </span>
+                  </div>
+
+                  {delivery.lastError && (
+                    <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[10px] text-rose-700">
+                      {delivery.lastError}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#806f65]">
+                    <span>{new Date(delivery.updatedAt).toLocaleString()}</span>
+                    {delivery.status === 'failed' && delivery.attemptCount < 5 ? (
+                      <button
+                        type="button"
+                        disabled={retryingId === delivery.id}
+                        onClick={() => void retry(delivery)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#e8ddd5] px-2.5 py-1.5 text-[10px] font-semibold text-[#5b112b] disabled:opacity-50"
+                      >
+                        {retryingId === delivery.id ? <RefreshCw className="animate-spin" size={12} /> : <RotateCcw size={12} />}
+                        Retry
+                      </button>
+                    ) : (
+                      <span className="text-[#a08e83]">
+                        {delivery.attemptCount ? `${delivery.attemptCount} attempt${delivery.attemptCount === 1 ? '' : 's'}` : '—'}
+                      </span>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[850px] text-left text-xs">
               <thead className="border-b border-[#eadfd5] text-[10px] uppercase tracking-wider text-[#806f65]">
                 <tr>
@@ -474,6 +548,7 @@ export const AdminNotificationChannels: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </section>

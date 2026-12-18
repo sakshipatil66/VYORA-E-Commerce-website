@@ -129,6 +129,7 @@ interface StoreContextType {
   // Coupon
   appliedCoupon: Coupon | null;
   coupons: Coupon[];
+  isCouponsLoading: boolean;
   couponDiscountAmount: number;
   refreshCoupons: () => Promise<void>;
   applyCoupon: (code: string) => Promise<{ success: boolean; message: string }>;
@@ -305,6 +306,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Coupons
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [isCouponsLoading, setIsCouponsLoading] = useState(true);
 
   // User
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -360,6 +362,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     let active = true;
+    setIsCouponsLoading(true);
     Promise.all([
       api.products(),
       api.categories(),
@@ -392,6 +395,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }).catch((error: Error) => {
       if (!active) return;
       addToast(`Could not load store catalog: ${error.message}`, 'warning');
+    }).finally(() => {
+      if (active) setIsCouponsLoading(false);
     });
 
     return () => { active = false; };
@@ -1251,6 +1256,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         appliedCoupon,
         coupons,
+        isCouponsLoading,
         couponDiscountAmount,
         refreshCoupons,
         applyCoupon,

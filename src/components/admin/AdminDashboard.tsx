@@ -1586,22 +1586,15 @@ export const AdminDashboard: React.FC = () => {
             return (
             <div key={group.label}>
               {!sidebarCollapsed && (
-                <div
-                  role="button"
-                  tabIndex={0}
+                <button
+                  type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.label]: !isExpanded }))}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setExpandedGroups((prev) => ({ ...prev, [group.label]: !isExpanded }));
-                    }
-                  }}
-                  className="admin-nav-group-toggle mb-1.5 flex w-full cursor-pointer select-none items-center justify-between rounded-lg px-3 py-1 text-[9px] font-bold uppercase tracking-[.19em]"
+                  className="admin-nav-group-toggle mb-1.5 flex w-full cursor-pointer select-none items-center justify-between rounded-lg px-3 py-1 text-[9px] font-bold uppercase tracking-[.19em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A46D]"
                 >
                   <span>{group.label}</span>
                   {isExpanded ? <ChevronDown className="h-3 w-3 opacity-80" /> : <ChevronRight className="h-3 w-3 opacity-80" />}
-                </div>
+                </button>
               )}
               {isExpanded && (
               <div className="space-y-1">

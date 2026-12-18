@@ -118,7 +118,9 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
   const [permissionDraft,setPermissionDraft]=useState<CmsPermission[]>([]);
   const [editProfile,setEditProfile]=useState<StaffMember|null>(null);
   const [profileDraft,setProfileDraft]=useState({name:'',email:'',phone:''});
+  const [profileError,setProfileError]=useState('');
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', staffRole: 'content_manager' as StaffRole });
+  const [createError, setCreateError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showRoleMatrix, setShowRoleMatrix] = useState(false);
   const [logPage, setLogPage] = useState(1);
@@ -162,6 +164,23 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
     }, logSearch ? 200 : 0);
     return () => window.clearTimeout(timer);
   }, [view, logPage, logActorFilter, logActionFilter, logEntityFilter, logResultFilter, logSearch, logFromDate, logToDate]);
+
+  useEffect(() => {
+    if (!editProfile && !showCreate) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) {
+        if (editProfile) {
+          setEditProfile(null);
+          setProfileError('');
+        } else if (showCreate) {
+          setShowCreate(false);
+          setCreateError('');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editProfile, showCreate, saving]);
 
   const displayedLogs = useMemo(() => {
     const raw = logData?.logs || [];
@@ -208,7 +227,37 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
     downloadCsv(`vyora-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   };
 
-  const updateStaff = async (member: StaffMember, values: Partial<StaffMember>): Promise<boolean> => {
+  const validateStaffFields = (input: { name: string; email: string; phone: string; password?: string; requirePassword?: boolean }) => {
+    const trimmedName = input.name.trim();
+    const trimmedEmail = input.email.trim().toLowerCase();
+    const trimmedPhone = input.phone.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      return { error: 'Enter a full name between 2 and 100 characters.', trimmedName, trimmedEmail, trimmedPhone };
+    }
+    if (!trimmedEmail || trimmedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return { error: 'Enter a valid email address.', trimmedName, trimmedEmail, trimmedPhone };
+    }
+    if (trimmedPhone) {
+      const digits = trimmedPhone.replace(/\D/g, '');
+      if (!/^[+\d\s()-]+$/.test(trimmedPhone) || digits.length < 10 || digits.length > 15) {
+        return { error: 'Phone number must contain 10 to 15 digits (or leave it blank).', trimmedName, trimmedEmail, trimmedPhone };
+      }
+    }
+    if (input.requirePassword) {
+      const pwd = input.password ?? '';
+      if (!pwd.trim() || pwd.length < 12 || pwd.length > 1024) {
+        return { error: 'Temporary password must be at least 12 characters and cannot be blank spaces.', trimmedName, trimmedEmail, trimmedPhone };
+      }
+    }
+    return { error: '', trimmedName, trimmedEmail, trimmedPhone };
+  };
+
+  const updateStaff = async (
+    member: StaffMember,
+    values: Partial<StaffMember>,
+    onModalError?: (msg: string) => void
+  ): Promise<boolean> => {
     setError(''); setNotice('');
     try {
       const response = await api.updateAdminStaff(member.id, values);
@@ -216,30 +265,71 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
       setNotice('Administrator settings saved.');
       return true;
     } catch (cause) {
-      setError((cause as Error).message || 'Could not save administrator settings.');
+      const msg = (cause as Error).message || 'Could not save administrator settings.';
+      if (onModalError) onModalError(msg);
+      else setError(msg);
       return false;
     }
   };
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editProfile) return;
-    const ok = await updateStaff(editProfile, profileDraft);
-    if (ok) setEditProfile(null);
+    setProfileError('');
+    const check = validateStaffFields(profileDraft);
+    if (check.error) {
+      setProfileError(check.error);
+      return;
+    }
+    setSaving(true);
+    try {
+      const ok = await updateStaff(
+        editProfile,
+        { name: check.trimmedName, email: check.trimmedEmail, phone: check.trimmedPhone },
+        setProfileError
+      );
+      if (ok) {
+        setEditProfile(null);
+        setProfileError('');
+      }
+    } finally {
+      setSaving(false);
+    }
   };
   const createStaff = async (event: React.FormEvent) => {
-    event.preventDefault(); setSaving(true); setError('');
-    try { const response = await api.createAdminStaff(form); setStaff((current) => [response.staff, ...current]); setShowCreate(false); setForm({ name:'',email:'',phone:'',password:'',staffRole:'content_manager' }); setNotice('Administrator account created. Share the initial password securely.'); }
-    catch (cause) { setError((cause as Error).message || 'Could not create administrator.'); }
+    event.preventDefault();
+    setCreateError('');
+    setError('');
+    const check = validateStaffFields({ ...form, requirePassword: true });
+    if (check.error) {
+      setCreateError(check.error);
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        ...form,
+        name: check.trimmedName,
+        email: check.trimmedEmail,
+        phone: check.trimmedPhone
+      };
+      const response = await api.createAdminStaff(payload);
+      setStaff((current) => [response.staff, ...current]);
+      setShowCreate(false);
+      setCreateError('');
+      setForm({ name:'',email:'',phone:'',password:'',staffRole:'content_manager' });
+      setNotice('Administrator account created. Share the initial password securely.');
+    }
+    catch (cause) { setCreateError((cause as Error).message || 'Could not create administrator.'); }
     finally { setSaving(false); }
   };
 
-  const base = 'rounded-xl border border-[#E8DDD5] bg-white px-3 py-2 text-xs text-[#49352f] outline-none focus:border-[#742D49]';
+  const base = 'rounded-xl border border-[#E8DDD5] bg-white px-3 py-2 text-xs text-[#49352f] outline-none focus:border-[#742D49] focus-visible:ring-2 focus-visible:ring-[#742D49]/35';
   return <section className="space-y-5">
     <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#C5A46D]">Governance</p><h2 className="mt-1 font-serif text-3xl text-[#32101E]">Admin operations</h2><p className="mt-2 text-sm text-[#83736b]">Manage administrator access and review the server-recorded activity trail.</p></div>
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{error}</div>}{notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{notice}</div>}
     {view === 'staff' && <><ModuleMetrics items={[{label:'Staff count',value:staff.length},{label:'Active accounts',value:staff.filter(member=>member.isActive).length},{label:'Inactive accounts',value:staff.filter(member=>!member.isActive).length},{label:'Roles in use',value:new Set(staff.map(member=>member.staffRole)).size}]}/><StaffRoleDistribution staff={staff}/></>}
     {view === 'activity' && logData && <><ModuleMetrics items={[{label:'Total activities',value:logData.total},{label:'Login events',value:logData.logs.filter(log=>log.action.startsWith('login.')).length,detail:'On the current page'},{label:'Content changes',value:logData.logs.filter(log=>/content|banner|media|story/i.test(log.action+' '+log.targetEntity)).length,detail:'On the current page'},{label:'Order operations',value:logData.logs.filter(log=>/order|shipment|refund|return/i.test(log.action+' '+log.targetEntity)).length,detail:'On the current page'}]}/><ModuleDistribution title="Activity groups · current page" items={[{label:'Login events',value:logData.logs.filter(log=>log.action.startsWith('login.')).length},{label:'Content changes',value:logData.logs.filter(log=>/content|banner|media|story/i.test(log.action+' '+log.targetEntity)).length,color:'bg-[#C5A46D]'},{label:'Order operations',value:logData.logs.filter(log=>/order|shipment|refund|return/i.test(log.action+' '+log.targetEntity)).length,color:'bg-sky-600'},{label:'Other actions',value:logData.logs.filter(log=>!(/login\.|content|banner|media|story|order|shipment|refund|return/i.test(log.action+' '+log.targetEntity))).length,color:'bg-slate-500'}]}/></>}
-    {view === 'staff' && <div className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><h3 className="font-serif text-xl text-[#32101E]">Administrator accounts</h3><p className="mt-1 text-xs text-[#88786e]">Roles set a maximum permission scope. Custom permissions can only narrow that scope.</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setShowRoleMatrix((v) => !v)} className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DDD5] bg-[#fdfbf9] px-3.5 py-2 text-xs font-semibold text-[#5B112B] hover:border-[#C5A46D]">{showRoleMatrix ? 'Hide role matrix' : 'Review role matrix'}</button>{isSuper && <button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14}/> Add administrator</button>}</div></div>
+    {view === 'staff' && <div className="overflow-hidden rounded-2xl border border-[#E8DDD5] bg-white"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><h3 className="font-serif text-xl text-[#32101E]">Administrator accounts</h3><p className="mt-1 text-xs text-[#88786e]">Roles set a maximum permission scope. Custom permissions can only narrow that scope.</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" aria-expanded={showRoleMatrix} onClick={() => setShowRoleMatrix((v) => !v)} className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DDD5] bg-[#fdfbf9] px-3.5 py-2 text-xs font-semibold text-[#5B112B] hover:border-[#C5A46D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">{showRoleMatrix ? 'Hide role matrix' : 'Review role matrix'}</button>{isSuper && <button type="button" onClick={() => { setCreateError(''); setShowCreate(true); }} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60"><Plus size={14}/> Add administrator</button>}</div></div>
       {showRoleMatrix && (
         <div className="mx-4 mb-4 rounded-2xl border border-[#E8DDD5] bg-[#faf6f2] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -273,7 +363,7 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
           </div>
         </div>
       )}
-      {loading ? <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div> : staff.length ? <div className="space-y-3 p-4">{staff.map((member) => <div key={member.id} className="rounded-2xl border border-[#E8DDD5] bg-[#FFFCF9] p-4 shadow-sm"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(180px,1fr)_minmax(0,1fr)_auto] xl:items-center"><div className="min-w-0"><p className="text-sm font-semibold text-[#49352f]">{member.name}{member.id === currentUser?.id && <span className="ml-2 text-xs text-[#C5A46D]">You</span>}</p><p className="truncate text-xs text-[#88786e]">{member.email}</p><div className="mt-2 flex flex-wrap gap-2"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5 text-[11px] text-[#79675e]">Last login · {member.lastLoginAt ? dateTime(member.lastLoginAt) : "No login recorded"}</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5 text-[11px] text-[#79675e]">{member.activityCount} recorded actions</span></div>{isSuper&&<button onClick={()=>{setEditProfile(member);setProfileDraft({name:member.name,email:member.email,phone:member.phone});}} className="mt-1.5 text-[11px] font-semibold text-[#742D49] hover:underline">Edit profile</button>}</div><select disabled={!isSuper || (member.id === currentUser?.id && member.staffRole === 'super_admin' && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} aria-label={`Role for ${member.name}`} className={`${base} w-full min-w-0`} value={member.staffRole} onChange={(e)=>{const nextRole=e.target.value as StaffRole;if(nextRole!==member.staffRole)setPendingAction({type:'role',member,nextRole});}}>{roles.map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select><div className="flex flex-wrap items-center gap-2 text-[11px] text-[#79675e]"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5">{member.permissions.length} access rights</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5">Last activity · {member.lastActivityAt ? dateTime(member.lastActivityAt) : "No activity recorded"}</span>{isSuper&&<button onClick={()=>{setEditingPermissionsFor(member.id);setPermissionDraft(member.permissions);}} className="ml-2 font-semibold text-[#742D49] hover:underline">Edit</button>}</div><div className="flex justify-start xl:justify-end"><button disabled={!isSuper || member.id === currentUser?.id || (member.staffRole==='super_admin' && member.isActive && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} onClick={()=>setPendingAction({type:'toggle',member})} className={`rounded-full px-3 py-1.5 text-[11px] font-bold ${member.isActive?'bg-emerald-50 text-emerald-700':'bg-stone-100 text-stone-500'} disabled:cursor-not-allowed disabled:opacity-50`}>{member.isActive?'Active':'Inactive'}</button></div></div>{editingPermissionsFor===member.id&&<div className="mt-4 rounded-xl border border-[#E8DDD5] bg-[#fcf8f4] p-4"><p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Allowed permissions · role ceiling: {member.staffRole.replace('_',' ')}</p><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{roleCaps[member.staffRole].map((permission)=><label key={permission} className="flex items-center gap-2 text-xs text-[#624e46]"><input type="checkbox" checked={permissionDraft.includes(permission)} onChange={(e)=>setPermissionDraft((current)=>e.target.checked?[...new Set([...current,permission])]:current.filter((item)=>item!==permission))}/>{permissionLabels[permission]||human(permission)}</label>)}</div><div className="mt-3 flex justify-end gap-2"><button onClick={()=>setEditingPermissionsFor('')} className="rounded-lg border border-[#E8DDD5] px-3 py-2 text-xs font-semibold">Cancel</button><button onClick={async()=>{const ok=await updateStaff(member,{permissions:permissionDraft});if(ok)setEditingPermissionsFor('');}} className="rounded-lg bg-[#5B112B] px-3 py-2 text-xs font-semibold text-white">Save permissions</button></div></div>}</div>)}</div> : <p className="p-8 text-center text-sm text-[#88786e]">No administrator accounts were found.</p>}
+      {loading ? <div className="space-y-3 p-5">{[1,2,3].map((n)=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f1e9e1]"/>)}</div> : staff.length ? <div className="space-y-3 p-4">{staff.map((member) => <div key={member.id} className="rounded-2xl border border-[#E8DDD5] bg-[#FFFCF9] p-4 shadow-sm"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(180px,1fr)_minmax(0,1fr)_auto] xl:items-center"><div className="min-w-0"><p className="text-sm font-semibold text-[#49352f]">{member.name}{member.id === currentUser?.id && <span className="ml-2 text-xs text-[#C5A46D]">You</span>}</p><p className="truncate text-xs text-[#88786e]">{member.email}</p><div className="mt-2 flex flex-wrap gap-2"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5 text-[11px] text-[#79675e]">Last login · {member.lastLoginAt ? dateTime(member.lastLoginAt) : "No login recorded"}</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5 text-[11px] text-[#79675e]">{member.activityCount} recorded actions</span></div>{isSuper&&<button type="button" onClick={()=>{setProfileError('');setEditProfile(member);setProfileDraft({name:member.name,email:member.email,phone:member.phone});}} className="mt-1.5 rounded text-[11px] font-semibold text-[#742D49] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">Edit profile</button>}</div><select disabled={!isSuper || (member.id === currentUser?.id && member.staffRole === 'super_admin' && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} aria-label={`Role for ${member.name}`} className={`${base} w-full min-w-0`} value={member.staffRole} onChange={(e)=>{const nextRole=e.target.value as StaffRole;if(nextRole!==member.staffRole)setPendingAction({type:'role',member,nextRole});}}>{roles.map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select><div className="flex flex-wrap items-center gap-2 text-[11px] text-[#79675e]"><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-white px-2.5 py-1.5">{member.permissions.length} access rights</span><span className="inline-flex items-center rounded-lg border border-[#E8DDD5] bg-[#F6F1EC] px-2.5 py-1.5">Last activity · {member.lastActivityAt ? dateTime(member.lastActivityAt) : "No activity recorded"}</span>{isSuper&&<button type="button" aria-expanded={editingPermissionsFor===member.id} onClick={()=>{setEditingPermissionsFor(editingPermissionsFor===member.id?'':member.id);setPermissionDraft(member.permissions);}} className="ml-2 rounded font-semibold text-[#742D49] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">Edit</button>}</div><div className="flex justify-start xl:justify-end"><button type="button" disabled={!isSuper || member.id === currentUser?.id || (member.staffRole==='super_admin' && member.isActive && staff.filter((person)=>person.staffRole==='super_admin'&&person.isActive).length===1)} onClick={()=>setPendingAction({type:'toggle',member})} className={`rounded-full px-3 py-1.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60 ${member.isActive?'bg-emerald-50 text-emerald-700':'bg-stone-100 text-stone-500'} disabled:cursor-not-allowed disabled:opacity-50`}>{member.isActive?'Active':'Inactive'}</button></div></div>{editingPermissionsFor===member.id&&<div className="mt-4 rounded-xl border border-[#E8DDD5] bg-[#fcf8f4] p-4"><p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Allowed permissions · role ceiling: {member.staffRole.replace('_',' ')}</p><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{roleCaps[member.staffRole].map((permission)=><label key={permission} className="flex items-center gap-2 text-xs text-[#624e46]"><input type="checkbox" checked={permissionDraft.includes(permission)} onChange={(e)=>setPermissionDraft((current)=>e.target.checked?[...new Set([...current,permission])]:current.filter((item)=>item!==permission))}/>{permissionLabels[permission]||human(permission)}</label>)}</div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={()=>setEditingPermissionsFor('')} className="rounded-lg border border-[#E8DDD5] px-3 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">Cancel</button><button type="button" onClick={async()=>{const ok=await updateStaff(member,{permissions:permissionDraft});if(ok)setEditingPermissionsFor('');}} className="rounded-lg bg-[#5B112B] px-3 py-2 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">Save permissions</button></div></div>}</div>)}</div> : <p className="p-8 text-center text-sm text-[#88786e]">No administrator accounts were found.</p>}
       {!isSuper && <p className="px-5 py-3 text-[11px] text-[#8a786e]">Administrator access changes are restricted to authorized administrators.</p>}
     </div>}
     {view === 'activity' && (
@@ -317,6 +407,7 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
           <label className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8980]" />
             <input
+              aria-label="Search audit logs"
               value={logSearch}
               onChange={(e) => { setLogPage(1); setLogSearch(e.target.value); }}
               placeholder="Search target ID, actor, IP or notes…"
@@ -440,8 +531,8 @@ export const AdminOperations: React.FC<{ currentUser: User | null; initialView?:
         )}
       </div>
     )}
-    {editProfile && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1b0e10]/55 p-3 sm:p-4"><form onSubmit={(event)=>void saveProfile(event)} className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto space-y-4 rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"><div className="flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C5A46D]">Administrator profile</p><h3 className="mt-1 font-serif text-2xl text-[#32101E]">Edit account details</h3></div><button type="button" onClick={()=>setEditProfile(null)} aria-label="Close" className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X size={16}/></button></div>{([['name','Name'],['email','Email'],['phone','Phone']] as const).map(([key,label])=><label key={key} className="block text-[10px] font-bold uppercase tracking-wider text-[#79675e]">{label}<input required={key!=='phone'} type={key==='email'?'email':'text'} maxLength={key==='name'?100:254} className={`${base} mt-1 w-full`} value={profileDraft[key]} onChange={(event)=>setProfileDraft((current)=>({...current,[key]:event.target.value}))}/></label>)}<div className="flex justify-end gap-2"><button type="button" onClick={()=>setEditProfile(null)} className="rounded-xl border border-[#E8DDD5] px-4 py-2.5 text-xs font-semibold">Cancel</button><button className="rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white">Save details</button></div></form></div>}
-    {showCreate && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1b0e10]/55 p-3 sm:p-4"><form onSubmit={(event)=>void createStaff(event)} className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto space-y-4 rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"><div className="flex items-start justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C5A46D]">Staff access</p><h3 className="mt-1 font-serif text-2xl text-[#32101E]">Create administrator</h3></div><button type="button" onClick={()=>setShowCreate(false)} aria-label="Close" className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8]"><X size={16}/></button></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Name<input required minLength={2} maxLength={100} className={`${base} mt-1 w-full`} value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Email<input required type="email" className={`${base} mt-1 w-full`} value={form.email} onChange={(e)=>setForm({...form,email:e.target.value})}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Phone (optional)<input className={`${base} mt-1 w-full`} value={form.phone} onChange={(e)=>setForm({...form,phone:e.target.value})}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Role<select className={`${base} mt-1 w-full`} value={form.staffRole} onChange={(e)=>setForm({...form,staffRole:e.target.value as StaffRole})}>{roles.filter((role)=>role.id!=='super_admin').map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e] sm:col-span-2">Temporary password<input required minLength={12} type="password" autoComplete="new-password" className={`${base} mt-1 w-full`} value={form.password} onChange={(e)=>setForm({...form,password:e.target.value})}/><span className="mt-1 block font-normal normal-case tracking-normal text-[#9a897f]">At least 12 characters. Share it with the new administrator through a secure channel.</span></label></div><div className="flex justify-end gap-2"><button type="button" onClick={()=>setShowCreate(false)} className="rounded-xl border border-[#E8DDD5] px-4 py-2.5 text-xs font-semibold text-[#79675e]">Cancel</button><button disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><ShieldCheck size={14}/>{saving?'Creating…':'Create account'}</button></div></form></div>}
+    {editProfile && <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) { setEditProfile(null); setProfileError(''); } }} className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1b0e10]/55 p-3 sm:p-4"><form role="dialog" aria-modal="true" aria-labelledby="admin-edit-profile-title" noValidate onSubmit={(event)=>void saveProfile(event)} className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto space-y-4 rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"><div className="flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C5A46D]">Administrator profile</p><h3 id="admin-edit-profile-title" className="mt-1 font-serif text-2xl text-[#32101E]">Edit account details</h3></div><button type="button" onClick={()=>{setEditProfile(null);setProfileError('');}} aria-label="Close" className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60"><X size={16}/></button></div>{profileError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{profileError}</p>}{([['name','Name'],['email','Email'],['phone','Phone (optional)']] as const).map(([key,label])=><label key={key} className="block text-[10px] font-bold uppercase tracking-wider text-[#79675e]">{label}<input required={key!=='phone'} type={key==='email'?'email':'text'} maxLength={key==='name'?100:254} className={`${base} mt-1 w-full`} value={profileDraft[key]} onChange={(event)=>{setProfileError('');setProfileDraft((current)=>({...current,[key]:event.target.value}));}}/></label>)}<div className="flex justify-end gap-2"><button type="button" onClick={()=>{setEditProfile(null);setProfileError('');}} className="rounded-xl border border-[#E8DDD5] px-4 py-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">Cancel</button><button type="submit" disabled={saving} className="rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">{saving?'Saving…':'Save details'}</button></div></form></div>}
+    {showCreate && <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) { setShowCreate(false); setCreateError(''); } }} className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1b0e10]/55 p-3 sm:p-4"><form role="dialog" aria-modal="true" aria-labelledby="admin-create-staff-title" noValidate onSubmit={(event)=>void createStaff(event)} className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto space-y-4 rounded-2xl border border-[#E8DDD5] bg-[#fffdfa] p-5 shadow-2xl sm:p-6"><div className="flex items-start justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C5A46D]">Staff access</p><h3 id="admin-create-staff-title" className="mt-1 font-serif text-2xl text-[#32101E]">Create administrator</h3></div><button type="button" onClick={()=>{setShowCreate(false);setCreateError('');}} aria-label="Close" className="rounded-full p-2 text-[#806f65] hover:bg-[#f5eee8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60"><X size={16}/></button></div>{createError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{createError}</p>}<div className="grid gap-3 sm:grid-cols-2"><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Name<input required minLength={2} maxLength={100} className={`${base} mt-1 w-full`} value={form.name} onChange={(e)=>{setCreateError('');setForm({...form,name:e.target.value});}}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Email<input required type="email" maxLength={254} className={`${base} mt-1 w-full`} value={form.email} onChange={(e)=>{setCreateError('');setForm({...form,email:e.target.value});}}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Phone (optional)<input className={`${base} mt-1 w-full`} value={form.phone} onChange={(e)=>{setCreateError('');setForm({...form,phone:e.target.value});}}/></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e]">Role<select className={`${base} mt-1 w-full`} value={form.staffRole} onChange={(e)=>{setCreateError('');setForm({...form,staffRole:e.target.value as StaffRole});}}>{roles.filter((role)=>role.id!=='super_admin').map((role)=><option key={role.id} value={role.id}>{role.label}</option>)}</select></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#79675e] sm:col-span-2">Temporary password<input required minLength={12} type="password" autoComplete="new-password" className={`${base} mt-1 w-full`} value={form.password} onChange={(e)=>{setCreateError('');setForm({...form,password:e.target.value});}}/><span className="mt-1 block font-normal normal-case tracking-normal text-[#9a897f]">At least 12 characters. Share it with the new administrator through a secure channel.</span></label></div><div className="flex justify-end gap-2"><button type="button" onClick={()=>{setShowCreate(false);setCreateError('');}} className="rounded-xl border border-[#E8DDD5] px-4 py-2.5 text-xs font-semibold text-[#79675e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60">Cancel</button><button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#5B112B] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#742D49]/60"><ShieldCheck size={14}/>{saving?'Creating…':'Create account'}</button></div></form></div>}
     <AdminConfirmModal
       open={Boolean(pendingAction)}
       title={pendingAction?.type === 'role' ? `Change ${pendingAction.member.name}'s role?` : `${pendingAction?.member.isActive ? 'Deactivate' : 'Activate'} ${pendingAction?.member.name}?`}

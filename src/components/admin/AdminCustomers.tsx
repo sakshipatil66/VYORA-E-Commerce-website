@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
@@ -201,6 +201,17 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
       setSelectedDetail(detail);
     }
   };
+
+  useEffect(() => {
+    if (!selectedDetail || confirmToggleTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedDetail(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedDetail, confirmToggleTarget]);
 
   const exportFilteredCustomers = () => {
     const headers = ['Customer ID', 'Name', 'Email', 'Phone', 'Tier', 'Club Points', 'Orders', 'Lifetime Spend', 'Status', 'Joined', 'Last Order'];
@@ -476,37 +487,159 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
             Loading customer directory…
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-xs">
-              <thead className="border-b border-[#eee4dc] bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
-                <tr>
-                  <th className="px-5 py-3.5">Customer</th>
-                  <th className="px-4 py-3.5">Contact</th>
-                  <th className="px-4 py-3.5">Orders</th>
-                  <th className="px-4 py-3.5">Lifetime spend</th>
-                  <th className="px-4 py-3.5">Avg. order</th>
-                  <th className="px-4 py-3.5">Joined · Last order</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f2ebe4]">
-                {visibleCustomers.map((customer) => {
-                  const isSelf = Boolean(currentUserId && customer.id === currentUserId);
-                  return (
-                    <tr
-                      key={customer.id}
-                      onClick={() => void handleOpenDetail(customer.id)}
-                      className="cursor-pointer transition hover:bg-[#fcfaf8]"
-                    >
+          <>
+            <div className="divide-y divide-[#f2ebe4] md:hidden">
+              {visibleCustomers.map((customer) => {
+                const isSelf = Boolean(currentUserId && customer.id === currentUserId);
+                return (
+                  <article key={customer.id} className="space-y-3 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#5B112B] font-serif text-xs font-semibold text-[#C5A46D]">
+                          {initials(customer.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate font-semibold text-[#301e1c]">{customer.name}</span>
+                            <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${tierBadgeClass(customer.clubTier)}`}>
+                              {customer.clubTier}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-mono text-[10px] text-[#8d7b72] tabular-nums">
+                            {customer.clubPoints.toLocaleString('en-IN')} pts
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                          customer.isActive
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : 'border-rose-200 bg-rose-50 text-rose-800'
+                        }`}
+                      >
+                        {customer.isActive ? (
+                          <>
+                            <ShieldCheck className="h-3 w-3" />
+                            Active
+                          </>
+                        ) : (
+                          <>
+                            <ShieldAlert className="h-3 w-3" />
+                            Deactivated
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-[#5b4b44]">
+                      <p className="truncate">{customer.email || '—'}</p>
+                      <p className="mt-0.5 font-mono text-[#8d7b72]">{customer.phone || 'No phone'}</p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#faf6f2] px-3 py-2 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-[#8d7b72]">Orders</span>
+                        <span className="font-mono font-semibold text-[#341016] tabular-nums">
+                          {customer.totalOrders}
+                          {customer.cancelledOrders > 0 ? ` (${customer.cancelledOrders}×)` : ''}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-[#8d7b72]">Lifetime</span>
+                        <span className="font-mono font-semibold text-[#341016] tabular-nums">
+                          {money(customer.lifetimeSpent)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-[#8d7b72]">Avg order</span>
+                        <span className="font-mono font-semibold text-[#67574f] tabular-nums">
+                          {customer.avgOrderValue > 0 ? money(customer.avgOrderValue) : '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <p className="font-mono text-[10px] text-[#8d7b72] tabular-nums">
+                        Joined {dateLabel(customer.createdAt)} · Last: {dateLabel(customer.lastOrderDate)}
+                      </p>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenDetail(customer.id)}
+                          disabled={detailLoadingId === customer.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f9f3ee] disabled:opacity-50 cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>{detailLoadingId === customer.id ? 'Loading…' : 'View'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSelf}
+                          onClick={() =>
+                            setConfirmToggleTarget({
+                              customer,
+                              nextActive: !customer.isActive
+                            })
+                          }
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                            customer.isActive
+                              ? 'border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100'
+                              : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {customer.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+              {visibleCustomers.length === 0 && (
+                <p className="py-12 text-center text-xs text-[#8d7b72]">
+                  {hasFilters
+                    ? 'No customers match the active search or filters.'
+                    : 'No customer accounts have been registered yet.'}
+                </p>
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead className="border-b border-[#eee4dc] bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
+                  <tr>
+                    <th className="px-5 py-3.5">Customer</th>
+                    <th className="px-4 py-3.5">Contact</th>
+                    <th className="px-4 py-3.5">Orders</th>
+                    <th className="px-4 py-3.5">Lifetime spend</th>
+                    <th className="px-4 py-3.5">Avg. order</th>
+                    <th className="px-4 py-3.5">Joined · Last order</th>
+                    <th className="px-4 py-3.5">Status</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f2ebe4]">
+                  {visibleCustomers.map((customer) => {
+                    const isSelf = Boolean(currentUserId && customer.id === currentUserId);
+                    return (
+                      <tr
+                        key={customer.id}
+                        className="transition hover:bg-[#fcfaf8]"
+                      >
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenDetail(customer.id)}
+                          disabled={detailLoadingId === customer.id}
+                          className="group flex items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] disabled:opacity-60 cursor-pointer"
+                        >
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#5B112B] font-serif text-xs font-semibold text-[#C5A46D]">
                             {initials(customer.name)}
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate font-semibold text-[#301e1c]">{customer.name}</span>
+                              <span className="truncate font-semibold text-[#301e1c] group-hover:text-[#7A1438] group-hover:underline">
+                                {customer.name}
+                              </span>
                               <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${tierBadgeClass(customer.clubTier)}`}>
                                 {customer.clubTier}
                               </span>
@@ -517,7 +650,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                               </span>
                             </div>
                           </div>
-                        </div>
+                        </button>
                       </td>
                       <td className="px-4 py-3.5 text-[#5b4b44]">
                         <div>{customer.email || '—'}</div>
@@ -566,13 +699,13 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                           )}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => void handleOpenDetail(customer.id)}
                             disabled={detailLoadingId === customer.id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f9f3ee] disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f9f3ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] disabled:opacity-50 cursor-pointer"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>{detailLoadingId === customer.id ? 'Loading…' : 'View'}</span>
@@ -586,7 +719,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                                 nextActive: !customer.isActive
                               })
                             }
-                            className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                            className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
                               customer.isActive
                                 ? 'border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100'
                                 : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
@@ -608,9 +741,10 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                     </td>
                   </tr>
                 )}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {/* Pagination */}
@@ -653,6 +787,7 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
           <div
             role="dialog"
             aria-modal="true"
+            aria-label={`Customer profile for ${selectedDetail.customer.name}`}
             className="my-auto max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#eadfd5] bg-[#fffdfa] p-5 shadow-2xl sm:p-7"
           >
             {/* Modal Header */}
@@ -862,33 +997,116 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                   This customer has not placed any orders yet.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[660px] text-left text-xs">
-                    <thead className="bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
-                      <tr>
-                        <th className="px-4 py-2.5">Order ID</th>
-                        <th className="px-4 py-2.5">Date</th>
-                        <th className="px-4 py-2.5">Items</th>
-                        <th className="px-4 py-2.5">Payment</th>
-                        <th className="px-4 py-2.5">Coupon</th>
-                        <th className="px-4 py-2.5">Status</th>
-                        <th className="px-4 py-2.5 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#f2ebe4]">
-                      {selectedDetail.orders.map((order) => {
-                        const isExpanded = expandedOrderId === order.id;
-                        return (
-                          <React.Fragment key={order.id}>
-                            <tr
+                <>
+                  <div className="divide-y divide-[#f2ebe4] md:hidden">
+                    {selectedDetail.orders.map((order) => {
+                      const isExpanded = expandedOrderId === order.id;
+                      const unitCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+                      return (
+                        <article key={order.id} className="space-y-2.5 p-4 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
                               onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
-                              className="cursor-pointer hover:bg-[#fcfaf8]"
+                              className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#5b112b] hover:underline"
                             >
+                              {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                              #{order.id}
+                            </button>
+                            <span
+                              className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${orderStatusTone(order.status)}`}
+                            >
+                              {orderStatusLabel(order.status)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5b4b44]">
+                            <span className="font-mono text-[#6d5c54]">
+                              {dateLabel(order.createdAt || order.date)} · {unitCount} items
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums text-[#341016]">
+                              {money(order.total)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#6d5c54]">
+                            <span>{order.paymentMethod} · {order.paymentStatus}</span>
+                            {order.couponApplied && (
+                              <span className="font-mono text-[#7a1438]">
+                                {order.couponApplied} (-{money(order.couponDiscount)})
+                              </span>
+                            )}
+                          </div>
+                          {isExpanded && (
+                            <div className="space-y-2 rounded-xl bg-[#faf6f2] p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
+                                  Purchased items ({order.items.length})
+                                </p>
+                                {onInspectOrder && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedDetail(null);
+                                      onInspectOrder(order);
+                                    }}
+                                    className="rounded-full border border-[#E8DDD5] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#5B112B] hover:border-[#C5A46D]"
+                                  >
+                                    Open in Orders
+                                  </button>
+                                )}
+                              </div>
+                              <div className="space-y-1.5">
+                                {order.items.map((item, idx) => (
+                                  <div key={`${item.productId}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg border border-[#eadfd5] bg-white px-3 py-2 text-[11px]">
+                                    <div className="min-w-0">
+                                      <p className="truncate font-semibold text-[#32101E]">{item.name}</p>
+                                      <p className="text-[10px] text-[#8d7b72]">
+                                        {[item.size, item.color].filter(Boolean).join(' · ') || 'Standard'} · Qty {item.quantity} × {money(item.price)}
+                                      </p>
+                                    </div>
+                                    <span className="shrink-0 font-mono font-semibold text-[#5B112B] tabular-nums">
+                                      {money(item.price * item.quantity)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[660px] text-left text-xs">
+                      <thead className="bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
+                        <tr>
+                          <th className="px-4 py-2.5">Order ID</th>
+                          <th className="px-4 py-2.5">Date</th>
+                          <th className="px-4 py-2.5">Items</th>
+                          <th className="px-4 py-2.5">Payment</th>
+                          <th className="px-4 py-2.5">Coupon</th>
+                          <th className="px-4 py-2.5">Status</th>
+                          <th className="px-4 py-2.5 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#f2ebe4]">
+                        {selectedDetail.orders.map((order) => {
+                          const isExpanded = expandedOrderId === order.id;
+                          return (
+                            <React.Fragment key={order.id}>
+                              <tr className="hover:bg-[#fcfaf8]">
                               <td className="px-4 py-2.5 font-mono font-semibold text-[#5b112b]">
-                                <span className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  aria-label={`${isExpanded ? 'Collapse' : 'Expand'} items for order ${order.id}`}
+                                  onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                                  className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-[#f5ece4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
+                                >
                                   {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                                   #{order.id}
-                                </span>
+                                </button>
                               </td>
                               <td className="px-4 py-2.5 font-mono text-[11px] text-[#6d5c54]">
                                 {dateLabel(order.createdAt || order.date)}
@@ -955,9 +1173,10 @@ export const AdminCustomers: React.FC<AdminCustomersProps> = ({
                           </React.Fragment>
                         );
                       })}
-                    </tbody>
-                  </table>
-                </div>
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>

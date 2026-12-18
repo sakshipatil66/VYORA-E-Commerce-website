@@ -632,8 +632,126 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               )}
             </div>
 
-            {/* SKU Inventory Table */}
-            <div className="overflow-x-auto">
+            {/* SKU Inventory Mobile Cards (< md) */}
+            <div className="divide-y divide-[#f1e9e2] md:hidden">
+              {filteredProducts.map((product) => {
+                const threshold = product.lowStockThreshold ?? 10;
+                const isOut = product.stockQuantity === 0;
+                const isLow = !isOut && product.stockQuantity <= threshold;
+                const sizes = product.sizes || [];
+                const colors = product.colors || [];
+                return (
+                  <article key={product.id} className="space-y-3 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {product.primaryImage ? (
+                          <img
+                            src={product.primaryImage}
+                            alt=""
+                            className="h-11 w-11 shrink-0 rounded-lg bg-[#f5efea] object-cover"
+                          />
+                        ) : (
+                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#f5efea] text-[#9b7770]">
+                            <Package className="h-4 w-4" />
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#40312c]">{product.name}</p>
+                          <p className="mt-0.5 text-[10px] text-[#95847b]">
+                            {product.brand} · {categoryMap.get(product.category) || product.category}
+                            {product.isActive === false ? ' · Hidden' : ''}
+                          </p>
+                          <span className="mt-1 inline-block rounded-md border border-[#eadfd5] bg-[#faf6f2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5b2631]">
+                            {product.sku || '—'}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                          isOut
+                            ? 'bg-rose-50 text-rose-700'
+                            : isLow
+                              ? 'bg-amber-50 text-amber-800'
+                              : 'bg-emerald-50 text-emerald-800'
+                        }`}
+                      >
+                        {isOut ? 'Out of stock' : isLow ? 'Low stock' : 'Healthy'}
+                      </span>
+                    </div>
+
+                    {(sizes.length > 0 || colors.length > 0) && (
+                      <div className="space-y-1.5">
+                        {sizes.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {sizes.slice(0, 5).map((sz) => (
+                              <span
+                                key={sz}
+                                className="rounded border border-[#eadfd5] bg-[#fcf9f6] px-1.5 py-0.5 font-mono text-[10px] text-[#5b4b44]"
+                              >
+                                {sz}
+                              </span>
+                            ))}
+                            {sizes.length > 5 && (
+                              <span className="text-[10px] text-[#8d7b72]">+{sizes.length - 5}</span>
+                            )}
+                          </div>
+                        )}
+                        {colors.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {colors.slice(0, 4).map((col) => (
+                              <span
+                                key={col.name}
+                                className="inline-flex items-center gap-1 text-[10px] text-[#6d5c54]"
+                              >
+                                <i
+                                  className="h-2.5 w-2.5 rounded-full border border-[#d6c8bc]"
+                                  style={{ backgroundColor: col.hex }}
+                                />
+                                <span>{col.name}</span>
+                              </span>
+                            ))}
+                            {colors.length > 4 && (
+                              <span className="text-[10px] text-[#8d7b72]">+{colors.length - 4}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#faf6f2] px-3 py-2">
+                      <div className="flex items-center gap-3">
+                        <span className="text-[#725f56]">
+                          Qty: <strong className="font-mono text-sm text-[#341016]">{product.stockQuantity}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openThresholdModal(product)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-white px-2.5 py-1 font-mono text-[11px] text-[#5b4b44] hover:border-[#8c3448] hover:text-[#5b112b]"
+                        >
+                          <SlidersHorizontal className="h-3 w-3" />
+                          ≤ {threshold}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openAdjustModal(product)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#5b112b] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f]"
+                      >
+                        Adjust Stock
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+              {!filteredProducts.length && (
+                <p className="px-5 py-12 text-center text-sm text-[#95847b]">
+                  No inventory SKUs match your filters.
+                </p>
+              )}
+            </div>
+
+            {/* SKU Inventory Table (Desktop >= md) */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[960px] text-left">
                 <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
                   <tr>
@@ -853,8 +971,52 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
               )}
             </div>
 
-            {/* Inventory Movement History Table */}
-            <div className="overflow-x-auto">
+            {/* Inventory Movement History Mobile Cards (< md) */}
+            <div className="divide-y divide-[#f1e9e2] md:hidden">
+              {logs.map((entry) => {
+                const positive = entry.adjustedQuantity > 0;
+                return (
+                  <article key={entry.id} className="space-y-2.5 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#40312c]">{entry.productName}</p>
+                        <p className="mt-0.5 font-mono text-[10px] text-[#7a1438]">
+                          {entry.sku || entry.productId}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+                          positive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {positive ? `+${entry.adjustedQuantity}` : entry.adjustedQuantity}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6d5d55]">
+                      <span className="font-mono">
+                        {entry.previousQuantity} → <strong className="text-[#341016]">{entry.newQuantity}</strong>
+                      </span>
+                      <span className="rounded-full bg-[#f5eee6] px-2.5 py-0.5 text-[10px] font-semibold text-[#5b2631]">
+                        {reasonLabel(entry.reason)}
+                      </span>
+                    </div>
+                    {entry.note && <p className="text-[11px] text-[#7d6c63]">{entry.note}</p>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#8d7b72]">
+                      <span>Updated by {entry.adminName || 'System'}</span>
+                      <span>{dateTimeLabel(entry.createdAt)}</span>
+                    </div>
+                  </article>
+                );
+              })}
+              {!logs.length && (
+                <p className="px-5 py-12 text-center text-sm text-[#95847b]">
+                  {loadingLogs ? 'Loading movement history…' : 'No inventory movements recorded yet.'}
+                </p>
+              )}
+            </div>
+
+            {/* Inventory Movement History Table (Desktop >= md) */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[820px] text-left">
                 <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
                   <tr>

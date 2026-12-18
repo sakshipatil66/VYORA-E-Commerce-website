@@ -621,7 +621,139 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
         {loading && coupons.length === 0 ? (
           <div className="p-10 text-center text-xs text-[#8d7b72]">Loading coupons…</div>
         ) : subView === 'coupons' ? (
-          <div className="overflow-x-auto">
+          <>
+            <div className="divide-y divide-[#f2ebe4] md:hidden">
+              {filteredCoupons.map((coupon) => {
+                const status = getCouponStatus(coupon);
+                const meta = statusBadgeMeta[status];
+                const used = coupon.usedCount ?? 0;
+                const remaining =
+                  coupon.usageLimit !== null && coupon.usageLimit !== undefined
+                    ? Math.max(0, coupon.usageLimit - used)
+                    : null;
+                const cats = (coupon.applicableCategories || []).map(
+                  (id) => categoryLabelMap.get(id) || id
+                );
+
+                return (
+                  <article key={coupon.code} className="space-y-3 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-mono text-sm font-bold tracking-wider text-[#5b112b]">
+                          {coupon.code}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-[#6b5a52]">
+                          {coupon.description}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span
+                          className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${meta.cls}`}
+                        >
+                          {meta.label}
+                        </span>
+                        {isExpiringSoon(coupon) && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-800">
+                            <Clock className="h-2.5 w-2.5" /> Expiring soon
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#faf6f2] px-3 py-2 text-[11px]">
+                      <div>
+                        <p className="font-mono font-semibold text-[#341016]">
+                          {coupon.discountType === 'percentage'
+                            ? `${coupon.discountValue}% OFF`
+                            : `${money(coupon.discountValue)} OFF`}
+                        </p>
+                        <p className="text-[10px] text-[#8d7b72]">
+                          {coupon.discountType === 'percentage'
+                            ? coupon.maxDiscount
+                              ? `Cap ${money(coupon.maxDiscount)}`
+                              : 'No max cap'
+                            : 'Fixed rebate'}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono text-[#5b4b44]">Min: {money(coupon.minOrderValue)}</p>
+                        <p className="truncate text-[10px] text-[#8d7b72]">
+                          {cats.length > 0 ? cats.join(', ') : 'All departments'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#6d5c54]">
+                      <div className="font-mono">
+                        <span>Start: {coupon.startsAt ? dateTimeLabel(coupon.startsAt) : 'Immediate'}</span>
+                        <span className="mx-1.5">·</span>
+                        <span>End: {coupon.expiresAt ? dateTimeLabel(coupon.expiresAt) : 'No expiry'}</span>
+                      </div>
+                      <div className="font-mono tabular-nums text-[#341016]">
+                        Used: <strong>{used}{coupon.usageLimit ? ` / ${coupon.usageLimit}` : ''}</strong>
+                        {remaining !== null ? ` (${remaining} left)` : ''}
+                        {coupon.perUserLimit ? ` · ${coupon.perUserLimit}/customer` : ''}
+                      </div>
+                    </div>
+
+                    {coupon.usageLimit ? (
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[#efe7e0]">
+                        <div
+                          className={`h-full rounded-full ${
+                            remaining === 0
+                              ? 'bg-rose-600'
+                              : used / coupon.usageLimit >= 0.8
+                                ? 'bg-amber-600'
+                                : 'bg-emerald-600'
+                          }`}
+                          style={{ width: `${Math.min(100, Math.round((used / coupon.usageLimit) * 100))}%` }}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="flex justify-end gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        disabled={togglingCode === coupon.code}
+                        onClick={() => void handleToggle(coupon)}
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                          coupon.isActive !== false
+                            ? 'border-[#eadfd5] bg-white text-[#6b5a52] hover:bg-[#faf5f0]'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {coupon.isActive !== false ? 'Pause' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${coupon.code}`}
+                        onClick={() => openEditModal(coupon)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f4ece6] cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${coupon.code}`}
+                        onClick={() => setDeleteTarget(coupon)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+              {filteredCoupons.length === 0 && (
+                <p className="px-4 py-12 text-center text-xs text-[#8d7b72]">
+                  {hasCouponFilters
+                    ? 'No coupons match the selected filters.'
+                    : 'No coupons configured yet. Create your first promotional voucher.'}
+                </p>
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[920px] text-left text-xs">
               <thead className="border-b border-[#eee4dc] bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
                 <tr>
@@ -786,8 +918,43 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <div className="divide-y divide-[#f2ebe4] md:hidden">
+              {filteredUsages.map((usage) => (
+                <article key={usage.id} className="space-y-2 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="font-mono font-bold text-[#5b112b]">{usage.couponCode}</span>
+                      <p className="mt-0.5 font-mono text-[10px] text-[#6d5c54]">{dateTimeLabel(usage.usedAt)}</p>
+                    </div>
+                    <span className="font-mono text-[11px] font-semibold text-[#341016]">
+                      #{usage.orderId}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[#341016]">{usage.customerName}</p>
+                      <p className="truncate text-[10px] text-[#8d7b72]">{usage.customerEmail || '—'}</p>
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <p className="font-semibold text-emerald-800">-{money(usage.discountAmount)}</p>
+                      <p className="text-[11px] text-[#341016]">Total {money(usage.orderTotal)}</p>
+                    </div>
+                  </div>
+                </article>
+              ))}
+              {filteredUsages.length === 0 && (
+                <p className="px-4 py-12 text-center text-xs text-[#8d7b72]">
+                  {historySearch
+                    ? 'No coupon redemptions match this search.'
+                    : 'No coupon redemptions have been recorded yet.'}
+                </p>
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="border-b border-[#eee4dc] bg-[#faf7f4] text-[10px] font-bold uppercase tracking-[.12em] text-[#8d7b72]">
                 <tr>
@@ -836,6 +1003,7 @@ export const AdminCoupons: React.FC<AdminCouponsProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 

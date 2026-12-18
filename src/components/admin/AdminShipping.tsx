@@ -440,8 +440,93 @@ export const AdminShipping: React.FC<AdminShippingProps> = ({
           </select>
         </div>
 
-        {/* Shipments Table */}
-        <div className="overflow-x-auto">
+        {/* Shipments Mobile Cards (< md) */}
+        <div className="divide-y divide-[#f1e9e2] md:hidden">
+          {loading && !data ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">Loading shipments…</p>
+          ) : filtered.length === 0 ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">No consignments match your filter.</p>
+          ) : (
+            filtered.map((ord) => {
+              const shipStatus = getEffectiveShipmentStatus(ord);
+              const pastEta = isOrderPastEta(ord);
+              const overdue = isDispatchOverdue(ord);
+              const courier = ord.shipment?.courierName || ord.courierName;
+              const awb = ord.shipment?.trackingNumber || ord.trackingNumber;
+              const actualDel = ord.shipment?.actualDeliveryDate || ord.shipment?.deliveredDate;
+              return (
+                <article key={ord.id} className="space-y-3 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-mono font-bold text-[#4c2226]">#{ord.id}</p>
+                      <p className="mt-0.5 text-[10px] text-[#8d7c72]">
+                        {ord.items.length} item{ord.items.length === 1 ? '' : 's'} · Order {humanize(ord.status)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge(shipStatus)}`}
+                      >
+                        {humanize(shipStatus)}
+                      </span>
+                      {pastEta && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9px] font-bold text-rose-700">
+                          <AlertTriangle className="h-2.5 w-2.5" /> Past ETA
+                        </span>
+                      )}
+                      {!pastEta && overdue && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-800">
+                          <Clock className="h-2.5 w-2.5" /> Dispatch &gt;48h
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="font-semibold text-[#3d302b]">
+                      {ord.customerName || ord.shippingAddress.fullName}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#8a7970]">
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      {ord.shippingAddress.city}, {ord.shippingAddress.state} {ord.shippingAddress.pincode}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#faf6f2] px-3 py-2 text-[11px]">
+                    <div>
+                      <p className="font-semibold text-[#3d302b]">{courier || 'Unassigned'}</p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[#7c6a61]">
+                        {awb ? `AWB: ${awb}` : 'No tracking ID'}
+                      </p>
+                    </div>
+                    <div className="text-right font-mono text-[10px] tabular-nums text-[#594842]">
+                      <p>Dispatch: {ord.shipment?.dispatchDate || '—'}</p>
+                      <p className="text-[#8d7c72]">
+                        {actualDel
+                          ? `Delivered: ${actualDel}`
+                          : `ETA: ${ord.shipment?.estimatedDeliveryDate || ord.estimatedDeliveryDate}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => openEditor(ord)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#e7dbd0] bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#faf4ef]"
+                    >
+                      <Truck className="h-3 w-3" />
+                      {ord.status === 'cancelled' ? 'View' : 'Dispatch / Track'}
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        {/* Shipments Table (Desktop >= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[900px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>

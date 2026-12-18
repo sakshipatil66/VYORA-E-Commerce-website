@@ -409,8 +409,191 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
           </select>
         </div>
 
-        {/* Products Table */}
-        <div className="overflow-x-auto">
+        {/* Products Mobile Cards (< md) */}
+        <div className="divide-y divide-[#f1e9e2] md:hidden">
+          {visibleProducts.map((product) => {
+            const isActive = product.isActive !== false;
+            const threshold = product.lowStockThreshold ?? 10;
+            const colors = product.colors || [];
+            const sizes = product.sizes || [];
+            return (
+              <article
+                key={product.id}
+                className={`space-y-3 p-4 text-xs ${!isActive ? 'bg-[#faf7f4]/75 opacity-80' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="relative h-14 w-11 shrink-0 overflow-hidden rounded-lg border border-[#eee4dc] bg-[#f5efea]">
+                      {product.primaryImage ? (
+                        <img
+                          src={product.primaryImage}
+                          alt={product.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="grid h-full w-full place-items-center text-[#9d8a7f]">
+                          <Package className="h-4 w-4" />
+                        </div>
+                      )}
+                      {product.images.length > 1 && (
+                        <span
+                          title={`${product.images.length} gallery images`}
+                          className="absolute bottom-0.5 right-0.5 rounded bg-[#32101E]/80 px-1 py-0.2 text-[8px] font-bold text-white"
+                        >
+                          +{product.images.length - 1}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#40312c]">{product.name}</p>
+                      <p className="mt-0.5 text-[11px] text-[#95847b]">
+                        {product.brand}
+                        {product.badge ? ` · ${product.badge}` : ''}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-block rounded-md border border-[#eadfd5] bg-[#faf6f2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5b2631]">
+                          {product.sku || '—'}
+                        </span>
+                        <span className="text-[11px] text-[#725f56]">
+                          {categoryMap.get(product.category) || product.category}
+                          {product.subCategory ? ` / ${product.subCategory}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={togglingId === product.id}
+                    onClick={() => void handleToggle(product)}
+                    aria-label={`${isActive ? 'Deactivate' : 'Activate'} ${product.name}`}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition disabled:opacity-50 ${
+                      isActive
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        : 'border-[#dfd3c9] bg-[#f4ece6] text-[#755e55] hover:bg-[#e9ddd3]'
+                    }`}
+                  >
+                    {isActive ? (
+                      <>
+                        <Eye className="h-3 w-3" /> Active
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3 w-3" /> Hidden
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {(colors.length > 0 || sizes.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#725f56]">
+                    {colors.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {colors.slice(0, 4).map((c) => (
+                          <span
+                            key={c.name}
+                            title={c.name}
+                            className="inline-block h-3.5 w-3.5 rounded-full border border-black/15 shadow-2xs"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        ))}
+                        {colors.length > 4 && (
+                          <span className="text-[10px] text-[#897970]">+{colors.length - 4}</span>
+                        )}
+                      </div>
+                    )}
+                    {sizes.length > 0 && (
+                      <span>
+                        {sizes.slice(0, 3).join(' · ')}
+                        {sizes.length > 3 ? ` +${sizes.length - 3}` : ''}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#faf6f2] px-3 py-2">
+                  <div>
+                    <span className="font-mono font-semibold text-[#4c2028]">
+                      {money(product.discountPrice)}
+                    </span>
+                    {product.originalPrice > product.discountPrice && (
+                      <span className="ml-2 font-mono text-[10px] text-[#a4968c] line-through">
+                        {money(product.originalPrice)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        product.stockQuantity === 0
+                          ? 'bg-rose-50 text-rose-700'
+                          : product.stockQuantity <= threshold
+                            ? 'bg-amber-50 text-amber-800'
+                            : 'bg-emerald-50 text-emerald-800'
+                      }`}
+                    >
+                      {product.stockQuantity === 0
+                        ? 'Out of stock'
+                        : product.stockQuantity <= threshold
+                          ? `Low (${product.stockQuantity})`
+                          : `${product.stockQuantity} in stock`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenInventoryForProduct(product)}
+                      className="text-[10px] font-semibold text-[#7a1438] hover:underline"
+                    >
+                      Adjust
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewProduct(product)}
+                    aria-label={`View ${product.name}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f4ece6]"
+                  >
+                    <Eye className="h-3.5 w-3.5" /> View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(product)}
+                    aria-label={`Edit ${product.name}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f4ece6]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingId === product.id}
+                    onClick={() => void handleToggle(product)}
+                    aria-label={isActive ? `Archive ${product.name}` : `Restore ${product.name}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#eadfd5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#6b5a52] hover:bg-[#f4ece6] disabled:opacity-50"
+                  >
+                    <Archive className="h-3.5 w-3.5" /> {isActive ? 'Archive' : 'Restore'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(product)}
+                    aria-label={`Delete ${product.name}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+          {!visibleProducts.length && (
+            <p className="px-5 py-12 text-center text-sm text-[#95847b]">
+              No products match your search or filters.
+            </p>
+          )}
+        </div>
+
+        {/* Products Table (Desktop >= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1000px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>

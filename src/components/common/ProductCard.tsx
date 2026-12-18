@@ -98,7 +98,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   return (
     <article
-      onClick={() => openProductDetail(product.id)}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button, a')) return;
+        openProductDetail(product.id);
+      }}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch' && Date.now() - lastTouchTimeRef.current > 600) {
           setIsHovered(true);
@@ -258,7 +261,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
           {/* Product Name */}
           <h3 className="text-[15px] font-semibold text-neutral-900 group-hover:text-[#7A1438] transition-colors line-clamp-1 mt-1">
-            {product.name}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openProductDetail(product.id);
+              }}
+              className="w-full text-left hover:text-[#7A1438] focus-visible:outline-none focus-visible:underline cursor-pointer"
+            >
+              {product.name}
+            </button>
           </h3>
 
           {/* Craft Tagline */}
@@ -272,6 +284,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               {product.colors.slice(0, 4).map((c) => (
                 <button
                   key={c.name}
+                  type="button"
                   onClick={(e) => handleColorSwatchClick(e, c.name)}
                   title={c.name}
                   aria-label={`Select color ${c.name}`}

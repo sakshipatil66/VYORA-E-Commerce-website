@@ -51,11 +51,14 @@ export const Header: React.FC = () => {
   } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [inputVal, setInputVal] = useState(searchQuery || '');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const searchDesktopRef = useRef<HTMLDivElement>(null);
   const searchMobileRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 12);
@@ -96,6 +99,36 @@ export const Header: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isDropdownOpen]);
 
+  // Close More Categories popover on Escape or outside click/focus
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleOutside = (e: MouseEvent | FocusEvent) => {
+      const target = e.target as Node | null;
+      if (target && !moreMenuRef.current?.contains(target)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const focusInside = Boolean(
+          document.activeElement && moreMenuRef.current?.contains(document.activeElement)
+        );
+        setMoreMenuOpen(false);
+        if (focusInside) {
+          moreMenuButtonRef.current?.focus();
+        }
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('focusin', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('focusin', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [moreMenuOpen]);
+
   const liveMatches = useMemo(() => {
     if (!inputVal.trim()) return [];
     return searchProducts(products, inputVal);
@@ -135,6 +168,7 @@ export const Header: React.FC = () => {
     }
     setActivePage('admin_login');
     setIsDropdownOpen(false);
+    setMoreMenuOpen(false);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -147,6 +181,7 @@ export const Header: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     setIsDropdownOpen(false);
+    setMoreMenuOpen(false);
     setMobileMenuOpen(false);
   };
 
@@ -313,6 +348,7 @@ export const Header: React.FC = () => {
         {/* Zone 1: Brand + Desktop Location Selector */}
         <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0 shrink-0">
           <button
+            type="button"
             onClick={() => handleNavClick('home')}
             className="group flex items-center gap-2 sm:gap-2.5 text-left focus:outline-none cursor-pointer"
           >
@@ -381,6 +417,7 @@ export const Header: React.FC = () => {
         {/* Zone 3: Wishlist, Bag, Account, Mobile Menu */}
         <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           <button
+            type="button"
             onClick={() => handleNavClick('wishlist')}
             aria-label="Saved wishlist"
             className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
@@ -394,6 +431,7 @@ export const Header: React.FC = () => {
           </button>
 
           <button
+            type="button"
             onClick={() => setIsCartDrawerOpen(true)}
             aria-label="Shopping bag"
             className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
@@ -445,6 +483,7 @@ export const Header: React.FC = () => {
 
           {currentUser?.role === 'admin' && (
             <button
+              type="button"
               onClick={() => handleNavClick('admin')}
               className="hidden sm:flex items-center gap-1 py-1 px-2.5 text-[11px] font-semibold text-[#854D0E] bg-[#FEF08A]/80 border border-[#FACC15] rounded-full hover:bg-[#FEF08A] transition-colors cursor-pointer"
             >
@@ -454,6 +493,8 @@ export const Header: React.FC = () => {
           )}
 
           <button
+            type="button"
+            aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation menu"
             className="lg:hidden p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] shrink-0 cursor-pointer"
@@ -526,12 +567,14 @@ export const Header: React.FC = () => {
         >
           <div className="flex items-center gap-4 xl:gap-6 min-w-0">
             <button
+              type="button"
               onClick={() => handleNavClick('shop', 'all', null)}
               className={navLinkClass(activePage === 'shop' && selectedCategory === 'all')}
             >
               Shop All
             </button>
             <button
+              type="button"
               onClick={() => handleNavClick('shop', 'fashion', '__women__')}
               className={navLinkClass(
                 activePage === 'shop' &&
@@ -542,6 +585,7 @@ export const Header: React.FC = () => {
               Women
             </button>
             <button
+              type="button"
               onClick={() => handleNavClick('shop', 'fashion', '__men__')}
               className={navLinkClass(
                 activePage === 'shop' &&
@@ -558,6 +602,7 @@ export const Header: React.FC = () => {
               return (
                 <button
                   key={category.id}
+                  type="button"
                   onClick={() => handleNavClick('shop', category.id, null)}
                   className={navLinkClass(activePage === 'shop' && selectedCategory === category.id)}
                 >
@@ -567,19 +612,52 @@ export const Header: React.FC = () => {
             })}
 
             {/* More Categories Mega Popover */}
-            <div className="relative group">
-              <button className="flex items-center gap-1 whitespace-nowrap shrink-0 py-2 text-[13px] font-medium text-[#3F332E] hover:text-[#7A1438] transition-colors cursor-pointer">
+            <div
+              ref={moreMenuRef}
+              onMouseEnter={() => setMoreMenuOpen(true)}
+              onMouseLeave={() => setMoreMenuOpen(false)}
+              className="relative"
+            >
+              <button
+                ref={moreMenuButtonRef}
+                type="button"
+                aria-expanded={moreMenuOpen}
+                aria-controls="header-more-categories-menu"
+                aria-haspopup="true"
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setMoreMenuOpen(true);
+                    window.requestAnimationFrame(() => {
+                      const firstItem = moreMenuRef.current?.querySelector<HTMLButtonElement>(
+                        '#header-more-categories-menu button'
+                      );
+                      firstItem?.focus();
+                    });
+                  }
+                }}
+                className="flex items-center gap-1 whitespace-nowrap shrink-0 py-2 text-[13px] font-medium text-[#3F332E] hover:text-[#7A1438] transition-colors cursor-pointer"
+              >
                 <span>More Categories</span>
-                <ChevronDown className="w-3.5 h-3.5 text-neutral-400 transition-transform duration-200 group-hover:rotate-180" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-neutral-400 transition-transform duration-200 ${
+                    moreMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
-              <div className="absolute top-full left-0 pt-2 hidden group-hover:block z-50">
+              <div
+                id="header-more-categories-menu"
+                className={`absolute top-full left-0 pt-2 z-50 ${moreMenuOpen ? 'block' : 'hidden'}`}
+              >
                 <div className="w-[440px] bg-white rounded-xl shadow-2xl border border-[#E6DBD1] p-4 grid grid-cols-2 gap-1.5">
                   {categories.filter((category) => !PRIMARY_CATEGORY_IDS.includes(category.id)).map((dept) => (
                     <button
                       key={dept.id}
+                      type="button"
                       onClick={() => handleNavClick('shop', dept.id, null)}
-                      className="group/item flex items-start justify-between gap-2 text-left p-2.5 rounded-lg hover:bg-[#FAF5F0] transition-colors cursor-pointer"
+                      className="group/item flex items-start justify-between gap-2 text-left p-2.5 rounded-lg hover:bg-[#FAF5F0] focus:bg-[#FAF5F0] transition-colors cursor-pointer"
                     >
                       <div>
                         <p className="text-xs font-semibold text-neutral-900 group-hover/item:text-[#7A1438] transition-colors">
@@ -589,17 +667,19 @@ export const Header: React.FC = () => {
                           {dept.description || 'Explore the VYORA collection'}
                         </p>
                       </div>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-[#D4AF37] opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0 mt-0.5" />
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[#D4AF37] opacity-0 group-hover/item:opacity-100 group-focus/item:opacity-100 transition-opacity shrink-0 mt-0.5" />
                     </button>
                   ))}
                   <div className="col-span-2 mt-2 pt-2.5 border-t border-[#F1E8E0] flex items-center justify-between px-2">
                     <button
+                      type="button"
                       onClick={() => handleNavClick('about')}
                       className="text-[11px] font-semibold text-[#5B112B] hover:underline cursor-pointer"
                     >
                       Our Artisan Provenance →
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleNavClick('offers')}
                       className="text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
                     >
@@ -612,6 +692,7 @@ export const Header: React.FC = () => {
           </div>
 
           <button
+            type="button"
             onClick={() => handleNavClick('offers')}
             className={`whitespace-nowrap shrink-0 py-1.5 text-[13px] tracking-wide font-semibold transition-colors cursor-pointer ${
               activePage === 'offers'
@@ -639,18 +720,21 @@ export const Header: React.FC = () => {
             </p>
             <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-[#EADFD7]">
               <button
+                type="button"
                 onClick={() => handleNavClick('shop', 'all', null)}
                 className="vyora-btn-press text-left px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-[#F3ECE7] hover:bg-[#EAE0D7] rounded-md transition-colors cursor-pointer"
               >
                 Shop All ({products.length})
               </button>
               <button
+                type="button"
                 onClick={() => handleNavClick('shop', 'fashion', '__women__')}
                 className="vyora-btn-press text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors cursor-pointer"
               >
                 Women’s Fashion
               </button>
               <button
+                type="button"
                 onClick={() => handleNavClick('shop', 'fashion', '__men__')}
                 className="vyora-btn-press text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors cursor-pointer"
               >
@@ -659,6 +743,7 @@ export const Header: React.FC = () => {
               {categories.map((item) => (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => handleNavClick('shop', item.id, null)}
                   className="vyora-btn-press text-left px-3 py-2 text-xs font-medium text-[#3F332E] hover:bg-[#F1E8E0] hover:text-[#7A1438] rounded-md transition-colors cursor-pointer"
                 >
@@ -666,6 +751,7 @@ export const Header: React.FC = () => {
                 </button>
               ))}
               <button
+                type="button"
                 onClick={() => handleNavClick('offers')}
                 className="vyora-btn-press text-left px-3 py-2 text-xs font-semibold text-[#9F1239] bg-rose-50/70 hover:bg-[#F1E8E0] rounded-md cursor-pointer"
               >
@@ -675,24 +761,28 @@ export const Header: React.FC = () => {
 
             <div className="flex flex-col gap-1 text-xs text-[#6B584E]">
               <button
+                type="button"
                 onClick={() => handleNavClick('my_orders')}
                 className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
               >
                 My Orders & Live Tracking
               </button>
               <button
+                type="button"
                 onClick={() => handleNavClick('about')}
                 className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
               >
                 Our Marketplace Story
               </button>
               <button
+                type="button"
                 onClick={() => handleNavClick('contact')}
                 className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
               >
                 Concierge & Support
               </button>
               <button
+                type="button"
                 onClick={() => handleNavClick('faq')}
                 className="text-left py-2 px-3 rounded hover:bg-[#F1E8E0] font-medium cursor-pointer"
               >
@@ -723,6 +813,7 @@ export const Header: React.FC = () => {
               )}
               {currentUser?.role === 'admin' && (
                 <button
+                  type="button"
                   onClick={() => handleNavClick('admin')}
                   className="text-left py-2 px-3 rounded bg-amber-100 text-amber-900 font-semibold cursor-pointer"
                 >

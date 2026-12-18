@@ -14,6 +14,8 @@ export const NewsletterSection: React.FC = () => {
     addToast,
     setActivePage,
     appliedCoupon,
+    coupons,
+    isCouponsLoading,
     cart,
     cartSubtotal,
     currentUser
@@ -24,6 +26,36 @@ export const NewsletterSection: React.FC = () => {
   const [feedback, setFeedback] = useState<{ text: string; tone: 'error' | 'info' } | null>(null);
   const [couponCode, setCouponCode] = useState<string | null>('FIRST500');
   const [copied, setCopied] = useState(false);
+
+  const nowMs = Date.now();
+  const activeCouponCount = coupons.filter((coupon) => {
+    if (coupon.isActive === false) return false;
+    if (coupon.startsAt) {
+      const startsMs = Date.parse(coupon.startsAt);
+      if (Number.isFinite(startsMs) && nowMs < startsMs) return false;
+    }
+    if (coupon.expiresAt) {
+      const expiresMs = Date.parse(coupon.expiresAt);
+      if (Number.isFinite(expiresMs) && nowMs > expiresMs) return false;
+    }
+    if (
+      coupon.usageLimit !== null &&
+      coupon.usageLimit !== undefined &&
+      (coupon.usedCount ?? 0) >= coupon.usageLimit
+    ) {
+      return false;
+    }
+    return true;
+  }).length;
+
+  const couponsLinkLabel =
+    isCouponsLoading && coupons.length === 0
+      ? 'View privilege coupons →'
+      : activeCouponCount === 0
+        ? 'View festive offers →'
+        : activeCouponCount === 1
+          ? 'View 1 active coupon →'
+          : `View all ${activeCouponCount} coupons →`;
 
   const canAutoApplyFirst500 =
     currentUser?.role !== 'admin' &&
@@ -199,7 +231,7 @@ export const NewsletterSection: React.FC = () => {
                     }}
                     className="font-semibold text-[#7A1438] hover:underline cursor-pointer"
                   >
-                    View all 6 coupons →
+                    {couponsLinkLabel}
                   </button>
                 </div>
               </form>

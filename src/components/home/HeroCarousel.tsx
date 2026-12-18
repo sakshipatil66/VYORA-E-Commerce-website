@@ -500,7 +500,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
               <span className="px-3 py-1 bg-black/55 rounded-full border border-white/15 text-[11px] text-rose-100 font-mono tabular-nums">
-                0{slideIndex + 1} / 0{slides.length}
+                {String(slideIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
               </span>
               <button
                 type="button"

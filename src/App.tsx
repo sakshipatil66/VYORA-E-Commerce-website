@@ -243,6 +243,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   const {
     products,
     categories,
+    cart,
+    coupons,
     setActivePage,
     openCategoryPage,
     recentlyViewedIds,
@@ -250,12 +252,21 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
     orders,
     currentUser,
     applyCoupon,
+    addToast,
     selectedLocation,
     requestLocationPicker
   } = useStore();
   const [activeTab, setActiveTab] = useState<TrendingTabId>('all');
   const [activePavilionId, setActivePavilionId] = useState<CategoryId>('fashion');
   const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(false);
+  const [promoBannerFeedback, setPromoBannerFeedback] = useState<{
+    message: string;
+    tone: 'info' | 'warning';
+  } | null>(null);
+
+  useEffect(() => {
+    setPromoBannerFeedback(null);
+  }, [cart.length]);
 
   // 1. Trending Products (Multi-slide carousel)
   const trendingShowcase = useMemo(() => {
@@ -317,6 +328,61 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   const currentTabConfig = TRENDING_TABS.find((t) => t.id === activeTab) || TRENDING_TABS[0];
   const locationLabel = formatLocationLabel(selectedLocation);
   const estDate = formatEstimatedDate(selectedLocation.expressDays);
+
+  const handleApplyRoyal1000 = async () => {
+    const royalCoupon = coupons.find((c) => c.code.toUpperCase() === 'ROYAL1000');
+    const minOrderValue = royalCoupon?.minOrderValue ?? 7500;
+
+    if (currentUser?.role === 'admin') {
+      const msg = 'Signed in as administrator — switch to a customer account to apply coupons.';
+      setPromoBannerFeedback({ message: msg, tone: 'warning' });
+      addToast(msg, 'warning');
+      return;
+    }
+
+    if (cart.length === 0) {
+      const msg = `Your shopping bag is empty. Add items worth at least ₹${minOrderValue.toLocaleString('en-IN')} to apply ROYAL1000.`;
+      setPromoBannerFeedback({ message: msg, tone: 'info' });
+      addToast(msg, 'info');
+      return;
+    }
+
+    const allowedCategories = royalCoupon?.applicableCategories || [];
+    const eligibleLines = allowedCategories.length > 0
+      ? cart.filter((item) => allowedCategories.includes(item.product.category))
+      : cart;
+
+    if (allowedCategories.length > 0 && eligibleLines.length === 0) {
+      const categoryLabels = allowedCategories
+        .map((catId) => resolveCategoryMeta(catId, categories).shortLabel)
+        .join(', ');
+      const msg = `ROYAL1000 applies only to ${categoryLabels}. Add eligible items worth at least ₹${minOrderValue.toLocaleString('en-IN')} to qualify.`;
+      setPromoBannerFeedback({ message: msg, tone: 'warning' });
+      addToast(msg, 'warning');
+      return;
+    }
+
+    const eligibleSubtotal = eligibleLines.reduce(
+      (sum, item) => sum + item.product.discountPrice * item.quantity,
+      0
+    );
+
+    if (eligibleSubtotal < minOrderValue) {
+      const shortfall = Math.max(0, minOrderValue - eligibleSubtotal);
+      const msg = `ROYAL1000 requires a minimum order of ₹${minOrderValue.toLocaleString('en-IN')}. Add ₹${shortfall.toLocaleString('en-IN')} more to qualify.`;
+      setPromoBannerFeedback({ message: msg, tone: 'warning' });
+      addToast(msg, 'warning');
+      return;
+    }
+
+    const result = await applyCoupon('ROYAL1000');
+    if (result.success) {
+      setPromoBannerFeedback(null);
+      navigateToCategory('all');
+    } else {
+      setPromoBannerFeedback({ message: result.message, tone: 'warning' });
+    }
+  };
 
   return (
     <div>
@@ -595,26 +661,40 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
-            <button
-              onClick={() => {
-                applyCoupon('ROYAL1000');
-                navigateToCategory('all');
-              }}
-              className="py-3.5 px-7 bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] font-semibold text-xs sm:text-sm rounded-full shadow-md flex items-center gap-2 transition-all duration-300 transform hover:-translate-y-0.5 cursor-pointer"
-            >
-              <Tag className="w-4 h-4 text-[#7A1438]" />
-              <span>Apply Code: ROYAL1000</span>
-            </button>
-            <button
-              onClick={() => {
-                setActivePage('offers');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="py-3.5 px-6 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-xs sm:text-sm rounded-full transition-colors cursor-pointer"
-            >
-              All Privilege Codes
-            </button>
+          <div className="flex flex-col items-center lg:items-end gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleApplyRoyal1000()}
+                className="py-3.5 px-7 bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] font-semibold text-xs sm:text-sm rounded-full shadow-md flex items-center gap-2 transition-all duration-300 transform hover:-translate-y-0.5 cursor-pointer"
+              >
+                <Tag className="w-4 h-4 text-[#7A1438]" />
+                <span>Apply Code: ROYAL1000</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePage('offers');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="py-3.5 px-6 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-xs sm:text-sm rounded-full transition-colors cursor-pointer"
+              >
+                All Privilege Codes
+              </button>
+            </div>
+            {promoBannerFeedback && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`max-w-md rounded-xl border px-3.5 py-2 text-xs leading-relaxed text-center lg:text-right ${
+                  promoBannerFeedback.tone === 'warning'
+                    ? 'border-amber-300/45 bg-amber-950/50 text-amber-100'
+                    : 'border-[#D4AF37]/40 bg-white/10 text-rose-50'
+                }`}
+              >
+                {promoBannerFeedback.message}
+              </p>
+            )}
           </div>
         </motion.div>
       </section>
@@ -913,6 +993,8 @@ const MainLayout: React.FC = () => {
         >
           <span>{t.message}</span>
           <button
+            type="button"
+            aria-label="Dismiss notification"
             onClick={() => removeToast(t.id)}
             className="text-rose-300 hover:text-white p-0.5 cursor-pointer"
           >

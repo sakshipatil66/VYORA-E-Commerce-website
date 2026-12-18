@@ -121,9 +121,10 @@ export const CartDrawer: React.FC = () => {
               </h2>
             </div>
             <button
+              type="button"
               onClick={() => setIsCartDrawerOpen(false)}
               aria-label="Close bag"
-              className="p-1.5 text-neutral-400 hover:text-neutral-700 rounded-md transition-colors"
+              className="p-1.5 text-neutral-400 hover:text-neutral-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
             >
               <X className="w-5 h-5" />
             </button>
@@ -214,6 +215,7 @@ export const CartDrawer: React.FC = () => {
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => {
                     setIsCartDrawerOpen(false);
                     setActivePage('shop');
@@ -230,35 +232,45 @@ export const CartDrawer: React.FC = () => {
                   className="p-3 bg-white rounded-lg border border-[#EBE4DD] flex gap-3.5 shadow-2xs"
                 >
                   {/* Thumbnail */}
-                  <ProductImage
-                    src={getVariantProductImage(item.product, item.selectedColor)}
-                    alt={item.product.name}
-                    category={item.product.category}
-                    compact
+                  <button
+                    type="button"
+                    aria-label={`View ${item.product.name}`}
                     onClick={() => {
                       setIsCartDrawerOpen(false);
                       openProductDetail(item.productId);
                     }}
-                    className="w-20 h-24 object-cover rounded-md bg-[#F3ECE7] cursor-pointer hover:opacity-90 shrink-0"
-                  />
+                    className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
+                  >
+                    <ProductImage
+                      src={getVariantProductImage(item.product, item.selectedColor)}
+                      alt={item.product.name}
+                      category={item.product.category}
+                      compact
+                      className="w-20 h-24 object-cover rounded-md bg-[#F3ECE7] hover:opacity-90"
+                    />
+                  </button>
 
                   {/* Details */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <h4
-                          onClick={() => {
-                            setIsCartDrawerOpen(false);
-                            openProductDetail(item.productId);
-                          }}
-                          className="text-xs font-semibold text-neutral-900 hover:text-[#7A1438] cursor-pointer line-clamp-2"
-                        >
-                          {item.product.name}
+                        <h4 className="text-xs font-semibold text-neutral-900 line-clamp-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCartDrawerOpen(false);
+                              openProductDetail(item.productId);
+                            }}
+                            className="text-left hover:text-[#7A1438] focus-visible:outline-none focus-visible:underline cursor-pointer"
+                          >
+                            {item.product.name}
+                          </button>
                         </h4>
                         <button
+                          type="button"
                           onClick={() => removeFromCart(item.id)}
-                          aria-label="Remove item"
-                          className="text-neutral-400 hover:text-rose-600 transition-colors p-1"
+                          aria-label={`Remove ${item.product.name}`}
+                          className="text-neutral-400 hover:text-rose-600 transition-colors p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -339,14 +351,17 @@ export const CartDrawer: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
+                            type="button"
                             onClick={() => moveToCartFromSaved(savedItem.id)}
                             className="py-1 px-2.5 bg-[#FAF7F5] hover:bg-[#5B112B] hover:text-white border border-[#EBE4DD] rounded text-[11px] font-semibold text-[#5B112B] transition-colors"
                           >
                             Move to Bag
                           </button>
                           <button
+                            type="button"
+                            aria-label={`Remove ${savedItem.product.name} from saved items`}
                             onClick={() => removeSavedForLater(savedItem.id)}
-                            className="text-neutral-400 hover:text-rose-600 p-1"
+                            className="text-neutral-400 hover:text-rose-600 p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -370,6 +385,7 @@ export const CartDrawer: React.FC = () => {
                       <span>Coupon <strong className="font-mono">{appliedCoupon.code}</strong> applied!</span>
                     </div>
                     <button
+                      type="button"
                       onClick={removeCoupon}
                       className="text-xs text-rose-700 hover:text-rose-900 underline font-semibold"
                     >
@@ -447,6 +463,7 @@ export const CartDrawer: React.FC = () => {
 
               {/* Checkout CTA */}
               <button
+                type="button"
                 onClick={handleCheckout}
                 className="vyora-btn-press typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >

@@ -51,6 +51,7 @@ export const UserProfilePage: React.FC = () => {
           Access your saved delivery locations (default: Pune, Maharashtra, India), loyalty points, and consignment records.
         </p>
         <button
+          type="button"
           onClick={() => setIsAuthModalOpen(true)}
           className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] rounded-md shadow-xs cursor-pointer"
         >
@@ -206,8 +207,9 @@ export const UserProfilePage: React.FC = () => {
             </button>
           )}
           <button
+            type="button"
             onClick={logout}
-            className="py-1.5 px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-md transition-colors flex items-center gap-1 cursor-pointer"
+            className="py-1.5 px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-md transition-colors flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -218,8 +220,9 @@ export const UserProfilePage: React.FC = () => {
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-[#EBE4DD] mb-6">
         <button
+          type="button"
           onClick={() => setActiveTab('profile')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
             activeTab === 'profile'
               ? 'border-[#7A1438] text-[#7A1438]'
               : 'border-transparent text-neutral-500 hover:text-black'
@@ -228,8 +231,9 @@ export const UserProfilePage: React.FC = () => {
           Account Overview
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('addresses')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
             activeTab === 'addresses'
               ? 'border-[#7A1438] text-[#7A1438]'
               : 'border-transparent text-neutral-500 hover:text-black'
@@ -238,8 +242,9 @@ export const UserProfilePage: React.FC = () => {
           Saved Locations & Addresses ({currentUser.addresses.length})
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('club')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
             activeTab === 'club'
               ? 'border-[#7A1438] text-[#7A1438]'
               : 'border-transparent text-neutral-500 hover:text-black'
@@ -252,9 +257,10 @@ export const UserProfilePage: React.FC = () => {
       {/* Tab 1: Profile Overview */}
       {activeTab === 'profile' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div
+          <button
+            type="button"
             onClick={() => setActivePage('my_orders')}
-            className="p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] cursor-pointer transition-all shadow-2xs group"
+            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-all shadow-2xs group"
           >
             <ShoppingBag className="w-6 h-6 text-[#7A1438] mb-2" />
             <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
@@ -263,11 +269,12 @@ export const UserProfilePage: React.FC = () => {
             <p className="text-xs text-neutral-500 mt-1">
               Track consignments, invoices, and reorder favourite items.
             </p>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
             onClick={() => setActivePage('wishlist')}
-            className="p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] cursor-pointer transition-all shadow-2xs group"
+            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-all shadow-2xs group"
           >
             <Heart className="w-6 h-6 text-[#BE185D] mb-2" />
             <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#BE185D]">
@@ -276,11 +283,12 @@ export const UserProfilePage: React.FC = () => {
             <p className="text-xs text-neutral-500 mt-1">
               Review saved festive apparel, fine jewellery, electronics, and decor.
             </p>
-          </div>
+          </button>
 
-          <div
+          <button
+            type="button"
             onClick={() => setActiveTab('addresses')}
-            className="p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] cursor-pointer transition-all shadow-2xs group"
+            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-all shadow-2xs group"
           >
             <MapPin className="w-6 h-6 text-[#D4AF37] mb-2" />
             <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
@@ -289,7 +297,7 @@ export const UserProfilePage: React.FC = () => {
             <p className="text-xs text-neutral-500 mt-1">
               Manage Pune, Maharashtra, India and other Indian delivery destinations.
             </p>
-          </div>
+          </button>
         </div>
       )}
 
@@ -519,9 +527,10 @@ export const UserProfilePage: React.FC = () => {
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleDeleteAddress(addr.id)}
                       aria-label="Delete address"
-                      className="text-neutral-400 hover:text-rose-600 p-1 cursor-pointer"
+                      className="text-neutral-400 hover:text-rose-600 p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

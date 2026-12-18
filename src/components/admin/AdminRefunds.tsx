@@ -661,8 +661,148 @@ export const AdminRefunds: React.FC<AdminRefundsProps> = ({
           </div>
         </div>
 
-        {/* Refund Ledger Table */}
-        <div className="overflow-x-auto">
+        {/* Refund Ledger Mobile Cards (< md) */}
+        <div className="divide-y divide-[#f1e9e2] md:hidden">
+          {loading && !data ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">Loading refund ledger…</p>
+          ) : filtered.length === 0 && refunds.length === 0 && !search && statusFilter === 'all' ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">
+              No refund records yet. Process a refund from an inspected return or click &ldquo;Issue refund&rdquo;.
+            </p>
+          ) : filtered.length === 0 ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">
+              No refund records match the current search or status filter.
+            </p>
+          ) : (
+            filtered.map((r) => (
+              <article key={r.id} className="space-y-3 p-4 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono font-bold text-[#4c2226]">{r.id}</p>
+                    <p className="mt-0.5 font-mono text-[10px] text-[#7c6a61]">
+                      Order #{r.orderId}
+                      {r.returnId ? ` · ${r.returnId}` : ''}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[#9a887e]">{dateTimeLabel(r.createdAt)}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <span
+                      className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge(r.status)}`}
+                    >
+                      {humanize(r.status)}
+                    </span>
+                    {r.gatewayStatus && (
+                      <p className="mt-1 text-[10px] text-[#8c7b72]">GW: {r.gatewayStatus}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#3d302b]">{r.customerName}</p>
+                    <p className="mt-0.5 truncate text-[10px] text-[#8d7c72]">{r.customerEmail || '—'}</p>
+                  </div>
+                  <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-[#3d302b]">
+                    {money(r.amount)}
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-[#faf6f2] px-3 py-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[#3d302b]">{humanize(r.method)}</span>
+                    <span className="font-mono text-[10px] text-[#7c6a61]">
+                      {r.gatewayRefundId || r.referenceId || r.paymentId || 'No external ref'}
+                    </span>
+                  </div>
+                  {r.notes && <p className="mt-1 text-[#594842]">{r.notes}</p>}
+                  {(r.completedAt || r.processedBy) && (
+                    <p className="mt-0.5 text-[10px] text-[#9a887e]">
+                      {r.completedAt ? `Completed ${dateTimeLabel(r.completedAt)}` : `By ${r.processedBy}`}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setInspectRefundId(r.id)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#faf4ef]"
+                  >
+                    <Eye className="h-3 w-3" />
+                    Details
+                  </button>
+                  {r.method === 'razorpay' &&
+                    (r.status === 'processing' || (r.status === 'failed' && Boolean(r.gatewayRefundId || r.gatewayStatus === 'unconfirmed'))) && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={updatingRefundId === r.id}
+                        onClick={async () => {
+                          setUpdatingRefundId(r.id);
+                          const result = await onSyncRazorpayRefund(r.id);
+                          setUpdatingRefundId('');
+                          setOutcomeBanner(
+                            result.ok
+                              ? {
+                                  tone: 'success',
+                                  title: `Reconciled gateway status for ${r.id}`,
+                                  detail: 'Latest Razorpay refund status has been synced with the ledger.'
+                                }
+                              : {
+                                  tone: 'error',
+                                  title: `Could not sync ${r.id} with Razorpay`,
+                                  detail: result.error || 'The refund remains safely locked until Razorpay confirms status.'
+                                }
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-55"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${updatingRefundId === r.id ? 'animate-spin' : ''}`} />
+                        Reconcile Status
+                      </button>
+                      {r.status === 'processing' && !r.gatewayRefundId && r.gatewayStatus === 'unconfirmed' && (
+                        <button
+                          type="button"
+                          disabled={updatingRefundId === r.id}
+                          onClick={() => setFailTarget(r)}
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-55"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Mark Failed
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'processing') && (
+                    <button
+                      type="button"
+                      disabled={updatingRefundId === r.id}
+                      onClick={() => setCompleteTarget(r)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#5b112b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f] disabled:opacity-55"
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      Complete Payout
+                    </button>
+                  )}
+                  {r.method !== 'razorpay' && (r.status === 'pending' || r.status === 'processing') && (
+                    <button
+                      type="button"
+                      disabled={updatingRefundId === r.id}
+                      onClick={() => setFailTarget(r)}
+                      className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-55"
+                    >
+                      <XCircle className="h-3 w-3" />
+                      Mark Failed
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        {/* Refund Ledger Table (Desktop >= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[900px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>

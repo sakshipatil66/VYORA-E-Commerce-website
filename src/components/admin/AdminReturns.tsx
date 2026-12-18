@@ -435,8 +435,132 @@ export const AdminReturns: React.FC<AdminReturnsProps> = ({
           </div>
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
+        {/* Mobile Cards (< md) */}
+        <div className="divide-y divide-[#f1e9e2] md:hidden">
+          {loading && !data ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">Loading return requests…</p>
+          ) : filtered.length === 0 && returns.length === 0 && !search && statusFilter === 'all' ? (
+            <div className="px-6 py-14 text-center">
+              <div className="mx-auto flex max-w-md flex-col items-center">
+                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#f7eee8] text-[#742D49]"><Archive className="h-6 w-6" /></span>
+                <h3 className="mt-4 font-serif text-xl text-[#32101E]">A clear return desk</h3>
+                <p className="mt-2 text-sm leading-6 text-[#806f65]">There are no return requests to review. New customer requests will appear here with their inspection and refund details.</p>
+              </div>
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="px-4 py-12 text-center text-xs text-[#8e7d74]">
+              No return requests match your current filter.
+            </p>
+          ) : (
+            filtered.map((ret) => {
+              const totalRequestedUnits = ret.items.reduce((s, it) => s + it.requestedQuantity, 0);
+              const totalRestockUnits = ret.items.reduce((s, it) => s + it.restockableQuantity, 0);
+              const totalDamagedUnits = ret.items.reduce((s, it) => s + it.damagedQuantity, 0);
+              const allInspected = ret.items.every((it) => it.inspectionStatus === 'inspected');
+              const verifiedAmount = verifiedRefundAmount(ret);
+              const refundInfo = getReturnRefundSummary(ret);
+              const refundBalance = refundInfo.remainingBalance;
+              const canTriggerRefund =
+                (ret.status === 'inspected' || (ret.status === 'approved' && ret.reason === 'missing_item')) &&
+                (refundBalance === null || refundBalance > 0);
+              return (
+                <article key={ret.id} className="space-y-3 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-mono font-bold text-[#4c2226]">{ret.id}</p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[#7c6a61]">Order #{ret.orderId}</p>
+                      <p className="mt-0.5 text-[10px] text-[#9a887e]">{dateTimeLabel(ret.createdAt)}</p>
+                    </div>
+                    <span
+                      className={`inline-block shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusBadge(ret.status)}`}
+                    >
+                      {humanize(ret.status)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <p className="font-semibold text-[#3d302b]">{ret.customerName}</p>
+                    <p className="mt-0.5 text-[10px] text-[#8d7c72]">{ret.customerEmail || ret.customerPhone || '—'}</p>
+                  </div>
+
+                  <div>
+                    <p className="font-medium text-[#3d302b]">
+                      {totalRequestedUnits} unit{totalRequestedUnits === 1 ? '' : 's'} · {humanize(ret.reason)}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[#8a7970]">
+                      {ret.items.map((it) => `${it.productName} (×${it.requestedQuantity})`).join(', ')}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-[#faf6f2] px-3 py-2">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8d7c72]">Inspection</p>
+                      {allInspected ? (
+                        <div className="mt-0.5 space-y-0.5 text-[11px]">
+                          <p className="font-semibold text-emerald-700">{totalRestockUnits} restockable</p>
+                          {totalDamagedUnits > 0 && (
+                            <p className="text-rose-700">{totalDamagedUnits} damaged (held)</p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-0.5 text-[11px] font-medium text-amber-800">Pending QC</p>
+                      )}
+                    </div>
+                    <div className="text-right font-mono tabular-nums">
+                      <p className="font-bold text-[#3d302b]">{money(ret.estimatedRefundAmount)}</p>
+                      {verifiedAmount !== null && (
+                        <p className="mt-0.5 text-[10px] text-[#7c6a61]">Verified: {money(verifiedAmount)}</p>
+                      )}
+                      {ret.refundedAmount > 0 && (
+                        <p className="mt-0.5 text-[10px] text-emerald-700">Paid: {money(ret.refundedAmount)}</p>
+                      )}
+                      {refundBalance !== null && (
+                        <p className={`mt-0.5 text-[10px] font-semibold ${refundBalance > 0 ? 'text-[#8b5e20]' : 'text-emerald-700'}`}>
+                          {refundBalance > 0 ? `Due: ${money(refundBalance)}` : refundInfo.hasInFlight ? 'Refund Queued' : 'Balance: ₹0'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openModal(ret)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5b112b] hover:bg-[#faf4ef]"
+                    >
+                      <Eye className="h-3 w-3" />
+                      Manage
+                    </button>
+                    {(ret.status === 'inspected' || (ret.status === 'approved' && ret.reason === 'missing_item')) && (
+                      (verifiedAmount ?? 0) <= 0 ? (
+                        <span
+                          title="Inspection verified ₹0 refundable amount (no received units for payout)."
+                          className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-[#faf7f4] px-3 py-1.5 text-[11px] font-semibold text-[#6b5a52]"
+                        >
+                          ₹0 Verified
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canTriggerRefund}
+                          title={!canTriggerRefund ? 'Full eligible refund is already queued or completed for this return.' : 'Process refund'}
+                          onClick={() => canTriggerRefund && onOpenRefundForReturn(ret)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#5b112b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#42101f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                        >
+                          <Wallet className="h-3 w-3" />
+                          {canTriggerRefund ? 'Refund' : refundInfo.hasInFlight ? 'Queued' : 'Settled'}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        {/* Table (Desktop >= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[880px] text-left">
             <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
               <tr>

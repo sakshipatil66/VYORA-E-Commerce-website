@@ -159,6 +159,7 @@ export const CheckoutPage: React.FC = () => {
           Please select items before proceeding to checkout.
         </p>
         <button
+          type="button"
           onClick={() => setActivePage('shop')}
           className="typo-btn-sm py-2.5 px-6 text-white bg-[#5B112B] rounded-md cursor-pointer"
         >
@@ -480,8 +481,9 @@ export const CheckoutPage: React.FC = () => {
               </div>
               {!isAddingNewAddress && (
                 <button
+                  type="button"
                   onClick={() => setIsAddingNewAddress(true)}
-                  className="typo-btn-sm flex items-center gap-1 text-[#5B112B] hover:text-[#4A0E17] cursor-pointer"
+                  className="typo-btn-sm flex items-center gap-1 text-[#5B112B] hover:text-[#4A0E17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add New Location / Address</span>
@@ -538,10 +540,12 @@ export const CheckoutPage: React.FC = () => {
                     const estLabel = formatEstimatedDate(matchedCity.expressDays);
 
                     return (
-                      <div
+                      <button
                         key={addr.id}
+                        type="button"
+                        aria-pressed={selectedAddressId === addr.id}
                         onClick={() => handleSelectAddressCard(addr)}
-                        className={`p-4 rounded-lg border cursor-pointer transition-all ${
+                        className={`w-full text-left p-4 rounded-lg border cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] ${
                           selectedAddressId === addr.id
                             ? 'border-[#7A1438] bg-[#FAF2EB] shadow-xs'
                             : 'border-[#EBE4DD] bg-white hover:border-neutral-400'
@@ -571,7 +575,7 @@ export const CheckoutPage: React.FC = () => {
                           <Check className="w-3 h-3" />
                           <span>Est. arrival by {estLabel}</span>
                         </p>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -761,8 +765,7 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <label
-                onClick={() => setDeliverySpeed('standard')}
-                className={`p-3.5 rounded-lg border cursor-pointer flex items-start gap-3 transition-all ${
+                className={`p-3.5 rounded-lg border cursor-pointer flex items-start gap-3 transition-all focus-within:ring-2 focus-within:ring-[#7A1438] ${
                   deliverySpeed === 'standard'
                     ? 'border-[#7A1438] bg-[#FAF2EB]'
                     : 'border-[#EBE4DD] bg-white'
@@ -789,8 +792,7 @@ export const CheckoutPage: React.FC = () => {
               </label>
 
               <label
-                onClick={() => setDeliverySpeed('express')}
-                className={`p-3.5 rounded-lg border cursor-pointer flex items-start gap-3 transition-all ${
+                className={`p-3.5 rounded-lg border cursor-pointer flex items-start gap-3 transition-all focus-within:ring-2 focus-within:ring-[#7A1438] ${
                   deliverySpeed === 'express'
                     ? 'border-[#7A1438] bg-[#FAF2EB]'
                     : 'border-[#EBE4DD] bg-white'
@@ -1007,6 +1009,7 @@ export const CheckoutPage: React.FC = () => {
             )}
 
             <button
+              type="button"
               onClick={handlePlaceOrder}
               disabled={isProcessing}
               className="typo-btn w-full py-3.5 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:bg-neutral-400 rounded-md transition-all flex items-center justify-center gap-2 shadow-md transform hover:-translate-y-0.5 cursor-pointer"

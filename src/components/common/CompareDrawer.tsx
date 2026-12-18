@@ -60,15 +60,17 @@ export const CompareDrawer: React.FC = () => {
               </div>
               <div className="flex items-center gap-3">
                 <button
+                  type="button"
                   onClick={clearCompare}
-                  className="text-xs font-semibold text-rose-700 hover:underline"
+                  className="text-xs font-semibold text-rose-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded cursor-pointer"
                 >
                   Clear All
                 </button>
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close comparison"
-                  className="p-1.5 text-neutral-400 hover:text-neutral-800 rounded-md"
+                  className="p-1.5 text-neutral-400 hover:text-neutral-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -96,9 +98,10 @@ export const CompareDrawer: React.FC = () => {
                     {/* Top item preview */}
                     <div className="relative space-y-2">
                       <button
+                        type="button"
                         onClick={() => toggleCompare(prod.id)}
-                        aria-label="Remove"
-                        className="absolute top-1 right-1 p-1 bg-white rounded-full text-neutral-400 hover:text-rose-600 shadow-xs z-10"
+                        aria-label={`Remove ${prod.name} from comparison`}
+                        className="absolute top-1 right-1 p-1 bg-white rounded-full text-neutral-400 hover:text-rose-600 shadow-xs z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -110,14 +113,17 @@ export const CompareDrawer: React.FC = () => {
                         className="w-full aspect-4/5 object-cover rounded-lg bg-white"
                       />
                       <p className="text-[10px] text-[#8C7A70] uppercase tracking-wider font-semibold">{prod.brand}</p>
-                      <h4
-                        onClick={() => {
-                          setIsOpen(false);
-                          openProductDetail(prod.id);
-                        }}
-                        className="text-xs font-bold text-neutral-900 hover:text-[#7A1438] cursor-pointer line-clamp-2"
-                      >
-                        {prod.name}
+                      <h4 className="text-xs font-bold text-neutral-900 line-clamp-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsOpen(false);
+                            openProductDetail(prod.id);
+                          }}
+                          className="text-left hover:text-[#7A1438] focus-visible:outline-none focus-visible:underline cursor-pointer"
+                        >
+                          {prod.name}
+                        </button>
                       </h4>
                     </div>
 
@@ -169,8 +175,9 @@ export const CompareDrawer: React.FC = () => {
 
                     {/* Add to Bag Button */}
                     <button
+                      type="button"
                       onClick={() => addToCart(prod, 1)}
-                      className="w-full py-2 px-3 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-1.5 shadow-2xs mt-auto"
+                      className="w-full py-2 px-3 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-1.5 shadow-2xs mt-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
                       <span>Add to Bag</span>

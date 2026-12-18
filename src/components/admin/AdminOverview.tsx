@@ -900,7 +900,65 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               View catalog
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-[#f1e9e2] md:hidden">
+            {bestSellers.map((item) => (
+              <article key={item.productId} className="space-y-2.5 p-4 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt=""
+                        className="h-11 w-11 shrink-0 rounded-lg bg-[#f6f0eb] object-cover"
+                      />
+                    ) : (
+                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#f6f0eb] text-[#9d8a7f]">
+                        <Package className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#40312c]">{item.name}</p>
+                      <p className="mt-0.5 text-[11px] text-[#7a685f]">{item.category}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      item.currentStock === 0
+                        ? 'bg-rose-50 text-rose-700'
+                        : item.currentStock <= 10
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-emerald-50 text-emerald-800'
+                    }`}
+                  >
+                    {item.currentStock} in stock
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <span className="text-[11px] text-[#7a685f]">
+                    Units sold: <strong className="font-mono text-[#3d302b]">{item.unitsSold}</strong>
+                  </span>
+                  <div className="text-right">
+                    <span className="font-mono font-semibold text-[#5b112b]">{money(item.revenue)}</span>
+                    <div
+                      aria-label={`${Math.round(item.revenue / maxBestSellerRevenue * 100)}% of highest product revenue`}
+                      className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-[#f1e8e2]"
+                    >
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#5b112b] to-[#a05a6b]"
+                        style={{ width: `${Math.max(2, item.revenue / maxBestSellerRevenue * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+            {!bestSellers.length && (
+              <p className="px-4 py-10 text-center text-xs text-[#93837a]">
+                No product sales recorded in this period yet.
+              </p>
+            )}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[540px] text-left">
               <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
                 <tr>
@@ -1042,7 +1100,57 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               All orders
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-[#f1e9e2] md:hidden">
+            {recentOrders.map((order) => (
+              <article key={order.id} className="space-y-2.5 p-4 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono font-semibold text-[#4c2226]">#{order.id}</p>
+                    <p className="mt-0.5 text-[10px] text-[#97867c]">
+                      {dateLabel(order.createdAt || order.date)}
+                      {order.isSimulatedPayment ? ' · Non-Live Settlement' : ''}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      order.status === 'cancelled'
+                        ? 'bg-rose-50 text-rose-700'
+                        : order.status === 'delivered'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-[#f6eee6] text-[#6d343d]'
+                    }`}
+                  >
+                    {humanize(order.status)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#3d302b]">
+                      {order.customerName || order.shippingAddress.fullName}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[#97867c]">{order.shippingAddress.city}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono font-semibold text-[#3d302b]">{money(order.total)}</span>
+                    <button
+                      type="button"
+                      aria-label={`Inspect order ${order.id}`}
+                      onClick={() => onInspectOrder(order)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#e7dbd0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#5b112b] hover:bg-[#f5ece6]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> View
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+            {!recentOrders.length && (
+              <p className="px-4 py-10 text-center text-xs text-[#93837a]">
+                No orders have been placed yet.
+              </p>
+            )}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[540px] text-left">
               <thead className="border-b border-[#eee4dc] bg-[#fcf9f6] text-[10px] uppercase tracking-[.14em] text-[#897970]">
                 <tr>

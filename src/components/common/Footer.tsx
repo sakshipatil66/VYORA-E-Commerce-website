@@ -123,11 +123,22 @@ export const Footer: React.FC = () => {
     }, 80);
   };
 
-  const handleSocialClick = (channelName: string, handle: string) => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(handle).catch(() => {});
+  const handleSocialClick = async (channelName: string, handle: string) => {
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(handle);
+        copied = true;
+      } catch {
+        copied = false;
+      }
     }
-    addToast(`Official VYORA ${channelName} (${handle}) handle copied — Pune, Maharashtra, India.`);
+    addToast(
+      copied
+        ? `Copied VYORA ${channelName} handle (${handle}) to clipboard.`
+        : `VYORA ${channelName} handle: ${handle}`,
+      'info'
+    );
   };
 
   return (
@@ -330,20 +341,21 @@ export const Footer: React.FC = () => {
               </div>
             </div>
 
-            {/* Social Media Icons */}
+            {/* Social Media Icons (Copy Official Handles) */}
             <div className="space-y-2">
               <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-rose-200/60 block">
-                Follow VYORA
+                Follow VYORA · Copy Official Handle
               </span>
               <div className="flex items-center gap-2.5">
                 {/* Instagram */}
                 <button
                   type="button"
-                  aria-label="VYORA on Instagram"
-                  onClick={() => handleSocialClick('Instagram', '@vyoraindia')}
-                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
+                  aria-label="Copy VYORA Instagram handle (@vyoraindia)"
+                  title="Copy Instagram handle (@vyoraindia)"
+                  onClick={() => void handleSocialClick('Instagram', '@vyoraindia')}
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
                     <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
                     <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
@@ -353,11 +365,12 @@ export const Footer: React.FC = () => {
                 {/* Pinterest */}
                 <button
                   type="button"
-                  aria-label="VYORA on Pinterest"
-                  onClick={() => handleSocialClick('Pinterest', '@vyoramarketplace')}
-                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
+                  aria-label="Copy VYORA Pinterest handle (@vyoramarketplace)"
+                  title="Copy Pinterest handle (@vyoramarketplace)"
+                  onClick={() => void handleSocialClick('Pinterest', '@vyoramarketplace')}
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="10" />
                     <path d="M8 20l4-9" />
                     <path d="M10.7 14c.437 1.263 1.43 2 2.55 2c2.071 0 3.75-1.554 3.75-4a5 5 0 1 0-9.7 1.7" />
@@ -367,11 +380,12 @@ export const Footer: React.FC = () => {
                 {/* YouTube */}
                 <button
                   type="button"
-                  aria-label="VYORA on YouTube"
-                  onClick={() => handleSocialClick('YouTube', '@VyoraOfficial')}
-                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
+                  aria-label="Copy VYORA YouTube handle (@VyoraOfficial)"
+                  title="Copy YouTube handle (@VyoraOfficial)"
+                  onClick={() => void handleSocialClick('YouTube', '@VyoraOfficial')}
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
                     <path d="m10 15 5-3-5-3z" />
                   </svg>
@@ -380,11 +394,12 @@ export const Footer: React.FC = () => {
                 {/* X */}
                 <button
                   type="button"
-                  aria-label="VYORA on X"
-                  onClick={() => handleSocialClick('X', '@vyora_in')}
-                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
+                  aria-label="Copy VYORA X handle (@vyora_in)"
+                  title="Copy X handle (@vyora_in)"
+                  onClick={() => void handleSocialClick('X', '@vyora_in')}
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"
                 >
-                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                  <svg aria-hidden="true" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                   </svg>
                 </button>
@@ -392,15 +407,19 @@ export const Footer: React.FC = () => {
                 {/* Facebook */}
                 <button
                   type="button"
-                  aria-label="VYORA on Facebook"
-                  onClick={() => handleSocialClick('Facebook', 'fb.com/vyoraindia')}
-                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 cursor-pointer"
+                  aria-label="Copy VYORA Facebook profile (fb.com/vyoraindia)"
+                  title="Copy Facebook profile (fb.com/vyoraindia)"
+                  onClick={() => void handleSocialClick('Facebook', 'fb.com/vyoraindia')}
+                  className="vyora-btn-press w-9 h-9 rounded-full bg-[#2E0710] hover:bg-[#D4AF37] border border-[#5B112B] text-rose-100 hover:text-neutral-950 flex items-center justify-center hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
                   </svg>
                 </button>
               </div>
+              <p className="text-[10px] text-rose-200/55">
+                Select any channel icon to copy VYORA’s handle.
+              </p>
             </div>
           </div>
 
@@ -593,15 +612,17 @@ export const Footer: React.FC = () => {
                   Saved Wishlist
                 </button>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleNav('admin')}
-                  className="text-[#D4AF37] hover:text-amber-200 transition-colors font-semibold cursor-pointer text-left"
-                >
-                  Store Admin
-                </button>
-              </li>
+              {currentUser?.role === 'admin' && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleNav('admin')}
+                    className="text-[#D4AF37] hover:text-amber-200 transition-colors font-semibold cursor-pointer text-left"
+                  >
+                    Store Admin
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>

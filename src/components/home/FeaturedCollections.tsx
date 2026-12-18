@@ -108,8 +108,9 @@ export const FeaturedCollections: React.FC = () => {
         </div>
 
         <button
+          type="button"
           onClick={() => handleOpenWorld('all')}
-          className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer"
+          className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded group cursor-pointer"
         >
           <span>Explore All Collections</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
@@ -118,14 +119,15 @@ export const FeaturedCollections: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {WORLDS.map((world, idx) => (
-          <motion.div
+          <motion.button
             key={world.id}
+            type="button"
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
             transition={{ duration: 0.5, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
             onClick={() => handleOpenWorld(world.category)}
-            className={`group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm hover:shadow-xl cursor-pointer flex items-end ${world.spanClass}`}
+            className={`group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm hover:shadow-xl cursor-pointer flex items-end text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${world.spanClass}`}
           >
             <picture className="contents">
               <source srcSet={world.webpImage} type="image/webp" />
@@ -160,7 +162,7 @@ export const FeaturedCollections: React.FC = () => {
                 </span>
               </div>
             </div>
-          </motion.div>
+          </motion.button>
         ))}
       </div>
 
