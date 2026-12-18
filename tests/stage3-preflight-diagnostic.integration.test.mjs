@@ -1,18 +1,27 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { assertReadOnlySql, createReadOnlyDbGuard } from '../src/db/read-only-guard.ts';
-import { runStage3PreflightDiagnostics, scrubDiagnosticText } from '../src/db/stage3-preflight.ts';
-import { VYORA_CORE_TABLES, VYORA_EXPECTED_INDEXES } from '../src/db/schema-postgres.ts';
-import { INITIAL_PRODUCTS } from '../src/data/products.ts';
+import { pathToFileURL } from 'node:url';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const tsxCli = join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+const tsxPreflight = join(projectRoot, 'node_modules', 'tsx', 'dist', 'preflight.cjs');
+const tsxLoaderUrl = pathToFileURL(join(projectRoot, 'node_modules', 'tsx', 'dist', 'loader.mjs')).href;
+const tsxNodeArgs = ['--require', tsxPreflight, '--import', tsxLoaderUrl];
+
+const runTsxInlineTest = (script) => {
+  const result = spawnSync(process.execPath, [...tsxNodeArgs, '--input-type=module', '-e', script], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    timeout: 30_000
+  });
+  assert.equal(result.status, 0, `tsx execution failed:\n${result.stderr}\n${result.stdout}`);
+};
 
 const cleanupSqliteFiles = (dbPath) => {
   for (const suffix of ['', '-shm', '-wal']) {
@@ -82,67 +91,72 @@ const startIsolatedServer = async ({ extraEnv = {} } = {}) => {
 };
 
 test('Read-only DbClient guard blocks all mutations, DDL, transactions, and stacked SQL', async () => {
-  let innerWriteCalled = false;
-  const mockClient = {
-    dialect: 'postgres',
-    async get() { return { ok: 1 }; },
-    async all() { return []; },
-    async run() {
-      innerWriteCalled = true;
-      return { changes: 1 };
-    },
-    async exec() {
-      innerWriteCalled = true;
-    },
-    async transaction() {
-      innerWriteCalled = true;
-      throw new Error('Should not reach underlying transaction');
-    },
-    isInTransaction() { return false; },
-    async getTableColumns() { return ['id']; },
-    async getTableCount() { return 34; },
-    async healthCheck() { return { provider: 'postgres', status: 'connected', tableCount: 34 }; },
-    async close() {
-      throw new Error('Guard close() must never close shared server pool');
+  runTsxInlineTest(`
+    import assert from 'node:assert/strict';
+    import { assertReadOnlySql, createReadOnlyDbGuard } from './src/db/read-only-guard.ts';
+
+    let innerWriteCalled = false;
+    const mockClient = {
+      dialect: 'postgres',
+      async get() { return { ok: 1 }; },
+      async all() { return []; },
+      async run() {
+        innerWriteCalled = true;
+        return { changes: 1 };
+      },
+      async exec() {
+        innerWriteCalled = true;
+      },
+      async transaction() {
+        innerWriteCalled = true;
+        throw new Error('Should not reach underlying transaction');
+      },
+      isInTransaction() { return false; },
+      async getTableColumns() { return ['id']; },
+      async getTableCount() { return 34; },
+      async healthCheck() { return { provider: 'postgres', status: 'connected', tableCount: 34 }; },
+      async close() {
+        throw new Error('Guard close() must never close shared server pool');
+      }
+    };
+
+    const guard = createReadOnlyDbGuard(mockClient);
+
+    // Permitted read-only queries
+    assert.deepEqual(await guard.db.get('SELECT 1 AS ok'), { ok: 1 });
+    assert.deepEqual(await guard.db.all('/* read */ SELECT id FROM products ORDER BY id ASC'), []);
+    assert.equal(guard.db.isInTransaction(), false);
+    await guard.db.close();
+
+    // Blocked write entry points
+    await assert.rejects(() => guard.db.run('INSERT INTO products VALUES (1)'), /blocked/i);
+    await assert.rejects(() => guard.db.exec('DROP TABLE products'), /blocked/i);
+    await assert.rejects(() => guard.db.transaction(async () => 'x'), /blocked/i);
+
+    // Blocked non-SELECT or stacked SQL passed via get()/all()
+    const dangerousQueries = [
+      'DELETE FROM products',
+      "UPDATE users SET role = 'admin'",
+      "INSERT INTO audit_logs (id) VALUES ('x')",
+      'CREATE TABLE evil (id INT)',
+      'ALTER TABLE products ADD COLUMN evil TEXT',
+      'TRUNCATE TABLE orders',
+      'SELECT 1; DELETE FROM users;',
+      'WITH d AS (DELETE FROM orders RETURNING id) SELECT * FROM d',
+      'DO $$ BEGIN PERFORM 1; END $$;',
+      'SET statement_timeout = 0',
+      'PRAGMA writable_schema = ON'
+    ];
+
+    for (const sql of dangerousQueries) {
+      assert.throws(() => assertReadOnlySql(sql, 'postgres'), /blocked|only permits SELECT/i, \`Expected postgres guard to block: \${sql}\`);
+      await assert.rejects(() => guard.db.get(sql), /blocked|only permits SELECT/i);
+      await assert.rejects(() => guard.db.all(sql), /blocked|only permits SELECT/i);
     }
-  };
 
-  const guard = createReadOnlyDbGuard(mockClient);
-
-  // Permitted read-only queries
-  assert.deepEqual(await guard.db.get('SELECT 1 AS ok'), { ok: 1 });
-  assert.deepEqual(await guard.db.all('/* read */ SELECT id FROM products ORDER BY id ASC'), []);
-  assert.equal(guard.db.isInTransaction(), false);
-  await guard.db.close();
-
-  // Blocked write entry points
-  await assert.rejects(() => guard.db.run('INSERT INTO products VALUES (1)'), /blocked/i);
-  await assert.rejects(() => guard.db.exec('DROP TABLE products'), /blocked/i);
-  await assert.rejects(() => guard.db.transaction(async () => 'x'), /blocked/i);
-
-  // Blocked non-SELECT or stacked SQL passed via get()/all()
-  const dangerousQueries = [
-    'DELETE FROM products',
-    'UPDATE users SET role = \'admin\'',
-    'INSERT INTO audit_logs (id) VALUES (\'x\')',
-    'CREATE TABLE evil (id INT)',
-    'ALTER TABLE products ADD COLUMN evil TEXT',
-    'TRUNCATE TABLE orders',
-    'SELECT 1; DELETE FROM users;',
-    'WITH d AS (DELETE FROM orders RETURNING id) SELECT * FROM d',
-    'DO $$ BEGIN PERFORM 1; END $$;',
-    'SET statement_timeout = 0',
-    'PRAGMA writable_schema = ON'
-  ];
-
-  for (const sql of dangerousQueries) {
-    assert.throws(() => assertReadOnlySql(sql, 'postgres'), /blocked|only permits SELECT/i, `Expected postgres guard to block: ${sql}`);
-    await assert.rejects(() => guard.db.get(sql), /blocked|only permits SELECT/i);
-    await assert.rejects(() => guard.db.all(sql), /blocked|only permits SELECT/i);
-  }
-
-  assert.equal(innerWriteCalled, false, 'Underlying database write methods must never be invoked');
-  assert.equal(guard.getStats().blockedWriteAttempts, 3 + dangerousQueries.length * 2);
+    assert.equal(innerWriteCalled, false, 'Underlying database write methods must never be invoked');
+    assert.equal(guard.getStats().blockedWriteAttempts, 3 + dangerousQueries.length * 2);
+  `);
 });
 
 test('GET /api/admin/diagnostics/stage3-preflight enforces Super Admin RBAC, no-cache, rate limit, secret redaction, and zero DB writes', async () => {
@@ -333,263 +347,270 @@ test('GET /api/admin/diagnostics/stage3-preflight enforces Super Admin RBAC, no-
 });
 
 test('runStage3PreflightDiagnostics verifies Neon project, recovery branch, endpoint, database, and scrubs postgres credentials', async () => {
-  const baseline35Specs = [
-    { id: 'vyo-fash-01', sku: 'VY-FASH-01', category: 'fashion', name: 'Kanjivaram Zari Crimson Bridal Saree' },
-    { id: 'vyo-fash-07', sku: 'VY-FASH-07', category: 'fashion', name: 'Kashi Pure Katan Silk Banarasi Saree' },
-    { id: 'vyo-fash-02', sku: 'VY-FASH-02', category: 'fashion', name: 'Chanderi Tissue Gold-Border Kurta Set' },
-    { id: 'vyo-fash-03', sku: 'VY-FASH-03', category: 'fashion', name: 'Jaipur Zardozi Organza Bridal Lehenga' },
-    { id: 'vyo-men-01', sku: 'VY-MEN-01', category: 'fashion', name: 'Rajputana Raw Silk Hand-Embroidered Sherwani' },
-    { id: 'vyo-men-02', sku: 'VY-MEN-02', category: 'fashion', name: 'Jodhpur Bandhgala Jacquard Nehru Jacket' },
-    { id: 'vyo-men-03', sku: 'VY-MEN-03', category: 'fashion', name: 'Lucknowi Chikankari Mulberry Silk Kurta Set' },
-    { id: 'vyo-jewel-01', sku: 'VY-JEWEL-01', category: 'jewellery', name: 'Maharani Uncut Polki Emerald Choker' },
-    { id: 'vyo-jewel-02', sku: 'VY-JEWEL-02', category: 'jewellery', name: 'Hyderabadi Nizami Baroque Pearl Jhumkas' },
-    { id: 'vyo-jewel-03', sku: 'VY-JEWEL-03', category: 'jewellery', name: 'Navratna 925 Silver Royal Kada' },
-    { id: 'vyo-beauty-01', sku: 'VY-BEAUTY-01', category: 'beauty', name: '24K Swarna Kumkumadi Night Elixir' },
-    { id: 'vyo-beauty-02', sku: 'VY-BEAUTY-02', category: 'beauty', name: 'Kannauj Aged Assam Oudh Extrait de Parfum' },
-    { id: 'vyo-beauty-03', sku: 'VY-BEAUTY-03', category: 'beauty', name: 'Pushkar Damask Rose & Vetiver Facial Mist' },
-    { id: 'vyo-elec-01', sku: 'VY-ELEC-01', category: 'electronics', name: 'Malhar Teak & Brass Bluetooth Speaker' },
-    { id: 'vyo-elec-02', sku: 'VY-ELEC-02', category: 'electronics', name: 'ChronoHeritage AMOLED Steel Smartwatch' },
-    { id: 'vyo-elec-03', sku: 'VY-ELEC-03', category: 'electronics', name: 'Sangeet Hybrid ANC Studio Headphones' },
-    { id: 'vyo-home-01', sku: 'VY-HOME-01', category: 'home', name: 'Moradabad Hand-Hammered Brass Urli' },
-    { id: 'vyo-home-02', sku: 'VY-HOME-02', category: 'home', name: 'Jaipur Block-Print 600TC Cotton Dohar' },
-    { id: 'vyo-home-03', sku: 'VY-HOME-03', category: 'home', name: 'Agra Pietra Dura Marble Inlay Accent Tray' },
-    { id: 'vyo-foot-01', sku: 'VY-FOOT-01', category: 'footwear', name: 'Patiala Zari Embroidered Royal Mojaris' },
-    { id: 'vyo-foot-02', sku: 'VY-FOOT-02', category: 'footwear', name: 'Kolhapuri Hand-Braided Tan Heritage Chappals' },
-    { id: 'vyo-foot-03', sku: 'VY-FOOT-03', category: 'footwear', name: 'Amritsari Tilla Mirror-Work Bridal Juttis' },
-    { id: 'vyo-bags-01', sku: 'VY-BAGS-01', category: 'bags', name: 'Royal Bengal Leather Duffle Bag' },
-    { id: 'vyo-bags-02', sku: 'VY-BAGS-02', category: 'bags', name: 'Banarasi Brocade Bridal Zari Potli' },
-    { id: 'vyo-bags-03', sku: 'VY-BAGS-03', category: 'bags', name: 'Jodhpur Saddle-Stitched Leather Laptop Messenger' },
-    { id: 'vyo-toys-01', sku: 'VY-TOYS-01', category: 'toys', name: 'Channapatna Lacquerware Heritage Toy Train' },
-    { id: 'vyo-toys-02', sku: 'VY-TOYS-02', category: 'toys', name: 'Saharanpur Sheesham & Boxwood Chess Set' },
-    { id: 'vyo-stat-01', sku: 'VY-STAT-01', category: 'stationery', name: 'Sanganer Handmade Deckle-Edge Leather Journal' },
-    { id: 'vyo-stat-02', sku: 'VY-STAT-02', category: 'stationery', name: 'Mysore Brass & Lacquer Fountain Pen Gift Set' },
-    { id: 'vyo-fit-01', sku: 'VY-FIT-01', category: 'fitness', name: 'Organic Cork & Natural Rubber Yoga Mat' },
-    { id: 'vyo-fit-02', sku: 'VY-FIT-02', category: 'fitness', name: 'Hammered Kansa Bronze Meditation Singing Bowl' },
-    { id: 'vyo-ess-01', sku: 'VY-ESS-01', category: 'essentials', name: 'A2 Gir Cow Bilona Ashwagandha Cultured Ghee' },
-    { id: 'vyo-ess-02', sku: 'VY-ESS-02', category: 'essentials', name: 'Pampore GI-Tagged Grade-A1 Mongra Saffron' },
-    { id: 'vyo-gift-01', sku: 'VY-GIFT-01', category: 'gifting', name: 'The Royal Shahi Brass Keepsake Trunk' },
-    { id: 'vyo-gift-02', sku: 'VY-GIFT-02', category: 'gifting', name: 'Artisanal Darjeeling First Flush Tea & Brass Infuser Box' }
-  ];
-  const sampleExistingRows = baseline35Specs.map((spec, idx) => {
-    const template = INITIAL_PRODUCTS[idx];
-    const prod = { ...template, id: spec.id, sku: spec.sku, category: spec.category, name: spec.name, isActive: true };
-    return {
-      id: spec.id,
-      category: spec.category,
-      name: spec.name,
-      price: Number(prod.discountPrice),
-      stock: Number(prod.stockQuantity),
-      sku: spec.sku,
-      is_active: 1,
-      low_stock_threshold: prod.lowStockThreshold ?? 10,
-      updated_at: '2026-12-07T00:00:00.000Z',
-      data_json: JSON.stringify(prod)
+  runTsxInlineTest(`
+    import assert from 'node:assert/strict';
+    import { runStage3PreflightDiagnostics, scrubDiagnosticText } from './src/db/stage3-preflight.ts';
+    import { VYORA_CORE_TABLES, VYORA_EXPECTED_INDEXES } from './src/db/schema-postgres.ts';
+    import { INITIAL_PRODUCTS } from './src/data/products.ts';
+
+    const baseline35Specs = [
+      { id: 'vyo-fash-01', sku: 'VY-FASH-01', category: 'fashion', name: 'Kanjivaram Zari Crimson Bridal Saree' },
+      { id: 'vyo-fash-07', sku: 'VY-FASH-07', category: 'fashion', name: 'Kashi Pure Katan Silk Banarasi Saree' },
+      { id: 'vyo-fash-02', sku: 'VY-FASH-02', category: 'fashion', name: 'Chanderi Tissue Gold-Border Kurta Set' },
+      { id: 'vyo-fash-03', sku: 'VY-FASH-03', category: 'fashion', name: 'Jaipur Zardozi Organza Bridal Lehenga' },
+      { id: 'vyo-men-01', sku: 'VY-MEN-01', category: 'fashion', name: 'Rajputana Raw Silk Hand-Embroidered Sherwani' },
+      { id: 'vyo-men-02', sku: 'VY-MEN-02', category: 'fashion', name: 'Jodhpur Bandhgala Jacquard Nehru Jacket' },
+      { id: 'vyo-men-03', sku: 'VY-MEN-03', category: 'fashion', name: 'Lucknowi Chikankari Mulberry Silk Kurta Set' },
+      { id: 'vyo-jewel-01', sku: 'VY-JEWEL-01', category: 'jewellery', name: 'Maharani Uncut Polki Emerald Choker' },
+      { id: 'vyo-jewel-02', sku: 'VY-JEWEL-02', category: 'jewellery', name: 'Hyderabadi Nizami Baroque Pearl Jhumkas' },
+      { id: 'vyo-jewel-03', sku: 'VY-JEWEL-03', category: 'jewellery', name: 'Navratna 925 Silver Royal Kada' },
+      { id: 'vyo-beauty-01', sku: 'VY-BEAUTY-01', category: 'beauty', name: '24K Swarna Kumkumadi Night Elixir' },
+      { id: 'vyo-beauty-02', sku: 'VY-BEAUTY-02', category: 'beauty', name: 'Kannauj Aged Assam Oudh Extrait de Parfum' },
+      { id: 'vyo-beauty-03', sku: 'VY-BEAUTY-03', category: 'beauty', name: 'Pushkar Damask Rose & Vetiver Facial Mist' },
+      { id: 'vyo-elec-01', sku: 'VY-ELEC-01', category: 'electronics', name: 'Malhar Teak & Brass Bluetooth Speaker' },
+      { id: 'vyo-elec-02', sku: 'VY-ELEC-02', category: 'electronics', name: 'ChronoHeritage AMOLED Steel Smartwatch' },
+      { id: 'vyo-elec-03', sku: 'VY-ELEC-03', category: 'electronics', name: 'Sangeet Hybrid ANC Studio Headphones' },
+      { id: 'vyo-home-01', sku: 'VY-HOME-01', category: 'home', name: 'Moradabad Hand-Hammered Brass Urli' },
+      { id: 'vyo-home-02', sku: 'VY-HOME-02', category: 'home', name: 'Jaipur Block-Print 600TC Cotton Dohar' },
+      { id: 'vyo-home-03', sku: 'VY-HOME-03', category: 'home', name: 'Agra Pietra Dura Marble Inlay Accent Tray' },
+      { id: 'vyo-foot-01', sku: 'VY-FOOT-01', category: 'footwear', name: 'Patiala Zari Embroidered Royal Mojaris' },
+      { id: 'vyo-foot-02', sku: 'VY-FOOT-02', category: 'footwear', name: 'Kolhapuri Hand-Braided Tan Heritage Chappals' },
+      { id: 'vyo-foot-03', sku: 'VY-FOOT-03', category: 'footwear', name: 'Amritsari Tilla Mirror-Work Bridal Juttis' },
+      { id: 'vyo-bags-01', sku: 'VY-BAGS-01', category: 'bags', name: 'Royal Bengal Leather Duffle Bag' },
+      { id: 'vyo-bags-02', sku: 'VY-BAGS-02', category: 'bags', name: 'Banarasi Brocade Bridal Zari Potli' },
+      { id: 'vyo-bags-03', sku: 'VY-BAGS-03', category: 'bags', name: 'Jodhpur Saddle-Stitched Leather Laptop Messenger' },
+      { id: 'vyo-toys-01', sku: 'VY-TOYS-01', category: 'toys', name: 'Channapatna Lacquerware Heritage Toy Train' },
+      { id: 'vyo-toys-02', sku: 'VY-TOYS-02', category: 'toys', name: 'Saharanpur Sheesham & Boxwood Chess Set' },
+      { id: 'vyo-stat-01', sku: 'VY-STAT-01', category: 'stationery', name: 'Sanganer Handmade Deckle-Edge Leather Journal' },
+      { id: 'vyo-stat-02', sku: 'VY-STAT-02', category: 'stationery', name: 'Mysore Brass & Lacquer Fountain Pen Gift Set' },
+      { id: 'vyo-fit-01', sku: 'VY-FIT-01', category: 'fitness', name: 'Organic Cork & Natural Rubber Yoga Mat' },
+      { id: 'vyo-fit-02', sku: 'VY-FIT-02', category: 'fitness', name: 'Hammered Kansa Bronze Meditation Singing Bowl' },
+      { id: 'vyo-ess-01', sku: 'VY-ESS-01', category: 'essentials', name: 'A2 Gir Cow Bilona Ashwagandha Cultured Ghee' },
+      { id: 'vyo-ess-02', sku: 'VY-ESS-02', category: 'essentials', name: 'Pampore GI-Tagged Grade-A1 Mongra Saffron' },
+      { id: 'vyo-gift-01', sku: 'VY-GIFT-01', category: 'gifting', name: 'The Royal Shahi Brass Keepsake Trunk' },
+      { id: 'vyo-gift-02', sku: 'VY-GIFT-02', category: 'gifting', name: 'Artisanal Darjeeling First Flush Tea & Brass Infuser Box' }
+    ];
+    const sampleExistingRows = baseline35Specs.map((spec, idx) => {
+      const template = INITIAL_PRODUCTS[idx];
+      const prod = { ...template, id: spec.id, sku: spec.sku, category: spec.category, name: spec.name, isActive: true };
+      return {
+        id: spec.id,
+        category: spec.category,
+        name: spec.name,
+        price: Number(prod.discountPrice),
+        stock: Number(prod.stockQuantity),
+        sku: spec.sku,
+        is_active: 1,
+        low_stock_threshold: prod.lowStockThreshold ?? 10,
+        updated_at: '2026-12-07T00:00:00.000Z',
+        data_json: JSON.stringify(prod)
+      };
+    });
+
+    const secretEnv = {
+      DATABASE_URL:
+        'postgresql://vyora_secret_user:UltraSecretPgPass123!@ep-recovery-branch-123456.us-east-2.aws.neon.tech/neondb?sslmode=require',
+      NEON_PROJECT_ID: 'polished-queen-21260438',
+      NEON_API_KEY: 'napi_secret_control_plane_token_999',
+      VYORA_EXPECTED_PG_HOST: 'ep-recovery-branch-123456.us-east-2.aws.neon.tech',
+      VYORA_EXPECTED_PG_DB: 'neondb',
+      VYORA_FORBIDDEN_PROD_HOSTS: 'ep-main-prod-001.us-east-2.aws.neon.tech',
+      RAZORPAY_KEY_SECRET: 'rzp_test_secret_abc123'
     };
-  });
 
-  const secretEnv = {
-    DATABASE_URL:
-      'postgresql://vyora_secret_user:UltraSecretPgPass123!@ep-recovery-branch-123456.us-east-2.aws.neon.tech/neondb?sslmode=require',
-    NEON_PROJECT_ID: 'polished-queen-21260438',
-    NEON_API_KEY: 'napi_secret_control_plane_token_999',
-    VYORA_EXPECTED_PG_HOST: 'ep-recovery-branch-123456.us-east-2.aws.neon.tech',
-    VYORA_EXPECTED_PG_DB: 'neondb',
-    VYORA_FORBIDDEN_PROD_HOSTS: 'ep-main-prod-001.us-east-2.aws.neon.tech',
-    RAZORPAY_KEY_SECRET: 'rzp_test_secret_abc123'
-  };
+    let mutatingCallCount = 0;
+    const fakePgDb = {
+      dialect: 'postgres',
+      async get(sql) {
+        if (/HAVING COUNT\\(\\*\\)/i.test(sql)) return { count: 0 };
+        if (/LEFT JOIN/i.test(sql)) return { count: 0 };
+        if (/current_database\\(\\)/i.test(sql)) return { db_name: 'neondb', db_role: 'neondb_owner' };
+        if (/FROM users/i.test(sql) && /COUNT/i.test(sql) && /role = 'customer'/i.test(sql)) return { count: 9 };
+        if (/FROM users/i.test(sql) && /COUNT/i.test(sql) && /staff/i.test(sql) && !/staff-vy-%/i.test(sql)) return { count: 2 };
+        if (/FROM users/i.test(sql) && /COUNT/i.test(sql)) return { count: 11 };
+        if (/FROM orders/i.test(sql) && /COUNT/i.test(sql) && !/NOT LIKE/i.test(sql)) return { count: 14 };
+        if (/FROM products/i.test(sql) && /vyo-hist-/i.test(sql)) return { count: 0 };
+        if (/FROM products/i.test(sql) && /COUNT/i.test(sql) && /is_active/i.test(sql) && /<> 0/i.test(sql)) return { count: 35 };
+        if (/FROM products/i.test(sql) && /COUNT/i.test(sql) && /is_active/i.test(sql) && /= 0/i.test(sql)) return { count: 0 };
+        if (/FROM products/i.test(sql) && /COUNT/i.test(sql) && !/stock/i.test(sql)) return { count: 35 };
+        if (/FROM categories/i.test(sql) && /COUNT/i.test(sql)) return { count: 12 };
+        return { count: 0 };
+      },
+      async all(sql) {
+        if (/FROM information_schema\\.tables/i.test(sql)) {
+          return VYORA_CORE_TABLES.map((table_name) => ({ table_name }));
+        }
+        if (/FROM pg_indexes/i.test(sql)) {
+          return VYORA_EXPECTED_INDEXES.map((indexname) => ({ indexname }));
+        }
+        if (/FROM products/i.test(sql)) {
+          return sampleExistingRows;
+        }
+        if (/FROM categories/i.test(sql)) {
+          return Array.from(new Set(sampleExistingRows.map((r) => r.category))).map((id) => ({ id }));
+        }
+        return [];
+      },
+      async run() { mutatingCallCount += 1; return { changes: 1 }; },
+      async exec() { mutatingCallCount += 1; },
+      async transaction() { mutatingCallCount += 1; throw new Error('blocked'); },
+      isInTransaction() { return false; },
+      async getTableColumns() { return ['id']; },
+      async getTableCount() { return VYORA_CORE_TABLES.length; },
+      async healthCheck() {
+        return { provider: 'postgres', status: 'connected', tableCount: VYORA_CORE_TABLES.length };
+      },
+      async close() {}
+    };
 
-  let mutatingCallCount = 0;
-  const fakePgDb = {
-    dialect: 'postgres',
-    async get(sql) {
-      if (/HAVING COUNT\(\*\)/i.test(sql)) return { count: 0 };
-      if (/LEFT JOIN/i.test(sql)) return { count: 0 };
-      if (/current_database\(\)/i.test(sql)) return { db_name: 'neondb', db_role: 'neondb_owner' };
-      if (/FROM users/i.test(sql) && /COUNT/i.test(sql) && /role = 'customer'/i.test(sql)) return { count: 9 };
-      if (/FROM users/i.test(sql) && /COUNT/i.test(sql) && /staff/i.test(sql) && !/staff-vy-%/i.test(sql)) return { count: 2 };
-      if (/FROM users/i.test(sql) && /COUNT/i.test(sql)) return { count: 11 };
-      if (/FROM orders/i.test(sql) && /COUNT/i.test(sql) && !/NOT LIKE/i.test(sql)) return { count: 14 };
-      if (/FROM products/i.test(sql) && /vyo-hist-/i.test(sql)) return { count: 0 };
-      if (/FROM products/i.test(sql) && /COUNT/i.test(sql) && /is_active/i.test(sql) && /<> 0/i.test(sql)) return { count: 35 };
-      if (/FROM products/i.test(sql) && /COUNT/i.test(sql) && /is_active/i.test(sql) && /= 0/i.test(sql)) return { count: 0 };
-      if (/FROM products/i.test(sql) && /COUNT/i.test(sql) && !/stock/i.test(sql)) return { count: 35 };
-      if (/FROM categories/i.test(sql) && /COUNT/i.test(sql)) return { count: 12 };
-      return { count: 0 };
-    },
-    async all(sql) {
-      if (/FROM information_schema\.tables/i.test(sql)) {
-        return VYORA_CORE_TABLES.map((table_name) => ({ table_name }));
+    const mockNeonFetch = async (url) => {
+      const target = String(url);
+      if (target.endsWith('/projects/polished-queen-21260438')) {
+        return new Response(
+          JSON.stringify({
+            project: { id: 'polished-queen-21260438', name: 'vyora-db' }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
       }
-      if (/FROM pg_indexes/i.test(sql)) {
-        return VYORA_EXPECTED_INDEXES.map((indexname) => ({ indexname }));
+      if (target.endsWith('/branches')) {
+        return new Response(
+          JSON.stringify({
+            branches: [
+              { id: 'br-main-prod-001', name: 'main', primary: true, default: true },
+              {
+                id: 'br-damp-sky-befun63v',
+                name: 'pre-stage3-backup-2026-12-16',
+                primary: false,
+                default: false,
+                current_state: 'ready',
+                protected: false
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
       }
-      if (/FROM products/i.test(sql)) {
-        return sampleExistingRows;
-      }
-      if (/FROM categories/i.test(sql)) {
-        return Array.from(new Set(sampleExistingRows.map((r) => r.category))).map((id) => ({ id }));
-      }
-      return [];
-    },
-    async run() { mutatingCallCount += 1; return { changes: 1 }; },
-    async exec() { mutatingCallCount += 1; },
-    async transaction() { mutatingCallCount += 1; throw new Error('blocked'); },
-    isInTransaction() { return false; },
-    async getTableColumns() { return ['id']; },
-    async getTableCount() { return VYORA_CORE_TABLES.length; },
-    async healthCheck() {
-      return { provider: 'postgres', status: 'connected', tableCount: VYORA_CORE_TABLES.length };
-    },
-    async close() {}
-  };
-
-  const mockNeonFetch = async (url) => {
-    const target = String(url);
-    if (target.endsWith('/projects/polished-queen-21260438')) {
-      return new Response(
-        JSON.stringify({
-          project: { id: 'polished-queen-21260438', name: 'vyora-db' }
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-    if (target.endsWith('/branches')) {
-      return new Response(
-        JSON.stringify({
-          branches: [
-            { id: 'br-main-prod-001', name: 'main', primary: true, default: true },
-            {
+      if (target.endsWith('/branches/br-damp-sky-befun63v')) {
+        return new Response(
+          JSON.stringify({
+            branch: {
               id: 'br-damp-sky-befun63v',
               name: 'pre-stage3-backup-2026-12-16',
               primary: false,
               default: false,
               current_state: 'ready',
-              protected: false
+              protected: false,
+              parent_id: 'br-main-prod-001',
+              created_at: '2026-12-16T10:00:00Z',
+              expires_at: null
             }
-          ]
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-    if (target.endsWith('/branches/br-damp-sky-befun63v')) {
-      return new Response(
-        JSON.stringify({
-          branch: {
-            id: 'br-damp-sky-befun63v',
-            name: 'pre-stage3-backup-2026-12-16',
-            primary: false,
-            default: false,
-            current_state: 'ready',
-            protected: false,
-            parent_id: 'br-main-prod-001',
-            created_at: '2026-12-16T10:00:00Z',
-            expires_at: null
-          }
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-    if (target.endsWith('/endpoints')) {
-      return new Response(
-        JSON.stringify({
-          endpoints: [
-            {
-              id: 'ep-main-prod-001',
-              branch_id: 'br-main-prod-001',
-              host: 'ep-main-prod-001.us-east-2.aws.neon.tech',
-              current_state: 'active',
-              disabled: false
-            },
-            {
-              id: 'ep-recov-stage3-123',
-              branch_id: 'br-damp-sky-befun63v',
-              host: 'ep-recovery-branch-123456.us-east-2.aws.neon.tech',
-              current_state: 'active',
-              disabled: false
-            }
-          ]
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-    if (target.endsWith('/branches/br-damp-sky-befun63v/databases')) {
-      return new Response(
-        JSON.stringify({
-          databases: [{ name: 'neondb', owner_name: 'neondb_owner' }]
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-    return new Response('{}', { status: 404 });
-  };
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (target.endsWith('/endpoints')) {
+        return new Response(
+          JSON.stringify({
+            endpoints: [
+              {
+                id: 'ep-main-prod-001',
+                branch_id: 'br-main-prod-001',
+                host: 'ep-main-prod-001.us-east-2.aws.neon.tech',
+                current_state: 'active',
+                disabled: false
+              },
+              {
+                id: 'ep-recov-stage3-123',
+                branch_id: 'br-damp-sky-befun63v',
+                host: 'ep-recovery-branch-123456.us-east-2.aws.neon.tech',
+                current_state: 'active',
+                disabled: false
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (target.endsWith('/branches/br-damp-sky-befun63v/databases')) {
+        return new Response(
+          JSON.stringify({
+            databases: [{ name: 'neondb', owner_name: 'neondb_owner' }]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
 
-  const readEnv = (key) => secretEnv[key] ?? '';
-  const result = await runStage3PreflightDiagnostics({
-    db: fakePgDb,
-    readEnv,
-    razorpayMode: 'test',
-    usesLegacyCmsSettingsSchema: false,
-    fetchFn: mockNeonFetch
-  });
+    const readEnv = (key) => secretEnv[key] ?? '';
+    const result = await runStage3PreflightDiagnostics({
+      db: fakePgDb,
+      readEnv,
+      razorpayMode: 'test',
+      usesLegacyCmsSettingsSchema: false,
+      fetchFn: mockNeonFetch
+    });
 
-  assert.equal(mutatingCallCount, 0);
-  assert.equal(result.ok, true);
-  assert.equal(result.readOnly, true);
-  assert.equal(result.writesExecuted, 0);
-  assert.equal(result.razorpayMode, 'test');
-  assert.deepEqual(result.envStatus, {
-    DATABASE_URL: 'CONFIGURED',
-    NEON_PROJECT_ID: 'CONFIGURED',
-    NEON_API_KEY: 'CONFIGURED',
-    VYORA_EXPECTED_PG_HOST: 'CONFIGURED',
-    VYORA_EXPECTED_PG_DB: 'CONFIGURED',
-    VYORA_FORBIDDEN_PROD_HOSTS: 'CONFIGURED'
-  });
-  assert.equal(result.targetVerification.verified, true);
-  assert.equal(result.targetVerification.projectIdMatched, true);
-  assert.equal(result.targetVerification.projectNameMatched, true);
-  assert.equal(result.targetVerification.branchIdMatched, true);
-  assert.equal(result.targetVerification.branchNameMatched, true);
-  assert.equal(result.targetVerification.neonProjectId, 'polished-queen-21260438');
-  assert.equal(result.targetVerification.recoveryBranchId, 'br-damp-sky-befun63v');
-  assert.equal(result.targetVerification.recoveryBranchName, 'pre-stage3-backup-2026-12-16');
-  assert.equal(result.targetVerification.endpointId, 'ep-recov-stage3-123');
-  assert.equal(
-    result.targetVerification.endpointHost,
-    'ep-recovery-branch-123456.us-east-2.aws.neon.tech'
-  );
-  assert.equal(result.targetVerification.endpointHostMatched, true);
-  assert.equal(result.targetVerification.databaseName, 'neondb');
-  assert.equal(result.targetVerification.databaseNameMatched, true);
-  assert.equal(result.targetVerification.databaseRole, 'neondb_owner');
-  assert.equal(result.targetVerification.databaseRoleMatched, true);
-  assert.equal(result.targetVerification.productionHostCheckPerformed, true);
-  assert.equal(result.targetVerification.neonDetails?.projectName, 'vyora-db');
-  assert.equal(result.targetVerification.neonDetails?.branchState, 'ready');
-  assert.equal(result.targetVerification.neonDetails?.branchExpirationStatus, 'never_expires');
-  assert.equal(result.targetVerification.neonDetails?.databaseVerifiedOnBranch, true);
-  assert.equal(result.targetVerification.neonDetails?.databaseRoleMatchedOnBranch, true);
-  assert.equal(result.targetVerification.neonDetails?.restorable, true);
-  assert.equal(result.databaseHealth.tableRowCounts?.products, 35);
-  assert.equal(result.databaseHealth.tableRowCounts?.categories, 12);
-  assert.equal(result.stage3CatalogDryRun.catalogEligibility.invalidCount, 0);
-  assert.equal(result.stage3CatalogDryRun.remappedCollisionCount, 33);
-  assert.equal(result.stage3CatalogDryRun.plannedInsertCount, 112);
+    assert.equal(mutatingCallCount, 0);
+    assert.equal(result.ok, true);
+    assert.equal(result.readOnly, true);
+    assert.equal(result.writesExecuted, 0);
+    assert.equal(result.razorpayMode, 'test');
+    assert.deepEqual(result.envStatus, {
+      DATABASE_URL: 'CONFIGURED',
+      NEON_PROJECT_ID: 'CONFIGURED',
+      NEON_API_KEY: 'CONFIGURED',
+      VYORA_EXPECTED_PG_HOST: 'CONFIGURED',
+      VYORA_EXPECTED_PG_DB: 'CONFIGURED',
+      VYORA_FORBIDDEN_PROD_HOSTS: 'CONFIGURED'
+    });
+    assert.equal(result.targetVerification.verified, true);
+    assert.equal(result.targetVerification.projectIdMatched, true);
+    assert.equal(result.targetVerification.projectNameMatched, true);
+    assert.equal(result.targetVerification.branchIdMatched, true);
+    assert.equal(result.targetVerification.branchNameMatched, true);
+    assert.equal(result.targetVerification.neonProjectId, 'polished-queen-21260438');
+    assert.equal(result.targetVerification.recoveryBranchId, 'br-damp-sky-befun63v');
+    assert.equal(result.targetVerification.recoveryBranchName, 'pre-stage3-backup-2026-12-16');
+    assert.equal(result.targetVerification.endpointId, 'ep-recov-stage3-123');
+    assert.equal(
+      result.targetVerification.endpointHost,
+      'ep-recovery-branch-123456.us-east-2.aws.neon.tech'
+    );
+    assert.equal(result.targetVerification.endpointHostMatched, true);
+    assert.equal(result.targetVerification.databaseName, 'neondb');
+    assert.equal(result.targetVerification.databaseNameMatched, true);
+    assert.equal(result.targetVerification.databaseRole, 'neondb_owner');
+    assert.equal(result.targetVerification.databaseRoleMatched, true);
+    assert.equal(result.targetVerification.productionHostCheckPerformed, true);
+    assert.equal(result.targetVerification.neonDetails?.projectName, 'vyora-db');
+    assert.equal(result.targetVerification.neonDetails?.branchState, 'ready');
+    assert.equal(result.targetVerification.neonDetails?.branchExpirationStatus, 'never_expires');
+    assert.equal(result.targetVerification.neonDetails?.databaseVerifiedOnBranch, true);
+    assert.equal(result.targetVerification.neonDetails?.databaseRoleMatchedOnBranch, true);
+    assert.equal(result.targetVerification.neonDetails?.restorable, true);
+    assert.equal(result.databaseHealth.tableRowCounts?.products, 35);
+    assert.equal(result.databaseHealth.tableRowCounts?.categories, 12);
+    assert.equal(result.stage3CatalogDryRun.catalogEligibility.invalidCount, 0);
+    assert.equal(result.stage3CatalogDryRun.remappedCollisionCount, 33);
+    assert.equal(result.stage3CatalogDryRun.plannedInsertCount, 112);
 
-  const serialized = JSON.stringify(result);
-  assert.ok(!serialized.includes('UltraSecretPgPass123!'), 'Must never expose DB password');
-  assert.ok(!serialized.includes('vyora_secret_user'), 'Must never expose DB username');
-  assert.ok(!serialized.includes('napi_secret_control_plane_token_999'), 'Must never expose Neon API key');
-  assert.ok(!serialized.includes('rzp_test_secret_abc123'), 'Must never expose Razorpay secret');
+    const serialized = JSON.stringify(result);
+    assert.ok(!serialized.includes('UltraSecretPgPass123!'), 'Must never expose DB password');
+    assert.ok(!serialized.includes('vyora_secret_user'), 'Must never expose DB username');
+    assert.ok(!serialized.includes('napi_secret_control_plane_token_999'), 'Must never expose Neon API key');
+    assert.ok(!serialized.includes('rzp_test_secret_abc123'), 'Must never expose Razorpay secret');
 
-  // Verify scrubDiagnosticText handles leaked URI + API key + DB password in thrown error
-  const scrubbed = scrubDiagnosticText(
-    `Failed connecting ${secretEnv.DATABASE_URL} with Bearer ${secretEnv.NEON_API_KEY}`,
-    readEnv
-  );
-  assert.ok(!scrubbed.includes('UltraSecretPgPass123!'));
-  assert.ok(!scrubbed.includes('vyora_secret_user'));
-  assert.ok(!scrubbed.includes(secretEnv.NEON_API_KEY));
+    // Verify scrubDiagnosticText handles leaked URI + API key + DB password in thrown error
+    const scrubbed = scrubDiagnosticText(
+      \`Failed connecting \${secretEnv.DATABASE_URL} with Bearer \${secretEnv.NEON_API_KEY}\`,
+      readEnv
+    );
+    assert.ok(!scrubbed.includes('UltraSecretPgPass123!'));
+    assert.ok(!scrubbed.includes('vyora_secret_user'));
+    assert.ok(!scrubbed.includes(secretEnv.NEON_API_KEY));
+  `);
 });
 
 const loadPlaywright = async () => {

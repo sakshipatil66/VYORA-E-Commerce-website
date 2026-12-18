@@ -44,16 +44,19 @@ The Express service listens on `0.0.0.0` and uses the hosting platform's `PORT` 
   ```bash
   node make-admin.mjs your-email@example.com
   ```
-- **PostgreSQL compatibility evaluation:** `server.ts` currently executes ~300 synchronous `node:sqlite` queries, 22 explicit `BEGIN IMMEDIATE` blocks, and SQLite-specific SQL (`PRAGMA`, `INSERT OR IGNORE`, `COLLATE NOCASE`, `rowid`). Moving to PostgreSQL requires extracting an async repository/transaction layer rather than swapping a connection string; see `docs/PRODUCTION-DATABASE-PERSISTENCE-AUDIT.md` for details.
+- **PostgreSQL & SQLite dual-dialect persistence:** `server.ts` uses an async `DbClient` adapter (`src/db/postgres-adapter.ts` via `pg` when `DATABASE_URL` is configured, and `src/db/sqlite-adapter.ts` via `node:sqlite` otherwise) across all `33` core tables and `4` ordered PostgreSQL migrations (`001_initial_vyora_schema` through `004_password_reset_otp_lockout`). Before deploying OTP attempt-lockout updates against an existing PostgreSQL/Neon database, ensure Migration `004_password_reset_otp_lockout` (`ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0; ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS locked_at TEXT;`) is applied via `npm run db:init` or API startup (`ensurePostgresSchema`). Live Neon/PostgreSQL runtime verification is not executed in offline local QA; see `docs/PRODUCTION-DATABASE-PERSISTENCE-AUDIT.md` and `ORDER-LIFECYCLE-SETUP.md`.
+- **Template capability dependency note:** `@google/genai` (in `package.json`) and `GEMINI_API_KEY` (in `.env.example`) are not imported or used by VYORA runtime code and are retained solely for platform capability metadata parity (`metadata.json`).
 
 ## Verification commands
 
 ```bash
-npm install
+npm ci
 npm run lint
 npm run build
+npm audit --omit=dev
 npm run test:security
 npm run test:returns
 npm run test:dashboard
+npm run test:demo
 ```
 

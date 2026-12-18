@@ -373,13 +373,20 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
       }
     };
 
+    const adminModuleButtonsSelector = '.vyora-admin-shell .admin-sidebar nav button:not(.admin-nav-group-toggle)';
+    const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const adminModuleButton = (label) =>
+      page
+        .locator(adminModuleButtonsSelector)
+        .filter({ has: page.locator('span', { hasText: new RegExp(`^${escapeRegExp(label)}$`) }) });
+
     const openAdminLogin = async (email, password) => {
       await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });
       await page.waitForSelector('section[aria-labelledby="auth-title"]', { timeout: 6000 });
       await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="username"]', email);
       await page.fill('section[aria-labelledby="auth-title"] input[autocomplete="current-password"]', password);
       await page.click('section[aria-labelledby="auth-title"] button[type="submit"]');
-      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 10000 });
+      await page.waitForSelector(adminModuleButtonsSelector, { timeout: 10000 });
     };
 
     // =========================================================================
@@ -628,7 +635,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // =========================================================================
     // Verify Admin (admin@gmail.com) logs in & sees full 25-section dashboard including Staff & permissions & General settings
     await openAdminLogin('admin@gmail.com', 'StoreAdminQa#2026');
-    const adminNav = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+    const adminNav = await page.locator(adminModuleButtonsSelector).allTextContents();
     assert.ok(adminNav.some((t) => t.includes('Orders')));
     assert.ok(adminNav.some((t) => t.includes('Staff & permissions')), 'Admin must see Staff & permissions');
     assert.ok(adminNav.some((t) => t.includes('General settings')), 'Admin must see General settings');
@@ -636,11 +643,11 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
 
     // Sign in as Super Admin (sakshibpatil66@gmail.com)
     await openAdminLogin('sakshibpatil66@gmail.com', 'SuperQaPassword#2026');
-    const superNav = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+    const superNav = await page.locator(adminModuleButtonsSelector).allTextContents();
     assert.ok(superNav.some((t) => t.includes('Staff & permissions')), 'Super Admin must see Staff & permissions');
     assert.deepEqual(adminNav.map((t) => t.trim()), superNav.map((t) => t.trim()), 'Admin and Super Admin must see identical navigation tabs');
 
-    await page.locator('.admin-sidebar nav button:has-text("Orders")').click();
+    await adminModuleButton('Orders').click();
     await page.waitForSelector('h2:has-text("Orders & invoices")', { timeout: 6000 });
 
     // SCENARIO 12 PART B: Approve customer cancellation request
@@ -649,7 +656,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     await page.waitForTimeout(800);
 
     // Advance paidOrderId: placed -> confirmed -> processing -> packed
-    const paidOrderSelect = page.locator(`select[aria-label="Update order ${paidOrderId} status"]`);
+    const paidOrderSelect = page.locator(`tr select[aria-label="Update order ${paidOrderId} status"]`);
     await paidOrderSelect.selectOption('confirmed');
     await page.waitForTimeout(400);
     await paidOrderSelect.selectOption('processing');
@@ -658,7 +665,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     await page.waitForTimeout(400);
 
     // Also advance codOrderId to packed so it can be delivered in Shipping
-    const codOrderSelect = page.locator(`select[aria-label="Update order ${codOrderId} status"]`);
+    const codOrderSelect = page.locator(`tr select[aria-label="Update order ${codOrderId} status"]`);
     await codOrderSelect.selectOption('confirmed');
     await page.waitForTimeout(300);
     await codOrderSelect.selectOption('processing');
@@ -671,7 +678,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // =========================================================================
     // SCENARIO 11: Shipping Management (Courier, Generate AWB, Dispatched -> Delivered)
     // =========================================================================
-    await page.locator('.admin-sidebar nav button:has-text("Shipping")').click();
+    await adminModuleButton('Shipping').click();
     await page.waitForSelector(`tr:has-text("${paidOrderId}")`, { timeout: 6000 });
 
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -772,7 +779,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // SCENARIO 13 PART B & SCENARIO 14: Admin Returns Approval, QC Inspection & Refunds
     // =========================================================================
     await openAdminLogin('sakshibpatil66@gmail.com', 'SuperQaPassword#2026');
-    await page.locator('.admin-sidebar nav button:has-text("Returns")').click();
+    await adminModuleButton('Returns').click();
     await page.waitForSelector(`tr:has-text("${paidOrderId}")`, { timeout: 6000 });
 
     // Process paidOrderId return: Approve -> Mark Package Received -> QC Inspection (Received=2, Restockable=1, Damaged=1)
@@ -800,7 +807,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     await page.waitForSelector(`tr:has-text("${paidOrderId}"):has-text("rfnd_sim_")`, { timeout: 8000 });
 
     // Process codOrderId return & manual COD refund completion
-    await page.locator('.admin-sidebar nav button:has-text("Returns")').click();
+    await adminModuleButton('Returns').click();
     await page.waitForSelector(`tr:has-text("${codOrderId}")`, { timeout: 6000 });
     await page.locator(`tr:has-text("${codOrderId}") button:has-text("Manage")`).click();
     await page.getByRole('button', { name: 'Approve Return' }).click();
@@ -824,7 +831,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // =========================================================================
     // SCENARIO 15 PART B: Admin Approves Review & Storefront PDP Reflects It
     // =========================================================================
-    await page.locator('.admin-sidebar nav button:has-text("Reviews & ratings")').click();
+    await adminModuleButton('Reviews & ratings').click();
     await page.waitForSelector('tr:has-text("Exquisite Heritage Zari & Packaging"):has-text("Approved live")', { timeout: 6000 });
     await page.locator('tr:has-text("Exquisite Heritage Zari & Packaging") button:has-text("Hide")').click();
     await page.waitForSelector('tr:has-text("Exquisite Heritage Zari & Packaging"):has-text("Hidden")', { timeout: 6000 });
@@ -834,7 +841,7 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // =========================================================================
     // SCENARIO 16: Admin Inventory Movement Logs & Manual Stock Adjustment (+2)
     // =========================================================================
-    await page.locator('.admin-sidebar nav button:has-text("Inventory")').click();
+    await adminModuleButton('Inventory').click();
     await page.waitForSelector('h2:has-text("SKU-wise stock & thresholds")', { timeout: 6000 });
     const stockRow = page.locator(`tr:has-text("${primaryProduct.name}")`).first();
     // Before manual adjustment: initialPrimaryStock - 2 (paidOrder) + 1 (return_restock)
@@ -857,18 +864,18 @@ test('Complete 17-scenario E2E browser simulation across Storefront, Simulated P
     // =========================================================================
     // SCENARIO 17: Admin Overview, Reports, Customers & Loyalty vs SQLite Truth
     // =========================================================================
-    await page.locator('.admin-sidebar nav button[aria-label="Overview"]').click();
+    await adminModuleButton('Overview').click();
     await page.waitForSelector('text=Total Revenue', { timeout: 6000 });
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(artifactDir, '09_admin_overview.png'), fullPage: false });
 
-    await page.locator('.admin-sidebar nav button:has-text("Reports")').click();
+    await adminModuleButton('Reports').click();
     await page.waitForSelector('h2:has-text("Reports & insights")', { timeout: 6000 });
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(artifactDir, '10_admin_reports.png'), fullPage: false });
 
     // Check VIP & Loyalty tab renders automated order reward points & cancellation reversal
-    await page.locator('.admin-sidebar nav button:has-text("VIP & loyalty")').click();
+    await adminModuleButton('VIP & loyalty').click();
     await page.waitForSelector('text=Order reward points', { timeout: 6000 });
     await page.waitForSelector('text=Order cancellation points reversal', { timeout: 6000 });
 

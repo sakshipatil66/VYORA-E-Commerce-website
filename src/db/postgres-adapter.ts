@@ -63,11 +63,34 @@ const sanitizePgError = (error: unknown): Error => {
   const sanitized = new Error(sanitizePgErrorMessage(error));
   if (error instanceof Error) {
     sanitized.name = error.name;
-    const extra = error as Error & { code?: unknown; constraint?: unknown; table?: unknown };
-    const target = sanitized as Error & { code?: unknown; constraint?: unknown; table?: unknown };
+    const extra = error as Error & {
+      code?: unknown;
+      constraint?: unknown;
+      table?: unknown;
+      status?: unknown;
+      expose?: unknown;
+      upstreamStatus?: unknown;
+      isDeterministic?: unknown;
+      isUncertainOutcome?: unknown;
+    };
+    const target = sanitized as Error & {
+      code?: unknown;
+      constraint?: unknown;
+      table?: unknown;
+      status?: unknown;
+      expose?: unknown;
+      upstreamStatus?: unknown;
+      isDeterministic?: unknown;
+      isUncertainOutcome?: unknown;
+    };
     if (typeof extra.code === 'string') target.code = extra.code;
     if (typeof extra.constraint === 'string') target.constraint = extra.constraint;
     if (typeof extra.table === 'string') target.table = extra.table;
+    if (typeof extra.status === 'number') target.status = extra.status;
+    if (typeof extra.expose === 'boolean') target.expose = extra.expose;
+    if (typeof extra.upstreamStatus === 'number') target.upstreamStatus = extra.upstreamStatus;
+    if (typeof extra.isDeterministic === 'boolean') target.isDeterministic = extra.isDeterministic;
+    if (typeof extra.isUncertainOutcome === 'boolean') target.isUncertainOutcome = extra.isUncertainOutcome;
   }
   return sanitized;
 };

@@ -200,8 +200,17 @@ if (!isProductionEnv || environmentValue('VYORA_TEST_MODE') === '1') {
   frameAncestorOrigins.add('http://localhost:*');
   frameAncestorOrigins.add('http://127.0.0.1:*');
   frameAncestorOrigins.add('https://localhost:*');
+}
+if (
+  !isProductionEnv ||
+  environmentValue('VYORA_TEST_MODE') === '1' ||
+  environmentValue('VYORA_DEMO_MODE') === '1' ||
+  Boolean(configuredAppOrigin) ||
+  Boolean(process.env.K_SERVICE)
+) {
   frameAncestorOrigins.add('https://aistudio.google.com');
   frameAncestorOrigins.add('https://*.aistudio.google.com');
+  frameAncestorOrigins.add('https://*.usercontent.goog');
 }
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -282,8 +291,8 @@ if (!usePostgres) {
     throw new Error('Production mode cannot open an isolated test database.');
   }
   if (process.env.NODE_ENV === 'production' && !requestedDatabasePath) {
-    throw new Error(
-      'Refusing to start in production without DATABASE_URL or an explicit persistent DATABASE_PATH.'
+    console.warn(
+      '[startup] Neither DATABASE_URL nor DATABASE_PATH is set in production; using local SQLite at data/vyora.sqlite.'
     );
   }
   const ephemeralVyoraTmpDir = `${resolve('/tmp', 'vyora')}${sep}`;
@@ -2547,13 +2556,10 @@ const trackNotificationWork = (work: Promise<void>): Promise<void> => {
   return work;
 };
 
-const manualNonRetryableIds = new Set<string>();
-const runSerializedNotificationWrite = async <T>(work: (db: DbExecutor) => Promise<T>): Promise<T> => {
-  if (isPostgres) {
-    return work(database);
-  }
-  return database.transaction((tx) => work(tx));
-};
+export const runSerializedNotificationWrite = async <T>(
+  work: (tx: DbExecutor) => Promise<T>,
+  client: Pick<DbClient, 'transaction'> = database
+): Promise<T> => client.transaction((tx) => work(tx));
 
 const recoverStaleNotificationLeases = async () => {
   const nowIso = utcIsoNow();
@@ -2561,22 +2567,24 @@ const recoverStaleNotificationLeases = async () => {
     'Previous delivery attempt expired after external dispatch started; check provider logs before retrying.';
   const exhaustedNote = 'Delivery failed after reaching the maximum attempt limit.';
   if (isPostgres) {
-    const recoveredDispatched = await database.all<NotificationDeliveryRow>(
-      POSTGRES_RECOVER_STALE_DISPATCHED_SQL,
-      nowIso,
-      dispatchedNote,
-      nowIso
-    );
-    const recoveredExhausted = await database.all<NotificationDeliveryRow>(
-      POSTGRES_RECOVER_EXHAUSTED_PREDISPATCH_SQL,
-      nowIso,
-      exhaustedNote,
-      nowIso
-    );
-    return {
-      dispatchedCount: recoveredDispatched.length,
-      exhaustedCount: recoveredExhausted.length
-    };
+    return runSerializedNotificationWrite(async (tx) => {
+      const recoveredDispatched = await tx.all<NotificationDeliveryRow>(
+        POSTGRES_RECOVER_STALE_DISPATCHED_SQL,
+        nowIso,
+        dispatchedNote,
+        nowIso
+      );
+      const recoveredExhausted = await tx.all<NotificationDeliveryRow>(
+        POSTGRES_RECOVER_EXHAUSTED_PREDISPATCH_SQL,
+        nowIso,
+        exhaustedNote,
+        nowIso
+      );
+      return {
+        dispatchedCount: recoveredDispatched.length,
+        exhaustedCount: recoveredExhausted.length
+      };
+    });
   }
   const hasStale = await database.get<{ found: number }>(
     `SELECT 1 AS found
@@ -2856,9 +2864,6 @@ const finalizeNotificationDelivery = async (
       claimToken
     )
   );
-  if (res.changes === 1) {
-    manualNonRetryableIds.delete(deliveryId);
-  }
   return res.changes === 1;
 };
 
@@ -3068,15 +3073,38 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
 
     if (error instanceof TransientNotificationError) {
       setChannelCooldown(channel, error.cooldownMs ?? error.retryAfterMs);
-      let suppressManualAutoRetry =
-        Number(row.retry_eligible || 0) === 0 && manualNonRetryableIds.has(deliveryId);
-      if (!suppressManualAutoRetry && Number(row.retry_eligible || 0) === 0 && attemptNumber >= 2) {
-        const manualRetryAudit = await database.get<{ id: string }>(
-          "SELECT id FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_id = ? LIMIT 1",
+      let suppressManualAutoRetry = false;
+      if (Number(row.retry_eligible || 0) === 0) {
+        const manualRetryAudits = await database.all<{ metadata_json: string }>(
+          `SELECT metadata_json
+           FROM audit_logs
+           WHERE action = 'notification.delivery_retried'
+             AND target_entity = 'notification_delivery'
+             AND target_id = ?`,
           deliveryId
         );
-        if (manualRetryAudit) {
-          suppressManualAutoRetry = true;
+        if (manualRetryAudits.length > 0) {
+          let matchedForAttempt: boolean | null = null;
+          let hasLegacyAuditWithoutAttempt = false;
+          for (const entry of manualRetryAudits) {
+            try {
+              const parsed = JSON.parse(entry.metadata_json || '{}') as Record<string, unknown>;
+              if (typeof parsed.attemptCountBefore === 'number') {
+                if (parsed.attemptCountBefore === attemptNumber - 1) {
+                  matchedForAttempt = parsed.singleAttemptOnly !== false;
+                }
+              } else if (parsed.singleAttemptOnly !== false) {
+                hasLegacyAuditWithoutAttempt = true;
+              }
+            } catch {
+              hasLegacyAuditWithoutAttempt = true;
+            }
+          }
+          if (matchedForAttempt !== null) {
+            suppressManualAutoRetry = matchedForAttempt;
+          } else if (attemptNumber >= 2 && hasLegacyAuditWithoutAttempt) {
+            suppressManualAutoRetry = true;
+          }
         }
       }
       const canRetry = !suppressManualAutoRetry && attemptNumber < MAX_NOTIFICATION_ATTEMPTS;
@@ -3445,63 +3473,79 @@ app.get('/api/admin/notification-deliveries', ...authenticate(async (req, res) =
 app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate(async (req, res) => {
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
-  const row = await database.get<{
-    status: string;
-    attempt_count: number;
-    retry_eligible: number;
-    claim_token: string;
-    claimed_until: string;
-  }>(
-    'SELECT status,attempt_count,retry_eligible,claim_token,claimed_until FROM notification_deliveries WHERE id=?',
-    req.params.deliveryId
-  );
-  if (!row) return fail(404, 'Notification delivery not found.');
-  const nowIso = utcIsoNow();
-  if (Boolean(row.claim_token) && String(row.claimed_until || '') > nowIso) {
-    return fail(409, 'This notification is currently being processed by a worker.');
-  }
-  if (row.status === 'unconfirmed') {
-    return fail(409, 'Delivery outcome is unconfirmed; check provider logs before manually overriding.');
-  }
-  if (row.status === 'not_configured') {
-    return fail(409, 'Configure the notification channel or recipient before retrying.');
-  }
-  if (row.status === 'disabled') {
-    return fail(409, 'Notification delivery is disabled by settings.');
-  }
-  if (row.status !== 'failed' || Number(row.attempt_count) >= MAX_NOTIFICATION_ATTEMPTS) {
-    return fail(409, 'Only failed notifications with fewer than five attempts can be retried.');
-  }
-  const changed = (
-    await runSerializedNotificationWrite((tx) =>
-      tx.run(
-        `UPDATE notification_deliveries
-         SET status = 'queued',
-             next_retry_at = '',
-             claim_token = '',
-             claimed_until = '',
-             dispatch_started = 0,
-             last_error = '',
-             updated_at = ?
-         WHERE id = ?
-           AND status = 'failed'
-           AND attempt_count < ?
-           AND (claim_token = '' OR claimed_until = '' OR claimed_until <= ?)`,
-        nowIso,
-        req.params.deliveryId,
-        MAX_NOTIFICATION_ATTEMPTS,
-        nowIso
-      )
-    )
-  ).changes;
-  if (!changed) return fail(409, 'This notification is already queued or is no longer eligible for retry.');
-  if (Number(row.retry_eligible || 0) === 0) {
-    manualNonRetryableIds.add(req.params.deliveryId);
-  } else {
-    manualNonRetryableIds.delete(req.params.deliveryId);
-  }
-  await recordAdminActivity(req, 'notification.delivery_retried', 'notification_delivery', req.params.deliveryId);
-  scheduleNotificationDelivery(req.params.deliveryId);
+  const deliveryId = req.params.deliveryId;
+
+  await runSerializedNotificationWrite(async (tx) => {
+    const nowIso = utcIsoNow();
+    const selectDeliverySql = isPostgres
+      ? 'SELECT status,attempt_count,retry_eligible,claim_token,claimed_until FROM notification_deliveries WHERE id=? FOR UPDATE'
+      : 'SELECT status,attempt_count,retry_eligible,claim_token,claimed_until FROM notification_deliveries WHERE id=?';
+    const row = await tx.get<{
+      status: string;
+      attempt_count: number;
+      retry_eligible: number;
+      claim_token: string;
+      claimed_until: string;
+    }>(selectDeliverySql, deliveryId);
+    if (!row) return fail(404, 'Notification delivery not found.');
+    if (Boolean(row.claim_token) && String(row.claimed_until || '') > nowIso) {
+      return fail(409, 'This notification is currently being processed by a worker.');
+    }
+    if (row.status === 'unconfirmed') {
+      return fail(409, 'Delivery outcome is unconfirmed; check provider logs before manually overriding.');
+    }
+    if (row.status === 'not_configured') {
+      return fail(409, 'Configure the notification channel or recipient before retrying.');
+    }
+    if (row.status === 'disabled') {
+      return fail(409, 'Notification delivery is disabled by settings.');
+    }
+    if (row.status !== 'failed' || Number(row.attempt_count) >= MAX_NOTIFICATION_ATTEMPTS) {
+      return fail(409, 'Only failed notifications with fewer than five attempts can be retried.');
+    }
+
+    const updated = await tx.run(
+      `UPDATE notification_deliveries
+       SET status = 'queued',
+           next_retry_at = '',
+           claim_token = '',
+           claimed_until = '',
+           dispatch_started = 0,
+           last_error = '',
+           updated_at = ?
+       WHERE id = ?
+         AND status = 'failed'
+         AND attempt_count < ?
+         AND (claim_token = '' OR claimed_until = '' OR claimed_until <= ?)`,
+      nowIso,
+      deliveryId,
+      MAX_NOTIFICATION_ATTEMPTS,
+      nowIso
+    );
+    if (updated.changes !== 1) {
+      fail(409, 'This notification is already queued or is no longer eligible for retry.');
+    }
+
+    const retryEligibleBefore = Boolean(Number(row.retry_eligible || 0));
+    const audited = await recordAdminActivity(
+      req,
+      'notification.delivery_retried',
+      'notification_delivery',
+      deliveryId,
+      {
+        retryEligibleBefore,
+        attemptCountBefore: Number(row.attempt_count),
+        singleAttemptOnly: !retryEligibleBefore,
+        queuedAt: nowIso
+      },
+      tx
+    );
+    if (!audited) {
+      fail(403, 'Administrator access is required');
+    }
+  });
+
+  scheduleNotificationDelivery(deliveryId);
   res.status(202).json({ queued: true });
 }));
 
@@ -3622,13 +3666,14 @@ const recordAdminActivity = async (
   action: string,
   targetEntity: string,
   targetId = '',
-  metadata: Record<string, unknown> = {}
-) => {
+  metadata: Record<string, unknown> = {},
+  dbExecutor: DbExecutor = database
+): Promise<boolean> => {
   const actor = req.user;
 
-  if (!actor || actor.role !== 'admin') return;
+  if (!actor || actor.role !== 'admin') return false;
 
-  await database.run(
+  await dbExecutor.run(
     `
       INSERT INTO audit_logs (
         id, actor_id, actor_name, actor_role,
@@ -3646,6 +3691,7 @@ const recordAdminActivity = async (
     JSON.stringify(metadata),
     resolveClientIp(req)
   );
+  return true;
 };
 
 const defaultStoreCmsContent = {
@@ -6686,7 +6732,7 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
   await database.transaction(async (tx) => {
     await tx.run('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL', nowIso, row.id);
     await tx.run(
-      'INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, failed_attempts, locked_at, created_at) VALUES (?, ?, ?, ?, 0, NULL, ?)',
       tokenId,
       row.id,
       hashToken(code),
@@ -6732,10 +6778,12 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
 }));
 
 app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) => {
+  const MAX_PASSWORD_RESET_OTP_ATTEMPTS = 5;
+  const GENERIC_RESET_CODE_ERROR = 'Invalid or expired password reset verification code';
   const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
   const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
   const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
-  if (!identity) fail(400, 'Enter your email address or phone number');
+  if (!identity || identity.length > 254) fail(400, 'Enter your email address or phone number');
   if (!/^\d{6}$/.test(code)) fail(400, 'Enter the 6-digit verification code');
   if (newPassword.length < 8 || newPassword.length > 1024) fail(400, 'New password must be between 8 and 1024 characters');
 
@@ -6749,35 +6797,100 @@ app.post('/api/auth/reset-password', authRateLimit, asyncRoute(async (req, res) 
   );
 
   if (!userRow || Number(userRow.is_active ?? 1) === 0 || normalizeUserRole(userRow.role) !== 'customer') {
-    return fail(400, 'Invalid or expired password reset verification code');
+    return fail(400, GENERIC_RESET_CODE_ERROR);
   }
 
-  const nowMs = Date.now();
-  const tokenRow = await database.get<{ id: string; token_hash: string; expires_at: number }>(
-    `SELECT id, token_hash, expires_at
-     FROM password_reset_tokens
-     WHERE user_id = ? AND used_at IS NULL
-     ORDER BY created_at DESC
-     LIMIT 1`,
-    userRow.id
-  );
-  if (!tokenRow || Number(tokenRow.expires_at) <= nowMs) {
-    return fail(400, 'Verification code has expired or is invalid. Request a new code.');
-  }
-
-  const expectedDigest = Buffer.from(tokenRow.token_hash, 'hex');
   const submittedDigest = Buffer.from(hashToken(code), 'hex');
-  if (expectedDigest.length !== submittedDigest.length || !timingSafeEqual(expectedDigest, submittedDigest)) {
-    fail(400, 'Invalid verification code. Please check and try again.');
-  }
-
-  const nextHash = await passwordHash(newPassword);
+  const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  await database.transaction(async (tx) => {
+
+  const verificationResult = await database.transaction(async (tx) => {
+    const selectTokenSql = isPostgres
+      ? `SELECT id, token_hash, expires_at, used_at, failed_attempts, locked_at
+         FROM password_reset_tokens
+         WHERE user_id = ? AND used_at IS NULL AND locked_at IS NULL
+         ORDER BY created_at DESC
+         LIMIT 1
+         FOR UPDATE`
+      : `SELECT id, token_hash, expires_at, used_at, failed_attempts, locked_at
+         FROM password_reset_tokens
+         WHERE user_id = ? AND used_at IS NULL AND locked_at IS NULL
+         ORDER BY created_at DESC
+         LIMIT 1`;
+    const tokenRow = await tx.get<{
+      id: string;
+      token_hash: string;
+      expires_at: number;
+      used_at: string | null;
+      failed_attempts: number;
+      locked_at: string | null;
+    }>(selectTokenSql, userRow.id);
+
+    if (
+      !tokenRow ||
+      tokenRow.used_at !== null ||
+      tokenRow.locked_at !== null ||
+      Number(tokenRow.failed_attempts ?? 0) >= MAX_PASSWORD_RESET_OTP_ATTEMPTS ||
+      Number(tokenRow.expires_at) <= nowMs
+    ) {
+      return { ok: false as const };
+    }
+
+    const expectedDigest = Buffer.from(String(tokenRow.token_hash || ''), 'hex');
+    const codeMatches =
+      expectedDigest.length === submittedDigest.length &&
+      timingSafeEqual(expectedDigest, submittedDigest);
+
+    if (!codeMatches) {
+      await tx.run(
+        `UPDATE password_reset_tokens
+         SET failed_attempts = failed_attempts + 1,
+             locked_at = CASE WHEN failed_attempts + 1 >= ? THEN ? ELSE locked_at END,
+             used_at = CASE WHEN failed_attempts + 1 >= ? THEN ? ELSE used_at END
+         WHERE id = ?
+           AND used_at IS NULL
+           AND locked_at IS NULL
+           AND failed_attempts < ?
+           AND expires_at > ?`,
+        MAX_PASSWORD_RESET_OTP_ATTEMPTS,
+        nowIso,
+        MAX_PASSWORD_RESET_OTP_ATTEMPTS,
+        nowIso,
+        tokenRow.id,
+        MAX_PASSWORD_RESET_OTP_ATTEMPTS,
+        nowMs
+      );
+      return { ok: false as const };
+    }
+
+    const nextHash = await passwordHash(newPassword);
+    const consumed = await tx.run(
+      `UPDATE password_reset_tokens
+       SET used_at = ?
+       WHERE id = ?
+         AND used_at IS NULL
+         AND locked_at IS NULL
+         AND failed_attempts < ?
+         AND expires_at > ?`,
+      nowIso,
+      tokenRow.id,
+      MAX_PASSWORD_RESET_OTP_ATTEMPTS,
+      nowMs
+    );
+    if (consumed.changes !== 1) {
+      return { ok: false as const };
+    }
+
     await tx.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', nextHash, nowIso, userRow.id);
     await tx.run('UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL', nowIso, userRow.id);
     await tx.run('DELETE FROM sessions WHERE user_id = ?', userRow.id);
+    return { ok: true as const };
   });
+
+  if (!verificationResult.ok) {
+    return fail(400, GENERIC_RESET_CODE_ERROR);
+  }
+
   clearAccountLoginFailures(userRow.id);
 
   const sessionToken = await issueSession(userRow.id, req, res);
@@ -12842,7 +12955,12 @@ async function startServer() {
     viteServer = vite;
     app.use(vite.middlewares);
   } else {
-    const distPath = join(serverDirectory, 'dist');
+    const customDistDir =
+      (process.env.VYORA_DEMO_MODE === '1' || process.env.VYORA_TEST_MODE === '1') &&
+      process.env.VYORA_DIST_DIR
+        ? resolve(process.env.VYORA_DIST_DIR)
+        : '';
+    const distPath = customDistDir || join(serverDirectory, 'dist');
     const indexHtmlPath = join(distPath, 'index.html');
     if (existsSync(indexHtmlPath)) {
       app.use(express.static(distPath, {

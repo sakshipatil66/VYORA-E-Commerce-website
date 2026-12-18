@@ -1486,3 +1486,651 @@ test('Phase 1B Remediation: concurrent SQLite order mutations + retry worker pro
     if (existsSync(stressPreload)) rmSync(stressPreload, { force: true });
   }
 });
+
+test('Phase 1B Tx Remediation: atomic manual retry, audit rollback, post-commit dispatch, durable retry intent, restart recovery, and duplicate concurrency', async () => {
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `notifications-tx-remediation-${process.pid}-${Date.now()}.sqlite`);
+  const preloadPath = join(tmpdir(), `tsx-tx-remediation-${process.pid}.cjs`);
+  const srvPort = 41000 + Math.floor(Math.random() * 10000);
+  const base = `http://127.0.0.1:${srvPort}/api`;
+
+  let waHandler = () => ({ status: 200, body: JSON.stringify({ messages: [{ id: 'wamid.tx.default' }] }) });
+  const waCalls = [];
+  const gateway = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bodyText = Buffer.concat(chunks).toString('utf8');
+    const body = bodyText ? JSON.parse(bodyText) : {};
+    const send = (statusCode, text, headers = {}, contentType = 'application/json') => {
+      res.writeHead(statusCode, { 'Content-Type': contentType, ...headers });
+      res.end(text);
+    };
+    if (req.url === '/capture/email') {
+      return send(200, JSON.stringify({ accepted: true }));
+    }
+    if (req.url === '/capture/whatsapp') {
+      const result = await waHandler(body);
+      waCalls.push({ body, at: Date.now() });
+      return send(result.status ?? 200, result.body ?? '', result.headers ?? {});
+    }
+    return send(404, JSON.stringify({ error: 'unexpected route' }));
+  });
+
+  await new Promise((resolveListen) => gateway.listen(0, '127.0.0.1', resolveListen));
+  const gatewayPort = gateway.address().port;
+
+  let srv = null;
+  let srvLogs = '';
+  const startServerProcess = async () => {
+    writeFileSync(preloadPath, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
+    srvLogs = '';
+    const child = spawn(process.execPath, [join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), 'server.ts'], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${preloadPath}`].filter(Boolean).join(' '),
+        NODE_ENV: 'test',
+        VYORA_TEST_MODE: '1',
+        VYORA_TEST_EMAIL_CAPTURE_URL: `http://127.0.0.1:${gatewayPort}/capture/email`,
+        VYORA_TEST_WHATSAPP_API_URL: `http://127.0.0.1:${gatewayPort}/capture/whatsapp`,
+        VYORA_TEST_NOTIFICATION_POLL_MS: '40',
+        VYORA_TEST_NOTIFICATION_RETRY_BASE_MS: '60',
+        DATABASE_PATH: dbPath,
+        ADMIN_EMAIL: 'tx-admin@vyora.invalid',
+        PORT: String(srvPort),
+        API_PORT: String(srvPort)
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    child.stdout.setEncoding('utf8').on('data', (c) => { srvLogs += c; });
+    child.stderr.setEncoding('utf8').on('data', (c) => { srvLogs += c; });
+    for (let i = 0; i < 120; i += 1) {
+      if (child.exitCode !== null) break;
+      try {
+        const res = await fetch(`${base}/health`);
+        if (res.ok) {
+          const payload = await res.json();
+          if (payload.testMode === true && payload.database?.status === 'connected') return child;
+        }
+      } catch { /* waiting */ }
+      await delay(120);
+    }
+    throw new Error(`Tx remediation test server failed to start:\n${srvLogs}`);
+  };
+
+  const stopServerProcess = async (child) => {
+    if (!child || child.exitCode !== null) return null;
+    child.kill('SIGTERM');
+    const code = await Promise.race([
+      new Promise((resolveExit) => child.once('exit', (exitCode) => resolveExit(exitCode))),
+      delay(4500).then(() => null)
+    ]);
+    if (child.exitCode === null) child.kill('SIGKILL');
+    return code;
+  };
+
+  const apiCall = async (path, { token, method = 'GET', body } = {}) => {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {})
+      },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const text = await res.text();
+    let payload = {};
+    try { payload = text ? JSON.parse(text) : {}; } catch { payload = { raw: text }; }
+    return { status: res.status, payload };
+  };
+
+  const waitForRow = async (deliveryId, predicate, timeoutMs = 4000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const db = new DatabaseSync(dbPath);
+      db.exec('PRAGMA busy_timeout = 3000');
+      const row = db.prepare('SELECT * FROM notification_deliveries WHERE id = ?').get(deliveryId);
+      db.close();
+      if (row && predicate(row)) return row;
+      await delay(35);
+    }
+    throw new Error(`Timed out waiting for ${deliveryId}`);
+  };
+
+  try {
+    srv = await startServerProcess();
+
+    const adminSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      body: { name: 'Tx Admin', email: 'tx-admin@vyora.invalid', password: 'QA-only-password-123!' }
+    });
+    assert.equal(adminSignup.status, 201);
+    const adminToken = adminSignup.payload.sessionToken;
+    const adminId = adminSignup.payload.user.id;
+
+    const custSignup = await apiCall('/auth/signup', {
+      method: 'POST',
+      body: { name: 'Tx Patron', email: 'tx-patron@vyora.invalid', phone: '9876543288', password: 'QA-only-password-123!' }
+    });
+    assert.equal(custSignup.status, 201);
+    const customerId = custSignup.payload.user.id;
+
+    const insertDelivery = ({
+      id,
+      channel = 'whatsapp',
+      status = 'failed',
+      attemptCount = 1,
+      retryEligible = 0,
+      nextRetryAt = '',
+      claimToken = '',
+      claimedUntil = '',
+      dispatchStarted = 0,
+      lastError = 'seed error'
+    }) => {
+      const db = new DatabaseSync(dbPath);
+      db.exec('PRAGMA busy_timeout = 3000');
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO notification_deliveries (
+          id, event_key, event_type, entity_type, entity_id, order_id, return_id, refund_amount,
+          recipient_user_id, audience, channel, status, provider_message_id, attempt_count,
+          next_retry_at, retry_eligible, claim_token, claimed_until, dispatch_started,
+          last_error, created_at, updated_at
+        ) VALUES (?, ?, 'order_confirmed', 'order', 'ORD-TX', 'ORD-TX', '', NULL, ?, 'customer', ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id, `evt-tx-${id}`, customerId, channel, status,
+        attemptCount, nextRetryAt, retryEligible, claimToken, claimedUntil, dispatchStarted, lastError, now, now
+      );
+      db.close();
+    };
+
+    // Wait for signup welcome deliveries to settle cleanly
+    await delay(150);
+
+    // 1 & 4. Successful manual retry commits BOTH delivery update + audit_logs BEFORE dispatch executes
+    const dAtomicOk = 'deliv-tx-atomic-ok';
+    insertDelivery({ id: dAtomicOk, status: 'failed', attemptCount: 1, retryEligible: 0, lastError: 'old-err' });
+    let auditCommittedBeforeDispatch = false;
+    let deliveryCommittedBeforeDispatch = false;
+    waHandler = () => {
+      const checkDb = new DatabaseSync(dbPath);
+      checkDb.exec('PRAGMA busy_timeout = 3000');
+      const auditRow = checkDb.prepare(
+        "SELECT * FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_entity = 'notification_delivery' AND target_id = ?"
+      ).get(dAtomicOk);
+      const delivRow = checkDb.prepare('SELECT status, last_error FROM notification_deliveries WHERE id = ?').get(dAtomicOk);
+      checkDb.close();
+      auditCommittedBeforeDispatch = Boolean(auditRow);
+      deliveryCommittedBeforeDispatch = Boolean(delivRow && delivRow.status === 'queued' && delivRow.last_error === '');
+      return { status: 200, body: JSON.stringify({ messages: [{ id: 'wamid.tx.atomic.ok' }] }) };
+    };
+    const retryOkRes = await apiCall(`/admin/notification-deliveries/${dAtomicOk}/retry`, {
+      token: adminToken, method: 'POST', body: {}
+    });
+    assert.equal(retryOkRes.status, 202);
+    assert.deepEqual(retryOkRes.payload, { queued: true });
+    const atomicRow = await waitForRow(dAtomicOk, (r) => r.status === 'sent');
+    assert.equal(atomicRow.attempt_count, 2);
+    assert.equal(auditCommittedBeforeDispatch, true, 'audit_logs record must already be committed when dispatch begins');
+    assert.equal(deliveryCommittedBeforeDispatch, true, 'delivery update must already be committed when dispatch begins');
+    {
+      const db = new DatabaseSync(dbPath);
+      const audits = db.prepare(
+        "SELECT * FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_entity = 'notification_delivery' AND target_id = ?"
+      ).all(dAtomicOk);
+      db.close();
+      assert.equal(audits.length, 1);
+      assert.equal(audits[0].actor_id, adminId);
+      const meta = JSON.parse(audits[0].metadata_json);
+      assert.equal(meta.attemptCountBefore, 1);
+      assert.equal(meta.retryEligibleBefore, false);
+      assert.equal(meta.singleAttemptOnly, true);
+    }
+
+    // 2 & 5. Audit insert failure rolls back delivery update AND NEVER schedules dispatch
+    const dAuditFail = 'deliv-tx-audit-fail';
+    insertDelivery({ id: dAuditFail, status: 'failed', attemptCount: 1, retryEligible: 0, lastError: 'preserve-on-rollback' });
+    {
+      const db = new DatabaseSync(dbPath);
+      db.exec('PRAGMA busy_timeout = 3000');
+      db.exec(`
+        CREATE TRIGGER test_abort_retry_audit
+        BEFORE INSERT ON audit_logs
+        WHEN NEW.action = 'notification.delivery_retried' AND NEW.target_id = '${dAuditFail}'
+        BEGIN
+          SELECT RAISE(ABORT, 'simulated audit failure');
+        END;
+      `);
+      db.close();
+    }
+    const callsBeforeRollback = waCalls.length;
+    const retryRollbackRes = await apiCall(`/admin/notification-deliveries/${dAuditFail}/retry`, {
+      token: adminToken, method: 'POST', body: {}
+    });
+    assert.ok(retryRollbackRes.status >= 500, `Expected 500 when audit insert fails, got ${retryRollbackRes.status}`);
+    await delay(180);
+    {
+      const db = new DatabaseSync(dbPath);
+      db.exec('PRAGMA busy_timeout = 3000');
+      db.exec('DROP TRIGGER IF EXISTS test_abort_retry_audit;');
+      const rolledBackRow = db.prepare('SELECT status, attempt_count, last_error, claim_token FROM notification_deliveries WHERE id = ?').get(dAuditFail);
+      const auditCount = db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_id = ?").get(dAuditFail);
+      db.close();
+      assert.equal(rolledBackRow.status, 'failed', 'delivery status must roll back to failed when audit insert fails');
+      assert.equal(rolledBackRow.last_error, 'preserve-on-rollback');
+      assert.equal(rolledBackRow.attempt_count, 1);
+      assert.equal(rolledBackRow.claim_token, '');
+      assert.equal(auditCount.count, 0);
+    }
+    assert.equal(waCalls.length, callsBeforeRollback, 'rolled-back manual retry must NEVER schedule notification dispatch');
+
+    // 3. Delivery update failure / ineligible states create ZERO audit_logs records
+    const futureLease = new Date(Date.now() + 60_000).toISOString();
+    const ineligibleIds = [
+      'deliv-tx-missing',
+      'deliv-tx-unconfirmed',
+      'deliv-tx-notconf',
+      'deliv-tx-disabled',
+      'deliv-tx-active-lease',
+      'deliv-tx-already-queued',
+      'deliv-tx-cap5'
+    ];
+    insertDelivery({ id: 'deliv-tx-unconfirmed', status: 'unconfirmed', attemptCount: 1 });
+    insertDelivery({ id: 'deliv-tx-notconf', status: 'not_configured', attemptCount: 1 });
+    insertDelivery({ id: 'deliv-tx-disabled', status: 'disabled', attemptCount: 1 });
+    insertDelivery({ id: 'deliv-tx-active-lease', status: 'failed', attemptCount: 1, claimToken: 'lease-tok', claimedUntil: futureLease });
+    insertDelivery({ id: 'deliv-tx-already-queued', status: 'queued', attemptCount: 1, nextRetryAt: futureLease });
+    insertDelivery({ id: 'deliv-tx-cap5', status: 'failed', attemptCount: 5 });
+
+    for (const badId of ineligibleIds) {
+      const res = await apiCall(`/admin/notification-deliveries/${badId}/retry`, { token: adminToken, method: 'POST', body: {} });
+      assert.ok(res.status === 404 || res.status === 409, `${badId} expected 404/409, got ${res.status}`);
+    }
+    {
+      const db = new DatabaseSync(dbPath);
+      const placeholders = ineligibleIds.map(() => '?').join(',');
+      const badAudits = db.prepare(
+        `SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_id IN (${placeholders})`
+      ).get(...ineligibleIds);
+      db.close();
+      assert.equal(badAudits.count, 0, 'failed/ineligible retry attempts must create zero audit_logs records');
+    }
+
+    // 6a. Manual retry of retry_eligible = 0 at attempt_count = 0 -> 1 hitting transient 429 MUST stay retry_eligible = 0
+    const dZeroAt0 = 'deliv-tx-zero-at-0';
+    insertDelivery({ id: dZeroAt0, status: 'failed', attemptCount: 0, retryEligible: 0 });
+    waHandler = () => ({
+      status: 429,
+      headers: { 'Retry-After': '1' },
+      body: JSON.stringify({ error: { code: 130429, is_transient: true } })
+    });
+    assert.equal((await apiCall(`/admin/notification-deliveries/${dZeroAt0}/retry`, { token: adminToken, method: 'POST', body: {} })).status, 202);
+    const rowZeroAt0 = await waitForRow(dZeroAt0, (r) => r.status === 'failed' && r.attempt_count === 1);
+    assert.equal(rowZeroAt0.retry_eligible, 0, 'attempt 0->1 manual retry of non-retryable row must stay retry_eligible=0');
+    assert.equal(rowZeroAt0.next_retry_at, '');
+    await delay(160);
+    {
+      const db = new DatabaseSync(dbPath);
+      const check = db.prepare('SELECT attempt_count, retry_eligible FROM notification_deliveries WHERE id = ?').get(dZeroAt0);
+      db.close();
+      assert.equal(check.attempt_count, 1);
+      assert.equal(check.retry_eligible, 0);
+    }
+
+    // 6b. Manual retry of an already auto-retryable row (retry_eligible = 1) hitting transient 429 preserves auto-retry
+    const dRetryableManual = 'deliv-tx-retryable-manual';
+    insertDelivery({ id: dRetryableManual, status: 'failed', attemptCount: 1, retryEligible: 1, nextRetryAt: futureLease });
+    let retryableManualCalls = 0;
+    waHandler = () => {
+      retryableManualCalls += 1;
+      if (retryableManualCalls === 1) {
+        return { status: 429, headers: { 'Retry-After': '1' }, body: JSON.stringify({ error: { code: 130429, is_transient: true } }) };
+      }
+      return { status: 200, body: JSON.stringify({ messages: [{ id: 'wamid.tx.retryable.manual' }] }) };
+    };
+    assert.equal((await apiCall(`/admin/notification-deliveries/${dRetryableManual}/retry`, { token: adminToken, method: 'POST', body: {} })).status, 202);
+    const rowRetryableSent = await waitForRow(dRetryableManual, (r) => r.status === 'sent', 5000);
+    assert.equal(rowRetryableSent.attempt_count, 3);
+
+    // 7. Restart recovery reads durable DB state (audit_logs) instead of any in-memory Set
+    const dRestartDurable = 'deliv-tx-restart-durable';
+    insertDelivery({ id: dRestartDurable, status: 'failed', attemptCount: 1, retryEligible: 0 });
+    waHandler = () => ({ status: 400, body: JSON.stringify({ error: { code: 100, message: 'perm fail before restart' } }) });
+    assert.equal((await apiCall(`/admin/notification-deliveries/${dRestartDurable}/retry`, { token: adminToken, method: 'POST', body: {} })).status, 202);
+    await waitForRow(dRestartDurable, (r) => r.status === 'failed' && r.attempt_count === 2);
+
+    await stopServerProcess(srv);
+    srv = null;
+
+    // Simulate server crash/handoff right after manual retry committed (status=queued, retry_eligible=0, audit_logs intact)
+    {
+      const db = new DatabaseSync(dbPath);
+      db.exec('PRAGMA busy_timeout = 3000');
+      db.prepare(`
+        UPDATE notification_deliveries
+        SET status = 'queued', attempt_count = 1, retry_eligible = 0, next_retry_at = '', claim_token = '', claimed_until = '', dispatch_started = 0
+        WHERE id = ?
+      `).run(dRestartDurable);
+      const pastIso = new Date(Date.now() - 5_000).toISOString();
+      db.prepare(`
+        INSERT INTO notification_deliveries (
+          id, event_key, event_type, entity_type, entity_id, order_id, return_id, refund_amount,
+          recipient_user_id, audience, channel, status, provider_message_id, attempt_count,
+          next_retry_at, retry_eligible, claim_token, claimed_until, dispatch_started,
+          last_error, created_at, updated_at
+        ) VALUES ('deliv-tx-restart-auto', 'evt-tx-restart-auto', 'order_confirmed', 'order', 'ORD-TX', 'ORD-TX', '', NULL, ?, 'customer', 'whatsapp', 'failed', '', 1, ?, 1, '', '', 0, 'temp', ?, ?)
+      `).run(customerId, pastIso, pastIso, pastIso);
+      db.close();
+    }
+
+    // queued delivery (dRestartDurable) is prioritized over failed delivery (deliv-tx-restart-auto) on restart
+    let restart429Sent = false;
+    waHandler = () => {
+      if (!restart429Sent) {
+        restart429Sent = true;
+        return { status: 429, headers: { 'Retry-After': '1' }, body: JSON.stringify({ error: { code: 130429, is_transient: true } }) };
+      }
+      return { status: 200, body: JSON.stringify({ messages: [{ id: 'wamid.restart.auto.ok' }] }) };
+    };
+
+    srv = await startServerProcess();
+    const durableAfterRestart = await waitForRow(dRestartDurable, (r) => r.status === 'failed' && r.attempt_count === 2, 5000);
+    assert.equal(durableAfterRestart.retry_eligible, 0, 'fresh server process after restart must honor durable audit_logs intent and NOT flip retry_eligible to 1');
+    assert.equal(durableAfterRestart.next_retry_at, '');
+    await delay(180);
+    {
+      const db = new DatabaseSync(dbPath);
+      const check = db.prepare('SELECT attempt_count, status, retry_eligible FROM notification_deliveries WHERE id = ?').get(dRestartDurable);
+      db.close();
+      assert.equal(check.attempt_count, 2, 'manually retried non-retryable row must not auto-retry after restart');
+      assert.equal(check.status, 'failed');
+      assert.equal(check.retry_eligible, 0);
+    }
+    const autoAfterRestart = await waitForRow('deliv-tx-restart-auto', (r) => r.status === 'sent', 5000);
+    assert.equal(autoAfterRestart.attempt_count, 2);
+
+    // 8. Concurrent duplicate manual retry requests: exactly 1 succeeds (202), 7 fail (409), exactly 1 audit_logs entry
+    const dDupRetry = 'deliv-tx-dup-concurrent';
+    insertDelivery({ id: dDupRetry, status: 'failed', attemptCount: 1, retryEligible: 0 });
+    waHandler = () => ({ delayMs: 30, status: 200, body: JSON.stringify({ messages: [{ id: 'wamid.tx.dup.ok' }] }) });
+    const concurrentRetries = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        apiCall(`/admin/notification-deliveries/${dDupRetry}/retry`, { token: adminToken, method: 'POST', body: {} })
+      )
+    );
+    const acceptedCount = concurrentRetries.filter((r) => r.status === 202).length;
+    const conflictCount = concurrentRetries.filter((r) => r.status === 409).length;
+    assert.equal(acceptedCount, 1, `Expected exactly 1 concurrent retry to succeed, got statuses: ${concurrentRetries.map((r) => r.status).join(',')}`);
+    assert.equal(conflictCount, 7);
+    const dupRow = await waitForRow(dDupRetry, (r) => r.status === 'sent', 5000);
+    assert.equal(dupRow.attempt_count, 2);
+    {
+      const db = new DatabaseSync(dbPath);
+      const dupAudits = db.prepare(
+        "SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'notification.delivery_retried' AND target_id = ?"
+      ).get(dDupRetry);
+      db.close();
+      assert.equal(dupAudits.count, 1, 'duplicate concurrent manual retries must insert exactly 1 audit_logs record');
+    }
+  } finally {
+    await stopServerProcess(srv);
+    await new Promise((resolveClose) => gateway.close(() => resolveClose()));
+    for (const suffix of ['', '-shm', '-wal']) {
+      const target = `${dbPath}${suffix}`;
+      if (existsSync(target)) rmSync(target, { force: true });
+    }
+    if (existsSync(preloadPath)) rmSync(preloadPath, { force: true });
+  }
+});
+
+test('Phase 1B Tx Remediation: PostgreSQL adapter transaction pinning, savepoints, rollback status preservation, and runSerializedNotificationWrite [mock pg Pool]', async () => {
+  const dummyDbPath = join(projectRoot, 'data', 'isolated-test', `pg-mock-tx-${process.pid}-${Date.now()}.sqlite`);
+  const pgMockPreload = join(tmpdir(), `tsx-pg-mock-preload-${process.pid}.cjs`);
+  // Mock pg.Pool.prototype BEFORE pg-adapter or server.ts constructs any Pool (never connects to any external PostgreSQL server)
+  writeFileSync(
+    pgMockPreload,
+    `
+    const os = require('node:os');
+    const { createRequire } = require('node:module');
+    os.userInfo = () => ({ username: 'qa' });
+    const pg = createRequire(${JSON.stringify(join(projectRoot, 'package.json'))})('pg');
+    const state = {
+      connectCalls: 0,
+      poolQueryCalls: [],
+      clientLogs: [],
+      nextClientId: 0
+    };
+    globalThis.__VYORA_PG_MOCK__ = state;
+    pg.Pool.prototype.on = function () { return this; };
+    pg.Pool.prototype.end = async function () {};
+    pg.Pool.prototype.query = async function (text, values) {
+      state.poolQueryCalls.push({ text, values });
+      return { rows: [], rowCount: 0 };
+    };
+    pg.Pool.prototype.connect = async function () {
+      state.connectCalls += 1;
+      const clientId = ++state.nextClientId;
+      const clientLog = { clientId, queries: [], released: false, destroyed: false };
+      state.clientLogs.push(clientLog);
+      return {
+        async query(text, values) {
+          clientLog.queries.push({ text, values });
+          if (
+            (typeof text === 'string' && text.includes('FAIL_AUDIT_INSERT')) ||
+            (Array.isArray(values) && values.includes('FAIL_AUDIT_INSERT'))
+          ) {
+            const err = new Error('simulated pg constraint failure');
+            err.code = '23514';
+            throw err;
+          }
+          if (typeof text === 'string' && text.includes('SELECT id')) {
+            return { rows: [{ id: 'deliv-pg-1', clientId }], rowCount: 1 };
+          }
+          return { rows: [{ ok: 1 }], rowCount: 1 };
+        },
+        release(destroy) {
+          clientLog.released = true;
+          clientLog.destroyed = Boolean(destroy);
+        }
+      };
+    };
+    `
+  );
+
+  try {
+    const script = `
+      import assert from 'node:assert/strict';
+      import { createPostgresAdapter } from './src/db/postgres-adapter.ts';
+      import { runSerializedNotificationWrite } from './server.ts';
+
+      const mock = globalThis.__VYORA_PG_MOCK__;
+      const pgDb = createPostgresAdapter({
+        connectionString: 'postgresql://vyora:secret@127.0.0.1:59999/vyora_mock',
+        sslMode: 'disable'
+      });
+
+      // 1. runSerializedNotificationWrite executes on a real PG transaction (1 PoolClient, BEGIN, AsyncLocalStorage pinning, COMMIT)
+      const out = await runSerializedNotificationWrite(async (tx) => {
+        assert.equal(pgDb.isInTransaction(), true);
+        const rowA = await tx.get('SELECT id FROM notification_deliveries WHERE id = ?', 'deliv-pg-1');
+        // Direct pgDb.* call inside callback must route via AsyncLocalStorage to the SAME pinned PoolClient
+        const rowB = await pgDb.get('SELECT id FROM notification_deliveries WHERE id = ?', 'deliv-pg-1');
+        const upd = await tx.run("UPDATE notification_deliveries SET status = 'queued' WHERE id = ?", 'deliv-pg-1');
+        // Nested transaction / SAVEPOINT must stay on the SAME PoolClient
+        await runSerializedNotificationWrite(async (innerTx) => {
+          await innerTx.run('INSERT INTO audit_logs (id) VALUES (?)', 'audit-pg-inner-ok');
+        }, pgDb);
+        // Inner failure triggers ROLLBACK TO SAVEPOINT without aborting outer transaction
+        await assert.rejects(async () => {
+          await pgDb.transaction(async (badInnerTx) => {
+            await badInnerTx.run('INSERT INTO audit_logs (id) VALUES (?)', 'FAIL_AUDIT_INSERT');
+          });
+        }, /simulated pg constraint failure/);
+        return { rowA, rowB, changes: upd.changes };
+      }, pgDb);
+
+      assert.equal(out.changes, 1);
+      assert.equal(mock.connectCalls, 1, 'outer + nested savepoint transactions must reuse 1 PoolClient');
+      assert.equal(mock.poolQueryCalls.length, 0, 'no query inside transaction may leak to pool.query');
+      const c1 = mock.clientLogs[0];
+      assert.equal(c1.released, true);
+      assert.equal(c1.destroyed, false);
+      assert.equal(c1.queries[0].text, 'BEGIN');
+      assert.equal(c1.queries[c1.queries.length - 1].text, 'COMMIT');
+      assert.ok(c1.queries.some((q) => q.text.startsWith('SAVEPOINT ')));
+      assert.ok(c1.queries.some((q) => q.text.startsWith('ROLLBACK TO SAVEPOINT ')));
+      assert.ok(c1.queries.some((q) => q.text.startsWith('RELEASE SAVEPOINT ')));
+
+      // 2. Outer failure rolls back entire tx AND preserves HTTP status/expose from fail()
+      const apiErr = Object.assign(new Error('Conflict inside PG tx'), { status: 409, expose: true });
+      let caught = null;
+      try {
+        await runSerializedNotificationWrite(async (tx) => {
+          await tx.run("UPDATE notification_deliveries SET status = 'queued' WHERE id = ?", 'deliv-pg-2');
+          throw apiErr;
+        }, pgDb);
+      } catch (err) {
+        caught = err;
+      }
+      assert.ok(caught);
+      assert.equal(caught.status, 409, 'PG transaction rollback must preserve ApiError.status');
+      assert.equal(caught.expose, true, 'PG transaction rollback must preserve ApiError.expose');
+      assert.equal(mock.connectCalls, 2);
+      const c2 = mock.clientLogs[1];
+      assert.equal(c2.released, true);
+      assert.equal(c2.queries[0].text, 'BEGIN');
+      assert.equal(c2.queries[c2.queries.length - 1].text, 'ROLLBACK');
+
+      await pgDb.close();
+      console.log('PG_ADAPTER_TX_OK');
+    `;
+
+    const output = await new Promise((resolveRun, rejectRun) => {
+      const child = spawn(
+        process.execPath,
+        [join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), '--input-type=module', '-e', script],
+        {
+          cwd: projectRoot,
+          env: {
+            ...process.env,
+            NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${pgMockPreload}`].filter(Boolean).join(' '),
+            NODE_ENV: 'test',
+            VYORA_TEST_MODE: '1',
+            VYORA_IMPORT_HELPERS: '1',
+            DATABASE_PATH: dummyDbPath
+          },
+          stdio: ['ignore', 'pipe', 'pipe']
+        }
+      );
+      let out = '';
+      let err = '';
+      child.stdout.setEncoding('utf8').on('data', (c) => { out += c; });
+      child.stderr.setEncoding('utf8').on('data', (c) => { err += c; });
+      child.once('exit', (code) => {
+        if (code === 0) resolveRun(out);
+        else rejectRun(new Error(`PG mock tx test exited ${code}:\n${out}\n${err}`));
+      });
+    });
+    assert.match(output, /PG_ADAPTER_TX_OK/);
+  } finally {
+    for (const suffix of ['', '-shm', '-wal']) {
+      const target = `${dummyDbPath}${suffix}`;
+      if (existsSync(target)) rmSync(target, { force: true });
+    }
+    if (existsSync(pgMockPreload)) rmSync(pgMockPreload, { force: true });
+  }
+});
+
+test('Phase 1B Tx Remediation: SQLite adapter nested SAVEPOINT transactions and WAL concurrent serialization', async () => {
+  const sqliteTxDbPath = join(projectRoot, 'data', 'isolated-test', `sqlite-nested-tx-${process.pid}-${Date.now()}.sqlite`);
+  const preloadPath = join(tmpdir(), `tsx-sqlite-tx-${process.pid}.cjs`);
+  writeFileSync(preloadPath, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
+
+  try {
+    const script = `
+      import assert from 'node:assert/strict';
+      import { createSqliteAdapter } from './src/db/sqlite-adapter.ts';
+
+      const db = createSqliteAdapter({ databasePath: ${JSON.stringify(sqliteTxDbPath)} });
+      await db.exec('CREATE TABLE IF NOT EXISTS tx_items (id TEXT PRIMARY KEY, val TEXT NOT NULL);');
+
+      // 1. Nested savepoint commit + inner savepoint rollback preserving outer write
+      await db.transaction(async (tx) => {
+        await tx.run('INSERT INTO tx_items (id, val) VALUES (?, ?)', 'outer-1', 'kept');
+        await db.transaction(async (innerOk) => {
+          await innerOk.run('INSERT INTO tx_items (id, val) VALUES (?, ?)', 'inner-ok', 'kept');
+        });
+        await assert.rejects(async () => {
+          await db.transaction(async (innerFail) => {
+            await innerFail.run('INSERT INTO tx_items (id, val) VALUES (?, ?)', 'inner-fail', 'rolled-back');
+            throw new Error('inner savepoint fail');
+          });
+        }, /inner savepoint fail/);
+      });
+
+      // 2. Outer failure rolls back BOTH outer write and previously committed inner savepoint write
+      await assert.rejects(async () => {
+        await db.transaction(async (tx) => {
+          await tx.run('INSERT INTO tx_items (id, val) VALUES (?, ?)', 'outer-abort', 'gone');
+          await db.transaction(async (inner) => {
+            await inner.run('INSERT INTO tx_items (id, val) VALUES (?, ?)', 'inner-under-outer-abort', 'gone');
+          });
+          throw new Error('outer tx abort');
+        });
+      }, /outer tx abort/);
+
+      // 3. Concurrent top-level SQLite transactions serialize cleanly via txQueue without SQLITE_BUSY
+      await Promise.all(
+        Array.from({ length: 12 }, (_, idx) =>
+          db.transaction(async (tx) => {
+            await tx.run('INSERT INTO tx_items (id, val) VALUES (?, ?)', \`conc-\${idx}\`, 'ok');
+          })
+        )
+      );
+
+      const rows = await db.all('SELECT id, val FROM tx_items ORDER BY id ASC');
+      const ids = new Set(rows.map((r) => r.id));
+      assert.equal(ids.has('outer-1'), true);
+      assert.equal(ids.has('inner-ok'), true);
+      assert.equal(ids.has('inner-fail'), false);
+      assert.equal(ids.has('outer-abort'), false);
+      assert.equal(ids.has('inner-under-outer-abort'), false);
+      for (let i = 0; i < 12; i += 1) {
+        assert.equal(ids.has(\`conc-\${i}\`), true);
+      }
+
+      await db.close();
+      console.log('SQLITE_NESTED_TX_OK');
+    `;
+
+    const output = await new Promise((resolveRun, rejectRun) => {
+      const child = spawn(
+        process.execPath,
+        [join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), '--input-type=module', '-e', script],
+        {
+          cwd: projectRoot,
+          env: {
+            ...process.env,
+            NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${preloadPath}`].filter(Boolean).join(' ')
+          },
+          stdio: ['ignore', 'pipe', 'pipe']
+        }
+      );
+      let out = '';
+      let err = '';
+      child.stdout.setEncoding('utf8').on('data', (c) => { out += c; });
+      child.stderr.setEncoding('utf8').on('data', (c) => { err += c; });
+      child.once('exit', (code) => {
+        if (code === 0) resolveRun(out);
+        else rejectRun(new Error(`SQLite nested tx test exited ${code}:\n${out}\n${err}`));
+      });
+    });
+    assert.match(output, /SQLITE_NESTED_TX_OK/);
+  } finally {
+    for (const suffix of ['', '-shm', '-wal']) {
+      const target = `${sqliteTxDbPath}${suffix}`;
+      if (existsSync(target)) rmSync(target, { force: true });
+    }
+    if (existsSync(preloadPath)) rmSync(preloadPath, { force: true });
+  }
+});
+

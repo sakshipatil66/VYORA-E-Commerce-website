@@ -11,7 +11,19 @@ const projectRoot = resolve(import.meta.dirname, '..');
 const tsxPreflight = join(projectRoot, 'node_modules', 'tsx', 'dist', 'preflight.cjs');
 const tsxLoaderUrl = pathToFileURL(join(projectRoot, 'node_modules', 'tsx', 'dist', 'loader.mjs')).href;
 const tsxNodeArgs = ['--require', tsxPreflight, '--import', tsxLoaderUrl];
+const viteBin = join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
 const RETRYABLE_FS_LOCK_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+const buildIsolatedDist = (name = 'demo-dist') => {
+  const outDir = join(tmpdir(), `vyora-${name}-${process.pid}-${Date.now()}`);
+  const result = spawnSync(process.execPath, [viteBin, 'build', '--outDir', outDir, '--emptyOutDir'], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    timeout: 120_000
+  });
+  assert.equal(result.status, 0, `Isolated vite build failed:\n${result.stderr}\n${result.stdout}`);
+  return outDir;
+};
 
 const loadPlaywright = async () => {
   for (const candidate of [
@@ -207,6 +219,7 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
     VYORA_EXPECTED_INDEXES,
     POSTGRES_SCHEMA_MIGRATIONS,
     computeMigrationChecksum,
+    ensurePostgresSchema,
     verifyPostgresSchema
   } = await import('../src/db/schema-postgres.ts');
 
@@ -238,15 +251,34 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
   assert.equal(named.text, 'SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR (id = $2 AND role <> $3 AND updated_at = $1)');
   assert.deepEqual(named.values, ['owner@vyora.in', 'u1', 'customer']);
 
-  // 33 tables & 41 indexes + 3 additive migrations with immutable 001/002 checksum stability
+  // 33 tables & 41 indexes + 4 additive migrations with immutable 001/002/003 checksum stability
   assert.equal(VYORA_CORE_TABLES.length, 33);
   assert.equal(VYORA_EXPECTED_INDEXES.length, 41);
-  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 3);
-  assert.equal(POSTGRES_SCHEMA_MIGRATIONS[1].version, '002_newsletter_subscribers');
-  assert.equal(POSTGRES_SCHEMA_MIGRATIONS[2].version, '003_notification_retry_worker');
-  const checksum1 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
-  const checksum2 = computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]);
-  assert.equal(checksum1, checksum2);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 4);
+  assert.deepEqual(
+    POSTGRES_SCHEMA_MIGRATIONS.map((m) => m.version),
+    [
+      '001_initial_vyora_schema',
+      '002_newsletter_subscribers',
+      '003_notification_retry_worker',
+      '004_password_reset_otp_lockout'
+    ]
+  );
+  assert.equal(
+    computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]),
+    '349b46b7be489f02572db2b951de2ccd2b4c0b35e0220b954dcfcf7434b3d885',
+    'Migration 001 checksum must remain immutable for existing PostgreSQL databases'
+  );
+  assert.equal(
+    computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[1]),
+    '033d3ad9c09fdb992cdccf401908ef6f896492baecaf0a88e640cb969602f751',
+    'Migration 002 checksum must remain immutable for existing PostgreSQL databases'
+  );
+  assert.equal(
+    computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[2]),
+    'fb9d353d95ae99d30e8398ddd82c825017b7893b804a9855f5862191ad7c1568',
+    'Migration 003 checksum must remain immutable for existing PostgreSQL databases'
+  );
 
   // Ensure dialect-shared files contain no SQLite-only syntax
   for (const relPath of [
@@ -296,6 +328,108 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
   }
   assert.match(migration003Sql, /idx_notification_deliveries_worker/i);
   assert.equal(POSTGRES_SCHEMA_MIGRATIONS[0].version, '001_initial_vyora_schema');
+
+  // Migration 004 adds idempotent password_reset_tokens OTP lockout columns and preserves SQLite parity
+  const migration004 = POSTGRES_SCHEMA_MIGRATIONS[3];
+  assert.deepEqual(migration004.statements, [
+    'ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS locked_at TEXT'
+  ]);
+  const parityRes = spawnSync(
+    process.execPath,
+    [
+      ...tsxNodeArgs,
+      '--input-type=module',
+      '-e',
+      `
+        import assert from 'node:assert/strict';
+        import { existsSync, rmSync } from 'node:fs';
+        import { createSqliteAdapter } from './src/db/sqlite-adapter.ts';
+        import { ensureSqliteSchema } from './src/db/schema-sqlite.ts';
+        import { POSTGRES_SCHEMA_MIGRATIONS } from './src/db/schema-postgres.ts';
+        const dbPath = process.argv[1];
+        const client = createSqliteAdapter({ databasePath: dbPath });
+        try {
+          await ensureSqliteSchema(client);
+          const sqliteCols = new Set(await client.getTableColumns('password_reset_tokens'));
+          const pgCreateSql = POSTGRES_SCHEMA_MIGRATIONS[0].statements.find((s) =>
+            s.includes('CREATE TABLE IF NOT EXISTS password_reset_tokens')
+          );
+          assert.ok(pgCreateSql);
+          const pgCreateCols = Array.from(
+            pgCreateSql.matchAll(/^\\s+([a-z_]+)\\s+(?:TEXT|BIGINT|INTEGER)\\b/gm)
+          ).map((m) => m[1]);
+          const pg004Cols = Array.from(
+            POSTGRES_SCHEMA_MIGRATIONS[3].statements
+              .join('\\n')
+              .matchAll(/ADD COLUMN IF NOT EXISTS\\s+([a-z_]+)\\s+/gi)
+          ).map((m) => m[1]);
+          const pgAllCols = new Set([...pgCreateCols, ...pg004Cols]);
+          assert.deepEqual(Array.from(pgAllCols).sort(), Array.from(sqliteCols).sort());
+          assert.ok(pgAllCols.has('failed_attempts') && pgAllCols.has('locked_at'));
+        } finally {
+          await client.close();
+          for (const s of ['', '-shm', '-wal']) {
+            if (existsSync(dbPath + s)) rmSync(dbPath + s, { force: true });
+          }
+        }
+      `,
+      join(tmpdir(), `vyora-pg004-parity-${process.pid}-${Date.now()}.sqlite`)
+    ],
+    { cwd: projectRoot, encoding: 'utf8', timeout: 30_000 }
+  );
+  assert.equal(parityRes.status, 0, `SQLite/PG parity check failed:\n${parityRes.stderr}\n${parityRes.stdout}`);
+
+  // Upgrade simulation: existing pre-004 PG database applies ONLY migration 004 and skips on rerun
+  const executedUpgradeSql = [];
+  const existingRows = [
+    { version: '001_initial_vyora_schema', checksum: computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[0]) },
+    { version: '002_newsletter_subscribers', checksum: computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[1]) },
+    { version: '003_notification_retry_worker', checksum: computeMigrationChecksum(POSTGRES_SCHEMA_MIGRATIONS[2]) }
+  ];
+  const mockExistingPgDb = {
+    dialect: 'postgres',
+    async get() { return undefined; },
+    async all(sql) {
+      if (sql.includes('FROM schema_migrations')) return [...existingRows];
+      if (sql.includes('information_schema.tables')) return VYORA_CORE_TABLES.map((table_name) => ({ table_name }));
+      if (sql.includes('pg_indexes')) return VYORA_EXPECTED_INDEXES.map((indexname) => ({ indexname }));
+      return [];
+    },
+    async run(sql, ...params) {
+      if (sql.includes('INSERT INTO schema_migrations')) {
+        existingRows.push({ version: params[0], checksum: params[2] });
+      }
+      return { changes: 1 };
+    },
+    async exec(sql) {
+      executedUpgradeSql.push(sql);
+    },
+    async transaction(fn) { return fn(this); },
+    isInTransaction() { return false; },
+    async getTableColumns() { return []; },
+    async getTableCount() { return VYORA_CORE_TABLES.length; },
+    async healthCheck() { return { provider: 'postgres', status: 'connected', tableCount: 33 }; },
+    async close() {}
+  };
+  const upgradePass1 = await ensurePostgresSchema(mockExistingPgDb);
+  assert.deepEqual(upgradePass1.skippedVersions, [
+    '001_initial_vyora_schema',
+    '002_newsletter_subscribers',
+    '003_notification_retry_worker'
+  ]);
+  assert.deepEqual(upgradePass1.appliedVersions, ['004_password_reset_otp_lockout']);
+  assert.equal(
+    executedUpgradeSql.some((s) => s.includes('ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0')),
+    true
+  );
+  assert.equal(
+    executedUpgradeSql.some((s) => s.includes('ADD COLUMN IF NOT EXISTS locked_at TEXT')),
+    true
+  );
+  const upgradePass2 = await ensurePostgresSchema(mockExistingPgDb);
+  assert.deepEqual(upgradePass2.appliedVersions, []);
+  assert.equal(upgradePass2.skippedVersions.length, 4);
 
   // Verify PostgreSQL atomic claim & stale-recovery CTE SQL syntax & clause ordering from server.ts
   const serverSource = readFileSync(join(projectRoot, 'server.ts'), 'utf8');
@@ -366,6 +500,7 @@ test('Production startup fails closed for ephemeral /tmp/vyora SQLite and when V
 
 test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module verification, RBAC, simulated checkout & Playwright desktop/mobile audit', async () => {
   const dbPath = join(tmpdir(), `vyora-demo-full-${process.pid}-${Date.now()}.sqlite`);
+  const isolatedDistDir = buildIsolatedDist('demo-full-dist');
 
   const adminSetupToken = 'SetupToken_Vyora_Test_99182736';
   const adminEmail = 'founder.demo@vyora.invalid';
@@ -393,7 +528,8 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
       dbPath,
       extraEnv: {
         ADMIN_SETUP_TOKEN: adminSetupToken,
-        ADMIN_EMAIL: adminEmail
+        ADMIN_EMAIL: adminEmail,
+        VYORA_DIST_DIR: isolatedDistDir
       }
     });
 
@@ -761,7 +897,9 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
         'Publishing workflow'
       ];
 
-      const sidebarLabels = await adminPage.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      const moduleNavButtonsSelector = '.vyora-admin-shell .admin-sidebar nav button:not(.admin-nav-group-toggle)';
+      const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const sidebarLabels = await adminPage.locator(moduleNavButtonsSelector).allTextContents();
       await adminPage.locator('.vyora-admin-shell .admin-kpi-grid').waitFor({ timeout: 8000 });
       await adminPage.waitForFunction(
         () => {
@@ -789,7 +927,10 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
                 { timeout: 8000 }
               )
             : null;
-        await adminPage.locator(`.vyora-admin-shell .admin-sidebar nav button:has-text("${label}")`).first().click();
+        await adminPage
+          .locator(moduleNavButtonsSelector)
+          .filter({ has: adminPage.locator('span', { hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+          .click();
         if (publicationsResponsePromise) {
           const publicationsResponse = await publicationsResponsePromise;
           assert.equal(
@@ -860,6 +1001,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
     }
   } finally {
     await cleanupSqliteFiles(dbPath);
+    if (existsSync(isolatedDistDir)) rmSync(isolatedDistDir, { recursive: true, force: true });
   }
 });
 

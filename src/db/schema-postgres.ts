@@ -666,6 +666,14 @@ const MIGRATION_003_NOTIFICATION_RETRY_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_notification_deliveries_worker ON notification_deliveries (status, retry_eligible, attempt_count, next_retry_at, claimed_until)`
 ];
 
+/**
+ * Migration 004: Persistent per-token password reset OTP failed-attempt lockout columns.
+ */
+const MIGRATION_004_PASSWORD_RESET_LOCKOUT_STATEMENTS: readonly string[] = [
+  `ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS locked_at TEXT`
+];
+
 export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] = [
   {
     version: '001_initial_vyora_schema',
@@ -684,6 +692,12 @@ export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] 
     description:
       'Add five persistent notification retry worker columns and worker polling index on notification_deliveries',
     statements: MIGRATION_003_NOTIFICATION_RETRY_STATEMENTS
+  },
+  {
+    version: '004_password_reset_otp_lockout',
+    description:
+      'Add failed_attempts and locked_at columns on password_reset_tokens for persistent per-token OTP lockout',
+    statements: MIGRATION_004_PASSWORD_RESET_LOCKOUT_STATEMENTS
   }
 ];
 

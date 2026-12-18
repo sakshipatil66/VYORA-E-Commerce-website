@@ -6,6 +6,7 @@ import { createServer as createNetServer } from 'node:net';
 import tls, { createServer as createTlsServer } from 'node:tls';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import netlifyApiHandler from '../netlify/functions/api.mjs';
@@ -21,7 +22,15 @@ const cleanupSqliteFiles = (dbPath) => {
 };
 
 const startServerProcess = async ({ env, dbPath }) => {
-  const port = 34000 + Math.floor(Math.random() * 18000);
+  const port = await new Promise((resolvePort, rejectPort) => {
+    const probe = createNetServer();
+    probe.once('error', rejectPort);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      const chosen = typeof address === 'object' && address ? address.port : 0;
+      probe.close((closeErr) => (closeErr ? rejectPort(closeErr) : resolvePort(chosen)));
+    });
+  });
   const qaPreload = join(tmpdir(), `tsx-qa-sec-${process.pid}-${port}.cjs`);
   writeFileSync(qaPreload, "const os = require('node:os'); os.userInfo = () => ({ username: 'qa' });\n");
 
@@ -56,7 +65,7 @@ const startServerProcess = async ({ env, dbPath }) => {
   }
   assert.ok(ready, `Server failed to start on ${origin}.\n${output}`);
 
-  const stop = async () => {
+  const stop = async ({ preserveDb = false } = {}) => {
     if (server.exitCode === null) {
       server.kill('SIGTERM');
       await Promise.race([
@@ -65,7 +74,7 @@ const startServerProcess = async ({ env, dbPath }) => {
       ]);
       if (server.exitCode === null) server.kill('SIGKILL');
     }
-    cleanupSqliteFiles(dbPath);
+    if (!preserveDb) cleanupSqliteFiles(dbPath);
     if (existsSync(qaPreload)) rmSync(qaPreload, { force: true });
   };
 
@@ -1969,6 +1978,306 @@ test('Phase 1A: SMTP transport enforces TLS/STARTTLS modes, SMTP_FROM formatting
     certBundle.cleanup();
   }
 });
+
+test('Password reset OTP lockout: 5-attempt cap, restart persistence, independent tokens, expiry/consumption/enumeration protections', async () => {
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `otp-lockout-${process.pid}-${Date.now()}.sqlite`);
+  const env = {
+    NODE_ENV: 'test',
+    VYORA_TEST_MODE: '1',
+    RAZORPAY_MODE: 'test',
+    VYORA_TEST_EMAIL_CAPTURE_URL: '',
+    SMTP_HOST: '',
+    SMTP_PORT: '',
+    SMTP_USER: '',
+    SMTP_PASSWORD: '',
+    SMTP_FROM: '',
+    ADMIN_EMAIL: 'otp-lock-admin@vyora.invalid'
+  };
+
+  let server = await startServerProcess({ dbPath, env });
+  const jsonPost = async (baseUrl, path, body) => {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    return { status: res.status, payload: await res.json() };
+  };
+  const readLatestToken = (email) => {
+    const db = new DatabaseSync(dbPath);
+    db.exec('PRAGMA busy_timeout = 3000');
+    const row = db.prepare(`
+      SELECT t.id, t.failed_attempts, t.locked_at, t.used_at, t.expires_at
+      FROM password_reset_tokens t
+      JOIN users u ON u.id = t.user_id
+      WHERE LOWER(u.email) = LOWER(?)
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    `).get(email);
+    db.close();
+    return row;
+  };
+
+  try {
+    // Verify SQLite schema columns exist
+    {
+      const db = new DatabaseSync(dbPath);
+      const cols = new Set(db.prepare('PRAGMA table_info("password_reset_tokens")').all().map((c) => c.name));
+      db.close();
+      assert.equal(cols.has('failed_attempts'), true);
+      assert.equal(cols.has('locked_at'), true);
+    }
+
+    const emailA = 'otp-patron-a@example.in';
+    const emailB = 'otp-patron-b@example.in';
+    assert.equal((await jsonPost(server.baseUrl, '/auth/signup', { name: 'Patron A', email: emailA, password: 'InitialPassword#1' })).status, 201);
+    assert.equal((await jsonPost(server.baseUrl, '/auth/signup', { name: 'Patron B', email: emailB, password: 'InitialPassword#2' })).status, 201);
+
+    // 4. Correct OTP works before the lockout threshold (even after 4 failed attempts)
+    const forgotA = await jsonPost(server.baseUrl, '/auth/forgot-password', { identity: emailA });
+    assert.equal(forgotA.status, 200);
+    const codeA1 = String(forgotA.payload.simulatedVerificationCode);
+    assert.match(codeA1, /^\d{6}$/);
+
+    const wrongFor = (validCode, offset) => {
+      const candidate = String((Number(validCode) + offset) % 1_000_000).padStart(6, '0');
+      return candidate === validCode ? '000000' : candidate;
+    };
+
+    for (let i = 1; i <= 4; i += 1) {
+      const res = await jsonPost(server.baseUrl, '/auth/reset-password', {
+        identity: emailA,
+        code: wrongFor(codeA1, i),
+        newPassword: 'UpdatedPassword#1'
+      });
+      assert.equal(res.status, 400);
+      assert.equal(res.payload.error, 'Invalid or expired password reset verification code');
+      const tok = readLatestToken(emailA);
+      assert.equal(tok.failed_attempts, i);
+      assert.equal(tok.locked_at, null);
+      assert.equal(tok.used_at, null);
+    }
+
+    const validBeforeLock = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: emailA,
+      code: codeA1,
+      newPassword: 'UpdatedPassword#1'
+    });
+    assert.equal(validBeforeLock.status, 200);
+    assert.equal(validBeforeLock.payload.success, true);
+
+    // 7. Consumed token cannot be reused
+    const reuseA = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: emailA,
+      code: codeA1,
+      newPassword: 'ReusedPassword#1'
+    });
+    assert.equal(reuseA.status, 400);
+    assert.equal(reuseA.payload.error, 'Invalid or expired password reset verification code');
+    assert.equal((await jsonPost(server.baseUrl, '/auth/login', { identity: emailA, password: 'UpdatedPassword#1' })).status, 200);
+
+    // 10. Separate tokens have independent counters & 8. Counter persists across server restart
+    const forgotB = await jsonPost(server.baseUrl, '/auth/forgot-password', { identity: emailB });
+    assert.equal(forgotB.status, 200);
+    const codeB1 = String(forgotB.payload.simulatedVerificationCode);
+    assert.match(codeB1, /^\d{6}$/);
+
+    for (let i = 1; i <= 3; i += 1) {
+      const failB = await jsonPost(server.baseUrl, '/auth/reset-password', {
+        identity: emailB,
+        code: wrongFor(codeB1, i),
+        newPassword: 'AttemptBPassword#2'
+      });
+      assert.equal(failB.status, 400);
+    }
+    assert.equal(readLatestToken(emailB).failed_attempts, 3);
+
+    await server.stop({ preserveDb: true });
+    server = await startServerProcess({ dbPath, env });
+    assert.equal(readLatestToken(emailB).failed_attempts, 3, 'failed_attempts must persist across server restart');
+
+    // 4th invalid attempt does not prematurely lock
+    const fourthB = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: emailB,
+      code: wrongFor(codeB1, 4),
+      newPassword: 'AttemptBPassword#2'
+    });
+    assert.equal(fourthB.status, 400);
+    {
+      const tok = readLatestToken(emailB);
+      assert.equal(tok.failed_attempts, 4);
+      assert.equal(tok.locked_at, null);
+      assert.equal(tok.used_at, null);
+    }
+
+    // 2. Fifth invalid attempt locks and invalidates token
+    const fifthB = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: emailB,
+      code: wrongFor(codeB1, 5),
+      newPassword: 'AttemptBPassword#2'
+    });
+    assert.equal(fifthB.status, 400);
+    {
+      const tok = readLatestToken(emailB);
+      assert.equal(tok.failed_attempts, 5);
+      assert.ok(tok.locked_at, 'locked_at must be set on 5th failed attempt');
+      assert.ok(tok.used_at, 'used_at must be set when token locks on 5th failed attempt');
+    }
+
+    // 3. Sixth invalid attempt remains rejected and does not advance past 5
+    const sixthB = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: emailB,
+      code: wrongFor(codeB1, 6),
+      newPassword: 'AttemptBPassword#2'
+    });
+    assert.equal(sixthB.status, 400);
+    assert.equal(readLatestToken(emailB).failed_attempts, 5);
+
+    // 5. Correct OTP cannot work after lockout
+    const validAfterLockB = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: emailB,
+      code: codeB1,
+      newPassword: 'AttemptBPassword#2'
+    });
+    assert.equal(validAfterLockB.status, 400);
+    assert.equal(validAfterLockB.payload.error, 'Invalid or expired password reset verification code');
+
+    // Requesting a fresh reset issues a new independent token with failed_attempts=0
+    const forgotB2 = await jsonPost(server.baseUrl, '/auth/forgot-password', { identity: emailB });
+    assert.equal(forgotB2.status, 200);
+    const codeB2 = String(forgotB2.payload.simulatedVerificationCode);
+    assert.equal(readLatestToken(emailB).failed_attempts, 0);
+    assert.equal((await jsonPost(server.baseUrl, '/auth/reset-password', { identity: emailB, code: codeB2, newPassword: 'FreshBPassword#2' })).status, 200);
+
+    // 6. Expired token remains rejected and cannot be revived
+    const forgotExp = await jsonPost(server.baseUrl, '/auth/forgot-password', { identity: emailA });
+    const codeExp = String(forgotExp.payload.simulatedVerificationCode);
+    {
+      const tok = readLatestToken(emailA);
+      const db = new DatabaseSync(dbPath);
+      db.prepare('UPDATE password_reset_tokens SET expires_at = ? WHERE id = ?').run(Date.now() - 10_000, tok.id);
+      db.close();
+    }
+    const expWrong = await jsonPost(server.baseUrl, '/auth/reset-password', { identity: emailA, code: wrongFor(codeExp, 1), newPassword: 'ExpPassword#1' });
+    const expValid = await jsonPost(server.baseUrl, '/auth/reset-password', { identity: emailA, code: codeExp, newPassword: 'ExpPassword#1' });
+    assert.equal(expWrong.status, 400);
+    assert.equal(expValid.status, 400);
+    assert.equal(expValid.payload.error, 'Invalid or expired password reset verification code');
+
+    // 11. Account-enumeration protections remain intact across forgot-password and reset-password
+    const unknownForgot = await jsonPost(server.baseUrl, '/auth/forgot-password', { identity: 'nonexistent-patron@example.in' });
+    assert.equal(unknownForgot.status, 200);
+    assert.equal(unknownForgot.payload.simulatedVerificationCode, undefined);
+    const unknownReset = await jsonPost(server.baseUrl, '/auth/reset-password', {
+      identity: 'nonexistent-patron@example.in',
+      code: '123456',
+      newPassword: 'SomePassword#99'
+    });
+    assert.equal(unknownReset.status, 400);
+    assert.equal(unknownReset.payload.error, 'Invalid or expired password reset verification code');
+  } finally {
+    await server.stop().catch(() => {});
+    cleanupSqliteFiles(dbPath);
+  }
+});
+
+test('Password reset OTP lockout: concurrent invalid requests respect 5-attempt limit and IP authRateLimit still enforces 429', async () => {
+  const dbPath = join(projectRoot, 'data', 'isolated-test', `otp-concurrency-ratelimit-${process.pid}-${Date.now()}.sqlite`);
+  const server = await startServerProcess({
+    dbPath,
+    env: {
+      NODE_ENV: 'test',
+      VYORA_TEST_MODE: '1',
+      RAZORPAY_MODE: 'test',
+      VYORA_TEST_EMAIL_CAPTURE_URL: '',
+      SMTP_HOST: '',
+      SMTP_PORT: '',
+      SMTP_USER: '',
+      SMTP_PASSWORD: '',
+      SMTP_FROM: '',
+      ADMIN_EMAIL: 'otp-conc-admin@vyora.invalid'
+    }
+  });
+
+  const jsonPost = async (path, body) => {
+    const res = await fetch(`${server.baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    return { status: res.status, headers: res.headers, payload: await res.json() };
+  };
+
+  try {
+    const email = 'otp-concurrent@example.in';
+    assert.equal((await jsonPost('/auth/signup', { name: 'Concurrent Patron', email, password: 'InitialPassword#9' })).status, 201);
+    const forgot = await jsonPost('/auth/forgot-password', { identity: email });
+    assert.equal(forgot.status, 200);
+    const validCode = String(forgot.payload.simulatedVerificationCode);
+    assert.match(validCode, /^\d{6}$/);
+
+    // 9. Fire 10 concurrent invalid reset attempts simultaneously (requests 3..12 of 20 allowed by IP limiter)
+    const concurrentInvalid = await Promise.all(
+      Array.from({ length: 10 }, (_, idx) => {
+        const wrong = String((Number(validCode) + idx + 1) % 1_000_000).padStart(6, '0');
+        return jsonPost('/auth/reset-password', {
+          identity: email,
+          code: wrong === validCode ? '000000' : wrong,
+          newPassword: 'ConcurrentNewPassword#9'
+        });
+      })
+    );
+    for (const attempt of concurrentInvalid) {
+      assert.equal(attempt.status, 400);
+      assert.equal(attempt.payload.error, 'Invalid or expired password reset verification code');
+    }
+
+    {
+      const db = new DatabaseSync(dbPath);
+      const tok = db.prepare(`
+        SELECT t.failed_attempts, t.locked_at, t.used_at
+        FROM password_reset_tokens t
+        JOIN users u ON u.id = t.user_id
+        WHERE LOWER(u.email) = LOWER(?)
+        ORDER BY t.created_at DESC
+        LIMIT 1
+      `).get(email);
+      db.close();
+      assert.equal(tok.failed_attempts, 5, 'concurrent invalid attempts must cap failed_attempts cleanly at 5');
+      assert.ok(tok.locked_at);
+      assert.ok(tok.used_at);
+    }
+
+    // Valid OTP is rejected after concurrent lockout (request 13)
+    const validAfterConc = await jsonPost('/auth/reset-password', {
+      identity: email,
+      code: validCode,
+      newPassword: 'ConcurrentNewPassword#9'
+    });
+    assert.equal(validAfterConc.status, 400);
+
+    // 12. Existing IP-based authRateLimit (20 req / 15 min) still enforces 429 on 21st request
+    for (let reqNum = 14; reqNum <= 20; reqNum += 1) {
+      const filler = await jsonPost('/auth/reset-password', {
+        identity: email,
+        code: '111111',
+        newPassword: 'ConcurrentNewPassword#9'
+      });
+      assert.equal(filler.status, 400, `Request #${reqNum} should reach handler before 20-request cap`);
+    }
+    const throttled = await jsonPost('/auth/reset-password', {
+      identity: email,
+      code: '111111',
+      newPassword: 'ConcurrentNewPassword#9'
+    });
+    assert.equal(throttled.status, 429);
+    assert.ok(Number(throttled.headers.get('retry-after')) >= 1);
+  } finally {
+    await server.stop().catch(() => {});
+    cleanupSqliteFiles(dbPath);
+  }
+});
+
 
 
 

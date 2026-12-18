@@ -256,6 +256,9 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       return { apiFailures };
     };
 
+    const moduleNavButtonsSelector = '.vyora-admin-shell .admin-sidebar nav button:not(.admin-nav-group-toggle)';
+    const groupToggleSelector = '.vyora-admin-shell .admin-sidebar nav button.admin-nav-group-toggle';
+
     // 1. Super Admin login via /admin -> redirects to /admin/login -> opens Complete Super Admin Dashboard
     {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -265,9 +268,9 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       });
       assert.deepEqual(apiFailures, [], `Super Admin login should have no failing API requests: ${apiFailures.join(', ')}`);
       assert.equal(new URL(page.url()).pathname, '/admin');
-      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
+      await page.waitForSelector(moduleNavButtonsSelector, { timeout: 8000 });
       assert.equal(await page.locator('.vyora-admin-shell').isVisible(), true);
-      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      const navLabels = await page.locator(moduleNavButtonsSelector).allTextContents();
       assert.ok(navLabels.some((t) => t.includes('Overview')), 'Super Admin must see Overview');
       assert.ok(navLabels.some((t) => t.includes('Staff & permissions')), 'Super Admin must see Staff & permissions');
       assert.ok(navLabels.some((t) => t.includes('General settings')), 'Super Admin must see General settings');
@@ -286,8 +289,8 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       const { apiFailures } = await signInAdminViaUi(page, 'direct.super.qa@vyora.invalid', 'VyoraDemo@2026');
       assert.deepEqual(apiFailures, []);
       assert.equal(new URL(page.url()).pathname, '/admin');
-      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
-      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      await page.waitForSelector(moduleNavButtonsSelector, { timeout: 8000 });
+      const navLabels = await page.locator(moduleNavButtonsSelector).allTextContents();
       assert.ok(navLabels.some((t) => t.includes('Staff & permissions')), 'Normalized super_admin role must open Super Admin Dashboard');
       await ctx.close();
     }
@@ -300,8 +303,8 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       const { apiFailures } = await signInAdminViaUi(page, adminEmail, pass);
       assert.deepEqual(apiFailures, [], `Admin (${adminEmail}) login should not emit 403/500 errors`);
       assert.equal(new URL(page.url()).pathname, '/admin');
-      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
-      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      await page.waitForSelector(moduleNavButtonsSelector, { timeout: 8000 });
+      const navLabels = await page.locator(moduleNavButtonsSelector).allTextContents();
       assert.ok(navLabels.some((t) => t.includes('Overview')), `Admin (${adminEmail}) must see Overview`);
       assert.ok(navLabels.some((t) => t.includes('Products')), `Admin (${adminEmail}) must see Products`);
       assert.ok(navLabels.some((t) => t.includes('Orders')), `Admin (${adminEmail}) must see Orders`);
@@ -318,12 +321,18 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       const { apiFailures } = await signInAdminViaUi(page, 'sample.analyst.qa@vyora.invalid', 'SampleStaff#2026');
       assert.deepEqual(apiFailures, [], `Analyst login must not trigger 403 /api/orders error: ${apiFailures.join(', ')}`);
       assert.equal(new URL(page.url()).pathname, '/admin');
-      await page.waitForSelector('.vyora-admin-shell .admin-sidebar nav button', { timeout: 8000 });
-      const navLabels = await page.locator('.vyora-admin-shell .admin-sidebar nav button').allTextContents();
+      await page.waitForSelector(moduleNavButtonsSelector, { timeout: 8000 });
+      const navLabels = await page.locator(moduleNavButtonsSelector).allTextContents();
       assert.deepEqual(
         navLabels.map((t) => t.replace(/\d+$/, '').trim()),
         ['Overview', 'Reports', 'Business insights'],
         'Analyst must see only authorized modules'
+      );
+      const groupLabels = await page.locator(groupToggleSelector).allTextContents();
+      assert.deepEqual(
+        groupLabels.map((t) => t.trim()),
+        ['Workspace', 'Customers & growth'],
+        'Analyst must see only sidebar groups containing authorized modules'
       );
       assert.equal((await page.locator('.vyora-admin-shell main').textContent())?.includes('Access restricted'), false);
       await ctx.close();

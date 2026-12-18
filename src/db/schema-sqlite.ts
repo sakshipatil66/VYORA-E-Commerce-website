@@ -109,10 +109,20 @@ export const ensureSqliteSchema = async (db: DbClient): Promise<SqliteSchemaInit
       token_hash TEXT NOT NULL,
       expires_at INTEGER NOT NULL,
       used_at TEXT,
+      failed_attempts INTEGER NOT NULL DEFAULT 0,
+      locked_at TEXT,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, created_at DESC);
   `);
+
+  const passwordResetColumns = new Set(await db.getTableColumns('password_reset_tokens'));
+  if (!passwordResetColumns.has('failed_attempts')) {
+    await db.exec('ALTER TABLE password_reset_tokens ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!passwordResetColumns.has('locked_at')) {
+    await db.exec('ALTER TABLE password_reset_tokens ADD COLUMN locked_at TEXT');
+  }
 
   const paymentIntentColumns = new Set(await db.getTableColumns('payment_intents'));
   const ensurePaymentIntentColumn = async (name: string, definition: string) => {
