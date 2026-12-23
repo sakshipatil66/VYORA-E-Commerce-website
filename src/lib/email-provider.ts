@@ -1,10 +1,11 @@
-export type EmailProviderChoice = 'auto' | 'resend' | 'smtp';
-export type ActiveEmailProvider = 'test_capture' | 'resend' | 'smtp' | 'none';
+export type EmailProviderChoice = 'auto' | 'resend' | 'brevo' | 'smtp';
+export type ActiveEmailProvider = 'test_capture' | 'resend' | 'brevo' | 'smtp' | 'none';
 
 export interface ParsedEmailFrom {
   address: string;
   domain: string;
   headerValue: string;
+  displayName?: string;
 }
 
 export interface EmailProviderResolutionInput {
@@ -13,6 +14,9 @@ export interface EmailProviderResolutionInput {
   emailCaptureUrl?: string;
   resendApiKey?: string;
   resendFrom?: string;
+  brevoApiKey?: string;
+  brevoFrom?: string;
+  brevoCaptureUrl?: string;
   smtpConfigured: boolean;
   smtpIsLoopback?: boolean;
 }
@@ -99,6 +103,7 @@ export function parseEmailFrom(rawValue: string): ParsedEmailFrom | null {
     address,
     domain,
     headerValue: `${formattedDisplay} <${address}>`,
+    displayName: displayPart,
   };
 }
 
@@ -117,9 +122,15 @@ export function isResendConfigValid(apiKey?: string | null, from?: string | null
   return parseEmailFrom(String(from || '')) !== null;
 }
 
+export function isBrevoConfigValid(apiKey?: string | null, from?: string | null): boolean {
+  const key = String(apiKey || '').trim();
+  if (key.length < 8) return false;
+  return parseEmailFrom(String(from || '')) !== null;
+}
+
 export function normalizeEmailProviderPreference(raw?: string | null): EmailProviderChoice {
   const normalized = String(raw || '').trim().toLowerCase();
-  if (normalized === 'resend' || normalized === 'smtp') {
+  if (normalized === 'resend' || normalized === 'brevo' || normalized === 'smtp') {
     return normalized;
   }
   return 'auto';
@@ -127,16 +138,20 @@ export function normalizeEmailProviderPreference(raw?: string | null): EmailProv
 
 /**
  * Resolves which outbound email transport should handle delivery without
- * breaking existing SMTP setups or allowing live Resend calls in test mode.
+ * breaking existing Resend or SMTP setups or allowing live API calls in test mode.
  */
 export function resolveActiveEmailProvider(input: EmailProviderResolutionInput): ActiveEmailProvider {
   const preference = normalizeEmailProviderPreference(input.preference);
   const hasCapture = Boolean(String(input.emailCaptureUrl || '').trim());
+  const hasBrevoCapture = Boolean(String(input.brevoCaptureUrl || '').trim());
   const hasResend = isResendConfigValid(input.resendApiKey, input.resendFrom);
+  const hasBrevo = isBrevoConfigValid(input.brevoApiKey, input.brevoFrom);
   const hasSmtp = Boolean(input.smtpConfigured);
 
   if (input.testDatabaseMode) {
+    if (preference === 'brevo' && hasBrevoCapture && hasBrevo) return 'brevo';
     if (hasCapture) return 'test_capture';
+    if (hasBrevoCapture && hasBrevo) return 'brevo';
     if (hasSmtp && input.smtpIsLoopback) return 'smtp';
     return 'none';
   }
@@ -144,11 +159,15 @@ export function resolveActiveEmailProvider(input: EmailProviderResolutionInput):
   if (preference === 'smtp') {
     return hasSmtp ? 'smtp' : 'none';
   }
+  if (preference === 'brevo') {
+    return hasBrevo ? 'brevo' : 'none';
+  }
   if (preference === 'resend') {
     return hasResend ? 'resend' : 'none';
   }
-  // auto: prefer Resend HTTPS API when fully configured; otherwise preserve SMTP
+  // auto: prefer Resend HTTPS API when fully configured; then Brevo HTTPS API; otherwise preserve SMTP
   if (hasResend) return 'resend';
+  if (hasBrevo) return 'brevo';
   if (hasSmtp) return 'smtp';
   return 'none';
 }
@@ -465,6 +484,299 @@ export async function verifyResendApiKey(options: {
       configured: true,
       testingMode,
       message: `Could not reach Resend API: ${fallback}`,
+    };
+  }
+}
+
+export interface BrevoSendParams {
+  apiKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  idempotencyKey?: string;
+  timeoutMs?: number;
+  apiBaseUrl?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface BrevoVerifyResult {
+  ok: boolean;
+  configured: boolean;
+  message: string;
+}
+
+const DEFAULT_BREVO_API_BASE = 'https://api.brevo.com/v3';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const resolveBrevoEndpoint = (path: string, apiBaseUrl?: string): string => {
+  const base = String(apiBaseUrl || DEFAULT_BREVO_API_BASE).trim().replace(/\/+$/, '');
+  return `${base}${path}`;
+};
+
+export function scrubBrevoSecret(message: string, apiKey?: string): string {
+  let cleaned = message
+    .replace(/\bxkeysib-[A-Za-z0-9._-]{8,}\b/g, '[redacted]')
+    .replace(/\bxsmtpsib-[A-Za-z0-9._-]{8,}\b/g, '[redacted]')
+    .replace(/\b(api[-_]?key)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;'"&]+)/gi, '$1: [redacted]');
+  const key = String(apiKey || '').trim();
+  if (key.length >= 6) {
+    cleaned = cleaned.replaceAll(key, '[redacted]');
+  }
+  return cleaned.slice(0, 400);
+}
+
+const extractBrevoErrorInfo = (rawBody: string): { code: string; message: string } => {
+  if (!rawBody) return { code: '', message: '' };
+  try {
+    const parsed = JSON.parse(rawBody) as { code?: unknown; message?: unknown };
+    return {
+      code: typeof parsed.code === 'string' ? parsed.code.trim().toLowerCase() : '',
+      message: typeof parsed.message === 'string' ? parsed.message.trim() : '',
+    };
+  } catch {
+    return { code: '', message: rawBody.trim().slice(0, 240) };
+  }
+};
+
+export function classifyBrevoHttpFailure(
+  status: number,
+  rawBody: string,
+  retryAfterMs?: number,
+  apiKey?: string
+): ResendErrorOutcome {
+  const info = extractBrevoErrorInfo(rawBody);
+  const detail = scrubBrevoSecret(info.message, apiKey);
+  if ([408, 425, 429, 503].includes(status)) {
+    return {
+      ok: false,
+      kind: 'transient',
+      statusCode: status,
+      retryAfterMs,
+      message: `Brevo returned temporary HTTP ${status}${detail ? `: ${detail}` : '.'}`,
+    };
+  }
+  if (status >= 500) {
+    return {
+      ok: false,
+      kind: 'unconfirmed',
+      statusCode: status,
+      message: `Brevo returned ambiguous HTTP ${status}; check Brevo transactional logs before retrying.`,
+    };
+  }
+  if (status === 401 || status === 403) {
+    const hint = /unrecognised ip|unauthorized ip|authorised ip|authorized ip/i.test(detail)
+      ? ' Authorize the server outbound IP (or disable IP restriction) in Brevo Security -> Authorised IPs.'
+      : /sender|domain|not verified|not valid/i.test(detail)
+        ? ' Verify BREVO_FROM in Brevo -> Senders, Domains & Dedicated IPs.'
+        : ' Check BREVO_API_KEY and sender verification in Brevo.';
+    return {
+      ok: false,
+      kind: 'permanent',
+      statusCode: status,
+      message: `Brevo rejected authorization (HTTP ${status})${detail ? `: ${detail}` : '.'}${hint}`,
+    };
+  }
+  if (status === 400 && info.code === 'duplicate_parameter') {
+    return {
+      ok: false,
+      kind: 'permanent',
+      statusCode: status,
+      message: 'Brevo rejected duplicate request idempotencyKey; skipping retry to prevent duplicate email.',
+    };
+  }
+  return {
+    ok: false,
+    kind: 'permanent',
+    statusCode: status,
+    message: `Brevo rejected email request (HTTP ${status})${detail ? `: ${detail}` : '.'}`,
+  };
+}
+
+/**
+ * Sends a single multipart email (plain text + HTML) via the official Brevo HTTPS API v3
+ * (`POST https://api.brevo.com/v3/smtp/email` over port 443).
+ * Uses Brevo's `api-key` header and passes `headers.idempotencyKey` in the JSON body for UUID keys.
+ */
+export async function sendViaBrevoApi(
+  params: BrevoSendParams
+): Promise<ResendSendOutcome | ResendErrorOutcome> {
+  const apiKey = String(params.apiKey || '').trim();
+  const parsedFrom = parseEmailFrom(params.from);
+  if (!apiKey || !parsedFrom) {
+    return {
+      ok: false,
+      kind: 'not_configured',
+      message: 'Brevo is not fully configured. Set BREVO_API_KEY and a valid BREVO_FROM.',
+    };
+  }
+
+  const cleanRecipient = String(params.to || '').trim();
+  if (/[\r\n<>]/.test(cleanRecipient) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(cleanRecipient)) {
+    return {
+      ok: false,
+      kind: 'not_configured',
+      message: 'Email address contains invalid characters.',
+    };
+  }
+
+  const safeSubject = String(params.subject || '').replace(/[\r\n]/g, ' ').trim();
+  const rawIdempotencyKey = String(params.idempotencyKey || '').trim();
+  const uuidIdempotencyKey = UUID_PATTERN.test(rawIdempotencyKey) ? rawIdempotencyKey.toLowerCase() : '';
+  const timeoutMs =
+    Number.isFinite(params.timeoutMs) && (params.timeoutMs as number) >= 500
+      ? Math.min(20_000, params.timeoutMs as number)
+      : DEFAULT_RESEND_TIMEOUT_MS;
+  const fetchFn = params.fetchImpl ?? fetch;
+  const endpoint = resolveBrevoEndpoint('/smtp/email', params.apiBaseUrl);
+
+  const payload: Record<string, unknown> = {
+    sender: parsedFrom.displayName
+      ? { name: parsedFrom.displayName, email: parsedFrom.address }
+      : { email: parsedFrom.address },
+    to: [{ email: cleanRecipient }],
+    subject: safeSubject,
+    textContent: params.text,
+    htmlContent: params.html,
+    ...(uuidIdempotencyKey ? { headers: { idempotencyKey: uuidIdempotencyKey } } : {}),
+  };
+
+  let response: Response;
+  try {
+    response = await fetchFn(endpoint, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (isPreConnectNetworkError(error)) {
+      return {
+        ok: false,
+        kind: 'transient',
+        message: 'Brevo API is temporarily unreachable.',
+      };
+    }
+    return {
+      ok: false,
+      kind: 'unconfirmed',
+      message: 'Brevo acceptance is unconfirmed; check Brevo transactional logs before retrying.',
+    };
+  }
+
+  const rawBody = await response.text().catch(() => '');
+  if (!response.ok) {
+    const retryAfterMs = parseRetryAfterHeader(response.headers.get('retry-after'));
+    return classifyBrevoHttpFailure(response.status, rawBody, retryAfterMs, apiKey);
+  }
+
+  try {
+    const parsed = JSON.parse(rawBody) as { messageId?: unknown };
+    const messageId = typeof parsed.messageId === 'string' ? parsed.messageId.trim() : '';
+    if (!messageId) {
+      return {
+        ok: false,
+        kind: 'unconfirmed',
+        message: 'Brevo returned HTTP 2xx without a messageId; check Brevo transactional logs before retrying.',
+      };
+    }
+    return { ok: true, messageId };
+  } catch {
+    return {
+      ok: false,
+      kind: 'unconfirmed',
+      message: 'Brevo returned malformed JSON after HTTP 2xx; check Brevo transactional logs before retrying.',
+    };
+  }
+}
+
+/**
+ * Verifies Brevo API credentials using the read-only, non-delivering GET /v3/account endpoint.
+ */
+export async function verifyBrevoApiKey(options: {
+  apiKey?: string;
+  from?: string;
+  timeoutMs?: number;
+  apiBaseUrl?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<BrevoVerifyResult> {
+  const apiKey = String(options.apiKey || '').trim();
+  const parsedFrom = parseEmailFrom(String(options.from || ''));
+
+  if (!apiKey || !parsedFrom) {
+    return {
+      ok: false,
+      configured: false,
+      message: 'Brevo is not fully configured. Set BREVO_API_KEY and a valid BREVO_FROM.',
+    };
+  }
+
+  const timeoutMs =
+    Number.isFinite(options.timeoutMs) && (options.timeoutMs as number) >= 500
+      ? Math.min(20_000, options.timeoutMs as number)
+      : DEFAULT_RESEND_TIMEOUT_MS;
+  const fetchFn = options.fetchImpl ?? fetch;
+  const endpoint = resolveBrevoEndpoint('/account', options.apiBaseUrl);
+
+  try {
+    const response = await fetchFn(endpoint, {
+      method: 'GET',
+      headers: {
+        accept: 'application/json',
+        'api-key': apiKey,
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const rawBody = await response.text().catch(() => '');
+
+    if (response.ok) {
+      return {
+        ok: true,
+        configured: true,
+        message:
+          'Brevo API key verified (no email sent). Ensure BREVO_FROM matches a verified sender or domain in Brevo (free tier: 300 emails/day).',
+      };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      const info = extractBrevoErrorInfo(rawBody);
+      const detail = scrubBrevoSecret(info.message, apiKey);
+      const hint = /unrecognised ip|unauthorized ip|authorised ip|authorized ip/i.test(detail)
+        ? ' Authorize the server outbound IP (or disable IP restriction) in Brevo Security -> Authorised IPs.'
+        : ' Check BREVO_API_KEY in server environment variables.';
+      return {
+        ok: false,
+        configured: true,
+        message: `Brevo rejected the API key (HTTP ${response.status})${detail ? `: ${detail}` : '.'}${hint}`,
+      };
+    }
+
+    if (response.status === 429) {
+      return {
+        ok: false,
+        configured: true,
+        message: 'Brevo rate-limited the verification request (HTTP 429). Please retry shortly.',
+      };
+    }
+
+    const info = extractBrevoErrorInfo(rawBody);
+    const detail = scrubBrevoSecret(info.message, apiKey);
+    return {
+      ok: false,
+      configured: true,
+      message: `Brevo verification failed (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`,
+    };
+  } catch (error) {
+    const fallback = error instanceof Error ? scrubBrevoSecret(error.message, apiKey) : 'Network request failed';
+    return {
+      ok: false,
+      configured: true,
+      message: `Could not reach Brevo API: ${fallback}`,
     };
   }
 }

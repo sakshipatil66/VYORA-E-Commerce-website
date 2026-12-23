@@ -219,11 +219,12 @@ export interface AdminChannelNotificationResponse {
   settings: AdminChannelNotificationSettings;
   providers?: {
     emailConfigured: boolean;
-    emailProvider?: 'resend' | 'smtp' | 'test_capture' | 'none';
+    emailProvider?: 'resend' | 'brevo' | 'smtp' | 'test_capture' | 'none';
     smtpConfigured?: boolean;
     smtpSecure?: boolean;
     resendConfigured?: boolean;
     resendTestingMode?: boolean;
+    brevoConfigured?: boolean;
     whatsappConfigured: boolean;
     whatsappWebhookConfigured?: boolean;
     whatsappWebhookPath?: string;
@@ -251,7 +252,7 @@ export interface NotificationProviderTestResult {
   configured: boolean;
   channel: 'email' | 'whatsapp';
   mode: 'verify' | 'send';
-  provider?: 'resend' | 'smtp' | 'test_capture' | 'none';
+  provider?: 'resend' | 'brevo' | 'smtp' | 'test_capture' | 'none';
   providerMode?: 'live' | 'resend_testing' | 'test' | 'test_capture' | 'test_mock';
   testingMode?: boolean;
   messageId?: string;

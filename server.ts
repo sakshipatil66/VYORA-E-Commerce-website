@@ -18,11 +18,15 @@ import { seedCatalogDefaults } from './src/db/seed-catalog';
 import { seedDemoDatabase } from './scripts/seed-demo';
 import { runStage3PreflightDiagnostics, scrubDiagnosticText } from './src/db/stage3-preflight';
 import {
+  isBrevoConfigValid,
   isResendConfigValid,
   isResendTestingSender,
   resolveActiveEmailProvider,
+  scrubBrevoSecret,
   scrubResendSecret,
+  sendViaBrevoApi,
   sendViaResendApi,
+  verifyBrevoApiKey,
   verifyResendApiKey,
   type ActiveEmailProvider
 } from './src/lib/email-provider';
@@ -1639,8 +1643,10 @@ const isLoopbackHttp = (value: string) => {
   catch { return false; }
 };
 const emailCaptureUrl = environmentValue('VYORA_TEST_EMAIL_CAPTURE_URL');
+const brevoCaptureUrl = environmentValue('VYORA_TEST_BREVO_API_URL');
 const whatsappMockUrl = environmentValue('VYORA_TEST_WHATSAPP_API_URL');
 if (emailCaptureUrl && (!testDatabaseMode || !isLoopbackHttp(emailCaptureUrl))) throw new Error('VYORA_TEST_EMAIL_CAPTURE_URL is allowed only in isolated test mode and must target loopback HTTP.');
+if (brevoCaptureUrl && (!testDatabaseMode || !isLoopbackHttp(brevoCaptureUrl))) throw new Error('VYORA_TEST_BREVO_API_URL is allowed only in isolated test mode and must target loopback HTTP.');
 if (whatsappMockUrl && (!testDatabaseMode || !isLoopbackHttp(whatsappMockUrl))) throw new Error('VYORA_TEST_WHATSAPP_API_URL is allowed only in isolated test mode and must target loopback HTTP.');
 
 const notificationEventCopy: Record<NotificationEvent, { title: string; summary: string }> = {
@@ -1715,13 +1721,13 @@ export const redactNotificationError = (error: unknown) => {
       '$1: [redacted]'
     )
     .replace(/\b(password|passwd|pwd|token|secret|api[-_ ]?key|apikey)\s+(?!\[redacted\])[^\s,;'"&]+/gi, '$1 [redacted]');
-  for (const envKey of ['SMTP_PASSWORD', 'RESEND_API_KEY', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'RAZORPAY_KEY_SECRET']) {
+  for (const envKey of ['SMTP_PASSWORD', 'RESEND_API_KEY', 'BREVO_API_KEY', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'RAZORPAY_KEY_SECRET']) {
     const secretValue = environmentValue(envKey);
     if (secretValue.length >= 6) {
       scrubbed = scrubbed.replaceAll(secretValue, '[redacted]');
     }
   }
-  scrubbed = scrubResendSecret(scrubbed);
+  scrubbed = scrubBrevoSecret(scrubResendSecret(scrubbed));
   return scrubbed.slice(0, 400);
 };
 
@@ -1834,6 +1840,11 @@ const isResendConfigured = () => {
   return isResendConfigValid(environmentValue('RESEND_API_KEY'), environmentValue('RESEND_FROM'));
 };
 
+const isBrevoConfigured = () => {
+  if (testDatabaseMode && !brevoCaptureUrl) return false;
+  return isBrevoConfigValid(environmentValue('BREVO_API_KEY'), environmentValue('BREVO_FROM'));
+};
+
 const isResendTestingModeActive = () =>
   isResendConfigured() && isResendTestingSender(environmentValue('RESEND_FROM'));
 
@@ -1844,6 +1855,9 @@ const getActiveEmailProvider = (): ActiveEmailProvider =>
     emailCaptureUrl,
     resendApiKey: environmentValue('RESEND_API_KEY'),
     resendFrom: environmentValue('RESEND_FROM'),
+    brevoApiKey: environmentValue('BREVO_API_KEY'),
+    brevoFrom: environmentValue('BREVO_FROM'),
+    brevoCaptureUrl,
     smtpConfigured: isSmtpConfigured(),
     smtpIsLoopback: isLoopbackSmtpHost(environmentValue('SMTP_HOST'))
   });
@@ -2258,7 +2272,7 @@ const deliverOutboundEmail = async (
   const activeProvider = getActiveEmailProvider();
   if (activeProvider === 'none') {
     throw new NotificationNotConfiguredError(
-      'No email provider is configured. Set RESEND_API_KEY + RESEND_FROM for Resend, or configure SMTP_* variables.'
+      'No email provider is configured. Set RESEND_API_KEY + RESEND_FROM (Resend), BREVO_API_KEY + BREVO_FROM (Brevo), or configure SMTP_* variables.'
     );
   }
   if (activeProvider === 'resend') {
@@ -2277,6 +2291,38 @@ const deliverOutboundEmail = async (
       html: htmlBody,
       idempotencyKey: messageId,
       timeoutMs: smtpConnectTimeoutMs()
+    });
+    if (outcome.ok) {
+      return { messageId: outcome.messageId };
+    }
+    if (outcome.kind === 'not_configured') {
+      throw new NotificationNotConfiguredError(outcome.message);
+    }
+    if (outcome.kind === 'transient') {
+      throw new TransientNotificationError(outcome.message, { retryAfterMs: outcome.retryAfterMs });
+    }
+    if (outcome.kind === 'unconfirmed') {
+      throw new NotificationDeliveryUnconfirmed(outcome.message);
+    }
+    throw new PermanentNotificationError(outcome.message);
+  }
+  if (activeProvider === 'brevo') {
+    const htmlBody = formatVyoraHtmlEmail({
+      subject,
+      heading: options?.heading,
+      eyebrow: options?.eyebrow,
+      body
+    });
+    const outcome = await sendViaBrevoApi({
+      apiKey: environmentValue('BREVO_API_KEY'),
+      from: environmentValue('BREVO_FROM'),
+      to: recipient,
+      subject,
+      text: body,
+      html: htmlBody,
+      idempotencyKey: messageId,
+      timeoutMs: smtpConnectTimeoutMs(),
+      ...(brevoCaptureUrl ? { apiBaseUrl: brevoCaptureUrl } : {})
     });
     if (outcome.ok) {
       return { messageId: outcome.messageId };
@@ -2319,6 +2365,21 @@ const verifyEmailProviderConnection = async (): Promise<{
       message: verified.message
     };
   }
+  if (activeProvider === 'brevo') {
+    const verified = await verifyBrevoApiKey({
+      apiKey: environmentValue('BREVO_API_KEY'),
+      from: environmentValue('BREVO_FROM'),
+      timeoutMs: smtpConnectTimeoutMs(),
+      ...(brevoCaptureUrl ? { apiBaseUrl: brevoCaptureUrl } : {})
+    });
+    return {
+      ok: verified.ok,
+      configured: verified.configured,
+      mode: 'live',
+      provider: 'brevo',
+      message: verified.message
+    };
+  }
   if (activeProvider === 'smtp' || activeProvider === 'test_capture') {
     const smtpResult = await verifySmtpConnection();
     return { ...smtpResult, provider: activeProvider };
@@ -2332,9 +2393,11 @@ const verifyEmailProviderConnection = async (): Promise<{
     message:
       preference === 'resend'
         ? 'Resend is not fully configured. Set RESEND_API_KEY and a valid RESEND_FROM.'
-        : preference === 'smtp'
-          ? 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 implicit TLS or 587/2525 STARTTLS), SMTP_USER, SMTP_PASSWORD, and a valid SMTP_FROM.'
-          : 'No email provider is configured. Set RESEND_API_KEY + RESEND_FROM (Resend) or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM (SMTP).'
+        : preference === 'brevo'
+          ? 'Brevo is not fully configured. Set BREVO_API_KEY and a valid BREVO_FROM.'
+          : preference === 'smtp'
+            ? 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 implicit TLS or 587/2525 STARTTLS), SMTP_USER, SMTP_PASSWORD, and a valid SMTP_FROM.'
+            : 'No email provider is configured. Set RESEND_API_KEY + RESEND_FROM (Resend), BREVO_API_KEY + BREVO_FROM (Brevo), or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM (SMTP).'
   };
 };
 
@@ -3503,6 +3566,7 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   assertStaffPermission(req, 'manage_notifications');
   const smtpConfigured = isSmtpConfigured();
   const resendConfigured = isResendConfigured();
+  const brevoConfigured = isBrevoConfigured();
   const emailProvider = getActiveEmailProvider();
   const emailConfigured = emailProvider !== 'none';
   const resendTestingMode = emailProvider === 'resend' && isResendTestingModeActive();
@@ -3551,6 +3615,7 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
       smtpSecure: testDatabaseMode ? Boolean(emailCaptureUrl) : smtpSecureSetting(),
       resendConfigured,
       resendTestingMode,
+      brevoConfigured,
       whatsappConfigured,
       whatsappWebhookConfigured,
       whatsappWebhookPath: '/api/webhooks/whatsapp',
@@ -3601,7 +3666,9 @@ app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest
       const testId = `test-email-${randomUUID()}`;
       const channelLabel = activeProvider === 'resend'
         ? (isResendTestingModeActive() ? 'Email (Resend Free Testing Mode)' : 'Email (Resend HTTPS API)')
-        : 'Email (SMTP TLS)';
+        : activeProvider === 'brevo'
+          ? 'Email (Brevo HTTPS API)'
+          : 'Email (SMTP TLS)';
       const textBody = [
         'This is an administrator connectivity test from VYORA.',
         `Channel: ${channelLabel}`,
@@ -3622,7 +3689,9 @@ app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest
           ? (isResendTestingModeActive()
               ? 'Test email accepted by Resend (free testing mode — owner email only).'
               : 'Test email accepted by Resend HTTPS API.')
-          : 'Test email accepted by the SMTP provider.'
+          : activeProvider === 'brevo'
+            ? 'Test email accepted by Brevo HTTPS API.'
+            : 'Test email accepted by the SMTP provider.'
       });
     } catch (error) {
       const message = redactNotificationError(error);

@@ -223,7 +223,9 @@ export const AdminNotificationChannels: React.FC = () => {
                   ? providers.resendTestingMode
                     ? 'Resend (Free Testing Mode): Configured · Owner email only until domain is verified'
                     : 'Resend (HTTPS API): Configured on server'
-                  : `SMTP TLS: ${providers?.emailConfigured ? 'Configured on server' : 'Not configured'}${providers?.emailConfigured && providers?.smtpSecure ? ' · TLS / STARTTLS enabled' : ''}`}
+                  : providers?.emailProvider === 'brevo'
+                    ? 'Brevo (HTTPS API): Configured on server · Free tier up to 300 emails/day'
+                    : `SMTP TLS: ${providers?.emailConfigured ? 'Configured on server' : 'Not configured'}${providers?.emailConfigured && providers?.smtpSecure ? ' · TLS / STARTTLS enabled' : ''}`}
               </span>
             </span>
           </label>
@@ -239,7 +241,9 @@ export const AdminNotificationChannels: React.FC = () => {
                 ? 'Verifying…'
                 : providers?.emailProvider === 'resend'
                   ? 'Verify Resend'
-                  : 'Verify Provider'}
+                  : providers?.emailProvider === 'brevo'
+                    ? 'Verify Brevo'
+                    : 'Verify Provider'}
             </button>
             <input
               type="email"

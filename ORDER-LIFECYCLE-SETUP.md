@@ -4,11 +4,17 @@
 
 Configure the Razorpay dashboard to post refund events to `/api/webhooks/razorpay`, including `refund.processed` and `refund.failed`. Set the webhook secret as `RAZORPAY_WEBHOOK_SECRET` in the deployment secret store or local `.env`; it is separate from `RAZORPAY_KEY_SECRET`. The endpoint validates the HMAC signature against the raw request body. Webhook handling is disabled in `VYORA_TEST_MODE`.
 
-## Email integration (Resend HTTPS API / SMTP over TLS) — Active
+## Email integration (Resend HTTPS API / Brevo HTTPS API / SMTP over TLS) — Active
 
-VYORA uses the existing **Resend Email** integration (with SMTP over TLS/STARTTLS fallback when configured) to send automatic `multipart/alternative` emails (plain-text + branded VYORA HTML) for customer registration welcome, password reset OTPs, order confirmation, order status / delivery updates, shipment tracking, concierge inquiry confirmation, returns, refunds, and administrator operational alerts.
+VYORA uses the existing **Resend Email** integration (with **Brevo HTTPS API** and SMTP over TLS/STARTTLS alternatives when configured) to send automatic `multipart/alternative` emails (plain-text + branded VYORA HTML) for customer registration welcome, password reset OTPs, order confirmation, order status / delivery updates, shipment tracking, concierge inquiry confirmation, returns, refunds, and administrator operational alerts.
 
-Resend uses server environment variables (`RESEND_API_KEY`, `RESEND_FROM`, optional `EMAIL_PROVIDER`) — do not commit secrets to source control. SMTP fallback supports:
+Resend uses server environment variables (`RESEND_API_KEY`, `RESEND_FROM`, optional `EMAIL_PROVIDER`) — do not commit secrets to source control.
+
+Brevo HTTPS API (port `443`, compatible with Render Free where outbound SMTP ports `25`/`465`/`587` are blocked) uses:
+- `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_FROM` (bare `email@domain` or `"Display Name <email@domain>"`).
+- Free-tier notes: 300 emails/day (no rollover), mandatory verified sender/domain in Brevo (*Senders, Domains & Dedicated IPs*), free-tier "Sent with Brevo" badge, and free `@gmail.com` senders lack custom SPF/DKIM alignment so inbox filtering may be stricter than a verified custom domain. If Brevo returns HTTP `401`/`403` for an unrecognised IP, authorize the server IP or disable IP restriction in Brevo *Security → Authorised IPs*.
+
+SMTP fallback supports:
 - `SMTP_HOST`, `SMTP_PORT` (defaults to `465` implicit TLS; ports `587` and `2525` enforce mandatory `STARTTLS` regardless of `SMTP_SECURE=true|false`), `SMTP_SECURE` (`true` for implicit TLS on `465` or custom TLS ports; `starttls` for custom STARTTLS ports; unencrypted ports/modes such as `25` are rejected), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (bare `email@domain` or `"Display Name <email@domain>"`), and optional `SMTP_HELO_NAME` (defaults to the `SMTP_FROM` sender domain).
 
 Delivery status tracking, provider connectivity verification, and manual test sends are managed in **Admin Dashboard → Smart Alerts → Channel Settings** (`GET /api/admin/notification-settings`, `POST /api/admin/notification-test`, `GET /api/admin/notification-deliveries`, and `POST /api/admin/notification-deliveries/:deliveryId/retry`). Unconfigured providers fail transparently with `not_configured` and never report simulated success in production.
