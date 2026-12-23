@@ -50,7 +50,7 @@ services:
         sync: false
       # WhatsApp Storefront Click-to-Chat (build-time, international digits without +)
       - key: VITE_WHATSAPP_BUSINESS_NUMBER
-        sync: false
+        value: "917420941414"
       # WhatsApp Business Cloud API (server runtime secrets/config — never commit values)
       - key: WHATSAPP_ACCESS_TOKEN
         sync: false
