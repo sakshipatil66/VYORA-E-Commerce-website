@@ -17,6 +17,8 @@ import { CategoryId } from '../../types';
 import { formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import { api } from '../../lib/api';
+import { getWhatsAppConfig } from '../../lib/whatsapp';
+import { WhatsAppIcon } from './WhatsAppFloatButton';
 
 const FOOTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -576,6 +578,34 @@ export const Footer: React.FC = () => {
                 <button type="button" onClick={() => handleNav('contact')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Contact Us
                 </button>
+              </li>
+              <li>
+                {(() => {
+                  const whatsapp = getWhatsAppConfig();
+                  if (whatsapp.isConfigured && whatsapp.url) {
+                    return (
+                      <a
+                        href={whatsapp.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 transition-colors text-left"
+                      >
+                        <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>WhatsApp Concierge</span>
+                      </a>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => handleNav('contact')}
+                      className="inline-flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer text-left"
+                    >
+                      <WhatsAppIcon className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
+                      <span>WhatsApp Concierge</span>
+                    </button>
+                  );
+                })()}
               </li>
               <li>
                 <button type="button" onClick={() => handleNav('faq')} className="hover:text-white transition-colors cursor-pointer text-left">

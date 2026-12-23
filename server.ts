@@ -18,6 +18,15 @@ import { seedCatalogDefaults } from './src/db/seed-catalog';
 import { seedDemoDatabase } from './scripts/seed-demo';
 import { runStage3PreflightDiagnostics, scrubDiagnosticText } from './src/db/stage3-preflight';
 import {
+  isResendConfigValid,
+  isResendTestingSender,
+  resolveActiveEmailProvider,
+  scrubResendSecret,
+  sendViaResendApi,
+  verifyResendApiKey,
+  type ActiveEmailProvider
+} from './src/lib/email-provider';
+import {
   isDemoCouponUsageRecord,
   isDemoInsightSnapshotRecord,
   isDemoOrderMetadata,
@@ -1702,12 +1711,13 @@ export const redactNotificationError = (error: unknown) => {
       '$1: [redacted]'
     )
     .replace(/\b(password|passwd|pwd|token|secret|api[-_ ]?key|apikey)\s+(?!\[redacted\])[^\s,;'"&]+/gi, '$1 [redacted]');
-  for (const envKey of ['SMTP_PASSWORD', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'RAZORPAY_KEY_SECRET']) {
+  for (const envKey of ['SMTP_PASSWORD', 'RESEND_API_KEY', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'RAZORPAY_KEY_SECRET']) {
     const secretValue = environmentValue(envKey);
     if (secretValue.length >= 6) {
       scrubbed = scrubbed.replaceAll(secretValue, '[redacted]');
     }
   }
+  scrubbed = scrubResendSecret(scrubbed);
   return scrubbed.slice(0, 400);
 };
 
@@ -1814,6 +1824,27 @@ const isSmtpConfigured = () => {
   }
   return hasRealSmtpConfig;
 };
+
+const isResendConfigured = () => {
+  if (testDatabaseMode) return false;
+  return isResendConfigValid(environmentValue('RESEND_API_KEY'), environmentValue('RESEND_FROM'));
+};
+
+const isResendTestingModeActive = () =>
+  isResendConfigured() && isResendTestingSender(environmentValue('RESEND_FROM'));
+
+const getActiveEmailProvider = (): ActiveEmailProvider =>
+  resolveActiveEmailProvider({
+    preference: environmentValue('EMAIL_PROVIDER'),
+    testDatabaseMode,
+    emailCaptureUrl,
+    resendApiKey: environmentValue('RESEND_API_KEY'),
+    resendFrom: environmentValue('RESEND_FROM'),
+    smtpConfigured: isSmtpConfigured(),
+    smtpIsLoopback: isLoopbackSmtpHost(environmentValue('SMTP_HOST'))
+  });
+
+const isEmailProviderConfigured = () => getActiveEmailProvider() !== 'none';
 
 const escapeEmailHtml = (value: string) =>
   value
@@ -2211,6 +2242,96 @@ const verifySmtpConnection = async (): Promise<{ ok: boolean; configured: boolea
   } catch (error) {
     return { ok: false, configured: true, mode: 'live', message: redactNotificationError(error) };
   }
+};
+
+const deliverOutboundEmail = async (
+  recipient: string,
+  subject: string,
+  body: string,
+  messageId: string,
+  options?: { heading?: string; eyebrow?: string }
+): Promise<{ messageId: string }> => {
+  const activeProvider = getActiveEmailProvider();
+  if (activeProvider === 'none') {
+    throw new NotificationNotConfiguredError(
+      'No email provider is configured. Set RESEND_API_KEY + RESEND_FROM for Resend, or configure SMTP_* variables.'
+    );
+  }
+  if (activeProvider === 'resend') {
+    const htmlBody = formatVyoraHtmlEmail({
+      subject,
+      heading: options?.heading,
+      eyebrow: options?.eyebrow,
+      body
+    });
+    const outcome = await sendViaResendApi({
+      apiKey: environmentValue('RESEND_API_KEY'),
+      from: environmentValue('RESEND_FROM'),
+      to: recipient,
+      subject,
+      text: body,
+      html: htmlBody,
+      idempotencyKey: messageId,
+      timeoutMs: smtpConnectTimeoutMs()
+    });
+    if (outcome.ok) {
+      return { messageId: outcome.messageId };
+    }
+    if (outcome.kind === 'not_configured') {
+      throw new NotificationNotConfiguredError(outcome.message);
+    }
+    if (outcome.kind === 'transient') {
+      throw new TransientNotificationError(outcome.message, { retryAfterMs: outcome.retryAfterMs });
+    }
+    if (outcome.kind === 'unconfirmed') {
+      throw new NotificationDeliveryUnconfirmed(outcome.message);
+    }
+    throw new PermanentNotificationError(outcome.message);
+  }
+  return deliverSmtpEmail(recipient, subject, body, messageId, options);
+};
+
+const verifyEmailProviderConnection = async (): Promise<{
+  ok: boolean;
+  configured: boolean;
+  mode: string;
+  provider: ActiveEmailProvider;
+  testingMode?: boolean;
+  message: string;
+}> => {
+  const activeProvider = getActiveEmailProvider();
+  if (activeProvider === 'resend') {
+    const verified = await verifyResendApiKey({
+      apiKey: environmentValue('RESEND_API_KEY'),
+      from: environmentValue('RESEND_FROM'),
+      timeoutMs: smtpConnectTimeoutMs()
+    });
+    return {
+      ok: verified.ok,
+      configured: verified.configured,
+      mode: verified.testingMode ? 'resend_testing' : 'live',
+      provider: 'resend',
+      testingMode: verified.testingMode,
+      message: verified.message
+    };
+  }
+  if (activeProvider === 'smtp' || activeProvider === 'test_capture') {
+    const smtpResult = await verifySmtpConnection();
+    return { ...smtpResult, provider: activeProvider };
+  }
+  const preference = environmentValue('EMAIL_PROVIDER').toLowerCase();
+  return {
+    ok: false,
+    configured: false,
+    mode: 'live',
+    provider: 'none',
+    message:
+      preference === 'resend'
+        ? 'Resend is not fully configured. Set RESEND_API_KEY and a valid RESEND_FROM.'
+        : preference === 'smtp'
+          ? 'SMTP is not fully configured. Set SMTP_HOST, SMTP_PORT (465 implicit TLS or 587/2525 STARTTLS), SMTP_USER, SMTP_PASSWORD, and a valid SMTP_FROM.'
+          : 'No email provider is configured. Set RESEND_API_KEY + RESEND_FROM (Resend) or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM (SMTP).'
+  };
 };
 
 const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEvent, details: string) => {
@@ -2972,8 +3093,8 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
       if (/[\r\n<>]/.test(emailRecipient) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(emailRecipient)) {
         throw new NotificationNotConfiguredError('Email address contains invalid characters.');
       }
-      if (!isSmtpConfigured()) {
-        throw new NotificationNotConfiguredError('SMTP is not configured for email delivery.');
+      if (!isEmailProviderConfigured()) {
+        throw new NotificationNotConfiguredError('Email delivery provider is not configured.');
       }
       const isDeliveredOrderEvent = (eventType === 'order_status_updated' || eventType === 'shipment_updated') && status === 'delivered';
       const subjectRef = entityType === 'user'
@@ -3027,7 +3148,7 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
 
     const providerResult =
       channel === 'email'
-        ? await deliverSmtpEmail(
+        ? await deliverOutboundEmail(
             emailRecipient,
             emailSubject,
             `${customer.name || 'VYORA customer'},\n\n${details}\n\nVYORA Customer Care`,
@@ -3299,6 +3420,10 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   if (req.user!.role !== 'admin') fail(403, 'Administrator access is required');
   assertStaffPermission(req, 'manage_notifications');
   const smtpConfigured = isSmtpConfigured();
+  const resendConfigured = isResendConfigured();
+  const emailProvider = getActiveEmailProvider();
+  const emailConfigured = emailProvider !== 'none';
+  const resendTestingMode = emailProvider === 'resend' && isResendTestingModeActive();
   const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
   const whatsappWebhookConfigured = Boolean(environmentValue('WHATSAPP_WEBHOOK_VERIFY_TOKEN') && environmentValue('WHATSAPP_APP_SECRET'));
   const whatsappTemplateLanguage = environmentValue('WHATSAPP_TEMPLATE_LANGUAGE') || 'en';
@@ -3306,8 +3431,12 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   res.json({
     settings: await readNotificationSettings(),
     providers: {
-      emailConfigured: smtpConfigured,
+      emailConfigured,
+      emailProvider,
+      smtpConfigured,
       smtpSecure: testDatabaseMode ? Boolean(emailCaptureUrl) : smtpSecureSetting(),
+      resendConfigured,
+      resendTestingMode,
       whatsappConfigured,
       whatsappWebhookConfigured,
       whatsappTemplateLanguage,
@@ -3323,7 +3452,7 @@ app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest
   if (!channel || !mode) fail(400, 'Specify a valid channel (email or whatsapp) and mode (verify or send).');
 
   if (mode === 'verify') {
-    const result = channel === 'email' ? await verifySmtpConnection() : await verifyWhatsAppConnection();
+    const result = channel === 'email' ? await verifyEmailProviderConnection() : await verifyWhatsAppConnection();
     const { mode: providerMode, ...verifyDetails } = result;
     await recordAdminActivity(req, 'notification.provider_verified', 'notification_settings', channel, { ok: result.ok, configured: result.configured, providerMode });
     return res.status(result.ok ? 200 : result.configured ? 502 : 503).json({
@@ -3340,25 +3469,41 @@ app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest
     if (!recipient || recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) || /[\r\n<>]/.test(recipient) || recipient.endsWith('@phone.vyora.invalid')) {
       fail(400, 'Enter a valid deliverable email address for the test send.');
     }
-    if (!isSmtpConfigured()) {
-      return res.status(503).json({ ok: false, configured: false, channel, mode, error: 'SMTP email delivery is not configured on this server.' });
+    const activeProvider = getActiveEmailProvider();
+    if (activeProvider === 'none') {
+      return res.status(503).json({ ok: false, configured: false, channel, mode, error: 'Email delivery is not configured on this server.' });
     }
     try {
       const testId = `test-email-${randomUUID()}`;
+      const channelLabel = activeProvider === 'resend'
+        ? (isResendTestingModeActive() ? 'Email (Resend Free Testing Mode)' : 'Email (Resend HTTPS API)')
+        : 'Email (SMTP TLS)';
       const textBody = [
         'This is an administrator connectivity test from VYORA.',
-        `Channel: Email (SMTP TLS)`,
+        `Channel: ${channelLabel}`,
         `Triggered by: ${req.user!.name || req.user!.email || 'Administrator'}`,
         `Timestamp: ${new Date().toISOString()}`,
         'Status: Provider test accepted'
       ].join('\n');
-      const sent = await deliverSmtpEmail(recipient, 'VYORA · Email Connectivity Test', textBody, testId, { heading: 'Email Connectivity Verified' });
-      await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'email', { status: 'sent' });
-      return res.json({ ok: true, configured: true, channel, mode, messageId: sent.messageId, message: 'Test email accepted by the SMTP provider.' });
+      const sent = await deliverOutboundEmail(recipient, 'VYORA · Email Connectivity Test', textBody, testId, { heading: 'Email Connectivity Verified' });
+      await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'email', { status: 'sent', provider: activeProvider });
+      return res.json({
+        ok: true,
+        configured: true,
+        channel,
+        mode,
+        provider: activeProvider,
+        messageId: sent.messageId,
+        message: activeProvider === 'resend'
+          ? (isResendTestingModeActive()
+              ? 'Test email accepted by Resend (free testing mode — owner email only).'
+              : 'Test email accepted by Resend HTTPS API.')
+          : 'Test email accepted by the SMTP provider.'
+      });
     } catch (error) {
       const message = redactNotificationError(error);
-      await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'email', { status: 'failed' });
-      return res.status(502).json({ ok: false, configured: true, channel, mode, error: message });
+      await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'email', { status: 'failed', provider: activeProvider });
+      return res.status(502).json({ ok: false, configured: true, channel, mode, provider: activeProvider, error: message });
     }
   }
 
@@ -6676,7 +6821,7 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
   const identity = typeof req.body.identity === 'string' ? req.body.identity.trim() : '';
   if (!identity || identity.length > 254) fail(400, 'Enter your email address or phone number');
 
-  const smtpConfigured = isSmtpConfigured();
+  const smtpConfigured = isEmailProviderConfigured();
   if (isProductionEnv && !smtpConfigured && !demoModeEnabled) {
     return fail(503, 'Password reset email delivery is currently unavailable. Please try again later or contact support.');
   }
@@ -6755,7 +6900,7 @@ app.post('/api/auth/forgot-password', authRateLimit, asyncRoute(async (req, res)
         '',
         'VYORA Customer Care'
       ].join('\n');
-      await deliverSmtpEmail(recipientEmail, subject, body, tokenId);
+      await deliverOutboundEmail(recipientEmail, subject, body, tokenId);
     } catch (deliveryError) {
       await database.run(
         'UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL',

@@ -4,6 +4,8 @@ import { useStore } from '../../context/StoreContext';
 import { formatLocationLabel } from '../../data/locations';
 import { api } from '../../lib/api';
 import { useCmsContent } from '../../hooks/useCmsContent';
+import { getWhatsAppConfig } from '../../lib/whatsapp';
+import { WhatsAppIcon } from '../common/WhatsAppFloatButton';
 
 export const ContactPage: React.FC = () => {
   const { addToast, selectedLocation, requestLocationPicker, currentUser, setIsAuthModalOpen, setAuthReturnPage } = useStore();
@@ -145,6 +147,41 @@ export const ContactPage: React.FC = () => {
                     Order assistance, returns &amp; wedding collaborations
                   </p>
                   <p className="text-[#5B112B] font-mono font-semibold mt-1 break-all">{cmsContent?.contact.email || 'concierge@vyora.in'}</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-full bg-emerald-50 text-[#125C43] flex items-center justify-center shrink-0">
+                  <WhatsAppIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-neutral-900">WhatsApp Concierge</h4>
+                  {(() => {
+                    const whatsapp = getWhatsAppConfig();
+                    if (whatsapp.isConfigured && whatsapp.url) {
+                      return (
+                        <>
+                          <p className="text-neutral-500 mt-0.5">
+                            Instant Click-to-Chat assistance for orders &amp; styling
+                          </p>
+                          <a
+                            href={whatsapp.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 mt-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] px-3.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#0E4A36]"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5" />
+                            <span>Chat on WhatsApp</span>
+                          </a>
+                        </>
+                      );
+                    }
+                    return (
+                      <p className="text-neutral-500 mt-0.5">
+                        Official WhatsApp number not yet configured. Please use our email or inquiry form on this page for order assistance.
+                      </p>
+                    );
+                  })()}
                 </div>
               </div>
 

@@ -224,8 +224,11 @@ export const AdminNotificationChannels: React.FC = () => {
                 Email notifications (Branded HTML + Plain Text)
               </span>
               <span className="mt-1 block text-xs text-[#806f65]">
-                SMTP TLS: {providers?.emailConfigured ? 'Configured on server' : 'Not configured'}
-                {providers?.emailConfigured && providers?.smtpSecure ? ' · TLS / STARTTLS enabled' : ''}
+                {providers?.emailProvider === 'resend'
+                  ? providers.resendTestingMode
+                    ? 'Resend (Free Testing Mode): Configured · Owner email only until domain is verified'
+                    : 'Resend (HTTPS API): Configured on server'
+                  : `SMTP TLS: ${providers?.emailConfigured ? 'Configured on server' : 'Not configured'}${providers?.emailConfigured && providers?.smtpSecure ? ' · TLS / STARTTLS enabled' : ''}`}
               </span>
             </span>
           </label>
@@ -237,7 +240,11 @@ export const AdminNotificationChannels: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3d4c8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] disabled:opacity-50"
             >
               <ShieldCheck size={13} />
-              {testingChannel === 'email-verify' ? 'Verifying SMTP…' : 'Verify SMTP'}
+              {testingChannel === 'email-verify'
+                ? 'Verifying…'
+                : providers?.emailProvider === 'resend'
+                  ? 'Verify Resend'
+                  : 'Verify Provider'}
             </button>
             <input
               type="email"

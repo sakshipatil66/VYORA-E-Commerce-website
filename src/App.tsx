@@ -13,6 +13,7 @@ import { LoginSelectionPage } from './components/auth/LoginSelectionPage';
 import { QuickViewModal } from './components/common/QuickViewModal';
 import { CompareDrawer } from './components/common/CompareDrawer';
 import { ShoppingAssistant } from './components/common/ShoppingAssistant';
+import { WhatsAppFloatButton } from './components/common/WhatsAppFloatButton';
 import { ProductCarousel } from './components/common/ProductCarousel';
 import { RoyalEntranceOverlay } from './components/immersive/RoyalEntranceOverlay';
 import { VyoraLogoIntro } from './components/immersive/VyoraLogoIntro';
@@ -1224,6 +1225,7 @@ const MainLayout: React.FC = () => {
           <QuickViewModal />
           <CompareDrawer />
           <ShoppingAssistant />
+          {activePage !== 'login' && <WhatsAppFloatButton />}
           <AuthModal />
         </>
       )}
