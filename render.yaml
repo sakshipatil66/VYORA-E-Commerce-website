@@ -48,3 +48,60 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      # WhatsApp Storefront Click-to-Chat (build-time, international digits without +)
+      - key: VITE_WHATSAPP_BUSINESS_NUMBER
+        sync: false
+      # WhatsApp Business Cloud API (server runtime secrets/config — never commit values)
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_API_VERSION
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_DEFAULT_COUNTRY_CODE
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TEMPLATE_LANGUAGE
+        sync: false
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ORDER_CONFIRMED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ORDER_STATUS_UPDATED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_SHIPMENT_UPDATED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_INQUIRY_RECEIVED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_RETURN_REQUESTED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_RETURN_APPROVED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_RETURN_REJECTED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_RETURN_RECEIVED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_RETURN_INSPECTED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_REFUND_INITIATED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_REFUND_SUCCESSFUL
+        sync: false
+      - key: WHATSAPP_TEMPLATE_REFUND_FAILED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_REFUND_DELAYED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ADMIN_NEW_ORDER
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ADMIN_NEW_INQUIRY
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ADMIN_NEW_RETURN
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ADMIN_INSPECTION_COMPLETED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ADMIN_REFUND_FAILED
+        sync: false
+      - key: WHATSAPP_TEMPLATE_ADMIN_REFUND_RECONCILIATION
+        sync: false
+

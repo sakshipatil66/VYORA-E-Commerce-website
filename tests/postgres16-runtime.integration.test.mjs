@@ -711,7 +711,10 @@ test('[Real PG16 Runtime] Pre-004 (001–003) upgrade preserves existing passwor
   );
 
   const upgradeResult = await ensurePostgresSchema(pgDb, { verifyAllObjects: true });
-  assert.deepEqual(upgradeResult.appliedVersions, ['004_password_reset_otp_lockout']);
+  assert.deepEqual(upgradeResult.appliedVersions, [
+    '004_password_reset_otp_lockout',
+    '005_whatsapp_consent_and_webhook_index'
+  ]);
   assert.deepEqual(
     upgradeResult.skippedVersions,
     pre004Migrations.map((m) => m.version)
@@ -1590,7 +1593,7 @@ test('[Real PG16 Runtime] Restart durability: notification retry/unconfirmed sta
 
   await assertDisposablePg16ServerIdentity(pgDb, validatedTarget, process.env);
 
-  // All 4 migrations must remain recorded and skipped cleanly after reconnect
+  // All 5 migrations must remain recorded and skipped cleanly after reconnect
   const postRestartSchema = await ensurePostgresSchema(pgDb, { verifyAllObjects: true });
   assert.deepEqual(postRestartSchema.appliedVersions, []);
   assert.deepEqual(

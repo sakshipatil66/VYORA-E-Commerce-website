@@ -621,6 +621,7 @@ export const VYORA_EXPECTED_INDEXES: readonly string[] = [
   'idx_notification_deliveries_history',
   'idx_notification_deliveries_retry',
   'idx_notification_deliveries_worker',
+  'idx_notification_deliveries_provider_msg',
   'idx_payment_rollback_refunds_status',
   'idx_product_reviews_product_status',
   'idx_product_reviews_status',
@@ -674,6 +675,16 @@ const MIGRATION_004_PASSWORD_RESET_LOCKOUT_STATEMENTS: readonly string[] = [
   `ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS locked_at TEXT`
 ];
 
+/**
+ * Migration 005: Persistent WhatsApp customer consent columns and webhook provider_message_id lookup index.
+ */
+const MIGRATION_005_WHATSAPP_CONSENT_STATEMENTS: readonly string[] = [
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_opt_in INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_opt_in_at TEXT`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_opt_out_at TEXT`,
+  `CREATE INDEX IF NOT EXISTS idx_notification_deliveries_provider_msg ON notification_deliveries (provider_message_id) WHERE provider_message_id <> ''`
+];
+
 export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] = [
   {
     version: '001_initial_vyora_schema',
@@ -698,6 +709,12 @@ export const POSTGRES_SCHEMA_MIGRATIONS: readonly PostgresMigrationDefinition[] 
     description:
       'Add failed_attempts and locked_at columns on password_reset_tokens for persistent per-token OTP lockout',
     statements: MIGRATION_004_PASSWORD_RESET_LOCKOUT_STATEMENTS
+  },
+  {
+    version: '005_whatsapp_consent_and_webhook_index',
+    description:
+      'Add WhatsApp opt-in/opt-out consent columns on users (defaulting existing users to not opted in) and provider_message_id partial index on notification_deliveries',
+    statements: MIGRATION_005_WHATSAPP_CONSENT_STATEMENTS
   }
 ];
 

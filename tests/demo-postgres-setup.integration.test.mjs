@@ -253,15 +253,16 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
 
   // 33 tables & 41 indexes + 4 additive migrations with immutable 001/002/003 checksum stability
   assert.equal(VYORA_CORE_TABLES.length, 33);
-  assert.equal(VYORA_EXPECTED_INDEXES.length, 41);
-  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 4);
+  assert.equal(VYORA_EXPECTED_INDEXES.length, 42);
+  assert.equal(POSTGRES_SCHEMA_MIGRATIONS.length, 5);
   assert.deepEqual(
     POSTGRES_SCHEMA_MIGRATIONS.map((m) => m.version),
     [
       '001_initial_vyora_schema',
       '002_newsletter_subscribers',
       '003_notification_retry_worker',
-      '004_password_reset_otp_lockout'
+      '004_password_reset_otp_lockout',
+      '005_whatsapp_consent_and_webhook_index'
     ]
   );
   assert.equal(
@@ -418,7 +419,10 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
     '002_newsletter_subscribers',
     '003_notification_retry_worker'
   ]);
-  assert.deepEqual(upgradePass1.appliedVersions, ['004_password_reset_otp_lockout']);
+  assert.deepEqual(upgradePass1.appliedVersions, [
+    '004_password_reset_otp_lockout',
+    '005_whatsapp_consent_and_webhook_index'
+  ]);
   assert.equal(
     executedUpgradeSql.some((s) => s.includes('ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0')),
     true
@@ -427,9 +431,17 @@ test('PostgreSQL adapter utilities, SSL negotiation, SQL translation, and 33-tab
     executedUpgradeSql.some((s) => s.includes('ADD COLUMN IF NOT EXISTS locked_at TEXT')),
     true
   );
+  assert.equal(
+    executedUpgradeSql.some((s) => s.includes('ADD COLUMN IF NOT EXISTS whatsapp_opt_in INTEGER NOT NULL DEFAULT 0')),
+    true
+  );
+  assert.equal(
+    executedUpgradeSql.some((s) => s.includes('idx_notification_deliveries_provider_msg')),
+    true
+  );
   const upgradePass2 = await ensurePostgresSchema(mockExistingPgDb);
   assert.deepEqual(upgradePass2.appliedVersions, []);
-  assert.equal(upgradePass2.skippedVersions.length, 4);
+  assert.equal(upgradePass2.skippedVersions.length, 5);
 
   // Verify PostgreSQL atomic claim & stale-recovery CTE SQL syntax & clause ordering from server.ts
   const serverSource = readFileSync(join(projectRoot, 'server.ts'), 'utf8');

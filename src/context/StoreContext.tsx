@@ -150,6 +150,7 @@ interface StoreContextType {
     idempotencyKey: string;
     couponCode?: string;
     giftWrap?: boolean;
+    whatsappOptIn?: boolean;
     razorpay_order_id?: string;
     razorpay_payment_id?: string;
     razorpay_signature?: string;
@@ -183,6 +184,7 @@ interface StoreContextType {
   }) => Promise<void>;
   logout: () => Promise<void>;
   updateUserAddresses: (addresses: Address[]) => Promise<boolean>;
+  updateWhatsAppConsent: (optIn: boolean) => Promise<boolean>;
 
   // Pune, Maharashtra, India Default Delivery Location
   selectedLocation: DeliveryLocation;
@@ -879,6 +881,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     deliverySpeed: 'standard' | 'express';
     idempotencyKey: string;
     giftWrap?: boolean;
+    whatsappOptIn?: boolean;
     couponCode?: string;
     razorpay_order_id?: string;
     razorpay_payment_id?: string;
@@ -888,6 +891,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ...orderData,
       couponCode: orderData.couponCode ?? appliedCoupon?.code
     });
+    if (orderData.whatsappOptIn === true) {
+      setCurrentUser((prev) =>
+        prev
+          ? { ...prev, whatsappOptIn: true, whatsappOptInAt: new Date().toISOString(), whatsappOptOutAt: undefined }
+          : prev
+      );
+    }
     registerPlacedOrder(order, orderData.address);
     return order;
   };
@@ -1119,6 +1129,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const updateWhatsAppConsent = async (optIn: boolean) => {
+    if (!currentUser) return false;
+    try {
+      const { user } = await api.updateWhatsAppConsent(optIn);
+      setCurrentUser(user);
+      addToast(
+        optIn
+          ? 'WhatsApp order updates enabled for your account.'
+          : 'You have opted out of WhatsApp order updates.',
+        'success'
+      );
+      return true;
+    } catch (error) {
+      addToast(`Could not update WhatsApp preference: ${(error as Error).message}`, 'warning');
+      return false;
+    }
+  };
+
   // Admin Product CRUD & Storefront Sync
   const refreshProducts = async () => {
     const serverProducts = await api.products();
@@ -1290,6 +1318,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authenticateUser,
         logout,
         updateUserAddresses,
+        updateWhatsAppConsent,
 
         selectedLocation,
         setSelectedLocation,

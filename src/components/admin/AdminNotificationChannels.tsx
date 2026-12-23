@@ -7,6 +7,7 @@ import {
   DeliveryNotificationEvent,
   NotificationDelivery
 } from '../../lib/api';
+import { getWhatsAppConfig } from '../../lib/whatsapp';
 
 const eventLabels: Record<DeliveryNotificationEvent, string> = {
   account_welcome: 'Welcome email (new customer registration)',
@@ -144,6 +145,11 @@ export const AdminNotificationChannels: React.FC = () => {
     () => (Object.keys(eventLabels) as DeliveryNotificationEvent[]).filter((key) => key !== 'account_welcome'),
     []
   );
+  const clickToChatConfig = useMemo(() => getWhatsAppConfig(), []);
+  const configuredWhatsappTemplateCount = useMemo(
+    () => whatsappTestableEvents.filter((ev) => Boolean(providers?.whatsappTemplates[ev])).length,
+    [providers?.whatsappTemplates, whatsappTestableEvents]
+  );
 
   const input = 'h-4 w-4 rounded border-[#cbb9ac] text-[#5B112B] focus:ring-[#5B112B]';
   const deliveryStatus = (status: NotificationDelivery['status']) =>
@@ -280,8 +286,20 @@ export const AdminNotificationChannels: React.FC = () => {
               </span>
               <span className="mt-1 block text-xs text-[#806f65]">
                 Cloud API: {providers?.whatsappConfigured ? 'Configured on server' : 'Not configured'} · Webhook:{' '}
-                {providers?.whatsappWebhookConfigured ? 'Signed + Verify token ready' : 'Unconfigured'} · Language:{' '}
+                {providers?.whatsappWebhookConfigured ? 'Signed + Verify token ready' : 'Unconfigured'} ({providers?.whatsappWebhookPath || '/api/webhooks/whatsapp'}) · Language:{' '}
                 {providers?.whatsappTemplateLanguage || 'en'}
+              </span>
+              <span className="mt-1 block text-[11px] text-[#806f65]">
+                Templates: {configuredWhatsappTemplateCount}/{whatsappTestableEvents.length} configured · API version:{' '}
+                {providers?.whatsappApiVersionValid ? 'Valid' : 'Missing/invalid'} · Phone ID:{' '}
+                {providers?.whatsappPhoneNumberIdValid ? 'Valid' : 'Missing/invalid'} · Default country code:{' '}
+                {providers?.whatsappDefaultCountryCode ? `+${providers.whatsappDefaultCountryCode}` : 'Not set (full international number required)'}
+              </span>
+              <span className="mt-1 block text-[11px] text-[#806f65]">
+                Storefront Click-to-Chat (wa.me):{' '}
+                {clickToChatConfig.isConfigured
+                  ? 'Configured (build-time number set)'
+                  : 'Not configured (shows safe fallback dialog)'}
               </span>
             </span>
           </label>
@@ -326,6 +344,36 @@ export const AdminNotificationChannels: React.FC = () => {
         </div>
       </div>
 
+      <div className={`${card} grid gap-4 md:grid-cols-2`}>
+        <div className="space-y-1.5 rounded-xl border border-[#f1e7df] bg-[#fffdfa] p-3.5 text-xs text-[#5b4b44]">
+          <h3 className="font-serif text-base text-[#32101E]">Storefront Click-to-Chat vs Cloud API</h3>
+          <p>
+            <strong className="text-[#32101E]">Click-to-Chat (wa.me):</strong>{' '}
+            {clickToChatConfig.isConfigured ? 'Active on storefront button, footer, and contact page.' : 'Not configured — set VITE_WHATSAPP_BUSINESS_NUMBER at build time.'}
+          </p>
+          <p>
+            <strong className="text-[#32101E]">Cloud API:</strong>{' '}
+            {providers?.whatsappConfigured ? 'Server credentials valid.' : 'Waiting for WHATSAPP_ACCESS_TOKEN, numeric WHATSAPP_PHONE_NUMBER_ID, and WHATSAPP_API_VERSION.'}
+          </p>
+          <p>
+            <strong className="text-[#32101E]">Webhook:</strong>{' '}
+            {providers?.whatsappWebhookConfigured ? 'HMAC signature & verify token ready.' : 'Set WHATSAPP_APP_SECRET and WHATSAPP_WEBHOOK_VERIFY_TOKEN.'} Callback: <span className="font-mono text-[11px]">{providers?.whatsappWebhookPath || '/api/webhooks/whatsapp'}</span>
+          </p>
+        </div>
+
+        <div className="space-y-1.5 rounded-xl border border-[#f1e7df] bg-[#fffdfa] p-3.5 text-xs text-[#5b4b44]">
+          <h3 className="font-serif text-base text-[#32101E]">Customer WhatsApp consent</h3>
+          <p>
+            Opted in: <strong className="text-emerald-800">{providers?.whatsappConsentSummary?.optedInCount ?? 0}</strong> · Opted out:{' '}
+            <strong className="text-amber-800">{providers?.whatsappConsentSummary?.optedOutCount ?? 0}</strong> · Not opted in:{' '}
+            <strong className="text-[#32101E]">{providers?.whatsappConsentSummary?.notOptedInCount ?? 0}</strong>
+          </p>
+          <p className="text-[11px] text-[#806f65]">
+            All existing customers default to not opted in. WhatsApp updates are sent only after explicit customer opt-in at Checkout or Profile, and inbound STOP / UNSUBSCRIBE webhooks immediately disable queued sends.
+          </p>
+        </div>
+      </div>
+
       <div className={`${card} space-y-5`}>
         <div>
           <h3 className="font-serif text-lg text-[#32101E]">Event preferences</h3>
@@ -349,7 +397,7 @@ export const AdminNotificationChannels: React.FC = () => {
                 <span className="ml-auto text-[9px] text-[#a08e83]">
                   {event === 'account_welcome'
                     ? 'Email only'
-                    : `WA template ${providers?.whatsappTemplates[event] ? 'ready' : 'missing'}`}
+                    : `WA ${providers?.whatsappTemplateContracts?.[event]?.placeholderCount ? `{{${providers.whatsappTemplateContracts[event]?.placeholderCount}}} ` : ''}${providers?.whatsappTemplates[event] ? 'ready' : 'missing'}`}
                 </span>
               </label>
             ))}
@@ -374,7 +422,7 @@ export const AdminNotificationChannels: React.FC = () => {
                 />
                 <span>{eventLabels[event]}</span>
                 <span className="ml-auto text-[9px] text-[#a08e83]">
-                  WA template {providers?.whatsappTemplates[event] ? 'ready' : 'missing'}
+                  WA {providers?.whatsappTemplateContracts?.[event]?.placeholderCount ? `{{${providers.whatsappTemplateContracts[event]?.placeholderCount}}} ` : ''}{providers?.whatsappTemplates[event] ? 'ready' : 'missing'}
                 </span>
               </label>
             ))}

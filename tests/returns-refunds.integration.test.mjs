@@ -111,6 +111,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
         WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'qa-whatsapp-verify-token',
         VYORA_TEST_EMAIL_CAPTURE_URL: `http://127.0.0.1:${gatewayAddress.port}/capture/email`,
         VYORA_TEST_WHATSAPP_API_URL: `http://127.0.0.1:${gatewayAddress.port}/capture/whatsapp`,
+        WHATSAPP_DEFAULT_COUNTRY_CODE: '91',
         DATABASE_PATH: databasePath,
         ADMIN_EMAIL: 'qa-admin@vyora.invalid',
         PORT: String(port),
@@ -164,8 +165,10 @@ test('isolated return to manual refund workflow and inspection validation', asyn
 
     const adminToken = await signup('QA Admin', 'qa-admin@vyora.invalid');
     const customerToken = await signup('QA Customer', 'qa-customer@vyora.invalid', '9876543210');
+    assert.equal((await call('/auth/whatsapp-consent', { token: customerToken, method: 'PUT', body: { optIn: true } })).status, 200);
     const otherCustomerToken = await signup('Other Customer', 'qa-other@vyora.invalid');
     const onlineCustomerToken = await signup('Online QA Customer', 'qa-online@vyora.invalid', '9876543211');
+    assert.equal((await call('/auth/whatsapp-consent', { token: onlineCustomerToken, method: 'PUT', body: { optIn: true } })).status, 200);
     const demoLogin = await call('/auth/admin/login', { method: 'POST', body: { identity: 'demo.admin@vyora.local', password: 'VyoraDemo@2026' } });
     assert.equal(demoLogin.status, 200, JSON.stringify(demoLogin.payload));
     assert.equal(demoLogin.payload.user.role, 'admin');
@@ -294,7 +297,15 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     }
     await waitForDelivery('return_received', 'customer', 'email', 'sent');
     const approvedWhatsApp = await waitForDelivery('return_approved', 'customer', 'whatsapp', 'sent');
-    assert.ok(capturedWhatsApp.some((entry) => entry.to === '9876543210' && entry.template?.name === 'qa_return_approved'), 'return approval should use the mocked WhatsApp template path');
+    assert.ok(
+      capturedWhatsApp.some(
+        (entry) =>
+          entry.to === '919876543210' &&
+          entry.template?.name === 'qa_return_approved' &&
+          entry.template?.components?.[0]?.parameters?.length === 4
+      ),
+      'return approval should use the mocked WhatsApp template path with normalized country code and fixed parameter count'
+    );
     const whatsappStatusBody = JSON.stringify({ entry: [{ changes: [{ value: { statuses: [{ id: approvedWhatsApp.providerMessageId, status: 'delivered' }] } }] }] });
     const whatsappSignature = `sha256=${createHmac('sha256', 'qa-whatsapp-app-secret').update(whatsappStatusBody).digest('hex')}`;
     const whatsappStatusResult = await fetch(`${baseUrl}/webhooks/whatsapp`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': whatsappSignature }, body: whatsappStatusBody });
@@ -344,6 +355,7 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     assert.equal(inventoryAfterRetry.payload.find((product) => product.id === returnedProducts[0].id).stockQuantity, returnedProducts[0].stockQuantity, 'rejected re-inspection must leave stock unchanged');
 
     const rejectedCustomerToken = await signup('Rejected QA Customer', 'qa-rejected@vyora.invalid', '9876543212');
+    assert.equal((await call('/auth/whatsapp-consent', { token: rejectedCustomerToken, method: 'PUT', body: { optIn: true } })).status, 200);
     await call('/cart/items', { token: rejectedCustomerToken, method: 'POST', body: { productId: returnedProducts[0].id, quantity: 1 } });
     const rejectedOrderResult = await call('/orders', { token: rejectedCustomerToken, method: 'POST', body: { address: { id: 'qa-reject-address', fullName: 'Rejected QA Customer', phone: '9876543212', pincode: '560001', city: 'Bengaluru', state: 'Karnataka', street: 'QA Street', type: 'Home', isDefault: true }, paymentMethod: 'COD', deliverySpeed: 'standard', idempotencyKey: `qa-rejected-order-${Date.now()}` } });
     assert.equal(rejectedOrderResult.status, 201, JSON.stringify(rejectedOrderResult.payload));

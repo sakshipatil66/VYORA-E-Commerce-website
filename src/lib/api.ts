@@ -226,8 +226,23 @@ export interface AdminChannelNotificationResponse {
     resendTestingMode?: boolean;
     whatsappConfigured: boolean;
     whatsappWebhookConfigured?: boolean;
+    whatsappWebhookPath?: string;
+    whatsappApiVersionValid?: boolean;
+    whatsappPhoneNumberIdValid?: boolean;
+    whatsappDefaultCountryCode?: string;
     whatsappTemplateLanguage?: string;
     whatsappTemplates: Partial<Record<DeliveryNotificationEvent, boolean>>;
+    whatsappTemplateContracts?: Partial<
+      Record<
+        DeliveryNotificationEvent,
+        { envVar: string; audience: 'customer' | 'admin'; placeholderCount: number; configured: boolean }
+      >
+    >;
+    whatsappConsentSummary?: {
+      optedInCount: number;
+      optedOutCount: number;
+      notOptedInCount: number;
+    };
   };
   updatedAt?: string;
 }
@@ -599,6 +614,8 @@ export const api = {
     request<{ success: boolean; user: User }>('/auth/reset-password', json({ identity, code, newPassword })),
   updateProfile: (user: Pick<User, 'name' | 'phone' | 'addresses'>) =>
     request<{ user: User }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(user) }),
+  updateWhatsAppConsent: (optIn: boolean) =>
+    request<{ user: User }>('/auth/whatsapp-consent', { method: 'PUT', body: JSON.stringify({ optIn }) }),
   cart: () => request<{ items: CartItem[] }>('/cart'),
   addCartItem: (productId: string, quantity: number, size?: string, color?: string) =>
     request<{ success: boolean }>('/cart/items', json({ productId, quantity, size, color })),
@@ -660,6 +677,7 @@ export const api = {
     deliverySpeed: 'standard' | 'express';
     couponCode?: string;
     giftWrap?: boolean;
+    whatsappOptIn?: boolean;
     idempotencyKey: string;
     razorpay_order_id?: string;
     razorpay_payment_id?: string;

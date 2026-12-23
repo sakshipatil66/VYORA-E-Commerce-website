@@ -59,6 +59,7 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
         VYORA_TEST_MODE: '1',
         VYORA_TEST_EMAIL_CAPTURE_URL: `http://127.0.0.1:${gatewayAddress.port}/capture/email`,
         VYORA_TEST_WHATSAPP_API_URL: `http://127.0.0.1:${gatewayAddress.port}/capture/whatsapp`,
+        WHATSAPP_DEFAULT_COUNTRY_CODE: '91',
         DATABASE_PATH: databasePath,
         ADMIN_EMAIL: 'qa-super-admin@vyora.invalid',
         PORT: String(port),
@@ -115,6 +116,7 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
     const contactStaffToken = await signup('Concierge Ops', 'qa-contact-staff@vyora.invalid');
     const analystStaffToken = await signup('Report Analyst', 'qa-analyst@vyora.invalid');
     const customerToken = await signup('QA Customer', 'qa-customer@vyora.invalid', '9876543210');
+    assert.equal((await call('/auth/whatsapp-consent', { token: customerToken, method: 'PUT', body: { optIn: true } })).status, 200);
 
     assert.ok(ordersStaffToken && contactStaffToken && analystStaffToken);
     const db = new DatabaseSync(databasePath);
@@ -431,6 +433,7 @@ test('order, shipment, cancellation, and contact inquiry email + WhatsApp notifi
     });
     assert.equal(phoneOnlySignup.status, 201, JSON.stringify(phoneOnlySignup.payload));
     const phoneOnlyToken = phoneOnlySignup.payload.sessionToken;
+    assert.equal((await call('/auth/whatsapp-consent', { token: phoneOnlyToken, method: 'PUT', body: { optIn: true } })).status, 200);
 
     const addedPhoneOrder = await call('/cart/items', {
       token: phoneOnlyToken,
@@ -551,6 +554,7 @@ test('Phase 1B: WhatsApp 2xx strict validation, error classification, 5-attempt 
         VYORA_TEST_MODE: '1',
         VYORA_TEST_EMAIL_CAPTURE_URL: `http://127.0.0.1:${gatewayPort}/capture/email`,
         VYORA_TEST_WHATSAPP_API_URL: `http://127.0.0.1:${gatewayPort}/capture/whatsapp`,
+        WHATSAPP_DEFAULT_COUNTRY_CODE: '91',
         VYORA_TEST_NOTIFICATION_POLL_MS: '40',
         VYORA_TEST_NOTIFICATION_RETRY_BASE_MS: '60',
         DATABASE_PATH: dbPath,
@@ -651,6 +655,7 @@ test('Phase 1B: WhatsApp 2xx strict validation, error classification, 5-attempt 
     });
     assert.equal(custSignup.status, 201);
     const customerId = custSignup.payload.user.id;
+    assert.equal((await apiCall('/auth/whatsapp-consent', { token: custSignup.payload.sessionToken, method: 'PUT', body: { optIn: true } })).status, 200);
 
     {
       const db = new DatabaseSync(dbPath);
@@ -1371,6 +1376,7 @@ test('Phase 1B Remediation: concurrent SQLite order mutations + retry worker pro
       VYORA_TEST_MODE: '1',
       VYORA_TEST_EMAIL_CAPTURE_URL: `http://127.0.0.1:${sinkPort}/capture/email`,
       VYORA_TEST_WHATSAPP_API_URL: `http://127.0.0.1:${sinkPort}/capture/whatsapp`,
+      WHATSAPP_DEFAULT_COUNTRY_CODE: '91',
       VYORA_TEST_NOTIFICATION_POLL_MS: '30',
       VYORA_TEST_NOTIFICATION_RETRY_BASE_MS: '40',
       DATABASE_PATH: stressDbPath,
@@ -1422,6 +1428,7 @@ test('Phase 1B Remediation: concurrent SQLite order mutations + retry worker pro
         body: { name: `Stress Patron ${i}`, email: `stress-patron-${i}@vyora.invalid`, phone: `987654320${i}`, password: 'QA-only-password-123!' }
       });
       assert.equal(cust.status, 201);
+      assert.equal((await call('/auth/whatsapp-consent', { token: cust.payload.sessionToken, method: 'PUT', body: { optIn: true } })).status, 200);
       custTokens.push(cust.payload.sessionToken);
     }
 
@@ -1532,6 +1539,7 @@ test('Phase 1B Tx Remediation: atomic manual retry, audit rollback, post-commit 
         VYORA_TEST_MODE: '1',
         VYORA_TEST_EMAIL_CAPTURE_URL: `http://127.0.0.1:${gatewayPort}/capture/email`,
         VYORA_TEST_WHATSAPP_API_URL: `http://127.0.0.1:${gatewayPort}/capture/whatsapp`,
+        WHATSAPP_DEFAULT_COUNTRY_CODE: '91',
         VYORA_TEST_NOTIFICATION_POLL_MS: '40',
         VYORA_TEST_NOTIFICATION_RETRY_BASE_MS: '60',
         DATABASE_PATH: dbPath,
@@ -1613,6 +1621,7 @@ test('Phase 1B Tx Remediation: atomic manual retry, audit rollback, post-commit 
     });
     assert.equal(custSignup.status, 201);
     const customerId = custSignup.payload.user.id;
+    assert.equal((await apiCall('/auth/whatsapp-consent', { token: custSignup.payload.sessionToken, method: 'PUT', body: { optIn: true } })).status, 200);
 
     const insertDelivery = ({
       id,

@@ -307,6 +307,9 @@ export interface User {
   clubPoints: number;
   addresses: Address[];
   isActive?: boolean;
+  whatsappOptIn?: boolean;
+  whatsappOptInAt?: string;
+  whatsappOptOutAt?: string;
   lastLoginAt?: string;
   createdAt?: string;
   updatedAt?: string;

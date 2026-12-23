@@ -27,6 +27,21 @@ import {
   type ActiveEmailProvider
 } from './src/lib/email-provider';
 import {
+  WHATSAPP_TEMPLATE_CONTRACTS,
+  WHATSAPP_TEMPLATE_ENV_MAP,
+  buildPhoneLookupCandidates,
+  buildWhatsAppTemplateParameters,
+  extractInboundWhatsAppOptOuts,
+  isValidWhatsAppApiVersion,
+  isValidWhatsAppPhoneNumberId,
+  normalizeDefaultCountryCode,
+  normalizeWhatsAppRecipientPhone,
+  verifyWebhookSignature,
+  verifyWebhookVerifyToken,
+  type WhatsAppTemplateContext,
+  type WhatsAppTemplateEvent
+} from './src/lib/whatsapp-cloud';
+import {
   isDemoCouponUsageRecord,
   isDemoInsightSnapshotRecord,
   isDemoOrderMetadata,
@@ -1403,6 +1418,9 @@ const publicUser = (row: Record<string, unknown>): User => {
     clubPoints: Number(row.club_points || 0),
     addresses: JSON.parse(String(row.addresses_json || '[]')) as Address[],
     isActive: row.is_active === null || row.is_active === undefined ? true : Number(row.is_active) !== 0,
+    whatsappOptIn: Number(row.whatsapp_opt_in || 0) !== 0,
+    whatsappOptInAt: sqliteTimestampToIso(String(row.whatsapp_opt_in_at || '')) || undefined,
+    whatsappOptOutAt: sqliteTimestampToIso(String(row.whatsapp_opt_out_at || '')) || undefined,
     createdAt: sqliteTimestampToIso(String(row.created_at || '')),
     updatedAt: sqliteTimestampToIso(String(row.updated_at || '')),
     lastLoginAt: sqliteTimestampToIso(String(row.last_login_at || '')) || undefined
@@ -1615,21 +1633,7 @@ const readNotificationSettings = async (): Promise<NotificationSettings> => {
     };
   } catch { return defaultNotificationSettings; }
 };
-const notificationTemplateEnvironment: Partial<Record<NotificationEvent, string>> = {
-  order_confirmed: 'WHATSAPP_TEMPLATE_ORDER_CONFIRMED',
-  order_status_updated: 'WHATSAPP_TEMPLATE_ORDER_STATUS_UPDATED',
-  shipment_updated: 'WHATSAPP_TEMPLATE_SHIPMENT_UPDATED',
-  inquiry_received: 'WHATSAPP_TEMPLATE_INQUIRY_RECEIVED',
-  admin_new_order: 'WHATSAPP_TEMPLATE_ADMIN_NEW_ORDER',
-  admin_new_inquiry: 'WHATSAPP_TEMPLATE_ADMIN_NEW_INQUIRY',
-  return_requested: 'WHATSAPP_TEMPLATE_RETURN_REQUESTED', return_approved: 'WHATSAPP_TEMPLATE_RETURN_APPROVED',
-  return_rejected: 'WHATSAPP_TEMPLATE_RETURN_REJECTED', return_received: 'WHATSAPP_TEMPLATE_RETURN_RECEIVED',
-  return_inspected: 'WHATSAPP_TEMPLATE_RETURN_INSPECTED', refund_initiated: 'WHATSAPP_TEMPLATE_REFUND_INITIATED',
-  refund_successful: 'WHATSAPP_TEMPLATE_REFUND_SUCCESSFUL', refund_failed: 'WHATSAPP_TEMPLATE_REFUND_FAILED',
-  refund_delayed: 'WHATSAPP_TEMPLATE_REFUND_DELAYED', admin_new_return: 'WHATSAPP_TEMPLATE_ADMIN_NEW_RETURN',
-  admin_inspection_completed: 'WHATSAPP_TEMPLATE_ADMIN_INSPECTION_COMPLETED', admin_refund_failed: 'WHATSAPP_TEMPLATE_ADMIN_REFUND_FAILED',
-  admin_refund_reconciliation: 'WHATSAPP_TEMPLATE_ADMIN_REFUND_RECONCILIATION'
-};
+const notificationTemplateEnvironment: Partial<Record<NotificationEvent, string>> = WHATSAPP_TEMPLATE_ENV_MAP;
 const isLoopbackHttp = (value: string) => {
   try { const url = new URL(value); return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname); }
   catch { return false; }
@@ -2334,25 +2338,43 @@ const verifyEmailProviderConnection = async (): Promise<{
   };
 };
 
-const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEvent, details: string) => {
+const deliverWhatsAppTemplate = async (
+  phone: string,
+  eventType: NotificationEvent,
+  templateContext: WhatsAppTemplateContext
+) => {
   if (testDatabaseMode && !whatsappMockUrl) {
     throw new NotificationNotConfiguredError('Test mode permits a local WhatsApp mock only.');
   }
   const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
   const phoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
   const version = environmentValue('WHATSAPP_API_VERSION');
+  const defaultCountryCode = environmentValue('WHATSAPP_DEFAULT_COUNTRY_CODE');
   const templateEnv = notificationTemplateEnvironment[eventType];
   if (!templateEnv) throw new NotificationNotConfiguredError(`Event ${eventType} does not use a WhatsApp template.`);
   const templateName = environmentValue(templateEnv);
-  const digits = phone.replace(/\D/g, '');
-  if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) {
-    throw new NotificationNotConfiguredError('WhatsApp Cloud API or approved event template is not configured.');
+  if (!whatsappMockUrl) {
+    if (!token || !phoneNumberId || !version || !templateName) {
+      throw new NotificationNotConfiguredError('WhatsApp Cloud API or approved event template is not configured.');
+    }
+    if (!isValidWhatsAppApiVersion(version)) {
+      throw new NotificationNotConfiguredError('WHATSAPP_API_VERSION is invalid. Expected format like v21.0.');
+    }
+    if (!isValidWhatsAppPhoneNumberId(phoneNumberId)) {
+      throw new NotificationNotConfiguredError('WHATSAPP_PHONE_NUMBER_ID is invalid. Expected a numeric Meta Phone Number ID.');
+    }
   }
-  if (digits.length < 8 || digits.length > 15) {
+  const normalizedPhone = normalizeWhatsAppRecipientPhone(phone, defaultCountryCode);
+  if (!normalizedPhone.ok) {
+    if (normalizedPhone.reason === 'missing_country_code') {
+      throw new NotificationNotConfiguredError(
+        'Recipient phone is missing a country code. Save an international number or configure WHATSAPP_DEFAULT_COUNTRY_CODE.'
+      );
+    }
     throw new NotificationNotConfiguredError('Recipient phone is not a valid international WhatsApp number.');
   }
   const url = whatsappMockUrl || `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneNumberId)}/messages`;
-  const params = details.split('\n').slice(1).map((text) => ({ type: 'text', text }));
+  const params = buildWhatsAppTemplateParameters(eventType as WhatsAppTemplateEvent, templateContext);
   let response: globalThis.Response;
   try {
     response = await fetch(url, {
@@ -2360,7 +2382,7 @@ const deliverWhatsAppTemplate = async (phone: string, eventType: NotificationEve
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to: digits,
+        to: normalizedPhone.digits,
         type: 'template',
         template: {
           name: templateName || `qa_${eventType}`,
@@ -2486,6 +2508,22 @@ const verifyWhatsAppConnection = async (): Promise<{ ok: boolean; configured: bo
       configured: false,
       mode: 'live',
       message: 'WhatsApp Business Cloud API is not configured. Set WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, and WHATSAPP_API_VERSION.'
+    };
+  }
+  if (!isValidWhatsAppApiVersion(version)) {
+    return {
+      ok: false,
+      configured: false,
+      mode: 'live',
+      message: 'WHATSAPP_API_VERSION is invalid. Expected format like v21.0.'
+    };
+  }
+  if (!isValidWhatsAppPhoneNumberId(phoneNumberId)) {
+    return {
+      ok: false,
+      configured: false,
+      mode: 'live',
+      message: 'WHATSAPP_PHONE_NUMBER_ID is invalid. Expected a numeric Meta Phone Number ID.'
     };
   }
   try {
@@ -3011,8 +3049,8 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
       return;
     }
 
-    const customer = await database.get<{ name: string; email: string; phone: string }>(
-      'SELECT name,email,phone FROM users WHERE id=?',
+    const customer = await database.get<{ name: string; email: string; phone: string; whatsapp_opt_in?: number | null; whatsapp_opt_out_at?: string | null }>(
+      'SELECT name,email,phone,whatsapp_opt_in,whatsapp_opt_out_at FROM users WHERE id=?',
       String(row.recipient_user_id)
     );
     if (!customer) {
@@ -3113,12 +3151,33 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
         ? 'VYORA · Welcome to VYORA'
         : `VYORA · ${emailTitle} · ${subjectRef}`;
     } else {
+      if (String(row.audience) === 'customer' && Number(customer.whatsapp_opt_in || 0) === 0) {
+        const optedOutReason = customer.whatsapp_opt_out_at
+          ? 'Customer opted out of WhatsApp notifications.'
+          : 'Customer has not opted in to WhatsApp notifications.';
+        await finalizeNotificationDelivery(deliveryId, claimToken, {
+          status: 'disabled',
+          providerMessageId: '',
+          retryEligible: false,
+          nextRetryAt: '',
+          lastError: optedOutReason
+        });
+        return;
+      }
       const templateEnv = notificationTemplateEnvironment[eventType];
       if (!templateEnv) {
         throw new NotificationNotConfiguredError(`Event ${eventType} does not use a WhatsApp template.`);
       }
-      const digits = String(customer.phone || '').replace(/\D/g, '');
-      if (digits.length < 8 || digits.length > 15) {
+      const normalizedPhone = normalizeWhatsAppRecipientPhone(
+        String(customer.phone || ''),
+        environmentValue('WHATSAPP_DEFAULT_COUNTRY_CODE')
+      );
+      if (!normalizedPhone.ok) {
+        if (normalizedPhone.reason === 'missing_country_code') {
+          throw new NotificationNotConfiguredError(
+            'Recipient phone is missing a country code. Save an international number or configure WHATSAPP_DEFAULT_COUNTRY_CODE.'
+          );
+        }
         throw new NotificationNotConfiguredError('Recipient phone is not a valid international WhatsApp number.');
       }
       const token = environmentValue('WHATSAPP_ACCESS_TOKEN');
@@ -3130,6 +3189,12 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
       }
       if (!whatsappMockUrl && (!token || !phoneNumberId || !version || !templateName)) {
         throw new NotificationNotConfiguredError('WhatsApp Cloud API or approved event template is not configured.');
+      }
+      if (!whatsappMockUrl && !isValidWhatsAppApiVersion(version)) {
+        throw new NotificationNotConfiguredError('WHATSAPP_API_VERSION is invalid. Expected format like v21.0.');
+      }
+      if (!whatsappMockUrl && !isValidWhatsAppPhoneNumberId(phoneNumberId)) {
+        throw new NotificationNotConfiguredError('WHATSAPP_PHONE_NUMBER_ID is invalid. Expected a numeric Meta Phone Number ID.');
       }
     }
 
@@ -3143,6 +3208,20 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
       detailsContext
     );
 
+    const templateContext: WhatsAppTemplateContext = {
+      orderId: String(row.order_id || ''),
+      returnId: String(row.return_id || ''),
+      refundId: entityType === 'refund' ? String(row.entity_id) : '',
+      entityId: String(row.entity_id || ''),
+      amount,
+      status,
+      courierName: detailsContext.courierName,
+      trackingNumber: detailsContext.trackingNumber,
+      estimatedDeliveryDate: detailsContext.estimatedDeliveryDate,
+      inquirySubject: detailsContext.inquirySubject,
+      inquiryName: detailsContext.inquiryName
+    };
+
     const dispatchMarked = await markDeliveryDispatchStarted(deliveryId, claimToken);
     if (!dispatchMarked) return;
 
@@ -3155,7 +3234,7 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
             deliveryId,
             { heading: emailTitle }
           )
-        : await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, details);
+        : await deliverWhatsAppTemplate(String(customer.phone || ''), eventType, templateContext);
 
     await finalizeNotificationDelivery(deliveryId, claimToken, {
       status: 'sent',
@@ -3347,16 +3426,16 @@ const enqueueNotificationEvent = async (
 ) => {
   const settings = await readNotificationSettings();
   const audience = eventType.startsWith('admin_') ? 'admin' : 'customer';
-  const recipients: Array<{ id: string; phone?: string }> = audience === 'customer'
+  const recipients: Array<{ id: string; phone?: string; whatsappOptIn?: boolean }> = audience === 'customer'
     ? (overrideCustomerUserId
-        ? await database.all<{ id: string; phone: string }>('SELECT id,phone FROM users WHERE id=?', overrideCustomerUserId)
+        ? await database.all<{ id: string; phone: string; whatsapp_opt_in?: number | null }>('SELECT id,phone,whatsapp_opt_in FROM users WHERE id=?', overrideCustomerUserId)
         : (entityType === 'order' || entityType === 'shipment')
-          ? await database.all<{ id: string; phone: string }>('SELECT id,phone FROM users WHERE id=(SELECT user_id FROM orders WHERE id=? LIMIT 1)', orderId || entityId)
-          : await database.all<{ id: string; phone: string }>(
-              'SELECT id,phone FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
+          ? await database.all<{ id: string; phone: string; whatsapp_opt_in?: number | null }>('SELECT id,phone,whatsapp_opt_in FROM users WHERE id=(SELECT user_id FROM orders WHERE id=? LIMIT 1)', orderId || entityId)
+          : await database.all<{ id: string; phone: string; whatsapp_opt_in?: number | null }>(
+              'SELECT id,phone,whatsapp_opt_in FROM users WHERE id=(SELECT user_id FROM return_requests WHERE id=? UNION SELECT user_id FROM refund_records WHERE id=? LIMIT 1)',
               entityId,
               entityId
-            ))
+            )).map((row) => ({ id: row.id, phone: row.phone, whatsappOptIn: Number(row.whatsapp_opt_in || 0) !== 0 }))
     : (await database.all<{ id: string; role: string | null; staff_role: string | null; permissions_json: string | null; phone: string | null }>(
         `SELECT id,role,staff_role,permissions_json,phone FROM users WHERE ${sqlAdminRolePredicate} AND COALESCE(is_active,1)=1`
       ))
@@ -3379,12 +3458,15 @@ const enqueueNotificationEvent = async (
       })
       .map((admin) => ({ id: admin.id, phone: admin.phone || '' }));
   const supportsWhatsApp = Boolean(notificationTemplateEnvironment[eventType]);
+  const defaultCountryCode = environmentValue('WHATSAPP_DEFAULT_COUNTRY_CODE');
   const pendingEntries: Array<{ id: string; recipientId: string; channel: 'email' | 'whatsapp'; status: string; nowIso: string }> = [];
   for (const recipient of recipients) {
-    const adminDigits = String(recipient.phone || '').replace(/\D/g, '');
+    const normalizedAdminPhone = audience === 'admin'
+      ? normalizeWhatsAppRecipientPhone(recipient.phone || '', defaultCountryCode)
+      : { ok: false as const, reason: 'empty' as const, digits: '' as const };
     const recipientChannels: Array<'email' | 'whatsapp'> = audience === 'customer'
-      ? (supportsWhatsApp ? ['email', 'whatsapp'] : ['email'])
-      : (supportsWhatsApp && adminDigits.length >= 8 && adminDigits.length <= 15 ? ['email', 'whatsapp'] : ['email']);
+      ? (supportsWhatsApp && recipient.whatsappOptIn ? ['email', 'whatsapp'] : ['email'])
+      : (supportsWhatsApp && normalizedAdminPhone.ok ? ['email', 'whatsapp'] : ['email']);
     for (const channel of recipientChannels) {
       const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
       pendingEntries.push({
@@ -3424,10 +3506,42 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
   const emailProvider = getActiveEmailProvider();
   const emailConfigured = emailProvider !== 'none';
   const resendTestingMode = emailProvider === 'resend' && isResendTestingModeActive();
-  const whatsappConfigured = Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue('WHATSAPP_ACCESS_TOKEN') && environmentValue('WHATSAPP_PHONE_NUMBER_ID') && environmentValue('WHATSAPP_API_VERSION'));
+  const rawWhatsAppApiVersion = environmentValue('WHATSAPP_API_VERSION');
+  const rawWhatsAppPhoneNumberId = environmentValue('WHATSAPP_PHONE_NUMBER_ID');
+  const whatsappApiVersionValid = testDatabaseMode
+    ? Boolean(whatsappMockUrl || isValidWhatsAppApiVersion(rawWhatsAppApiVersion))
+    : isValidWhatsAppApiVersion(rawWhatsAppApiVersion);
+  const whatsappPhoneNumberIdValid = testDatabaseMode
+    ? Boolean(whatsappMockUrl || isValidWhatsAppPhoneNumberId(rawWhatsAppPhoneNumberId))
+    : isValidWhatsAppPhoneNumberId(rawWhatsAppPhoneNumberId);
+  const whatsappDefaultCountryCode = normalizeDefaultCountryCode(environmentValue('WHATSAPP_DEFAULT_COUNTRY_CODE'));
+  const whatsappConfigured = Boolean(
+    testDatabaseMode
+      ? whatsappMockUrl
+      : environmentValue('WHATSAPP_ACCESS_TOKEN') && whatsappPhoneNumberIdValid && whatsappApiVersionValid
+  );
   const whatsappWebhookConfigured = Boolean(environmentValue('WHATSAPP_WEBHOOK_VERIFY_TOKEN') && environmentValue('WHATSAPP_APP_SECRET'));
   const whatsappTemplateLanguage = environmentValue('WHATSAPP_TEMPLATE_LANGUAGE') || 'en';
   const templateStatus = Object.fromEntries(Object.entries(notificationTemplateEnvironment).map(([event, env]) => [event, Boolean(testDatabaseMode ? whatsappMockUrl : env ? environmentValue(env) : false)]));
+  const templateContracts = Object.fromEntries(
+    Object.values(WHATSAPP_TEMPLATE_CONTRACTS).map((contract) => [
+      contract.event,
+      {
+        envVar: contract.envVar,
+        audience: contract.audience,
+        placeholderCount: contract.placeholderCount,
+        configured: Boolean(testDatabaseMode ? whatsappMockUrl : environmentValue(contract.envVar))
+      }
+    ])
+  );
+  const consentRow = await database.get<{ opted_in_count: number | string; opted_out_count: number | string; not_opted_in_count: number | string }>(
+    `SELECT
+       SUM(CASE WHEN COALESCE(whatsapp_opt_in, 0) <> 0 THEN 1 ELSE 0 END) AS opted_in_count,
+       SUM(CASE WHEN COALESCE(whatsapp_opt_in, 0) = 0 AND whatsapp_opt_out_at IS NOT NULL AND whatsapp_opt_out_at <> '' THEN 1 ELSE 0 END) AS opted_out_count,
+       SUM(CASE WHEN COALESCE(whatsapp_opt_in, 0) = 0 AND (whatsapp_opt_out_at IS NULL OR whatsapp_opt_out_at = '') THEN 1 ELSE 0 END) AS not_opted_in_count
+     FROM users
+     WHERE role = 'customer'`
+  );
   res.json({
     settings: await readNotificationSettings(),
     providers: {
@@ -3439,8 +3553,18 @@ app.get('/api/admin/notification-settings', ...authenticate(async (req, res) => 
       resendTestingMode,
       whatsappConfigured,
       whatsappWebhookConfigured,
+      whatsappWebhookPath: '/api/webhooks/whatsapp',
+      whatsappApiVersionValid,
+      whatsappPhoneNumberIdValid,
+      whatsappDefaultCountryCode,
       whatsappTemplateLanguage,
-      whatsappTemplates: templateStatus
+      whatsappTemplates: templateStatus,
+      whatsappTemplateContracts: templateContracts,
+      whatsappConsentSummary: {
+        optedInCount: Number(consentRow?.opted_in_count || 0),
+        optedOutCount: Number(consentRow?.opted_out_count || 0),
+        notOptedInCount: Number(consentRow?.not_opted_in_count || 0)
+      }
     }
   });
 }));
@@ -3507,23 +3631,42 @@ app.post('/api/admin/notification-test', requireAuth, (req: AuthenticatedRequest
     }
   }
 
-  const recipientPhone = typeof req.body?.recipient === 'string' ? req.body.recipient.replace(/\D/g, '') : '';
-  if (recipientPhone.length < 8 || recipientPhone.length > 15) {
-    fail(400, 'Enter a valid international WhatsApp phone number (8 to 15 digits with country code).');
+  const rawRecipientPhone = typeof req.body?.recipient === 'string' ? req.body.recipient : '';
+  const normalizedTestPhone = normalizeWhatsAppRecipientPhone(
+    rawRecipientPhone,
+    environmentValue('WHATSAPP_DEFAULT_COUNTRY_CODE')
+  );
+  if (!normalizedTestPhone.ok) {
+    if (normalizedTestPhone.reason === 'missing_country_code') {
+      fail(400, 'Include an international country code (e.g. +919876543210) or configure WHATSAPP_DEFAULT_COUNTRY_CODE.');
+    }
+    fail(400, 'Enter a valid international WhatsApp phone number (10 to 15 digits with country code).');
   }
   const eventTypeInput = typeof req.body?.eventType === 'string' ? req.body.eventType : 'order_confirmed';
   if (!notificationEventSet.has(eventTypeInput) || !notificationTemplateEnvironment[eventTypeInput as NotificationEvent]) {
     fail(400, 'Select a supported WhatsApp template event for the test send.');
   }
   const eventType = eventTypeInput as NotificationEvent;
-  const details = notificationDetails(eventType, 'VYO-TEST-1001', '', '', 4950, 'confirmed', { entityId: 'VYO-TEST-1001' });
+  const testContext: WhatsAppTemplateContext = {
+    orderId: 'VYO-TEST-1001',
+    returnId: 'RET-TEST-1001',
+    refundId: 'REF-TEST-1001',
+    entityId: 'VYO-TEST-1001',
+    amount: 4950,
+    status: 'confirmed',
+    courierName: 'VYORA Courier Partner',
+    trackingNumber: 'AWB-TEST-1001',
+    estimatedDeliveryDate: 'To be confirmed',
+    inquirySubject: 'Connectivity verification',
+    inquiryName: req.user!.name || 'VYORA Admin'
+  };
   try {
-    const sent = await deliverWhatsAppTemplate(recipientPhone, eventType, details);
+    const sent = await deliverWhatsAppTemplate(normalizedTestPhone.digits, eventType, testContext);
     await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'whatsapp', { status: 'sent', eventType });
     return res.json({ ok: true, configured: true, channel, mode, messageId: sent.messageId, message: 'Test WhatsApp template message accepted by provider.' });
   } catch (error) {
     const message = redactNotificationError(error);
-    const unconfigured = /not configured/i.test(message);
+    const unconfigured = /not configured|invalid|missing a country code/i.test(message);
     await recordAdminActivity(req, 'notification.test_sent', 'notification_settings', 'whatsapp', { status: 'failed', eventType });
     return res.status(unconfigured ? 503 : 502).json({ ok: false, configured: !unconfigured, channel, mode, error: message });
   }
@@ -3694,19 +3837,23 @@ app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate
   res.status(202).json({ queued: true });
 }));
 
-app.get('/api/webhooks/whatsapp', (req, res) => {
+app.get('/api/webhooks/whatsapp', (req, res, next) => whatsappWebhookRateLimit(req, res, next), (req, res) => {
   const verifyToken = environmentValue('WHATSAPP_WEBHOOK_VERIFY_TOKEN');
-  if (!verifyToken || req.query['hub.mode'] !== 'subscribe' || req.query['hub.verify_token'] !== verifyToken || !req.query['hub.challenge']) return res.sendStatus(403);
-  res.type('text/plain').send(String(req.query['hub.challenge']));
+  const challenge = typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : '';
+  if (
+    req.query['hub.mode'] !== 'subscribe' ||
+    !challenge ||
+    !verifyWebhookVerifyToken(req.query['hub.verify_token'], verifyToken)
+  ) {
+    return res.sendStatus(403);
+  }
+  res.type('text/plain').send(challenge);
 });
-app.post('/api/webhooks/whatsapp', asyncRoute(async (req, res) => {
+app.post('/api/webhooks/whatsapp', (req, res, next) => whatsappWebhookRateLimit(req, res, next), asyncRoute(async (req, res) => {
   const appSecret = environmentValue('WHATSAPP_APP_SECRET');
   const signature = req.header('x-hub-signature-256') || '';
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
-  if (!appSecret || !rawBody || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return res.sendStatus(401);
-  const expected = createHmac('sha256', appSecret).update(rawBody).digest();
-  const received = Buffer.from(signature.slice(7), 'hex');
-  if (received.length !== expected.length || !timingSafeEqual(expected, received)) return res.sendStatus(401);
+  if (!verifyWebhookSignature(rawBody, signature, appSecret)) return res.sendStatus(401);
   const statuses = Array.isArray(req.body?.entry) ? req.body.entry.flatMap((entry: any) => entry?.changes || []).flatMap((change: any) => change?.value?.statuses || []) : [];
   const updates: Array<{ providerStatus: string; error: string; id: string }> = [];
   for (const status of statuses) {
@@ -3715,21 +3862,63 @@ app.post('/api/webhooks/whatsapp', asyncRoute(async (req, res) => {
     const error = providerStatus === 'failed' ? redactNotificationError(String(status?.errors?.[0]?.title || 'WhatsApp delivery failed')).slice(0, 300) : '';
     updates.push({ providerStatus, error, id: status.id });
   }
-  if (updates.length > 0) {
+  const optOuts = extractInboundWhatsAppOptOuts(req.body);
+  const defaultCountryCode = environmentValue('WHATSAPP_DEFAULT_COUNTRY_CODE');
+  let optedOutUsers = 0;
+  if (updates.length > 0 || optOuts.length > 0) {
     await runSerializedNotificationWrite(async (tx) => {
       const now = new Date().toISOString();
       for (const entry of updates) {
-        await tx.run(
-          `UPDATE notification_deliveries
-           SET status=CASE status WHEN 'read' THEN 'read' WHEN 'failed' THEN 'failed' WHEN 'delivered' THEN CASE WHEN ?='read' THEN 'read' ELSE 'delivered' END ELSE ? END,
-               last_error=CASE WHEN ?='failed' THEN ? ELSE '' END, updated_at=?
-           WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered','read','failed')`,
-          entry.providerStatus, entry.providerStatus, entry.providerStatus, entry.error, now, entry.id
+        if (entry.providerStatus === 'read') {
+          await tx.run(
+            `UPDATE notification_deliveries
+             SET status='read', last_error='', updated_at=?
+             WHERE provider_message_id=? AND channel='whatsapp' AND status IN ('sent','delivered')`,
+            now, entry.id
+          );
+        } else if (entry.providerStatus === 'delivered') {
+          await tx.run(
+            `UPDATE notification_deliveries
+             SET status='delivered', last_error='', updated_at=?
+             WHERE provider_message_id=? AND channel='whatsapp' AND status='sent'`,
+            now, entry.id
+          );
+        } else if (entry.providerStatus === 'failed') {
+          await tx.run(
+            `UPDATE notification_deliveries
+             SET status='failed', last_error=?, updated_at=?
+             WHERE provider_message_id=? AND channel='whatsapp' AND status='sent'`,
+            entry.error, now, entry.id
+          );
+        }
+      }
+      for (const optOut of optOuts) {
+        const candidates = buildPhoneLookupCandidates(optOut.fromDigits, defaultCountryCode);
+        if (candidates.length === 0) continue;
+        const placeholders = candidates.map(() => '?').join(',');
+        const matchedUsers = await tx.all<{ id: string }>(
+          `SELECT id FROM users WHERE phone IN (${placeholders})`,
+          ...candidates
         );
+        for (const matched of matchedUsers) {
+          await tx.run(
+            `UPDATE users
+             SET whatsapp_opt_in=0, whatsapp_opt_out_at=?, updated_at=?
+             WHERE id=?`,
+            now, now, matched.id
+          );
+          await tx.run(
+            `UPDATE notification_deliveries
+             SET status='disabled', retry_eligible=0, next_retry_at='', last_error='Customer opted out of WhatsApp notifications.', updated_at=?
+             WHERE recipient_user_id=? AND audience='customer' AND channel='whatsapp' AND (status='queued' OR (status='failed' AND retry_eligible=1))`,
+            now, matched.id
+          );
+          optedOutUsers += 1;
+        }
       }
     });
   }
-  res.json({ received: true });
+  res.json({ received: true, statusesProcessed: updates.length, optOutsProcessed: optedOutUsers });
 }));
 
 const seedDemoAdmin = async () => {
@@ -5626,6 +5815,13 @@ const notificationTestRateLimit = createRateLimiter({
   keyGenerator: (req) => (req.user?.id ? `user:${req.user.id}` : `ip:${resolveClientIp(req)}`)
 });
 
+const whatsappWebhookRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 120,
+  message: 'Too many WhatsApp webhook requests. Please slow down and retry.',
+  keyGenerator: (req) => `ip:${resolveClientIp(req)}`
+});
+
 type ProductDbRow = {
   id: string;
   stock: number;
@@ -7062,17 +7258,66 @@ app.patch('/api/auth/profile', ...authenticate(async (req, res) => {
     if (phoneCollision) fail(409, 'Another account already uses that phone number');
   }
   const currentRow = (await userById(req.user!.id))!;
+  const previousPhone = String(currentRow.phone || '').replace(/\D/g, '');
+  const phoneChanged = phone !== previousPhone;
   const savedAddresses = addresses === undefined
     ? String(currentRow.addresses_json)
     : JSON.stringify(addresses);
-  await database.run(
-    'UPDATE users SET name = ?, phone = ?, addresses_json = ?, updated_at = ? WHERE id = ?',
-    name,
-    phone,
-    savedAddresses,
-    new Date().toISOString(),
-    req.user!.id
-  );
+  const nowIso = new Date().toISOString();
+  if (phoneChanged) {
+    await database.run(
+      'UPDATE users SET name = ?, phone = ?, addresses_json = ?, whatsapp_opt_in = 0, whatsapp_opt_in_at = NULL, whatsapp_opt_out_at = NULL, updated_at = ? WHERE id = ?',
+      name,
+      phone,
+      savedAddresses,
+      nowIso,
+      req.user!.id
+    );
+  } else {
+    await database.run(
+      'UPDATE users SET name = ?, phone = ?, addresses_json = ?, updated_at = ? WHERE id = ?',
+      name,
+      phone,
+      savedAddresses,
+      nowIso,
+      req.user!.id
+    );
+  }
+  const updatedRow = (await userById(req.user!.id))!;
+  res.json({ user: publicUser(updatedRow) });
+}));
+
+app.put('/api/auth/whatsapp-consent', ...authenticate(async (req, res) => {
+  requireCustomerOnly(req);
+  if (typeof req.body?.optIn !== 'boolean') {
+    fail(400, 'Specify optIn as true or false.');
+  }
+  const optIn = req.body.optIn as boolean;
+  const nowIso = new Date().toISOString();
+  if (optIn) {
+    await database.run(
+      'UPDATE users SET whatsapp_opt_in = 1, whatsapp_opt_in_at = ?, whatsapp_opt_out_at = NULL, updated_at = ? WHERE id = ?',
+      nowIso,
+      nowIso,
+      req.user!.id
+    );
+  } else {
+    await runSerializedNotificationWrite(async (tx) => {
+      await tx.run(
+        'UPDATE users SET whatsapp_opt_in = 0, whatsapp_opt_out_at = ?, updated_at = ? WHERE id = ?',
+        nowIso,
+        nowIso,
+        req.user!.id
+      );
+      await tx.run(
+        `UPDATE notification_deliveries
+         SET status='disabled', retry_eligible=0, next_retry_at='', last_error='Customer opted out of WhatsApp notifications.', updated_at=?
+         WHERE recipient_user_id=? AND audience='customer' AND channel='whatsapp' AND (status='queued' OR (status='failed' AND retry_eligible=1))`,
+        nowIso,
+        req.user!.id
+      );
+    });
+  }
   const updatedRow = (await userById(req.user!.id))!;
   res.json({ user: publicUser(updatedRow) });
 }));
@@ -7555,6 +7800,7 @@ app.get('/api/orders/:orderId', ...authenticate(async (req, res) => {
 
 app.post('/api/orders', ...authenticate(async (req, res) => {
   requireCustomerOnly(req);
+  const explicitWhatsAppOptIn = req.body?.whatsappOptIn === true;
   const idempotencyKey = typeof req.body.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
   if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     fail(400, 'A valid checkout request key is required');
@@ -7995,6 +8241,15 @@ app.post('/api/orders', ...authenticate(async (req, res) => {
   }
   if (txOutcome.duplicateOrder) {
     return res.json({ order: txOutcome.duplicateOrder });
+  }
+  if (explicitWhatsAppOptIn) {
+    const consentNow = new Date().toISOString();
+    await database.run(
+      'UPDATE users SET whatsapp_opt_in = 1, whatsapp_opt_in_at = ?, whatsapp_opt_out_at = NULL, updated_at = ? WHERE id = ?',
+      consentNow,
+      consentNow,
+      req.user!.id
+    );
   }
   try {
     await insertAdminNotification(`order:${order.id}`, 'new_order', 'info', 'New order received', `Order ${order.id} was placed.`, 'orders', order.id, order.createdAt || new Date().toISOString());

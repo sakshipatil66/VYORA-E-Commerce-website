@@ -13,14 +13,64 @@ Required server environment variables (configure in Render or local `.env`, neve
 
 Delivery status tracking, provider connectivity verification, and manual test sends are managed in **Admin Dashboard → Smart Alerts → Channel Settings** (`GET /api/admin/notification-settings`, `POST /api/admin/notification-test`, `GET /api/admin/notification-deliveries`, and `POST /api/admin/notification-deliveries/:deliveryId/retry`). Unconfigured providers fail transparently with `not_configured` and never report simulated success in production.
 
-## WhatsApp integration (Meta Business Cloud API)
+## WhatsApp integration (Meta Business Cloud API & Click-to-Chat)
 
-VYORA integrates with Meta's WhatsApp Business Cloud API (`https://graph.facebook.com/<version>/<phone_number_id>/messages`) and receives delivery/read webhook updates at `GET/POST /api/webhooks/whatsapp` (verifying `WHATSAPP_WEBHOOK_VERIFY_TOKEN` for subscription and `x-hub-signature-256` HMAC using `WHATSAPP_APP_SECRET`).
+VYORA maintains two separate WhatsApp integrations:
+- **Storefront Click-to-Chat (`wa.me`)**: Configured at build time via `VITE_WHATSAPP_BUSINESS_NUMBER` (international digits, e.g. `919876543210` without hardcoding). When unset, storefront buttons open a safe fallback dialog pointing customers to the Contact page.
+- **Meta WhatsApp Business Cloud API**: Server-side transactional template notifications (`https://graph.facebook.com/<version>/<phone_number_id>/messages`) and webhook handling at `GET/POST /api/webhooks/whatsapp`.
 
-Required server environment variables:
-- `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` (for example `v21.0`), `WHATSAPP_TEMPLATE_LANGUAGE` (defaults to `en`).
-- `WHATSAPP_WEBHOOK_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` for webhook status updates (`sent` → `delivered` → `read` / `failed`).
-- Approved Meta template name environment variables listed in `.env.example` (`WHATSAPP_TEMPLATE_ORDER_CONFIRMED`, `WHATSAPP_TEMPLATE_ORDER_STATUS_UPDATED`, `WHATSAPP_TEMPLATE_SHIPMENT_UPDATED`, `WHATSAPP_TEMPLATE_INQUIRY_RECEIVED`, `WHATSAPP_TEMPLATE_RETURN_*`, `WHATSAPP_TEMPLATE_REFUND_*`, and `WHATSAPP_TEMPLATE_ADMIN_*`).
+Required server environment variables (configure in Render `vyora-api` or local `.env`, never in source control):
+- `WHATSAPP_ACCESS_TOKEN` (permanent System User token, secret)
+- `WHATSAPP_PHONE_NUMBER_ID` (numeric Meta Phone Number ID, 6–24 digits)
+- `WHATSAPP_API_VERSION` (strictly validated format like `v21.0`)
+- `WHATSAPP_TEMPLATE_LANGUAGE` (Meta template language code, defaults to `en`)
+- `WHATSAPP_DEFAULT_COUNTRY_CODE` (optional explicit 1–3 digit default, e.g. `91`; when unset, 10-digit local numbers without a country code are rejected instead of silently assuming a country code)
+- `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (secret verified with `timingSafeEqual` on `GET /api/webhooks/whatsapp`)
+- `WHATSAPP_APP_SECRET` (secret used for raw-body `x-hub-signature-256` HMAC verification on `POST /api/webhooks/whatsapp`)
+
+### Fixed WhatsApp template contracts (all 19 events, language: `WHATSAPP_TEMPLATE_LANGUAGE` default `en`)
+
+`account_welcome` is email-only. All 19 WhatsApp events use fixed, deterministic body parameter counts defined in `src/lib/whatsapp-cloud.ts`:
+
+| Event | Environment variable | Audience | Placeholders | Ordered parameters (`{{1}}..{{N}}`) | Recommended Meta Utility body |
+|---|---|---|---|---|---|
+| `order_confirmed` | `WHATSAPP_TEMPLATE_ORDER_CONFIRMED` | Customer | 3 | `order_id`, `order_total`, `status` | `Thank you for your VYORA order {{1}}. Total: {{2}}. Status: {{3}}.` |
+| `order_status_updated` | `WHATSAPP_TEMPLATE_ORDER_STATUS_UPDATED` | Customer | 4 | `order_id`, `status`, `courier_name`, `tracking_number` | `Your VYORA order {{1}} status is now {{2}}. Courier: {{3}}. Tracking: {{4}}.` |
+| `shipment_updated` | `WHATSAPP_TEMPLATE_SHIPMENT_UPDATED` | Customer | 5 | `order_id`, `courier_name`, `tracking_number`, `estimated_delivery`, `shipment_status` | `Shipment update for VYORA order {{1}}. Courier: {{2}}, Tracking: {{3}}, ETA: {{4}}, Status: {{5}}.` |
+| `inquiry_received` | `WHATSAPP_TEMPLATE_INQUIRY_RECEIVED` | Customer | 4 | `inquiry_id`, `subject`, `patron_name`, `status` | `VYORA received inquiry {{1}} ({{2}}) from {{3}}. Status: {{4}}. Our concierge will respond shortly.` |
+| `return_requested` | `WHATSAPP_TEMPLATE_RETURN_REQUESTED` | Customer | 4 | `order_id`, `return_id`, `refund_estimate`, `status` | `We received return request {{2}} for VYORA order {{1}}. Estimated refund: {{3}}. Status: {{4}}.` |
+| `return_approved` | `WHATSAPP_TEMPLATE_RETURN_APPROVED` | Customer | 4 | `order_id`, `return_id`, `refund_estimate`, `status` | `Your return request {{2}} for VYORA order {{1}} is approved. Estimated refund: {{3}}. Status: {{4}}.` |
+| `return_rejected` | `WHATSAPP_TEMPLATE_RETURN_REJECTED` | Customer | 3 | `order_id`, `return_id`, `status` | `Update on return request {{2}} for VYORA order {{1}}. Current status: {{3}}. Contact concierge for details.` |
+| `return_received` | `WHATSAPP_TEMPLATE_RETURN_RECEIVED` | Customer | 3 | `order_id`, `return_id`, `status` | `We received your returned item for VYORA order {{1}} (return {{2}}). Status: {{3}}.` |
+| `return_inspected` | `WHATSAPP_TEMPLATE_RETURN_INSPECTED` | Customer | 4 | `order_id`, `return_id`, `refund_estimate`, `status` | `Inspection is complete for return {{2}} (VYORA order {{1}}). Refund amount: {{3}}. Status: {{4}}.` |
+| `refund_initiated` | `WHATSAPP_TEMPLATE_REFUND_INITIATED` | Customer | 4 | `order_id`, `refund_id`, `refund_amount`, `status` | `Refund {{2}} of {{3}} for VYORA order {{1}} has been initiated. Status: {{4}}.` |
+| `refund_successful` | `WHATSAPP_TEMPLATE_REFUND_SUCCESSFUL` | Customer | 4 | `order_id`, `refund_id`, `refund_amount`, `status` | `Refund {{2}} of {{3}} for VYORA order {{1}} succeeded. Status: {{4}}.` |
+| `refund_failed` | `WHATSAPP_TEMPLATE_REFUND_FAILED` | Customer | 4 | `order_id`, `refund_id`, `refund_amount`, `status` | `Refund {{2}} of {{3}} for VYORA order {{1}} could not be completed. Status: {{4}}. Our team is reviewing.` |
+| `refund_delayed` | `WHATSAPP_TEMPLATE_REFUND_DELAYED` | Customer | 4 | `order_id`, `refund_id`, `refund_amount`, `status` | `Refund {{2}} of {{3}} for VYORA order {{1}} is delayed and under reconciliation. Status: {{4}}.` |
+| `admin_new_order` | `WHATSAPP_TEMPLATE_ADMIN_NEW_ORDER` | Admin | 3 | `order_id`, `order_total`, `status` | `VYORA Admin: New order {{1}} placed for {{2}}. Status: {{3}}.` |
+| `admin_new_inquiry` | `WHATSAPP_TEMPLATE_ADMIN_NEW_INQUIRY` | Admin | 4 | `inquiry_id`, `subject`, `patron_name`, `status` | `VYORA Admin: New inquiry {{1}} ({{2}}) from {{3}}. Status: {{4}}.` |
+| `admin_new_return` | `WHATSAPP_TEMPLATE_ADMIN_NEW_RETURN` | Admin | 3 | `order_id`, `return_id`, `status` | `VYORA Admin: New return request {{2}} for order {{1}}. Status: {{3}}.` |
+| `admin_inspection_completed` | `WHATSAPP_TEMPLATE_ADMIN_INSPECTION_COMPLETED` | Admin | 4 | `order_id`, `return_id`, `refund_estimate`, `status` | `VYORA Admin: Inspection completed for return {{2}} (order {{1}}). Amount: {{3}}. Status: {{4}}.` |
+| `admin_refund_failed` | `WHATSAPP_TEMPLATE_ADMIN_REFUND_FAILED` | Admin | 4 | `order_id`, `refund_id`, `refund_amount`, `status` | `VYORA Admin Alert: Refund {{2}} of {{3}} for order {{1}} failed. Status: {{4}}.` |
+| `admin_refund_reconciliation` | `WHATSAPP_TEMPLATE_ADMIN_REFUND_RECONCILIATION` | Admin | 4 | `order_id`, `refund_id`, `refund_amount`, `status` | `VYORA Admin Alert: Refund {{2}} of {{3}} for order {{1}} requires reconciliation. Status: {{4}}.` |
+
+### Customer consent, opt-out & PostgreSQL Migration 005
+
+- All existing and new customers default to `whatsapp_opt_in = 0` (**not opted in**). Consent checkboxes in Checkout and Account Profile are always unchecked by default.
+- Consent must be explicitly granted by the customer via `PUT /api/auth/whatsapp-consent` (`{ optIn: boolean }`, customer accounts only—administrator accounts receive `HTTP 403`) or optional `whatsappOptIn: true` on `POST /api/orders`.
+- Changing a customer's saved phone number via `PATCH /api/auth/profile` immediately resets `whatsapp_opt_in = 0`, `whatsapp_opt_in_at = NULL`, and `whatsapp_opt_out_at = NULL`, requiring fresh explicit opt-in for the new number. Name-only and unchanged-phone updates preserve existing consent.
+- Profile opt-out (`PUT /api/auth/whatsapp-consent` with `{ optIn: false }`) and verified inbound webhook messages matching standalone opt-out keywords (`STOP`, `STOP ALL`, `STOPALL`, `UNSUBSCRIBE`, `CANCEL`, `END`, `QUIT`, `OPTOUT`, `OPT OUT`) immediately set `whatsapp_opt_in = 0`, record `whatsapp_opt_out_at`, and disable both **queued** and **retry-eligible failed** customer WhatsApp deliveries (`status = 'queued' OR (status = 'failed' AND retry_eligible = 1)` → `status = 'disabled'`, `retry_eligible = 0`, `next_retry_at = ''`). Re-enabling requires fresh explicit customer opt-in.
+- Admin operational WhatsApp alerts are handled separately from customer consent (routed to active staff accounts with the required permission and a valid normalized phone number, independent of customer `whatsapp_opt_in`; Admin consent summary counts include `role = 'customer'` accounts only).
+- Webhook status transitions preserve monotonicity: `read` and `failed` are terminal, `delivered` only advances to `read`, and `sent` advances to `delivered`, `read`, or `failed` without corrupting `last_error`.
+- Migration `005_whatsapp_consent_and_webhook_index` SQL (additive and idempotent, preserving migrations `001`–`004` checksums):
+
+```sql
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_opt_in INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_opt_in_at TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_opt_out_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_notification_deliveries_provider_msg ON notification_deliveries (provider_message_id) WHERE provider_message_id <> '';
+```
+
 
 ## Persistent Notification Retry Worker (Phase 1B)
 

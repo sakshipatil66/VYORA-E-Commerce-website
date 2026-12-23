@@ -27,12 +27,15 @@ export const UserProfilePage: React.FC = () => {
     setActivePage,
     setIsAuthModalOpen,
     updateUserAddresses,
+    updateWhatsAppConsent,
     selectedLocation,
     setSelectedLocation,
     addToast
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'addresses' | 'club'>('profile');
+  const [whatsappConsentChecked, setWhatsappConsentChecked] = useState(false);
+  const [savingWhatsAppConsent, setSavingWhatsAppConsent] = useState(false);
   const [isAddingAddr, setIsAddingAddr] = useState(false);
   const [fullName, setFullName] = useState(currentUser?.name || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
@@ -298,6 +301,94 @@ export const UserProfilePage: React.FC = () => {
               Manage Pune, Maharashtra, India and other Indian delivery destinations.
             </p>
           </button>
+
+          <div className="md:col-span-3 p-5 bg-white rounded-xl border border-[#EBE4DD] shadow-2xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-neutral-900">
+                  WhatsApp Order Notifications
+                </h4>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Optional order, shipment, return, and refund updates sent only after your explicit consent. Reply <span className="font-mono font-semibold text-neutral-700">STOP</span> or <span className="font-mono font-semibold text-neutral-700">UNSUBSCRIBE</span> anytime to opt out.
+                </p>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  currentUser.whatsappOptIn
+                    ? 'bg-emerald-50 text-emerald-800'
+                    : currentUser.whatsappOptOutAt
+                      ? 'bg-amber-50 text-amber-800'
+                      : 'bg-neutral-100 text-neutral-700'
+                }`}
+              >
+                {currentUser.whatsappOptIn
+                  ? 'Opted in'
+                  : currentUser.whatsappOptOutAt
+                    ? 'Opted out'
+                    : 'Not opted in'}
+              </span>
+            </div>
+
+            {currentUser.whatsappOptIn ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+                <p className="text-xs text-emerald-900">
+                  Enabled{currentUser.whatsappOptInAt ? ` on ${new Date(currentUser.whatsappOptInAt).toLocaleString()}` : ''}.
+                  {currentUser.phone ? ` Delivery number: ${currentUser.phone}.` : ' Add a phone number with country code to receive alerts.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={savingWhatsAppConsent}
+                  onClick={async () => {
+                    setSavingWhatsAppConsent(true);
+                    try {
+                      await updateWhatsAppConsent(false);
+                      setWhatsappConsentChecked(false);
+                    } finally {
+                      setSavingWhatsAppConsent(false);
+                    }
+                  }}
+                  className="rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingWhatsAppConsent ? 'Updating…' : 'Opt out of WhatsApp'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-lg border border-[#EBE4DD] bg-[#FAF7F5] p-3">
+                {currentUser.whatsappOptOutAt && (
+                  <p className="text-[11px] text-amber-800">
+                    You opted out on {new Date(currentUser.whatsappOptOutAt).toLocaleString()}. You will not receive WhatsApp updates unless you explicitly opt in again below.
+                  </p>
+                )}
+                <label className="flex items-start gap-2.5 text-xs text-neutral-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={whatsappConsentChecked}
+                    onChange={(e) => setWhatsappConsentChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#7A1438] rounded shrink-0"
+                  />
+                  <span>
+                    I explicitly agree to receive transactional VYORA order, shipment, return, and refund updates on WhatsApp.
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  disabled={savingWhatsAppConsent || !whatsappConsentChecked}
+                  onClick={async () => {
+                    setSavingWhatsAppConsent(true);
+                    try {
+                      const ok = await updateWhatsAppConsent(true);
+                      if (ok) setWhatsappConsentChecked(false);
+                    } finally {
+                      setSavingWhatsAppConsent(false);
+                    }
+                  }}
+                  className="rounded-md bg-[#5B112B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#430C1F] disabled:opacity-50 cursor-pointer"
+                >
+                  {savingWhatsAppConsent ? 'Saving…' : 'Save WhatsApp Opt-In'}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

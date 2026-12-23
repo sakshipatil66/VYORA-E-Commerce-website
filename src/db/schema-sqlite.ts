@@ -348,6 +348,15 @@ export const ensureSqliteSchema = async (db: DbClient): Promise<SqliteSchemaInit
   if (!userColumns.has('last_login_at')) {
     await db.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
   }
+  if (!userColumns.has('whatsapp_opt_in')) {
+    await db.exec('ALTER TABLE users ADD COLUMN whatsapp_opt_in INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!userColumns.has('whatsapp_opt_in_at')) {
+    await db.exec('ALTER TABLE users ADD COLUMN whatsapp_opt_in_at TEXT');
+  }
+  if (!userColumns.has('whatsapp_opt_out_at')) {
+    await db.exec('ALTER TABLE users ADD COLUMN whatsapp_opt_out_at TEXT');
+  }
 
   const couponColumns = new Set(await db.getTableColumns('coupons'));
   if (!couponColumns.has('is_active')) {
@@ -527,6 +536,9 @@ export const ensureSqliteSchema = async (db: DbClient): Promise<SqliteSchemaInit
   await ensureNotificationDeliveryColumn('dispatch_started', 'INTEGER NOT NULL DEFAULT 0');
   await db.exec(
     'CREATE INDEX IF NOT EXISTS idx_notification_deliveries_worker ON notification_deliveries(status, retry_eligible, attempt_count, next_retry_at, claimed_until)'
+  );
+  await db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_notification_deliveries_provider_msg ON notification_deliveries(provider_message_id) WHERE provider_message_id <> ''"
   );
 
   const cmsSettingsColumns = new Set(await db.getTableColumns('cms_settings'));
