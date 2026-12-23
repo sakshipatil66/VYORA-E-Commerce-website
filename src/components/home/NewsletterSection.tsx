@@ -122,7 +122,7 @@ export const NewsletterSection: React.FC = () => {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
+        viewport={{ once: true, amount: 'some' }}
         transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#EFE2D5] border border-[#DFCDBE] p-8 sm:p-12 lg:p-14 shadow-sm"
       >

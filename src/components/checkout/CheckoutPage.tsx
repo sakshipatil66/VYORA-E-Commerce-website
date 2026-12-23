@@ -111,6 +111,8 @@ export const CheckoutPage: React.FC = () => {
   const [isAddingNewAddress, setIsAddingNewAddress] = useState(!currentUser?.addresses.length);
   const [isGiftWrap, setIsGiftWrap] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [addressFormError, setAddressFormError] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
   const [paymentConfig, setPaymentConfig] = useState<{
     configured: boolean;
     mode?: string;
@@ -189,6 +191,7 @@ export const CheckoutPage: React.FC = () => {
 
   const handleSelectAddressCard = (addr: Address) => {
     setSelectedAddressId(addr.id);
+    setCheckoutError('');
     const matched = findLocationByCityOrState(`${addr.city}, ${addr.state}`);
     if (matched) {
       setSelectedLocation(matched);
@@ -206,33 +209,61 @@ export const CheckoutPage: React.FC = () => {
 
   const handleSaveNewAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFullName.trim() || !newCity.trim() || !newState.trim()) {
-      addToast('Please provide recipient name, city, and state', 'warning');
+    const trimmedName = newFullName.trim();
+    const trimmedPhone = newPhone.trim();
+    const trimmedCity = newCity.trim();
+    const trimmedState = newState.trim();
+    const trimmedPincode = newPincode.trim();
+    const trimmedStreet = newStreet.trim();
+
+    if (!trimmedName) {
+      setAddressFormError('Please enter the recipient full name.');
       return;
     }
+    if (!/^[0-9]{10,15}$/.test(trimmedPhone)) {
+      setAddressFormError('Please enter a valid 10 to 15 digit contact number.');
+      return;
+    }
+    if (!trimmedCity || !trimmedState) {
+      setAddressFormError('Please provide both delivery city and state.');
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(trimmedPincode)) {
+      setAddressFormError('Please enter a valid 6-digit postal PIN code.');
+      return;
+    }
+    if (!trimmedStreet) {
+      setAddressFormError('Please provide complete delivery address details.');
+      return;
+    }
+    setAddressFormError('');
 
     const formattedLoc = formatLocationLabel({
-      city: newCity.trim(),
-      state: newState.trim(),
+      city: trimmedCity,
+      state: trimmedState,
       country: 'India'
     });
 
     const newAddr: Address = {
       id: `addr-${Date.now()}`,
-      fullName: newFullName.trim(),
-      phone: newPhone.trim(),
-      pincode: newPincode.trim(),
-      city: newCity.trim(),
-      state: newState.trim(),
-      street: newStreet.trim() || formattedLoc,
+      fullName: trimmedName,
+      phone: trimmedPhone,
+      pincode: trimmedPincode,
+      city: trimmedCity,
+      state: trimmedState,
+      street: trimmedStreet || formattedLoc,
       type: newType,
       isDefault: false
     };
 
     const updated = [...savedAddresses, newAddr];
     const saved = await updateUserAddresses(updated);
-    if (!saved) return;
+    if (!saved) {
+      setAddressFormError('Unable to save this address right now. Please try again.');
+      return;
+    }
     setSelectedAddressId(newAddr.id);
+    setCheckoutError('');
 
     const matched = findLocationByCityOrState(`${newAddr.city}, ${newAddr.state}`);
     if (matched) setSelectedLocation(matched);
@@ -302,6 +333,24 @@ export const CheckoutPage: React.FC = () => {
   };
 
   const handlePlaceOrder = async () => {
+    setCheckoutError('');
+    if (isAddingNewAddress || savedAddresses.length === 0) {
+      setCheckoutError('Please save your delivery address in Step 1 before placing your order.');
+      addToast('Please save your delivery address first.', 'warning');
+      return;
+    }
+    if (
+      !selectedAddress.fullName.trim() ||
+      !selectedAddress.city.trim() ||
+      !selectedAddress.state.trim() ||
+      !/^[0-9]{10,15}$/.test(selectedAddress.phone.trim()) ||
+      !/^[0-9]{6}$/.test(selectedAddress.pincode.trim())
+    ) {
+      setCheckoutError('Selected delivery address is incomplete. Please edit or add a valid address with a 10-digit phone and 6-digit PIN code.');
+      addToast('Selected delivery address is incomplete.', 'warning');
+      return;
+    }
+
     setIsProcessing(true);
     setSimulatedFailureBanner('');
     let waitingForGateway = false;
@@ -729,6 +778,16 @@ export const CheckoutPage: React.FC = () => {
                   </label>
                 </div>
 
+                {addressFormError && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                    <span>{addressFormError}</span>
+                  </p>
+                )}
+
                 <div className="flex justify-end gap-2 pt-2">
                   {savedAddresses.length > 0 && (
                     <button
@@ -903,7 +962,7 @@ export const CheckoutPage: React.FC = () => {
         </div>
 
         {/* Right 5 Columns: Order Summary & Action */}
-        <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+        <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
           <div className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-5">
             <h2 className="typo-h3 text-neutral-900 border-b border-[#EBE4DD] pb-3">
               Order Receipt ({cart.length} {cart.length === 1 ? 'creation' : 'creations'})
@@ -1005,6 +1064,16 @@ export const CheckoutPage: React.FC = () => {
                   <p className="font-semibold">Online Payment Failed</p>
                   <p>{simulatedFailureBanner} Your shopping bag is intact — retry online payment or choose Cash on Delivery.</p>
                 </div>
+              </div>
+            )}
+
+            {checkoutError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <span>{checkoutError}</span>
               </div>
             )}
 

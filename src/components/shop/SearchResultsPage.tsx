@@ -246,6 +246,7 @@ export const SearchResultsPage: React.FC = () => {
             <Search className="w-4 h-4 text-[#7A1438] ml-3 shrink-0" />
             <input
               type="text"
+              aria-label="Refine search by name, category, brand, keyword, or ID"
               value={refineInput}
               onChange={(e) => handleRefineChange(e.target.value)}
               placeholder="Search name, category, brand, keyword, or ID..."
@@ -277,9 +278,10 @@ export const SearchResultsPage: React.FC = () => {
         {rawMatchedProducts.length > 0 && (
           <div className="space-y-3 pt-4 border-t border-white/15">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
+                  aria-pressed={!hasSubFilters}
                   onClick={resetSubFilters}
                   className={`py-1.5 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     !hasSubFilters
@@ -293,6 +295,7 @@ export const SearchResultsPage: React.FC = () => {
                   <button
                     key={catId}
                     type="button"
+                    aria-pressed={categoryFilter === catId}
                     onClick={() => {
                       setCategoryFilter(categoryFilter === catId ? 'all' : catId);
                       setVisibleCount(16);
@@ -461,7 +464,10 @@ export const SearchResultsPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={inStockOnly}
-                    onChange={(e) => setInStockOnly(e.target.checked)}
+                    onChange={(e) => {
+                      setInStockOnly(e.target.checked);
+                      setVisibleCount(16);
+                    }}
                     className="accent-[#D4AF37]"
                   />
                   <span>In Stock</span>

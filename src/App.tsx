@@ -28,6 +28,11 @@ import { FlashSaleSection } from './components/home/FlashSaleSection';
 import { EditorialSection } from './components/home/EditorialSection';
 import { CustomerReviews } from './components/home/CustomerReviews';
 import { NewsletterSection } from './components/home/NewsletterSection';
+import { PriceTierDiscoverySection } from './components/home/PriceTierDiscoverySection';
+import { DiscoveryMosaicSection } from './components/home/DiscoveryMosaicSection';
+import { CatalogExplorerGrid } from './components/home/CatalogExplorerGrid';
+import { AtelierPromiseSection } from './components/home/AtelierPromiseSection';
+import { CinematicReveal, CinematicGoldRule } from './components/common/CinematicMotion';
 import { CmsMetadata } from './hooks/useCmsContent';
 
 const MaisonStoryShowcase = lazy(() =>
@@ -195,7 +200,7 @@ const CategoryProductSlidesBlock: React.FC<{
     <motion.div
       initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
+      viewport={{ once: true, amount: 'some' }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
     >
       <ProductCarousel
@@ -404,7 +409,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
+          viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs"
         >
@@ -509,34 +514,44 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="best-sellers-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <ProductCarousel
-          eyebrow="Most Acclaimed · Highest Patron Reviews"
-          title="Best Sellers"
-          subtitle="Our highest-rated sarees, Polki chokers, Kumkumadi elixirs, teak speakers, and handcrafted juttis."
-          products={bestSellersShowcase}
-          onViewAll={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
-          viewAllLabel="View All Best Sellers"
-          bgVariant="card"
-        />
+        <CinematicReveal>
+          <ProductCarousel
+            eyebrow="Most Acclaimed · Highest Patron Reviews"
+            title="Best Sellers"
+            subtitle="Our highest-rated sarees, Polki chokers, Kumkumadi elixirs, teak speakers, and handcrafted juttis."
+            products={bestSellersShowcase}
+            onViewAll={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
+            viewAllLabel="View All Best Sellers"
+            bgVariant="card"
+          />
+        </CinematicReveal>
       </section>
+
+      {/* 6b. Curated Occasion & Mood Visual Lookbook Mosaic */}
+      <DiscoveryMosaicSection />
 
       {/* 7. Asymmetric Multi-Category Featured Collections Lookbook */}
       <FeaturedCollections />
+
+      {/* 7b. Accessible Luxury — Shop by Value & Price Edit (Real Catalogue Pricing) */}
+      <PriceTierDiscoverySection />
 
       {/* 8. Multi-Slide Carousel 3: Featured Products */}
       <section
         id="featured-products-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <ProductCarousel
-          eyebrow="Curator’s Spotlight · Signature Editions"
-          title="Featured Products"
-          subtitle="Handpicked flagship creations showcasing authentic craftsmanship across fashion, jewellery, tech, and home."
-          products={featuredProductsShowcase}
-          onViewAll={() => navigateToCategory('all', { sortBy: 'featured', collectionFilter: 'featured' })}
-          viewAllLabel="View All Featured"
-          bgVariant="ivory"
-        />
+        <CinematicReveal>
+          <ProductCarousel
+            eyebrow="Curator’s Spotlight · Signature Editions"
+            title="Featured Products"
+            subtitle="Handpicked flagship creations showcasing authentic craftsmanship across fashion, jewellery, tech, and home."
+            products={featuredProductsShowcase}
+            onViewAll={() => navigateToCategory('all', { sortBy: 'featured', collectionFilter: 'featured' })}
+            viewAllLabel="View All Featured"
+            bgVariant="ivory"
+          />
+        </CinematicReveal>
       </section>
 
       {/* 9. Curator's Seasonal Vault (Limited Drops) */}
@@ -645,7 +660,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
+          viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#2D070F] via-[#5B112B] to-[#7A1438] text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8"
         >
@@ -713,15 +728,17 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="new-arrivals-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <ProductCarousel
-          eyebrow="Freshly Curated · New Season Releases"
-          title="New Arrivals"
-          subtitle="Newly inducted handloom drapes, silver filigree, smart wearables, and artisan home accents."
-          products={newArrivalsShowcase}
-          onViewAll={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
-          viewAllLabel="View All New Arrivals"
-          bgVariant="card"
-        />
+        <CinematicReveal>
+          <ProductCarousel
+            eyebrow="Freshly Curated · New Season Releases"
+            title="New Arrivals"
+            subtitle="Newly inducted handloom drapes, silver filigree, smart wearables, and artisan home accents."
+            products={newArrivalsShowcase}
+            onViewAll={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
+            viewAllLabel="View All New Arrivals"
+            bgVariant="card"
+          />
+        </CinematicReveal>
       </section>
 
       {/* 14. Multi-Slide Carousel 5: Recommended Products */}
@@ -729,16 +746,28 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="recommended-products-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <ProductCarousel
-          eyebrow={recommendations.personalized ? "Personalized Picks" : "Curated Picks"}
-          title="Recommended Products"
-          subtitle={recommendations.personalized ? "Ranked from your recent browsing, wishlist and purchase categories." : "A considered selection from current catalogue ratings, reviews and featured status."}
-          products={recommendedProductsShowcase}
-          onViewAll={() => navigateToCategory('all', { sortBy: 'rating-desc' })}
-          viewAllLabel="Explore All Recommendations"
-          bgVariant="ivory"
-        />
+        <CinematicReveal>
+          <ProductCarousel
+            eyebrow={recommendations.personalized ? "Personalized Picks" : "Curated Picks"}
+            title="Recommended Products"
+            subtitle={recommendations.personalized ? "Ranked from your recent browsing, wishlist and purchase categories." : "A considered selection from current catalogue ratings, reviews and featured status."}
+            products={recommendedProductsShowcase}
+            onViewAll={() => navigateToCategory('all', { sortBy: 'rating-desc' })}
+            viewAllLabel="Explore All Recommendations"
+            bgVariant="ivory"
+          />
+        </CinematicReveal>
       </section>
+
+      {/* 14b. Endless-Style Paginated Marketplace Discovery Grid (Real Catalogue Data) */}
+      <CatalogExplorerGrid />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <CinematicGoldRule />
+      </div>
+
+      {/* 14c. Indian Craft Clusters & Marketplace Assurance Showcase */}
+      <AtelierPromiseSection />
 
       {/* 15. Secondary Warm Silk Scrolling Marquee */}
       <MarqueeBanner variant="light" items={SECONDARY_MARQUEE_ITEMS} />
@@ -748,51 +777,53 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 17. Recently Viewed Creations Carousel / Starter Trail */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-[#EAE0D6]">
-        {recentProducts.length > 0 ? (
-          <ProductCarousel
-            eyebrow="Your Personal Trail"
-            title="Recently Viewed Creations"
-            products={recentProducts}
-            onViewAll={() => navigateToCategory('all')}
-            viewAllLabel="Continue Exploring"
-            compactHeader
-          />
-        ) : (
-          <div className="rounded-2xl border border-[#E5D7C9] bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5 max-w-xl">
-              <div className="w-10 h-10 rounded-full bg-[#4A0E17]/10 text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
-                <Eye className="w-5 h-5" />
+        <CinematicReveal>
+          {recentProducts.length > 0 ? (
+            <ProductCarousel
+              eyebrow="Your Personal Trail"
+              title="Recently Viewed Creations"
+              products={recentProducts}
+              onViewAll={() => navigateToCategory('all')}
+              viewAllLabel="Continue Exploring"
+              compactHeader
+            />
+          ) : (
+            <div className="rounded-2xl border border-[#E5D7C9] bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5 max-w-xl">
+                <div className="w-10 h-10 rounded-full bg-[#4A0E17]/10 text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
+                  <Eye className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                    Your Personal Trail
+                  </p>
+                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900 mt-0.5">
+                    Recently Viewed Creations
+                  </h2>
+                  <p className="text-xs sm:text-sm text-neutral-600 mt-1">
+                    Open any creation card to build your private shortlist here across sessions.
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
-                  Your Personal Trail
-                </p>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900 mt-0.5">
-                  Recently Viewed Creations
-                </h2>
-                <p className="text-xs sm:text-sm text-neutral-600 mt-1">
-                  Open any creation card to build your private shortlist here across sessions.
-                </p>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
+                  className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Explore New Arrivals
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
+                  className="py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Browse Best Sellers
+                </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
-                className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Explore New Arrivals
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
-                className="py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Browse Best Sellers
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+        </CinematicReveal>
       </section>
 
       {/* 18. Dedicated Homepage Newsletter & Welcome Voucher */}
@@ -986,7 +1017,12 @@ const MainLayout: React.FC = () => {
   }, [activePage, currentUser, isAuthLoading, setActivePage, addToast]);
 
   const renderToastStack = () => (
-    <div className="fixed bottom-4 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="false"
+      className="fixed bottom-24 left-3 right-3 sm:right-auto sm:bottom-6 sm:left-6 z-50 flex flex-col gap-2 sm:max-w-sm pointer-events-none"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -997,7 +1033,7 @@ const MainLayout: React.FC = () => {
             type="button"
             aria-label="Dismiss notification"
             onClick={() => removeToast(t.id)}
-            className="text-rose-300 hover:text-white p-0.5 cursor-pointer"
+            className="text-rose-300 hover:text-white p-0.5 cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>

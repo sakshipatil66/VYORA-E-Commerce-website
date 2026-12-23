@@ -12,6 +12,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
+import { CinematicReveal } from '../common/CinematicMotion';
 
 export type PolicyType = 'shipping' | 'returns' | 'privacy' | 'terms';
 
@@ -241,6 +242,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </div>
 
       {/* Hero Header Card */}
+      <CinematicReveal immediate variant="scale-in">
       <div className="rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
           <span className="inline-flex items-center gap-1.5">
@@ -275,8 +277,10 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
           </button>
         </div>
       </div>
+      </CinematicReveal>
 
       {/* Policy Sections */}
+      <CinematicReveal delay={0.05} immediate>
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-6 sm:p-10 shadow-2xs divide-y divide-[#F1E8E0]">
         {doc.sections.map((sec, idx) => (
           <div key={sec.heading} className={idx === 0 ? 'pb-6 space-y-3' : 'py-6 space-y-3'}>
@@ -291,6 +295,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
           </div>
         ))}
       </div>
+      </CinematicReveal>
 
       {/* Helpful Footer CTA */}
       <div className="rounded-2xl bg-[#F6EFE9] border border-[#E5D9CE] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

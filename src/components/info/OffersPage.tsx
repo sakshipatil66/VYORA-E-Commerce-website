@@ -1,6 +1,7 @@
 import React from 'react';
 import { Tag, Sparkles, Copy } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { CinematicReveal } from '../common/CinematicMotion';
 
 export const OffersPage: React.FC = () => {
   const { coupons, categories, applyCoupon, addToast } = useStore();
@@ -18,6 +19,7 @@ export const OffersPage: React.FC = () => {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       
       {/* Header */}
+      <CinematicReveal immediate>
       <div className="text-center max-w-2xl mx-auto mb-10">
         <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
           <Sparkles className="w-3.5 h-3.5" />
@@ -30,6 +32,7 @@ export const OffersPage: React.FC = () => {
           Apply these curated codes at bag review or checkout for instant artisan credits.
         </p>
       </div>
+      </CinematicReveal>
 
       {/* Coupons Grid */}
       {coupons.length === 0 ? (
@@ -123,6 +126,7 @@ export const OffersPage: React.FC = () => {
       )}
 
       {/* Banking & Partner Privileges */}
+      <CinematicReveal>
       <div className="bg-[#FAF7F5] p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-4">
         <h3 className="font-serif text-lg font-bold text-neutral-900">
           Bank & Payment Privileges
@@ -142,6 +146,7 @@ export const OffersPage: React.FC = () => {
           </div>
         </div>
       </div>
+      </CinematicReveal>
     </div>
   );
 };

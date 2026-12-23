@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Sparkles, Award } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { CinematicParallax } from '../common/CinematicMotion';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
 import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
@@ -34,27 +35,29 @@ export const EditorialSection: React.FC = () => {
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
+        viewport={{ once: true, amount: 'some' }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="bg-[#380811] text-white rounded-2xl overflow-hidden shadow-2xl border border-[#D4AF37]/30"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Editorial Visual Collage (5 Cols) */}
-          <div className="lg:col-span-5 relative min-h-[380px] lg:min-h-[560px] bg-[#22050B]">
-            <picture className="block w-full h-full">
-              <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-              <img
-                src={editorialSilkLoom}
-                alt="Master Indian craftsperson weaving silk brocade"
-                width={896}
-                height={1200}
-                decoding="async"
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                className="w-full h-full object-cover object-center"
-              />
-            </picture>
-            <div className="absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
+          <div className="lg:col-span-5 relative min-h-[380px] lg:min-h-[560px] bg-[#22050B] overflow-hidden">
+            <CinematicParallax offset={20} className="w-full h-full">
+              <picture className="block w-full h-full">
+                <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+                <img
+                  src={editorialSilkLoom}
+                  alt="Master Indian craftsperson weaving silk brocade"
+                  width={896}
+                  height={1200}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  className="w-full h-full object-cover object-center"
+                />
+              </picture>
+            </CinematicParallax>
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
 
             {/* Secondary Framed Craft Inset */}
             <div className="hidden sm:block absolute bottom-5 right-5 w-44 rounded-xl overflow-hidden border-2 border-[#D4AF37]/60 shadow-2xl bg-[#22050B]">
@@ -114,7 +117,7 @@ export const EditorialSection: React.FC = () => {
                     key={item.label}
                     initial={{ opacity: 0, y: 12 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
+                    viewport={{ once: true, amount: 'some' }}
                     transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
                     className="p-3.5 bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25 hover:border-[#D4AF37]/55 transition-colors"
                   >

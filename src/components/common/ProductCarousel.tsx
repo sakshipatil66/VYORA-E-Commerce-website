@@ -28,12 +28,20 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   compactHeader = false,
   bgVariant = 'transparent'
 }) => {
+  const sectionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const touchResumeTimerRef = useRef<number | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [totalSlides, setTotalSlides] = useState(1);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
+  const [isInViewport, setIsInViewport] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+  const [isTabHidden, setIsTabHidden] = useState(
+    () => typeof document !== 'undefined' && document.hidden
+  );
 
   const recalculateMetrics = useCallback(() => {
     const el = trackRef.current;
@@ -97,9 +105,37 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
     };
   }, [recalculateMetrics]);
 
-  // Independent autoplay for each product carousel
+  // Track viewport visibility so off-screen carousels do not run autoplay timers
   useEffect(() => {
-    if (isPaused || totalSlides <= 1) return;
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setIsInViewport(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setIsInViewport(entry.isIntersecting),
+      { rootMargin: '80px 0px', threshold: 0.05 }
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, []);
+
+  // Pause autoplay when browser tab is hidden and clean up touch timer on unmount
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibilityChange = () => setIsTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (touchResumeTimerRef.current !== null) {
+        window.clearTimeout(touchResumeTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Independent autoplay for each visible product carousel
+  useEffect(() => {
+    if (isPaused || !isInViewport || isTabHidden || totalSlides <= 1) return;
 
     if (
       typeof window !== 'undefined' &&
@@ -124,7 +160,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
     }, 5000);
 
     return () => window.clearInterval(timer);
-  }, [isPaused, totalSlides, productSignature]);
+  }, [isPaused, isInViewport, isTabHidden, totalSlides, productSignature]);
   const scrollBySlide = (direction: -1 | 1) => {
     const el = trackRef.current;
     if (!el) return;
@@ -187,6 +223,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
 
   return (
     <div
+      ref={sectionRef}
       className={`${wrapperClasses} min-w-0 w-full`}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
@@ -196,8 +233,22 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           setIsPaused(false);
         }
       }}
-      onTouchStart={() => setIsPaused(true)}
-      onTouchEnd={() => setIsPaused(false)}
+      onTouchStart={() => {
+        if (touchResumeTimerRef.current !== null) {
+          window.clearTimeout(touchResumeTimerRef.current);
+          touchResumeTimerRef.current = null;
+        }
+        setIsPaused(true);
+      }}
+      onTouchEnd={() => {
+        if (touchResumeTimerRef.current !== null) {
+          window.clearTimeout(touchResumeTimerRef.current);
+        }
+        touchResumeTimerRef.current = window.setTimeout(() => {
+          setIsPaused(false);
+          touchResumeTimerRef.current = null;
+        }, 1800);
+      }}
     >
       {/* Carousel Header */}
       <div
@@ -278,12 +329,16 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
                   aria-selected={isCurrent}
                   aria-label={`Go to slide ${idx + 1} of ${totalSlides}`}
                   onClick={() => scrollToSlideIndex(idx)}
-                  className={`h-2 shrink-0 rounded-full transition-all duration-300 cursor-pointer ${
-                    isCurrent
-                      ? 'w-7 bg-[#5B112B]'
-                      : 'w-2 bg-[#D8C7B8] hover:bg-[#8C6D58]'
-                  }`}
-                />
+                  className="shrink-0 py-2 px-0.5 flex items-center cursor-pointer group/dot"
+                >
+                  <span
+                    className={`block h-2 rounded-full transition-all duration-300 ${
+                      isCurrent
+                        ? 'w-7 bg-[#5B112B]'
+                        : 'w-2 bg-[#D8C7B8] group-hover/dot:bg-[#8C6D58]'
+                    }`}
+                  />
+                </button>
               );
             })}
           </div>

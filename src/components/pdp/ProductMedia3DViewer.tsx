@@ -453,7 +453,8 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           <button
             type="button"
             onClick={onToggleWishlist}
-            aria-label="Wishlist"
+            aria-pressed={isWishlisted}
+            aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
             className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center text-neutral-700 hover:text-[#BE185D] hover:scale-108 active:scale-95 transition-all shadow-md cursor-pointer"
           >
             <Heart
@@ -465,8 +466,9 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           <button
             type="button"
             onClick={onToggleCompare}
-            title="Compare creation"
-            aria-label="Compare creation"
+            aria-pressed={isCompared}
+            title={isCompared ? 'Remove from comparison' : 'Compare creation'}
+            aria-label={isCompared ? `Remove ${productName} from comparison` : `Compare ${productName}`}
             className={`w-10 h-10 rounded-full flex items-center justify-center hover:scale-108 active:scale-95 transition-all shadow-md cursor-pointer ${
               isCompared ? 'bg-[#5B112B] text-white' : 'bg-white/95 text-neutral-700'
             }`}
@@ -535,6 +537,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         <div className="inline-flex items-center gap-1 rounded-full bg-[#EFE6DD] p-1">
           <button
             type="button"
+            aria-pressed={mode === 'studio'}
             onClick={() => {
               setMode('studio');
               setAutoSpinAngles(false);
@@ -551,6 +554,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           {hasMultipleAngles && (
             <button
               type="button"
+              aria-pressed={mode === 'angles'}
               onClick={() => {
                 setMode('angles');
                 setZoomed(false);
@@ -569,6 +573,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           {hasModel3D && (
             <button
               type="button"
+              aria-pressed={mode === '3d'}
               onClick={() => {
                 setMode('3d');
                 setZoomed(false);
@@ -601,6 +606,8 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
             <button
               key={`${selectedColor || 'default'}-${i}`}
               type="button"
+              aria-label={`View ${productName} angle ${i + 1}`}
+              aria-pressed={activeImage === img}
               onClick={() => {
                 onSelectImage(img);
                 if (mode === '3d') setMode('studio');

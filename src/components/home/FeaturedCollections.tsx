@@ -91,7 +91,7 @@ export const FeaturedCollections: React.FC = () => {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
+        viewport={{ once: true, amount: 'some' }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
       >
@@ -124,7 +124,7 @@ export const FeaturedCollections: React.FC = () => {
             type="button"
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
+            viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.5, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
             onClick={() => handleOpenWorld(world.category)}
             className={`group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm hover:shadow-xl cursor-pointer flex items-end text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${world.spanClass}`}
@@ -190,10 +190,14 @@ export const FeaturedCollections: React.FC = () => {
             cta: 'View Vault Markdowns',
             onClick: () => handleOpenWorld('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })
           }
-        ].map((item) => (
-          <button
+        ].map((item, idx) => (
+          <motion.button
             key={item.title}
             type="button"
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.45, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
             onClick={item.onClick}
             className="text-left rounded-xl bg-white hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-5 transition-all shadow-2xs hover:shadow-md flex flex-col justify-between gap-3 cursor-pointer group"
           >
@@ -212,7 +216,7 @@ export const FeaturedCollections: React.FC = () => {
               <span>{item.cta}</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37] transition-transform group-hover:translate-x-1" />
             </span>
-          </button>
+          </motion.button>
         ))}
       </div>
     </section>

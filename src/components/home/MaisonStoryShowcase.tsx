@@ -15,6 +15,7 @@ import { api, BrandStoryContent } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
+import { CinematicReveal } from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -202,6 +203,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
       aria-label="VYORA Maison Storytelling Showcase"
       className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14"
     >
+      <CinematicReveal variant="scale-in">
       <div className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#22050B] text-white shadow-[0_24px_60px_rgba(34,5,11,0.22)]">
         {/* Flowing Three.js Banarasi Silk Shader Backdrop */}
         <SilkShaderBackdrop intensity={0.95} />
@@ -418,6 +420,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
           </AnimatePresence>
         </div>
       </div>
+      </CinematicReveal>
     </section>
   );
 };

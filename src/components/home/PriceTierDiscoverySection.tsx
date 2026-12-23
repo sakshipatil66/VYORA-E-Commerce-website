@@ -1,0 +1,204 @@
+import React, { useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ArrowRight, Sparkles, Tag } from 'lucide-react';
+import { useStore, ShopPricePreset } from '../../context/StoreContext';
+import { ProductCard } from '../common/ProductCard';
+import { CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+
+interface PriceTierDef {
+  id: 'under-1500' | '1500-3500' | '3500-7500' | 'above-7500';
+  label: string;
+  subtitle: string;
+  min: number;
+  max: number;
+  shopPreset: ShopPricePreset;
+}
+
+const PRICE_TIERS: PriceTierDef[] = [
+  {
+    id: 'under-1500',
+    label: 'Under ₹1,500',
+    subtitle: 'Thoughtful gifts, Ayurvedic rituals, stationery & everyday heritage finds',
+    min: 0,
+    max: 1499,
+    shopPreset: 'under2k'
+  },
+  {
+    id: '1500-3500',
+    label: '₹1,500 – ₹3,500',
+    subtitle: 'Handcrafted footwear, artisan home accents, skincare elixirs & essentials',
+    min: 1500,
+    max: 3500,
+    shopPreset: '2k-5k'
+  },
+  {
+    id: '3500-7500',
+    label: '₹3,500 – ₹7,500',
+    subtitle: 'Signature handbags, fine jewellery, audio gear & handloom silhouettes',
+    min: 3501,
+    max: 7500,
+    shopPreset: '5k-15k'
+  },
+  {
+    id: 'above-7500',
+    label: 'Heirloom Edit (₹7,500+)',
+    subtitle: 'Pure Katan silk sarees, sherwanis, Polki sets & flagship teak acoustics',
+    min: 7501,
+    max: Infinity,
+    shopPreset: 'all'
+  }
+];
+
+export const PriceTierDiscoverySection: React.FC = () => {
+  const { products, openCategoryPage } = useStore();
+  const [activeTierId, setActiveTierId] = useState<PriceTierDef['id']>('under-1500');
+
+  const tierStats = useMemo(() => {
+    return PRICE_TIERS.map((tier) => {
+      const items = products
+        .filter((p) => p.isActive !== false && p.discountPrice >= tier.min && p.discountPrice <= tier.max)
+        .sort(
+          (a, b) =>
+            (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
+            b.discountPercent - a.discountPercent ||
+            b.rating - a.rating
+        );
+      return { ...tier, items, count: items.length };
+    });
+  }, [products]);
+
+  const activeTier = tierStats.find((t) => t.id === activeTierId) || tierStats[0];
+  const visibleItems = activeTier ? activeTier.items.slice(0, 8) : [];
+
+  if (products.length === 0) return null;
+
+  return (
+    <section
+      id="price-tier-discovery-section"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#EAE0D6]"
+    >
+      <CinematicReveal>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-7">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
+              <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Accessible Luxury</span>
+              <span aria-hidden="true">·</span>
+              <span>Real Catalogue Pricing</span>
+            </div>
+            <h2 className="typo-h1 text-neutral-900">
+              Shop by Value &amp; Price Edit
+            </h2>
+            <p className="typo-body-sm text-neutral-600">
+              Effortlessly explore authentic creations across every budget — live counts and pricing directly from our current marketplace catalogue.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              openCategoryPage('all', null, {
+                priceRange: activeTier.shopPreset,
+                sortBy: activeTier.id === 'above-7500' ? 'price-desc' : 'popular'
+              })
+            }
+            className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer self-start md:self-auto shrink-0"
+          >
+            <span>Explore Full {activeTier.label} Range</span>
+            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+          </button>
+        </div>
+
+        {/* Interactive Price-Tier Segmented Selector */}
+        <div
+          role="tablist"
+          aria-label="Filter discoveries by price range"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-7"
+        >
+          {tierStats.map((tier) => {
+            const isSelected = tier.id === activeTier.id;
+            return (
+              <button
+                key={tier.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setActiveTierId(tier.id)}
+                className={`vyora-btn-press text-left p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                  isSelected
+                    ? 'bg-[#4A0E17] text-white border-[#4A0E17] shadow-md'
+                    : 'bg-white text-neutral-900 border-[#E5D9CE] hover:border-[#D4AF37] hover:bg-[#FAF5EF]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="font-serif text-base sm:text-lg font-bold leading-tight">
+                    {tier.label}
+                  </span>
+                  <Sparkles
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isSelected ? 'text-[#D4AF37]' : 'text-[#7A1438]/40'
+                    }`}
+                  />
+                </div>
+                <p
+                  className={`text-[11px] leading-snug line-clamp-2 ${
+                    isSelected ? 'text-rose-100/80' : 'text-neutral-500'
+                  }`}
+                >
+                  {tier.subtitle}
+                </p>
+                <span
+                  className={`text-[11px] font-mono tabular-nums font-semibold ${
+                    isSelected ? 'text-[#D4AF37]' : 'text-[#7A1438]'
+                  }`}
+                >
+                  {tier.count} {tier.count === 1 ? 'creation' : 'creations'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </CinematicReveal>
+
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTier.id}
+          initial={{ opacity: 0.72, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0.72, y: -6 }}
+          transition={{ duration: 0.28, ease: VYORA_EASE }}
+        >
+          {visibleItems.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+              {visibleItems.map((prod) => (
+                <ProductCard key={prod.id} product={prod} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-[#DFD2C6] bg-white p-10 text-center text-sm text-neutral-600">
+              No creations currently fall in this price range. Explore our complete catalog to browse all items.
+            </div>
+          )}
+
+          {activeTier.count > visibleItems.length && (
+            <div className="mt-7 flex justify-center">
+              <button
+                type="button"
+                onClick={() =>
+                  openCategoryPage('all', null, {
+                    priceRange: activeTier.shopPreset,
+                    sortBy: activeTier.id === 'above-7500' ? 'price-desc' : 'price-asc'
+                  })
+                }
+                className="vyora-btn-press inline-flex items-center gap-2 py-2.5 px-6 rounded-full bg-white hover:bg-[#4A0E17] text-[#4A0E17] hover:text-white border border-[#D8C7B8] hover:border-[#4A0E17] typo-btn-sm shadow-2xs cursor-pointer"
+              >
+                <span>View All {activeTier.count} Creations in {activeTier.label}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </section>
+  );
+};

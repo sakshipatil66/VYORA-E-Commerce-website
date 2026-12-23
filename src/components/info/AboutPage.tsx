@@ -3,6 +3,7 @@ import { Award, ShieldCheck, HeartHandshake, Sparkles, ArrowRight } from 'lucide
 import { useStore } from '../../context/StoreContext';
 import { api, BrandStoryContent } from '../../lib/api';
 import { useCmsContentState } from '../../hooks/useCmsContent';
+import { CinematicParallax, CinematicReveal } from '../common/CinematicMotion';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
@@ -38,6 +39,7 @@ export const AboutPage: React.FC = () => {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       
       {/* Hero Narrative */}
+      <CinematicReveal immediate>
       <div className="text-center max-w-3xl mx-auto space-y-4">
         <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
           <Sparkles className="w-3.5 h-3.5" />
@@ -50,6 +52,7 @@ export const AboutPage: React.FC = () => {
           {brandStory?.introduction || cmsContent?.about.description || 'Headquartered in Pune, Maharashtra, India, VYORA was born out of a profound reverence for India’s living craft continuum — uniting generational makers on one modern marketplace.'}
         </p>
       </div>
+      </CinematicReveal>
 
       {(cmsError || storyLoadError) && (
         <div
@@ -77,20 +80,23 @@ export const AboutPage: React.FC = () => {
       </section>}
 
       {/* Visual Editorial Banner */}
+      <CinematicReveal variant="scale-in">
       <div className="relative rounded-2xl overflow-hidden aspect-16/9 bg-[#2D0A11] border border-[#EBE4DD] shadow-lg">
-        <picture className="block w-full h-full">
-          <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
-          <img
-            src={aboutArtisanHands}
-            alt="Indian craftsmanship"
-            width={1376}
-            height={768}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
-        </picture>
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-6 sm:p-10">
+        <CinematicParallax offset={18} className="w-full h-full">
+          <picture className="block w-full h-full">
+            <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+            <img
+              src={aboutArtisanHands}
+              alt="Indian craftsmanship"
+              width={1376}
+              height={768}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </picture>
+        </CinematicParallax>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-6 sm:p-10">
           <div className="text-white max-w-lg">
             <span className="text-xs uppercase font-bold text-[#D4AF37] tracking-wider">{cmsContent?.about.promiseTitle || 'Our Sacred Promise'}</span>
             <h3 className="font-serif text-xl sm:text-2xl font-bold mt-1">
@@ -99,8 +105,10 @@ export const AboutPage: React.FC = () => {
           </div>
         </div>
       </div>
+      </CinematicReveal>
 
       {/* 4 Pillars Grid */}
+      <CinematicReveal>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="p-6 bg-white rounded-xl border border-[#EBE4DD] shadow-2xs space-y-3">
           <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
@@ -138,13 +146,15 @@ export const AboutPage: React.FC = () => {
           </p>
         </div>
       </div>
+      </CinematicReveal>
 
       {/* Guild Clusters Map Description */}
+      <CinematicReveal>
       <div className="bg-[#FAF7F5] p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-4">
         <h3 className="font-serif text-xl font-bold text-neutral-900">
           Our Primary Maker Clusters Across India
         </h3>
-        <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
           <div>
             <strong className="text-neutral-900 block font-sans">Varanasi, UP</strong>
             <span className="text-neutral-500">Katan silk, brocade, antique dabka</span>
@@ -163,6 +173,7 @@ export const AboutPage: React.FC = () => {
           </div>
         </div>
       </div>
+      </CinematicReveal>
 
       {/* CTA */}
       <div className="text-center pt-4">

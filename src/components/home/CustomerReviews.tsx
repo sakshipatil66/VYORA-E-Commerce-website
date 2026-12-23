@@ -91,7 +91,7 @@ export const CustomerReviews: React.FC = () => {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
+        viewport={{ once: true, amount: 'some' }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         className="text-center max-w-2xl mx-auto mb-12"
       >
@@ -112,7 +112,7 @@ export const CustomerReviews: React.FC = () => {
             key={review.id}
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
+            viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.45, delay: (idx % 3) * 0.06, ease: [0.22, 1, 0.36, 1] }}
             className="p-6 bg-white rounded-2xl border border-[#E8DDD3] hover:border-[#D4AF37]/60 shadow-2xs hover:shadow-lg flex flex-col justify-between relative transition-all duration-300"
           >

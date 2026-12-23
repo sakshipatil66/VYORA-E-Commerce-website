@@ -1,0 +1,200 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import { CategoryId } from '../../types';
+import { resolveCategoryMeta } from '../../data/categories';
+import { ProductCard } from '../common/ProductCard';
+import { CinematicReveal } from '../common/CinematicMotion';
+
+type ExplorerSort = 'popular' | 'discount-desc' | 'newest' | 'rating-desc' | 'price-asc' | 'price-desc';
+
+const SORT_OPTIONS: { id: ExplorerSort; label: string }[] = [
+  { id: 'popular', label: 'Most Popular' },
+  { id: 'discount-desc', label: 'Highest Savings' },
+  { id: 'newest', label: 'New Arrivals' },
+  { id: 'rating-desc', label: 'Top Rated' },
+  { id: 'price-asc', label: 'Price: Low to High' },
+  { id: 'price-desc', label: 'Price: High to Low' }
+];
+
+const INITIAL_BATCH = 12;
+const LOAD_STEP = 12;
+
+export const CatalogExplorerGrid: React.FC = () => {
+  const { products, categories, openCategoryPage } = useStore();
+  const [selectedCat, setSelectedCat] = useState<CategoryId>('all');
+  const [sortBy, setSortBy] = useState<ExplorerSort>('popular');
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH);
+
+  const activeProducts = useMemo(() => {
+    const seenIds = new Set<string>();
+    const filtered = products.filter((p) => {
+      if (p.isActive === false || seenIds.has(p.id)) return false;
+      if (selectedCat !== 'all' && p.category !== selectedCat) return false;
+      seenIds.add(p.id);
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'discount-desc') {
+        return b.discountPercent - a.discountPercent || b.reviewCount - a.reviewCount;
+      }
+      if (sortBy === 'newest') {
+        return (b.isNewArrival ? 1 : 0) - (a.isNewArrival ? 1 : 0) || b.id.localeCompare(a.id);
+      }
+      if (sortBy === 'rating-desc') {
+        return b.rating - a.rating || b.reviewCount - a.reviewCount;
+      }
+      if (sortBy === 'price-asc') return a.discountPrice - b.discountPrice;
+      if (sortBy === 'price-desc') return b.discountPrice - a.discountPrice;
+      return (
+        (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
+        (b.isTrending ? 1 : 0) - (a.isTrending ? 1 : 0) ||
+        b.reviewCount - a.reviewCount
+      );
+    });
+  }, [products, selectedCat, sortBy]);
+
+  const displayedProducts = activeProducts.slice(0, visibleCount);
+  const remaining = Math.max(0, activeProducts.length - displayedProducts.length);
+
+  const handleCategoryChange = (cat: CategoryId) => {
+    setSelectedCat(cat);
+    setVisibleCount(INITIAL_BATCH);
+  };
+
+  if (products.length === 0) return null;
+
+  return (
+    <section
+      id="marketplace-explorer-section"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 border-t border-[#EAE0D6]"
+    >
+      <CinematicReveal>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
+              <LayoutGrid className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Complete Discovery Feed</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{activeProducts.length} Live Creations</span>
+            </div>
+            <h2 className="typo-h1 text-neutral-900">
+              Products For You
+            </h2>
+            <p className="typo-body-sm text-neutral-600">
+              Keep scrolling and discovering real creations across all {categories.length} departments — filter instantly by pavilion or sort by value, rating, and latest arrivals.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 self-start lg:self-auto">
+            <label className="inline-flex items-center gap-2 bg-white border border-[#DFD2C5] rounded-full px-3.5 py-2 text-xs text-neutral-700 shadow-2xs">
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
+              <span className="sr-only">Sort products</span>
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value as ExplorerSort);
+                  setVisibleCount(INITIAL_BATCH);
+                }}
+                aria-label="Sort marketplace products"
+                className="bg-transparent font-semibold text-[#380811] focus:outline-none cursor-pointer pr-1"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => openCategoryPage(selectedCat, null, { sortBy: sortBy === 'discount-desc' ? 'discount-desc' : sortBy })}
+              className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn-sm whitespace-nowrap cursor-pointer"
+            >
+              <span>Open Full Shop</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+            </button>
+          </div>
+        </div>
+
+        {/* Category Discovery Tabs */}
+        <div
+          role="tablist"
+          aria-label="Filter discovery feed by category"
+          className="flex items-center gap-1.5 overflow-x-auto pb-4 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCat === 'all'}
+            onClick={() => handleCategoryChange('all')}
+            className={`vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+              selectedCat === 'all'
+                ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
+                : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
+            }`}
+          >
+            All ({products.filter((p) => p.isActive !== false).length})
+          </button>
+          {categories.map((cat) => {
+            const meta = resolveCategoryMeta(cat.id, categories);
+            const count = products.filter((p) => p.isActive !== false && p.category === cat.id).length;
+            if (count === 0) return null;
+            const isSelected = selectedCat === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => handleCategoryChange(cat.id)}
+                className={`vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                  isSelected
+                    ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
+                    : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
+                }`}
+              >
+                {meta.shortLabel} ({count})
+              </button>
+            );
+          })}
+        </div>
+      </CinematicReveal>
+
+      {/* Rich Responsive 4-Column Product Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+        {displayedProducts.map((prod) => (
+          <ProductCard key={prod.id} product={prod} />
+        ))}
+      </div>
+
+      {/* Pagination Footer */}
+      <div className="mt-10 flex flex-col items-center gap-3">
+        <p className="text-xs text-neutral-500 font-mono tabular-nums">
+          Showing {displayedProducts.length} of {activeProducts.length} creations
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {remaining > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + LOAD_STEP)}
+              className="vyora-btn-press py-3 px-7 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn shadow-sm cursor-pointer"
+            >
+              Load More Creations ({Math.min(LOAD_STEP, remaining)} more)
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openCategoryPage(selectedCat, null)}
+            className="vyora-btn-press py-3 px-6 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] typo-btn inline-flex items-center gap-2 cursor-pointer"
+          >
+            <span>Browse with Advanced Filters</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#7A1438]" />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+};

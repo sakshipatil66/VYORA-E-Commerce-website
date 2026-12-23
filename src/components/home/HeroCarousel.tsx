@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api, HomeBanner } from '../../lib/api';
@@ -197,29 +197,32 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
 
   const slideIndex = current % slides.length;
   const slide = slides[slideIndex];
-  const nextSlide = slides[(slideIndex + 1) % slides.length];
 
-  // Preload first hero frame via link hint and quietly prime the next slide to avoid crossfade flashes
+  // Preload all hero slides quietly upfront so transitions never flash dark/blank on desktop or mobile
   useEffect(() => {
+    if (typeof document === 'undefined' || slides.length === 0) return;
     const firstSrc = slides[0]?.webpImage || slides[0]?.image;
-    if (typeof document === 'undefined' || !firstSrc) return;
-    const link = document.createElement('link');
-    link.rel = 'preload';
-    link.as = 'image';
-    link.href = firstSrc;
-    document.head.appendChild(link);
+    const links: HTMLLinkElement[] = [];
+    if (firstSrc) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.href = firstSrc;
+      document.head.appendChild(link);
+      links.push(link);
+    }
+    slides.slice(1).forEach((s) => {
+      const src = s.webpImage || s.image;
+      if (src && typeof window !== 'undefined') {
+        const img = new window.Image();
+        img.decoding = 'async';
+        img.src = src;
+      }
+    });
     return () => {
-      link.remove();
+      links.forEach((l) => l.remove());
     };
-  }, [slides[0]?.webpImage, slides[0]?.image]);
-
-  useEffect(() => {
-    const nextSrc = nextSlide?.webpImage || nextSlide?.image;
-    const currentSrc = slide?.webpImage || slide?.image;
-    if (typeof window === 'undefined' || !nextSrc || nextSrc === currentSrc) return;
-    const preload = new window.Image();
-    preload.src = nextSrc;
-  }, [nextSlide?.webpImage, nextSlide?.image, slide?.webpImage, slide?.image]);
+  }, [slides]);
 
   const handleCta = (cat: CategoryId) => {
     setSelectedCategory(cat);
@@ -321,9 +324,15 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       onMouseLeave={() => {
         ignoreHoverUntilLeaveRef.current = false;
         setIsHovered(false);
+        pointerDownInsideRef.current = false;
       }}
       onPointerDown={() => {
         pointerDownInsideRef.current = true;
+      }}
+      onPointerUp={() => {
+        window.setTimeout(() => {
+          pointerDownInsideRef.current = false;
+        }, 0);
       }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -338,7 +347,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           pointerDownInsideRef.current = false;
           return;
         }
-        setIsFocusWithin(true);
+        const isKeyboardFocus =
+          typeof target?.matches === 'function' ? target.matches(':focus-visible') : true;
+        if (isKeyboardFocus) {
+          setIsFocusWithin(true);
+        }
       }}
       onBlurCapture={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -349,81 +362,114 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
     >
       {/* Main Hero Canvas */}
       <div className="relative min-h-[500px] sm:min-h-[580px] lg:min-h-[640px] flex items-center">
-        {/* Crossfading Background Photography */}
-        <AnimatePresence mode="sync" initial={false}>
-          <motion.div
-            key={slide.id}
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.045 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.15 : 0.72, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-0"
-          >
-            <picture className="block w-full h-full">
-              {!failedImages[slide.id] && slide.webpImage && <source srcSet={slide.webpImage} type="image/webp" />}
-              <img
-                src={
-                  failedImages[slide.id] || !slide.image
-                    ? SLIDES[slideIndex % SLIDES.length].image
-                    : slide.image
-                }
-                alt={slide.imageAlt || slide.title}
-                width={1600}
-                height={900}
-                sizes="100vw"
-                decoding={slideIndex === 0 ? 'sync' : 'async'}
-                fetchPriority={slideIndex === 0 ? 'high' : 'auto'}
-                referrerPolicy="no-referrer"
-                onError={() => {
-                  setFailedImages((prev) => (prev[slide.id] ? prev : { ...prev, [slide.id]: true }));
+        {/* Persistently Mounted Crossfading Slide Layers (zero remounting, zero black flashes) */}
+        <div className="absolute inset-0 bg-[#22050B]" aria-hidden="true">
+          {slides.map((s, idx) => {
+            const isActive = idx === slideIndex;
+            const fallbackSlide = SLIDES[idx % SLIDES.length];
+            const imgSrc = failedImages[s.id] || !s.image ? fallbackSlide.image : s.image;
+            const webpSrc = !failedImages[s.id] ? s.webpImage : undefined;
+
+            return (
+              <motion.div
+                key={s.id}
+                initial={false}
+                animate={{
+                  opacity: isActive ? 1 : 0,
+                  scale: prefersReducedMotion ? 1 : isActive ? 1.0 : 1.055
                 }}
-                className="w-full h-full object-cover object-center"
-              />
-            </picture>
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1E040A]/92 via-[#2A0710]/72 to-[#1E040A]/25" />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E040A]/80 via-transparent to-transparent" />
-          </motion.div>
-        </AnimatePresence>
+                transition={{
+                  opacity: { duration: prefersReducedMotion ? 0.15 : 0.78, ease: [0.22, 1, 0.36, 1] },
+                  scale: { duration: prefersReducedMotion ? 0 : 2.6, ease: [0.22, 1, 0.36, 1] }
+                }}
+                className={`absolute inset-0 will-change-[opacity,transform] ${
+                  isActive ? 'z-[1]' : 'z-0 pointer-events-none'
+                }`}
+              >
+                <picture className="block w-full h-full">
+                  {webpSrc && <source srcSet={webpSrc} type="image/webp" />}
+                  <img
+                    src={imgSrc}
+                    alt={isActive ? s.imageAlt || s.title : ''}
+                    width={1600}
+                    height={900}
+                    sizes="100vw"
+                    loading="eager"
+                    decoding={idx === 0 ? 'sync' : 'async'}
+                    fetchPriority={idx === 0 ? 'high' : 'low'}
+                    referrerPolicy="no-referrer"
+                    onError={() => {
+                      setFailedImages((prev) => (prev[s.id] ? prev : { ...prev, [s.id]: true }));
+                    }}
+                    className="w-full h-full object-cover object-center"
+                  />
+                </picture>
+              </motion.div>
+            );
+          })}
+          {/* Measured Luxury Contrast Scrim */}
+          <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-[#1E040A]/92 via-[#2A0710]/70 to-[#1E040A]/22" />
+          <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-[#1E040A]/82 via-transparent to-transparent" />
+        </div>
 
         {/* Subtle Three.js Golden Atmospheric Particles */}
         <Suspense fallback={null}>
-          <GoldenParticlesLayer className="z-[2]" count={48} />
+          <GoldenParticlesLayer className="z-[3]" count={48} />
         </Suspense>
 
-        {/* Editorial Foreground Copy (always immediately readable, GPU-only subtle reveal) */}
+        {/* Editorial Foreground Copy (always immediately readable, smooth staggered GPU reveal) */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24 w-full">
-          <motion.div
-            key={slide.id}
-            initial={prefersReducedMotion ? false : { opacity: 0.92, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-2xl space-y-4 sm:space-y-5"
-          >
+          <div key={slide.id} className="max-w-2xl space-y-4 sm:space-y-5">
             {/* Unboxed Editorial Kicker */}
-            <div className="flex items-center gap-2.5 typo-eyebrow text-[#D4AF37]">
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0.72, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.34, delay: 0.02, ease: [0.22, 1, 0.36, 1] }}
+              className="flex items-center gap-2.5 typo-eyebrow text-[#D4AF37]"
+            >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>{slide.kicker}</span>
               <span aria-hidden="true" className="text-rose-200/50">
                 ·
               </span>
               <span className="text-rose-100/85">{slide.edition}</span>
-            </div>
+            </motion.div>
 
             {/* Serif Display Headline */}
-            <h1 className="typo-display text-white">
+            <motion.h1
+              initial={prefersReducedMotion ? false : { opacity: 0.78, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.42, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+              className="typo-display text-white"
+            >
               {slide.title}
-            </h1>
+            </motion.h1>
 
             {/* Gold Hairline Accent */}
-            <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
+            <motion.div
+              initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0.4 }}
+              animate={{ scaleX: 1, opacity: 1 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.48, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+              className="w-16 h-[1.5px] origin-left bg-gradient-to-r from-[#D4AF37] to-transparent"
+            />
 
             {/* Subtitle */}
-            <p className="typo-body text-rose-100/88 max-w-xl font-light">
+            <motion.p
+              initial={prefersReducedMotion ? false : { opacity: 0.75, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.4, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+              className="typo-body text-rose-100/88 max-w-xl font-light"
+            >
               {slide.subtitle}
-            </p>
+            </motion.p>
 
             {/* Dual Functional CTAs */}
-            <div className="pt-2 flex flex-wrap items-center gap-3.5">
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0.85, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.38, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="pt-2 flex flex-wrap items-center gap-3.5"
+            >
               <button
                 type="button"
                 onClick={() => handleCta(slide.category)}
@@ -439,8 +485,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
               >
                 {slide.secondaryCta}
               </button>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
 
           {/* Bottom Interactive Slide Progress Indicators */}
           <div className="mt-12 sm:mt-14 flex flex-wrap items-center justify-between gap-4">

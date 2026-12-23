@@ -84,7 +84,7 @@ export const Header: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [setIsSearchModalOpen]);
 
-  // Close live suggestions dropdown when clicking outside
+  // Close live suggestions dropdown when clicking outside or pressing Escape
   useEffect(() => {
     if (!isDropdownOpen) return;
     const handleOutside = (e: MouseEvent) => {
@@ -95,9 +95,30 @@ export const Header: React.FC = () => {
         setIsDropdownOpen(false);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsDropdownOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [isDropdownOpen]);
+
+  // Close mobile navigation drawer on Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileMenuOpen]);
 
   // Close More Categories popover on Escape or outside click/focus
   useEffect(() => {
@@ -385,6 +406,7 @@ export const Header: React.FC = () => {
             <input
               type="text"
               value={inputVal}
+              aria-label="Search products, categories, brands, keywords, or ID"
               onFocus={() => setIsDropdownOpen(true)}
               onChange={(e) => {
                 setInputVal(e.target.value);
@@ -419,7 +441,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => handleNavClick('wishlist')}
-            aria-label="Saved wishlist"
+            aria-label={`Saved wishlist (${wishlist.length} ${wishlist.length === 1 ? 'item' : 'items'})`}
             className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
           >
             <Heart className="w-5 h-5" />
@@ -433,7 +455,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsCartDrawerOpen(true)}
-            aria-label="Shopping bag"
+            aria-label={`Shopping bag (${cartCount} ${cartCount === 1 ? 'item' : 'items'})`}
             className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
           >
             <ShoppingBag className="w-5 h-5" />
@@ -529,6 +551,7 @@ export const Header: React.FC = () => {
             <input
               type="text"
               value={inputVal}
+              aria-label="Search products, categories, brands, or ID"
               onFocus={() => setIsDropdownOpen(true)}
               onChange={(e) => {
                 setInputVal(e.target.value);
@@ -542,14 +565,14 @@ export const Header: React.FC = () => {
                 type="button"
                 onClick={handleClearSearch}
                 aria-label="Clear mobile search"
-                className="p-1 text-neutral-400 hover:text-neutral-800"
+                className="p-1 text-neutral-400 hover:text-neutral-800 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
             <button
               type="submit"
-              className="py-1.5 px-3.5 mr-1 my-1 rounded-full bg-[#4A0E17] text-white text-xs font-semibold shrink-0"
+              className="py-1.5 px-3.5 mr-1 my-1 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Go
             </button>

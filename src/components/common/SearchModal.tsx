@@ -87,6 +87,9 @@ export const SearchModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label="Search marketplace products and categories"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setIsSearchModalOpen(false);
+      }}
       className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 px-3 sm:px-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
     >
       <div className="w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-2xl border border-[#EBE4DD] overflow-hidden flex flex-col max-h-[85dvh]">
@@ -96,6 +99,7 @@ export const SearchModal: React.FC = () => {
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search marketplace products, categories, brands, or ID"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
             placeholder="Search products, categories, brands, keywords, or product ID..."

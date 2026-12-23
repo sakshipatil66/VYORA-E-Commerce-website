@@ -124,7 +124,7 @@ export const CartDrawer: React.FC = () => {
               type="button"
               onClick={() => setIsCartDrawerOpen(false)}
               aria-label="Close bag"
-              className="p-1.5 text-neutral-400 hover:text-neutral-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+              className="p-1.5 text-neutral-400 hover:text-neutral-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -290,7 +290,11 @@ export const CartDrawer: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
-                            aria-label="Decrease quantity"
+                            aria-label={
+                              item.quantity <= 1
+                                ? `Remove ${item.product.name} from bag`
+                                : `Decrease quantity of ${item.product.name}`
+                            }
                             className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-l cursor-pointer"
                           >
                             <Minus className="w-3 h-3" />
@@ -302,7 +306,7 @@ export const CartDrawer: React.FC = () => {
                             type="button"
                             disabled={item.quantity >= item.product.stockQuantity}
                             onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
-                            aria-label="Increase quantity"
+                            aria-label={`Increase quantity of ${item.product.name}`}
                             className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-r cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <Plus className="w-3 h-3" />
@@ -397,6 +401,7 @@ export const CartDrawer: React.FC = () => {
                     <div className="flex gap-2">
                       <input
                         type="text"
+                        aria-label="Promo code"
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder={coupons[0] ? `Promo code (e.g. ${coupons[0].code})` : 'Enter promo code'}

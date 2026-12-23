@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
 import { useCmsContent } from '../../hooks/useCmsContent';
+import { CinematicReveal } from '../common/CinematicMotion';
 
 interface FAQItem {
   question: string;
@@ -49,6 +50,7 @@ export const FAQPage: React.FC = () => {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       
       {/* Header */}
+      <CinematicReveal immediate>
       <div className="text-center max-w-2xl mx-auto mb-10">
         <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
           <HelpCircle className="w-4 h-4" />
@@ -61,8 +63,10 @@ export const FAQPage: React.FC = () => {
           {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
         </p>
       </div>
+      </CinematicReveal>
 
       {/* Accordion */}
+      <CinematicReveal delay={0.06} immediate>
       <div className="space-y-3">
         {faqItems.map((faq, idx) => {
           const isOpen = openIdx === idx;
@@ -99,6 +103,7 @@ export const FAQPage: React.FC = () => {
           );
         })}
       </div>
+      </CinematicReveal>
     </div>
   );
 };

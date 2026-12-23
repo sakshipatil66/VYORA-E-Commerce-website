@@ -9,7 +9,7 @@ interface ProductCardProps {
   priority?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
   const {
     openProductDetail,
     addToCart,
@@ -29,6 +29,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [hoverImgFailed, setHoverImgFailed] = useState(false);
   const lastTouchTimeRef = useRef(0);
+  const addedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const nextColor = product.colors && product.colors.length > 0 ? product.colors[0].name : '';
@@ -47,7 +56,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     const defaultSize = product.sizes && product.sizes.length > 0 ? product.sizes[0] : undefined;
     addToCart(product, 1, defaultSize, selectedColorName);
     setIsAddedAnim(true);
-    setTimeout(() => setIsAddedAnim(false), 1200);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      setIsAddedAnim(false);
+      addedTimerRef.current = null;
+    }, 1200);
   };
 
   const handleWishlistToggle = (e: React.MouseEvent) => {
@@ -128,7 +143,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           alt={selectedColorName ? `${product.name} (${selectedColorName})` : product.name}
           category={product.category}
           label={product.brand}
-          loading="lazy"
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : undefined}
           decoding="async"
           className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
             canShowHoverSwap
@@ -179,6 +195,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <button
             type="button"
             onClick={handleWishlistToggle}
+            aria-pressed={isWishlisted}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
             className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-xs cursor-pointer"
           >
@@ -202,6 +219,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <button
             type="button"
             onClick={handleCompareToggle}
+            aria-pressed={isCompared}
             title={isCompared ? 'Remove from comparison' : 'Compare creation'}
             aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
             className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xs duration-300 cursor-pointer ${
@@ -287,6 +305,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
                   type="button"
                   onClick={(e) => handleColorSwatchClick(e, c.name)}
                   title={c.name}
+                  aria-pressed={selectedColorName === c.name}
                   aria-label={`Select color ${c.name}`}
                   className={`w-3.5 h-3.5 rounded-full border transition-all cursor-pointer ${
                     selectedColorName === c.name

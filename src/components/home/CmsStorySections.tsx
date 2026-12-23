@@ -3,6 +3,7 @@ import { ArrowRight, Quote } from 'lucide-react';
 import { api, StorefrontStorySection } from '../../lib/api';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
+import { CinematicReveal } from '../common/CinematicMotion';
 
 const DEMO_SEEDED_STORY_IDS = new Set(['story-vy-loom', 'story-vy-polki']);
 
@@ -58,7 +59,7 @@ export const CmsStorySections: React.FC = () => {
         </div>
       </div>
     )}
-    {sections.map((section) => <section key={section.id} className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+    {sections.map((section) => <CinematicReveal key={section.id} variant="fade-up"><section className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
       {section.kind === 'testimonial' ? <figure className="relative overflow-hidden rounded-2xl border border-[#e9dfd6] bg-[#fbf7f2] px-6 py-10 text-center sm:px-12 sm:py-14"><Quote className="mx-auto h-6 w-6 text-[#bd9d63]"/><p className="mx-auto mt-4 max-w-3xl font-serif text-xl leading-relaxed text-[#401823] sm:text-3xl">“{section.description}”</p><figcaption className="mt-5 text-[10px] font-bold uppercase tracking-[.18em] text-[#8d6d4c]">{section.eyebrow || section.heading}</figcaption></figure> : <div className={`grid overflow-hidden rounded-2xl border border-[#e9dfd6] bg-white shadow-[0_8px_24px_rgba(47,20,20,.04)] ${section.image ? 'lg:grid-cols-2' : ''}`}>
         {section.image && <img src={section.image} alt={section.imageAlt || section.heading} loading="lazy" className="h-56 w-full object-cover sm:h-72 lg:h-full lg:min-h-[300px]"/>}
         <div className="flex flex-col justify-center p-6 sm:p-9 lg:p-12">
@@ -68,6 +69,6 @@ export const CmsStorySections: React.FC = () => {
           {section.ctaLabel && <button type="button" onClick={() => visitCategory(section.category || 'all')} className="mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-[#5b112b] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#42101f] cursor-pointer">{section.ctaLabel}<ArrowRight className="h-3.5 w-3.5"/></button>}
         </div>
       </div>}
-    </section>)}
+    </section></CinematicReveal>)}
   </div>;
 };

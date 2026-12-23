@@ -132,8 +132,11 @@ export const QuickViewModal: React.FC = () => {
               {galleryImages.map((img, idx) => (
                 <button
                   key={`${currentColor}-${idx}`}
+                  type="button"
+                  aria-label={`View image ${idx + 1} of ${quickViewProduct.name}`}
+                  aria-pressed={currentImg === img}
                   onClick={() => setActiveImg(img)}
-                  className={`w-12 h-14 rounded-md overflow-hidden border-2 shrink-0 transition-all bg-white ${
+                  className={`w-12 h-14 rounded-md overflow-hidden border-2 shrink-0 transition-all bg-white cursor-pointer ${
                     currentImg === img
                       ? 'border-[#7A1438] shadow-xs'
                       : 'border-[#EBE4DD] hover:border-neutral-400'
@@ -159,6 +162,8 @@ export const QuickViewModal: React.FC = () => {
                 {quickViewProduct.colors.map((c) => (
                   <button
                     key={c.name}
+                    type="button"
+                    aria-pressed={currentColor === c.name}
                     onClick={() => handleColorChange(c.name)}
                     className={`flex items-center gap-1.5 py-1 px-2.5 rounded-md text-xs border transition-all cursor-pointer ${
                       currentColor === c.name
@@ -223,6 +228,8 @@ export const QuickViewModal: React.FC = () => {
                   {quickViewProduct.sizes.map((s) => (
                     <button
                       key={s}
+                      type="button"
+                      aria-pressed={currentSize === s}
                       onClick={() => setSelectedSize(s)}
                       className={`py-1.5 px-3 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                         currentSize === s
@@ -253,9 +260,10 @@ export const QuickViewModal: React.FC = () => {
                 <div className="inline-flex items-center border border-[#EBE4DD] rounded-md bg-white">
                   <button
                     type="button"
+                    disabled={quantity <= 1}
                     aria-label="Decrease quantity"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="p-1 text-neutral-700 hover:text-[#5B112B] cursor-pointer"
+                    className="p-1 text-neutral-700 hover:text-[#5B112B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
@@ -264,9 +272,10 @@ export const QuickViewModal: React.FC = () => {
                   </span>
                   <button
                     type="button"
+                    disabled={quantity >= Math.max(1, maxStock)}
                     aria-label="Increase quantity"
                     onClick={() => setQuantity((q) => Math.min(Math.max(1, maxStock), q + 1))}
-                    className="p-1 text-neutral-700 hover:text-[#5B112B] cursor-pointer"
+                    className="p-1 text-neutral-700 hover:text-[#5B112B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3 h-3" />
                   </button>

@@ -328,7 +328,7 @@ export const ProductDetailPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 md:pb-8">
       {/* Breadcrumb Navigation */}
-      <nav className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
           Home
         </button>
@@ -388,7 +388,7 @@ export const ProductDetailPage: React.FC = () => {
         </div>
 
         {/* Right Column: Contiguous Purchase Module (5 cols sticky) */}
-        <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+        <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
           {/* Header & Title */}
           <div className="space-y-2 border-b border-[#EBE4DD] pb-5">
             <div className="flex items-center justify-between gap-2">
@@ -460,6 +460,8 @@ export const ProductDetailPage: React.FC = () => {
                 {product.colors.map((c) => (
                   <button
                     key={c.name}
+                    type="button"
+                    aria-pressed={selectedColor === c.name}
                     onClick={() => handleColorSelection(c.name)}
                     className={`flex items-center gap-2 py-1.5 px-3 rounded-md text-xs border transition-all cursor-pointer ${
                       selectedColor === c.name
@@ -489,6 +491,8 @@ export const ProductDetailPage: React.FC = () => {
                 {product.sizes.map((s) => (
                   <button
                     key={s}
+                    type="button"
+                    aria-pressed={selectedSize === s}
                     onClick={() => setSelectedSize(s)}
                     className={`py-2 px-3.5 text-xs font-semibold rounded-md border transition-all cursor-pointer ${
                       selectedSize === s
@@ -527,9 +531,10 @@ export const ProductDetailPage: React.FC = () => {
                 <div className="inline-flex items-center border border-[#EBE4DD] rounded-md bg-white">
                   <button
                     type="button"
+                    disabled={quantity <= 1}
                     aria-label="Decrease product quantity"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
+                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -538,11 +543,12 @@ export const ProductDetailPage: React.FC = () => {
                   </span>
                   <button
                     type="button"
+                    disabled={quantity >= Math.max(1, maxAvailableQty)}
                     aria-label="Increase product quantity"
                     onClick={() =>
                       setQuantity((q) => Math.min(Math.max(1, maxAvailableQty), q + 1))
                     }
-                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
+                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -677,7 +683,7 @@ export const ProductDetailPage: React.FC = () => {
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
+          viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="mt-14 p-6 bg-white rounded-2xl border border-[#EBE4DD] shadow-xs"
         >

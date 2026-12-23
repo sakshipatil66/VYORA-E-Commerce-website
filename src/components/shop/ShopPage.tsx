@@ -411,7 +411,7 @@ export const ShopPage: React.FC = () => {
 
       {/* 3. Quick Category Switcher Bar (Includes Women, Men & All 12 Categories) */}
       <div className="space-y-2.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={() => openCategoryPage('all', null)}
             className={`py-2 px-3.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors cursor-pointer ${
@@ -565,6 +565,8 @@ export const ShopPage: React.FC = () => {
         {/* Mobile Filter & Sort Bar */}
         <div className="lg:hidden flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-[#EBE4DD]">
           <button
+            type="button"
+            aria-expanded={isMobileFilterOpen}
             onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
             className="flex items-center gap-2 text-xs font-semibold text-[#5B112B] cursor-pointer"
           >
@@ -575,9 +577,10 @@ export const ShopPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-neutral-500">Sort:</span>
             <select
+              aria-label="Sort products"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="text-xs font-semibold text-neutral-800 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md py-1 px-2 focus:outline-none"
+              className="text-xs font-semibold text-neutral-800 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md py-1 px-2 focus:outline-none focus:border-[#7A1438] cursor-pointer"
             >
               <option value="popular">Popularity</option>
               <option value="newest">Newest</option>
@@ -995,6 +998,8 @@ export const ShopPage: React.FC = () => {
                         <button
                           key={pageNum}
                           type="button"
+                          aria-current={pageNum === currentExpandedPages ? 'page' : undefined}
+                          aria-label={`Show up to page ${pageNum}`}
                           onClick={() => setVisibleCount(pageNum * pageSize)}
                           className={`w-8 h-8 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
                             pageNum === currentExpandedPages
