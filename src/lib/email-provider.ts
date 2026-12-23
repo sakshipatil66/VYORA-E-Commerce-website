@@ -51,7 +51,6 @@ export interface ResendVerifyResult {
 }
 
 const RESEND_EMAILS_ENDPOINT = 'https://api.resend.com/emails';
-const RESEND_DOMAINS_ENDPOINT = 'https://api.resend.com/domains';
 const DEFAULT_RESEND_TIMEOUT_MS = 10_000;
 const MAX_RETRY_AFTER_MS = 300_000;
 
@@ -351,8 +350,9 @@ export async function sendViaResendApi(
 }
 
 /**
- * Verifies Resend API credentials without sending any email.
- * Gracefully supports sending-only API keys that cannot list domains.
+ * Verifies Resend API credentials without sending any email or requiring Full Access.
+ * Uses a non-delivering POST /emails validation probe ({}) supported by Sending-only keys:
+ * Resend validates authentication before payload schema, returning HTTP 422/400 for a valid key.
  */
 export async function verifyResendApiKey(options: {
   apiKey?: string;
@@ -380,12 +380,49 @@ export async function verifyResendApiKey(options: {
   const fetchFn = options.fetchImpl ?? fetch;
 
   try {
-    const response = await fetchFn(RESEND_DOMAINS_ENDPOINT, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${apiKey}` },
+    const response = await fetchFn(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
       signal: AbortSignal.timeout(timeoutMs),
     });
     const rawBody = await response.text().catch(() => '');
+    let parsedErrorName = '';
+    try {
+      const parsed = JSON.parse(rawBody) as { name?: unknown };
+      if (typeof parsed.name === 'string') parsedErrorName = parsed.name.trim().toLowerCase();
+    } catch {
+      // Non-JSON response body
+    }
+
+    const isRestrictedSendingKey =
+      parsedErrorName === 'restricted_api_key' ||
+      /restricted_api_key|restricted to only send emails|sending_access/i.test(rawBody);
+
+    if (response.status === 422 || (response.status === 400 && /missing|required|validation_error/i.test(`${parsedErrorName} ${rawBody}`))) {
+      return {
+        ok: true,
+        configured: true,
+        testingMode,
+        message: testingMode
+          ? 'Resend API key verified (no email sent) in free testing mode (onboarding@resend.dev). Sends are limited to the verified Resend account owner email until a custom domain is verified.'
+          : 'Resend API key verified (no email sent) with Sending access. Customer delivery requires a verified sending domain matching RESEND_FROM.',
+      };
+    }
+
+    if ((response.status === 401 || response.status === 403) && isRestrictedSendingKey) {
+      return {
+        ok: true,
+        configured: true,
+        testingMode,
+        message: testingMode
+          ? 'Resend Sending-only API key verified (no email sent) in free testing mode (onboarding@resend.dev). Sends are limited to the verified Resend account owner email until a custom domain is verified.'
+          : 'Resend Sending-only API key verified (no email sent). Domain listing is not required for sending; ensure RESEND_FROM matches a verified domain.',
+      };
+    }
 
     if (response.status === 401) {
       return {
@@ -396,61 +433,30 @@ export async function verifyResendApiKey(options: {
       };
     }
 
-    if (response.status === 403 && /restricted|sending_access|permission/i.test(rawBody)) {
-      return {
-        ok: true,
-        configured: true,
-        testingMode,
-        message: testingMode
-          ? 'Resend sending key is configured in free testing mode (onboarding@resend.dev). Sends are limited to the verified Resend account owner email until a custom domain is verified.'
-          : 'Resend sending-scoped API key is configured. Domain listing is restricted by key permissions; run a test send to confirm delivery.',
-      };
-    }
-
-    if (!response.ok) {
-      const detail = scrubResendSecret(extractResendErrorMessage(rawBody), apiKey);
+    if (response.status === 429) {
       return {
         ok: false,
         configured: true,
         testingMode,
-        message: `Resend verification failed (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`,
+        message: 'Resend rate-limited the verification request (HTTP 429). Please retry shortly.',
       };
     }
 
-    let verifiedDomainCount = 0;
-    try {
-      const parsed = JSON.parse(rawBody) as { data?: Array<{ status?: unknown }> };
-      if (Array.isArray(parsed.data)) {
-        verifiedDomainCount = parsed.data.filter(
-          (domain) => String(domain?.status || '').toLowerCase() === 'verified'
-        ).length;
-      }
-    } catch {
-      // Leave verifiedDomainCount at 0 if body isn't shaped as expected
-    }
-
-    if (testingMode) {
+    if (response.ok) {
       return {
-        ok: true,
+        ok: false,
         configured: true,
-        testingMode: true,
-        verifiedDomainCount,
-        message:
-          verifiedDomainCount > 0
-            ? `Resend API key verified (${verifiedDomainCount} verified domain(s) found), but RESEND_FROM is still using onboarding@resend.dev testing mode (owner email only).`
-            : 'Resend API key verified in free testing mode (onboarding@resend.dev). Emails can only be sent to the verified Resend account owner email until a custom domain is verified.',
+        testingMode,
+        message: 'Unexpected HTTP 2xx response during non-delivering Resend validation probe; check Resend dashboard logs.',
       };
     }
 
+    const detail = scrubResendSecret(extractResendErrorMessage(rawBody), apiKey);
     return {
-      ok: true,
+      ok: false,
       configured: true,
-      testingMode: false,
-      verifiedDomainCount,
-      message:
-        verifiedDomainCount > 0
-          ? `Resend API key verified (${verifiedDomainCount} verified domain(s)).`
-          : 'Resend API key verified, but no verified sending domain was reported yet. Customer emails require a verified domain matching RESEND_FROM.',
+      testingMode,
+      message: `Resend verification failed (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`,
     };
   } catch (error) {
     const fallback = error instanceof Error ? scrubResendSecret(error.message, apiKey) : 'Network request failed';
