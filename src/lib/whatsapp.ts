@@ -45,11 +45,10 @@ export function buildWhatsAppClickToChatUrl(
 export function getWhatsAppConfig(
   message: string = DEFAULT_WHATSAPP_MESSAGE
 ): WhatsAppConfig {
-  const envRecord =
+  const rawNumber =
     typeof import.meta !== 'undefined' && import.meta.env
-      ? (import.meta.env as Record<string, string | undefined>)
-      : {};
-  const rawNumber = envRecord.VITE_WHATSAPP_BUSINESS_NUMBER || '';
+      ? import.meta.env.VITE_WHATSAPP_BUSINESS_NUMBER || ''
+      : '';
   const phoneNumber = normalizeWhatsAppNumber(rawNumber);
   const url = buildWhatsAppClickToChatUrl(phoneNumber, message);
   return {
