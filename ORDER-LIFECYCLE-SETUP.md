@@ -4,22 +4,25 @@
 
 Configure the Razorpay dashboard to post refund events to `/api/webhooks/razorpay`, including `refund.processed` and `refund.failed`. Set the webhook secret as `RAZORPAY_WEBHOOK_SECRET` in the deployment secret store or local `.env`; it is separate from `RAZORPAY_KEY_SECRET`. The endpoint validates the HMAC signature against the raw request body. Webhook handling is disabled in `VYORA_TEST_MODE`.
 
-## Email integration (SMTP over TLS / STARTTLS)
+## Email integration (Resend HTTPS API / SMTP over TLS) — Active
 
-VYORA includes an email delivery adapter in `server.ts` sending `multipart/alternative` messages with a plain-text part and a branded VYORA HTML part across customer registration welcome, password reset OTPs, order confirmation, order status / delivery updates, shipment tracking, concierge inquiry confirmation, returns, refunds, and administrator operational alerts.
+VYORA uses the existing **Resend Email** integration (with SMTP over TLS/STARTTLS fallback when configured) to send automatic `multipart/alternative` emails (plain-text + branded VYORA HTML) for customer registration welcome, password reset OTPs, order confirmation, order status / delivery updates, shipment tracking, concierge inquiry confirmation, returns, refunds, and administrator operational alerts.
 
-Required server environment variables (configure in Render or local `.env`, never in source control):
+Resend uses server environment variables (`RESEND_API_KEY`, `RESEND_FROM`, optional `EMAIL_PROVIDER`) — do not commit secrets to source control. SMTP fallback supports:
 - `SMTP_HOST`, `SMTP_PORT` (defaults to `465` implicit TLS; ports `587` and `2525` enforce mandatory `STARTTLS` regardless of `SMTP_SECURE=true|false`), `SMTP_SECURE` (`true` for implicit TLS on `465` or custom TLS ports; `starttls` for custom STARTTLS ports; unencrypted ports/modes such as `25` are rejected), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (bare `email@domain` or `"Display Name <email@domain>"`), and optional `SMTP_HELO_NAME` (defaults to the `SMTP_FROM` sender domain).
 
 Delivery status tracking, provider connectivity verification, and manual test sends are managed in **Admin Dashboard → Smart Alerts → Channel Settings** (`GET /api/admin/notification-settings`, `POST /api/admin/notification-test`, `GET /api/admin/notification-deliveries`, and `POST /api/admin/notification-deliveries/:deliveryId/retry`). Unconfigured providers fail transparently with `not_configured` and never report simulated success in production.
 
-## WhatsApp integration (Meta Business Cloud API & Click-to-Chat)
+## WhatsApp integration (Click-to-Chat Active · Cloud API Inactive)
 
-VYORA maintains two separate WhatsApp integrations:
-- **Storefront Click-to-Chat (`wa.me`)**: Configured at build time via `VITE_WHATSAPP_BUSINESS_NUMBER` (international digits, e.g. `919876543210` without hardcoding). When unset, storefront buttons open a safe fallback dialog pointing customers to the Contact page.
-- **Meta WhatsApp Business Cloud API**: Server-side transactional template notifications (`https://graph.facebook.com/<version>/<phone_number_id>/messages`) and webhook handling at `GET/POST /api/webhooks/whatsapp`.
+**Active setup (no Meta Developer setup required):**
+- **Storefront Click-to-Chat (`wa.me`)**: Configured at build time via `VITE_WHATSAPP_BUSINESS_NUMBER` (international digits, e.g. `919876543210` without hardcoding). The floating WhatsApp button (`WhatsAppFloatButton.tsx`), footer link (`Footer.tsx`), and Contact page (`ContactPage.tsx`) open direct `wa.me` chat with VYORA concierge. When unset, storefront buttons open a safe fallback dialog pointing customers to the Contact page.
+- **Automatic order & lifecycle notifications** are sent via **Resend Email** only. Automatic **WhatsApp Cloud API** notifications are **disabled by default** (`whatsappEnabled: false`), and new automatic WhatsApp Cloud API delivery jobs are not queued or dispatched unless explicitly enabled on the server.
+- No Meta Developer account, Business verification, access tokens, webhooks, or WhatsApp template approvals are required for normal operation.
 
-Required server environment variables (configure in Render `vyora-api` or local `.env`, never in source control):
+**Legacy / inactive Cloud API reference (retained non-destructively for DB & test compatibility):**
+- The dormant Meta WhatsApp Business Cloud API code (`src/lib/whatsapp-cloud.ts`) and PostgreSQL Migration `005_whatsapp_consent_and_webhook_index` remain intact in the repository so existing Neon schema history and checksums stay valid.
+- If ever activated in the future, required server environment variables are (never commit values to source control):
 - `WHATSAPP_ACCESS_TOKEN` (permanent System User token, secret)
 - `WHATSAPP_PHONE_NUMBER_ID` (numeric Meta Phone Number ID, 6–24 digits)
 - `WHATSAPP_API_VERSION` (strictly validated format like `v21.0`)

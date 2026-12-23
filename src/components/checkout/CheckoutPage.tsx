@@ -110,7 +110,6 @@ export const CheckoutPage: React.FC = () => {
   const checkoutRequestId = useRef(crypto.randomUUID());
   const [isAddingNewAddress, setIsAddingNewAddress] = useState(!currentUser?.addresses.length);
   const [isGiftWrap, setIsGiftWrap] = useState(false);
-  const [whatsappConsentOptIn, setWhatsappConsentOptIn] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<{
     configured: boolean;
@@ -270,7 +269,6 @@ export const CheckoutPage: React.FC = () => {
           deliverySpeed,
           idempotencyKey: checkoutRequestId.current,
           giftWrap: isGiftWrap,
-          ...(whatsappConsentOptIn ? { whatsappOptIn: true } : {}),
           razorpay_order_id: result.razorpay_order_id,
           razorpay_payment_id: result.razorpay_payment_id,
           razorpay_signature: result.razorpay_signature
@@ -314,8 +312,7 @@ export const CheckoutPage: React.FC = () => {
           paymentMethod,
           deliverySpeed,
           idempotencyKey: checkoutRequestId.current,
-          giftWrap: isGiftWrap,
-          ...(whatsappConsentOptIn ? { whatsappOptIn: true } : {})
+          giftWrap: isGiftWrap
         });
         setActivePage('order_confirmation');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -392,7 +389,6 @@ export const CheckoutPage: React.FC = () => {
               deliverySpeed,
               idempotencyKey: checkoutRequestId.current,
               giftWrap: isGiftWrap,
-              ...(whatsappConsentOptIn ? { whatsappOptIn: true } : {}),
               razorpay_order_id: payment.razorpay_order_id,
               razorpay_payment_id: payment.razorpay_payment_id,
               razorpay_signature: payment.razorpay_signature
@@ -957,27 +953,6 @@ export const CheckoutPage: React.FC = () => {
                 className="w-4 h-4 accent-[#7A1438] rounded shrink-0"
               />
             </div>
-
-            {currentUser?.whatsappOptIn ? (
-              <div className="p-3 bg-emerald-50/60 rounded-lg border border-emerald-200 text-[11px] text-emerald-900">
-                WhatsApp order updates are enabled for your account. Reply <span className="font-mono font-semibold">STOP</span> anytime or manage this in your profile.
-              </div>
-            ) : (
-              <label className="p-3 bg-[#FAF7F5] rounded-lg border border-[#EBE4DD] flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={whatsappConsentOptIn}
-                  onChange={(e) => setWhatsappConsentOptIn(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[#7A1438] rounded shrink-0"
-                />
-                <span className="text-[11px] leading-relaxed text-neutral-700">
-                  <span className="block font-semibold text-neutral-900">
-                    Optional: WhatsApp order updates
-                  </span>
-                  Send me order confirmation, shipment, return, and refund updates on WhatsApp. Reply <span className="font-mono font-semibold">STOP</span> anytime to opt out.
-                </span>
-              </label>
-            )}
 
             <div className="space-y-2 typo-caption font-mono typo-num pt-3 border-t border-[#F3ECE7]">
               <div className="flex justify-between text-neutral-600">

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BellRing, CheckCircle2, Mail, MessageCircle, RefreshCw, RotateCcw, Save, Send, ShieldCheck } from 'lucide-react';
+import { BellRing, Mail, MessageCircle, RefreshCw, RotateCcw, Save, Send, ShieldCheck } from 'lucide-react';
 import {
   api,
   AdminChannelNotificationResponse,
@@ -34,7 +34,7 @@ const eventLabels: Record<DeliveryNotificationEvent, string> = {
 
 const emptySettings = (): AdminChannelNotificationSettings => ({
   emailEnabled: true,
-  whatsappEnabled: true,
+  whatsappEnabled: false,
   events: Object.fromEntries(Object.keys(eventLabels).map((key) => [key, true])) as Record<DeliveryNotificationEvent, boolean>
 });
 
@@ -42,7 +42,7 @@ const card = 'rounded-2xl border border-[#E8DDD5] bg-white p-4 shadow-sm sm:p-5'
 
 const normalizeSettings = (raw?: Partial<AdminChannelNotificationSettings> | null): AdminChannelNotificationSettings => ({
   emailEnabled: raw?.emailEnabled !== false,
-  whatsappEnabled: raw?.whatsappEnabled !== false,
+  whatsappEnabled: false,
   events: { ...emptySettings().events, ...(raw?.events || {}) }
 });
 
@@ -53,10 +53,8 @@ export const AdminNotificationChannels: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [retryingId, setRetryingId] = useState('');
-  const [testingChannel, setTestingChannel] = useState<'' | 'email-verify' | 'email-send' | 'whatsapp-verify' | 'whatsapp-send'>('');
+  const [testingChannel, setTestingChannel] = useState<'' | 'email-verify' | 'email-send'>('');
   const [testEmailRecipient, setTestEmailRecipient] = useState('');
-  const [testWhatsappRecipient, setTestWhatsappRecipient] = useState('');
-  const [testWhatsappEvent, setTestWhatsappEvent] = useState<DeliveryNotificationEvent>('order_confirmed');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -109,25 +107,24 @@ export const AdminNotificationChannels: React.FC = () => {
     }
   };
 
-  const runProviderTest = async (channel: 'email' | 'whatsapp', mode: 'verify' | 'send') => {
-    const key = `${channel}-${mode}` as const;
+  const runProviderTest = async (mode: 'verify' | 'send') => {
+    const key = `email-${mode}` as const;
     setTestingChannel(key);
     setError('');
     setSuccess('');
     try {
-      const recipient = channel === 'email' ? testEmailRecipient.trim() : testWhatsappRecipient.trim();
+      const recipient = testEmailRecipient.trim();
       const result = await api.testAdminNotificationChannel({
-        channel,
+        channel: 'email',
         mode,
-        ...(mode === 'send' ? { recipient } : {}),
-        ...(channel === 'whatsapp' && mode === 'send' ? { eventType: testWhatsappEvent } : {})
+        ...(mode === 'send' ? { recipient } : {})
       });
       setSuccess(
         result.message ||
-          `${channel === 'email' ? 'Email' : 'WhatsApp'} ${mode === 'verify' ? 'connectivity verified' : 'verification message accepted'}${result.messageId ? ` (${result.messageId})` : ''}.`
+          `Email ${mode === 'verify' ? 'connectivity verified' : 'verification message accepted'}${result.messageId ? ` (${result.messageId})` : ''}.`
       );
     } catch (cause) {
-      setError((cause as Error).message || `Could not complete ${channel} ${mode} check.`);
+      setError((cause as Error).message || `Could not complete email ${mode} check.`);
     } finally {
       setTestingChannel('');
     }
@@ -141,15 +138,7 @@ export const AdminNotificationChannels: React.FC = () => {
     () => (Object.keys(eventLabels) as DeliveryNotificationEvent[]).filter((key) => key.startsWith('admin_')),
     []
   );
-  const whatsappTestableEvents = useMemo(
-    () => (Object.keys(eventLabels) as DeliveryNotificationEvent[]).filter((key) => key !== 'account_welcome'),
-    []
-  );
   const clickToChatConfig = useMemo(() => getWhatsAppConfig(), []);
-  const configuredWhatsappTemplateCount = useMemo(
-    () => whatsappTestableEvents.filter((ev) => Boolean(providers?.whatsappTemplates[ev])).length,
-    [providers?.whatsappTemplates, whatsappTestableEvents]
-  );
 
   const input = 'h-4 w-4 rounded border-[#cbb9ac] text-[#5B112B] focus:ring-[#5B112B]';
   const deliveryStatus = (status: NotificationDelivery['status']) =>
@@ -188,9 +177,9 @@ export const AdminNotificationChannels: React.FC = () => {
             <BellRing size={17} />
           </span>
           <div>
-            <h2 className="font-serif text-xl text-[#32101E]">Email &amp; WhatsApp communications</h2>
+            <h2 className="font-serif text-xl text-[#32101E]">Email notifications &amp; WhatsApp support</h2>
             <p className="mt-1 text-xs text-[#806f65]">
-              Provider secrets stay on the server. A “sent” status means provider acceptance; WhatsApp delivery and read receipts update via webhook.
+              Automated order confirmations and lifecycle updates are sent via email. Customers can contact VYORA directly using WhatsApp Click-to-Chat.
             </p>
           </div>
         </div>
@@ -242,7 +231,7 @@ export const AdminNotificationChannels: React.FC = () => {
             <button
               type="button"
               disabled={Boolean(testingChannel)}
-              onClick={() => void runProviderTest('email', 'verify')}
+              onClick={() => void runProviderTest('verify')}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3d4c8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] disabled:opacity-50"
             >
               <ShieldCheck size={13} />
@@ -262,7 +251,7 @@ export const AdminNotificationChannels: React.FC = () => {
             <button
               type="button"
               disabled={Boolean(testingChannel) || !testEmailRecipient.trim()}
-              onClick={() => void runProviderTest('email', 'send')}
+              onClick={() => void runProviderTest('send')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
             >
               <Send size={12} />
@@ -272,113 +261,43 @@ export const AdminNotificationChannels: React.FC = () => {
         </div>
 
         <div className="space-y-3 rounded-xl border border-[#f1e7df] bg-[#fffdfa] p-3.5">
-          <label className="flex items-start gap-3">
-            <input
-              className={`${input} mt-0.5`}
-              type="checkbox"
-              checked={settings.whatsappEnabled}
-              onChange={(e) => setSettings((s) => ({ ...s, whatsappEnabled: e.target.checked }))}
-            />
-            <span className="flex-1">
-              <span className="flex items-center gap-2 text-sm font-semibold text-[#32101E]">
-                <MessageCircle size={14} />
-                WhatsApp Business Cloud API
-              </span>
-              <span className="mt-1 block text-xs text-[#806f65]">
-                Cloud API: {providers?.whatsappConfigured ? 'Configured on server' : 'Not configured'} · Webhook:{' '}
-                {providers?.whatsappWebhookConfigured ? 'Signed + Verify token ready' : 'Unconfigured'} ({providers?.whatsappWebhookPath || '/api/webhooks/whatsapp'}) · Language:{' '}
-                {providers?.whatsappTemplateLanguage || 'en'}
-              </span>
-              <span className="mt-1 block text-[11px] text-[#806f65]">
-                Templates: {configuredWhatsappTemplateCount}/{whatsappTestableEvents.length} configured · API version:{' '}
-                {providers?.whatsappApiVersionValid ? 'Valid' : 'Missing/invalid'} · Phone ID:{' '}
-                {providers?.whatsappPhoneNumberIdValid ? 'Valid' : 'Missing/invalid'} · Default country code:{' '}
-                {providers?.whatsappDefaultCountryCode ? `+${providers.whatsappDefaultCountryCode}` : 'Not set (full international number required)'}
-              </span>
-              <span className="mt-1 block text-[11px] text-[#806f65]">
-                Storefront Click-to-Chat (wa.me):{' '}
-                {clickToChatConfig.isConfigured
-                  ? 'Configured (build-time number set)'
-                  : 'Not configured (shows safe fallback dialog)'}
-              </span>
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-800">
+              <MessageCircle size={15} />
             </span>
-          </label>
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#efe5dc] pt-3">
-            <button
-              type="button"
-              disabled={Boolean(testingChannel)}
-              onClick={() => void runProviderTest('whatsapp', 'verify')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3d4c8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5b112b] disabled:opacity-50"
-            >
-              <CheckCircle2 size={13} />
-              {testingChannel === 'whatsapp-verify' ? 'Checking Graph API…' : 'Verify WhatsApp'}
-            </button>
-            <input
-              type="tel"
-              value={testWhatsappRecipient}
-              onChange={(e) => setTestWhatsappRecipient(e.target.value)}
-              placeholder="919876543210"
-              className="w-[140px] rounded-lg border border-[#e3d4c8] bg-white px-2.5 py-1.5 text-xs text-[#32101E]"
-            />
-            <select
-              value={testWhatsappEvent}
-              onChange={(e) => setTestWhatsappEvent(e.target.value as DeliveryNotificationEvent)}
-              className="min-w-[140px] flex-1 rounded-lg border border-[#e3d4c8] bg-white px-2 py-1.5 text-xs text-[#32101E]"
-            >
-              {whatsappTestableEvents.map((ev) => (
-                <option key={ev} value={ev}>
-                  {eventLabels[ev]}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={Boolean(testingChannel) || !testWhatsappRecipient.trim()}
-              onClick={() => void runProviderTest('whatsapp', 'send')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#5B112B] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
-            >
-              <Send size={12} />
-              {testingChannel === 'whatsapp-send' ? 'Sending…' : 'Send Verification Template'}
-            </button>
+            <div className="flex-1 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-[#32101E]">
+                  WhatsApp Click-to-Chat (Customer Contact)
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    clickToChatConfig.isConfigured
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  {clickToChatConfig.isConfigured ? 'Active on storefront' : 'Not configured'}
+                </span>
+              </div>
+              <p className="text-xs text-[#806f65]">
+                {clickToChatConfig.isConfigured
+                  ? 'Floating button, footer, and contact page open direct wa.me chat with VYORA concierge.'
+                  : 'Set VITE_WHATSAPP_BUSINESS_NUMBER at build time to enable direct wa.me chat links.'}
+              </p>
+              <div className="mt-2 rounded-lg border border-[#efe5dc] bg-[#faf7f5] px-2.5 py-2 text-[11px] text-[#6d5c53]">
+                <strong className="text-[#32101E]">Automatic Cloud API messaging:</strong> Inactive / not configured. Automated order notifications are sent via email only.
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-
-      <div className={`${card} grid gap-4 md:grid-cols-2`}>
-        <div className="space-y-1.5 rounded-xl border border-[#f1e7df] bg-[#fffdfa] p-3.5 text-xs text-[#5b4b44]">
-          <h3 className="font-serif text-base text-[#32101E]">Storefront Click-to-Chat vs Cloud API</h3>
-          <p>
-            <strong className="text-[#32101E]">Click-to-Chat (wa.me):</strong>{' '}
-            {clickToChatConfig.isConfigured ? 'Active on storefront button, footer, and contact page.' : 'Not configured — set VITE_WHATSAPP_BUSINESS_NUMBER at build time.'}
-          </p>
-          <p>
-            <strong className="text-[#32101E]">Cloud API:</strong>{' '}
-            {providers?.whatsappConfigured ? 'Server credentials valid.' : 'Waiting for WHATSAPP_ACCESS_TOKEN, numeric WHATSAPP_PHONE_NUMBER_ID, and WHATSAPP_API_VERSION.'}
-          </p>
-          <p>
-            <strong className="text-[#32101E]">Webhook:</strong>{' '}
-            {providers?.whatsappWebhookConfigured ? 'HMAC signature & verify token ready.' : 'Set WHATSAPP_APP_SECRET and WHATSAPP_WEBHOOK_VERIFY_TOKEN.'} Callback: <span className="font-mono text-[11px]">{providers?.whatsappWebhookPath || '/api/webhooks/whatsapp'}</span>
-          </p>
-        </div>
-
-        <div className="space-y-1.5 rounded-xl border border-[#f1e7df] bg-[#fffdfa] p-3.5 text-xs text-[#5b4b44]">
-          <h3 className="font-serif text-base text-[#32101E]">Customer WhatsApp consent</h3>
-          <p>
-            Opted in: <strong className="text-emerald-800">{providers?.whatsappConsentSummary?.optedInCount ?? 0}</strong> · Opted out:{' '}
-            <strong className="text-amber-800">{providers?.whatsappConsentSummary?.optedOutCount ?? 0}</strong> · Not opted in:{' '}
-            <strong className="text-[#32101E]">{providers?.whatsappConsentSummary?.notOptedInCount ?? 0}</strong>
-          </p>
-          <p className="text-[11px] text-[#806f65]">
-            All existing customers default to not opted in. WhatsApp updates are sent only after explicit customer opt-in at Checkout or Profile, and inbound STOP / UNSUBSCRIBE webhooks immediately disable queued sends.
-          </p>
         </div>
       </div>
 
       <div className={`${card} space-y-5`}>
         <div>
-          <h3 className="font-serif text-lg text-[#32101E]">Event preferences</h3>
+          <h3 className="font-serif text-lg text-[#32101E]">Email event preferences</h3>
           <p className="mt-1 text-xs text-[#806f65]">
-            Select which patron welcome, order, shipment, inquiry, return, refund, and staff alert events generate deliveries.
+            Select which patron welcome, order, shipment, inquiry, return, refund, and staff alert events send automatic emails.
           </p>
         </div>
 
@@ -394,11 +313,7 @@ export const AdminNotificationChannels: React.FC = () => {
                   onChange={(e) => setSettings((s) => ({ ...s, events: { ...s.events, [event]: e.target.checked } }))}
                 />
                 <span>{eventLabels[event]}</span>
-                <span className="ml-auto text-[9px] text-[#a08e83]">
-                  {event === 'account_welcome'
-                    ? 'Email only'
-                    : `WA ${providers?.whatsappTemplateContracts?.[event]?.placeholderCount ? `{{${providers.whatsappTemplateContracts[event]?.placeholderCount}}} ` : ''}${providers?.whatsappTemplates[event] ? 'ready' : 'missing'}`}
-                </span>
+                <span className="ml-auto text-[9px] text-[#a08e83]">Email</span>
               </label>
             ))}
           </div>
@@ -406,10 +321,10 @@ export const AdminNotificationChannels: React.FC = () => {
 
         <div>
           <h4 className="mb-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#a88243]">
-            Admin email &amp; WhatsApp events
+            Admin email alerts
           </h4>
           <p className="mb-3 text-[11px] text-[#806f65]">
-            WhatsApp alerts are dispatched to active administrators with a valid phone number on their staff profile when approved templates are configured.
+            Email alerts are sent to active administrators with the matching staff permission.
           </p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {adminEvents.map((event) => (
@@ -421,9 +336,7 @@ export const AdminNotificationChannels: React.FC = () => {
                   onChange={(e) => setSettings((s) => ({ ...s, events: { ...s.events, [event]: e.target.checked } }))}
                 />
                 <span>{eventLabels[event]}</span>
-                <span className="ml-auto text-[9px] text-[#a08e83]">
-                  WA {providers?.whatsappTemplateContracts?.[event]?.placeholderCount ? `{{${providers.whatsappTemplateContracts[event]?.placeholderCount}}} ` : ''}{providers?.whatsappTemplates[event] ? 'ready' : 'missing'}
-                </span>
+                <span className="ml-auto text-[9px] text-[#a08e83]">Email</span>
               </label>
             ))}
           </div>

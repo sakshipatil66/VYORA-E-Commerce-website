@@ -1619,7 +1619,7 @@ const notificationEventDefaults: Record<NotificationEvent, boolean> = {
   admin_refund_failed: true, admin_refund_reconciliation: true
 };
 const notificationEventSet = new Set<string>(Object.keys(notificationEventDefaults));
-const defaultNotificationSettings: NotificationSettings = { emailEnabled: true, whatsappEnabled: true, events: notificationEventDefaults };
+const defaultNotificationSettings: NotificationSettings = { emailEnabled: true, whatsappEnabled: false, events: notificationEventDefaults };
 const readNotificationSettings = async (): Promise<NotificationSettings> => {
   const row = await database.get<{ settings_json: string }>("SELECT settings_json FROM notification_channel_settings WHERE id='global'");
   if (!row) return defaultNotificationSettings;
@@ -1628,7 +1628,7 @@ const readNotificationSettings = async (): Promise<NotificationSettings> => {
     const events = stored.events && typeof stored.events === 'object' ? stored.events as Partial<Record<NotificationEvent, boolean>> : {};
     return {
       emailEnabled: stored.emailEnabled !== false,
-      whatsappEnabled: stored.whatsappEnabled !== false,
+      whatsappEnabled: stored.whatsappEnabled === true,
       events: Object.fromEntries(Object.keys(notificationEventDefaults).map((key) => [key, typeof events[key as NotificationEvent] === 'boolean' ? events[key as NotificationEvent] : true])) as Record<NotificationEvent, boolean>
     };
   } catch { return defaultNotificationSettings; }
@@ -3465,8 +3465,8 @@ const enqueueNotificationEvent = async (
       ? normalizeWhatsAppRecipientPhone(recipient.phone || '', defaultCountryCode)
       : { ok: false as const, reason: 'empty' as const, digits: '' as const };
     const recipientChannels: Array<'email' | 'whatsapp'> = audience === 'customer'
-      ? (supportsWhatsApp && recipient.whatsappOptIn ? ['email', 'whatsapp'] : ['email'])
-      : (supportsWhatsApp && normalizedAdminPhone.ok ? ['email', 'whatsapp'] : ['email']);
+      ? (settings.whatsappEnabled && supportsWhatsApp && recipient.whatsappOptIn ? ['email', 'whatsapp'] : ['email'])
+      : (settings.whatsappEnabled && supportsWhatsApp && normalizedAdminPhone.ok ? ['email', 'whatsapp'] : ['email']);
     for (const channel of recipientChannels) {
       const status = !settings.events[eventType] ? 'disabled' : channel === 'email' ? settings.emailEnabled ? 'queued' : 'disabled' : settings.whatsappEnabled ? 'queued' : 'disabled';
       pendingEntries.push({
