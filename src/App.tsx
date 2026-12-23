@@ -1,5 +1,5 @@
 import React, { useCallback, useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
-import { motion, MotionConfig, AnimatePresence } from 'motion/react';
+import { motion, MotionConfig, AnimatePresence, useReducedMotion } from 'motion/react';
 import { StoreProvider, resolvePageFromPath, useStore } from './context/StoreContext';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
 import { Header } from './components/common/Header';
@@ -32,7 +32,9 @@ import { PriceTierDiscoverySection } from './components/home/PriceTierDiscoveryS
 import { DiscoveryMosaicSection } from './components/home/DiscoveryMosaicSection';
 import { CatalogExplorerGrid } from './components/home/CatalogExplorerGrid';
 import { AtelierPromiseSection } from './components/home/AtelierPromiseSection';
-import { CinematicReveal, CinematicGoldRule } from './components/common/CinematicMotion';
+import { CollectionFanCarousel } from './components/home/CollectionFanCarousel';
+import { HorizontalEditorialShowcase } from './components/home/HorizontalEditorialShowcase';
+import { CinematicReveal, CinematicGoldRule, VYORA_EASE } from './components/common/CinematicMotion';
 import { CmsMetadata } from './hooks/useCmsContent';
 
 const MaisonStoryShowcase = lazy(() =>
@@ -226,13 +228,21 @@ const CategoryProductSlidesBlock: React.FC<{
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`py-1 px-2.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`relative py-1 px-2.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                   subTab === t.id
-                    ? 'bg-white text-[#4A0E17] shadow-2xs'
+                    ? 'text-[#4A0E17]'
                     : 'text-[#5C493E] hover:text-[#2D0A11]'
                 }`}
               >
-                {t.label}
+                {subTab === t.id && (
+                  <motion.span
+                    layoutId={`vyora-cat-subtab-${categoryId}`}
+                    transition={{ duration: 0.28, ease: VYORA_EASE }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white shadow-2xs"
+                  />
+                )}
+                <span className="relative z-10">{t.label}</span>
               </button>
             ))}
           </div>
@@ -492,13 +502,21 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
                         role="tab"
                         aria-selected={isSelected}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`vyora-btn-press py-1.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                        className={`relative vyora-btn-press py-1.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
                           isSelected
-                            ? 'bg-[#4A0E17] text-[#FAF7F5] shadow-2xs'
+                            ? 'text-[#FAF7F5] shadow-2xs'
                             : 'bg-[#F2EAE2] text-[#4A3E39] hover:bg-[#E7DBD0]'
                         }`}
                       >
-                        {tab.label}
+                        {isSelected && (
+                          <motion.span
+                            layoutId="vyora-trending-tab-pill"
+                            transition={{ duration: 0.3, ease: VYORA_EASE }}
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-[#4A0E17]"
+                          />
+                        )}
+                        <span className="relative z-10">{tab.label}</span>
                       </button>
                     );
                   })}
@@ -532,6 +550,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 7. Asymmetric Multi-Category Featured Collections Lookbook */}
       <FeaturedCollections />
+
+      {/* 7a. Interactive 3D Fanned Collection Deck (Real Catalogue Imagery) */}
+      <CollectionFanCarousel />
 
       {/* 7b. Accessible Luxury — Shop by Value & Price Edit (Real Catalogue Pricing) */}
       <PriceTierDiscoverySection />
@@ -610,15 +631,23 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setActivePavilionId(cat.id)}
-                  className={`inline-flex items-center gap-2 py-2 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
+                  className={`relative inline-flex items-center gap-2 py-2 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
                     isSelected
-                      ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] shadow-sm'
+                      ? 'text-[#FAF7F5] border-[#4A0E17] shadow-sm'
                       : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
                   }`}
                 >
-                  <span>{meta.shortLabel}</span>
+                  {isSelected && (
+                    <motion.span
+                      layoutId="vyora-pavilion-tab-pill"
+                      transition={{ duration: 0.3, ease: VYORA_EASE }}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-[#4A0E17]"
+                    />
+                  )}
+                  <span className="relative z-10">{meta.shortLabel}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
+                    className={`relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
                       isSelected ? 'bg-[#D4AF37] text-[#2D070F]' : 'bg-[#F3ECE5] text-[#6B584E]'
                     }`}
                   >
@@ -643,14 +672,23 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
                 />
               ))
             : resolvedPavilionCategory && (
-                <CategoryProductSlidesBlock
-                  key={resolvedPavilionCategory.id}
-                  categoryId={resolvedPavilionCategory.id}
-                  products={products}
-                  categories={categories}
-                  index={activePavilionIndex}
-                  onViewAll={(catId) => navigateToCategory(catId)}
-                />
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={resolvedPavilionCategory.id}
+                    initial={{ opacity: 0.72, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0.72, y: -6 }}
+                    transition={{ duration: 0.24, ease: VYORA_EASE }}
+                  >
+                    <CategoryProductSlidesBlock
+                      categoryId={resolvedPavilionCategory.id}
+                      products={products}
+                      categories={categories}
+                      index={activePavilionIndex}
+                      onViewAll={(catId) => navigateToCategory(catId)}
+                    />
+                  </motion.div>
+                </AnimatePresence>
               )}
         </div>
       </section>
@@ -723,6 +761,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 13. Multi-Category Brand Storytelling & Provenance */}
       <EditorialSection />
 
+      {/* 13a. Horizontal Editorial Campaign Showcase (desktop scroll-linked, mobile swipe) */}
+      <HorizontalEditorialShowcase />
+
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
       <section
         id="new-arrivals-section"
@@ -769,8 +810,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 14c. Indian Craft Clusters & Marketplace Assurance Showcase */}
       <AtelierPromiseSection />
 
-      {/* 15. Secondary Warm Silk Scrolling Marquee */}
-      <MarqueeBanner variant="light" items={SECONDARY_MARQUEE_ITEMS} />
+      {/* 15. Secondary Warm Silk Scrolling Marquee (Opposing Flow) */}
+      <MarqueeBanner variant="light" items={SECONDARY_MARQUEE_ITEMS} reverse speed="slow" />
 
       {/* 16. Verified Multi-Category Patron Testimonials */}
       <CustomerReviews />
@@ -844,10 +885,21 @@ const MainLayout: React.FC = () => {
   } = useStore();
   const isAdminRoute = activePage === 'admin';
   const isAdminLoginRoute = activePage === 'admin_login';
+  const prefersReducedMotion = useReducedMotion();
   const routeInitialized = useRef(false);
+  const lastScrolledPageRef = useRef(activePage);
   const [showRoyalEntrance, setShowRoyalEntrance] = useState(false);
   const [showPublicIntro, setShowPublicIntro] = useState(false);
   const [showAdminIntro, setShowAdminIntro] = useState(false);
+
+  // Smooth scroll restoration on route transitions (skips initial mount and admin workspace)
+  useEffect(() => {
+    if (lastScrolledPageRef.current === activePage) return;
+    lastScrolledPageRef.current = activePage;
+    if (!isAdminRoute && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    }
+  }, [activePage, isAdminRoute, prefersReducedMotion]);
 
   const dismissRoyalEntrance = useCallback(() => {
     setShowRoyalEntrance(false);
@@ -1023,22 +1075,28 @@ const MainLayout: React.FC = () => {
       aria-atomic="false"
       className="fixed bottom-24 left-3 right-3 sm:right-auto sm:bottom-6 sm:left-6 z-50 flex flex-col gap-2 sm:max-w-sm pointer-events-none"
     >
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 bg-[#380811] text-white text-xs rounded-xl shadow-2xl border border-[#D4AF37]/40 animate-in slide-in-from-bottom duration-200"
-        >
-          <span>{t.message}</span>
-          <button
-            type="button"
-            aria-label="Dismiss notification"
-            onClick={() => removeToast(t.id)}
-            className="text-rose-300 hover:text-white p-0.5 cursor-pointer shrink-0"
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: VYORA_EASE }}
+            className="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 bg-[#380811] text-white text-xs rounded-xl shadow-2xl border border-[#D4AF37]/40"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ))}
+            <span>{t.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => removeToast(t.id)}
+              className="text-rose-300 hover:text-white p-0.5 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 
@@ -1064,13 +1122,11 @@ const MainLayout: React.FC = () => {
     return (
       <div className="min-h-screen text-neutral-900">
         <LoginSelectionPage />
-        {showPublicIntro && (
-          <VyoraLogoIntro
-            variant="public"
-            open={showPublicIntro}
-            onComplete={dismissPublicIntro}
-          />
-        )}
+        <VyoraLogoIntro
+          variant="public"
+          open={showPublicIntro}
+          onComplete={dismissPublicIntro}
+        />
         {renderToastStack()}
       </div>
     );
@@ -1228,9 +1284,17 @@ const MainLayout: React.FC = () => {
         <main className="flex-1">
           <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || 'guest'}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>
-              <div key={activePage} className="vyora-page-reveal">
-                {renderCurrentPage()}
-              </div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={activePage}
+                  initial={prefersReducedMotion ? false : { opacity: 0.86, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.85, y: -6 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
+                >
+                  {renderCurrentPage()}
+                </motion.div>
+              </AnimatePresence>
             </Suspense>
           </PageErrorBoundary>
         </main>
@@ -1242,13 +1306,11 @@ const MainLayout: React.FC = () => {
       )}
 
       {/* Authenticated Admin Branded Intro (shown once after admin login before workspace) */}
-      {showAdminIntro && isAdminRoute && currentUser?.role === 'admin' && (
-        <VyoraLogoIntro
-          variant="admin"
-          open={showAdminIntro}
-          onComplete={dismissAdminIntro}
-        />
-      )}
+      <VyoraLogoIntro
+        variant="admin"
+        open={showAdminIntro && isAdminRoute && currentUser?.role === 'admin'}
+        onComplete={dismissAdminIntro}
+      />
 
       {/* Luxury Multi-Column Footer */}
       {!isAdminRoute && <Footer />}

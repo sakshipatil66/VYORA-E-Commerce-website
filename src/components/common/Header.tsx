@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   Search,
   Heart,
@@ -17,6 +17,7 @@ import { CategoryId } from '../../types';
 import { LocationSelector } from './LocationSelector';
 import { ProductImage } from './ProductImage';
 import { CATEGORY_METADATA, resolveCategoryMeta, searchProducts } from '../../data/categories';
+import { VYORA_EASE } from './CinematicMotion';
 
 const PRIMARY_CATEGORY_IDS = ['jewellery', 'beauty', 'electronics', 'footwear', 'home', 'bags'];
 
@@ -55,6 +56,7 @@ export const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [inputVal, setInputVal] = useState(searchQuery || '');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
   const searchDesktopRef = useRef<HTMLDivElement>(null);
   const searchMobileRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -207,18 +209,26 @@ export const Header: React.FC = () => {
   };
 
   const navLinkClass = (isActive: boolean) =>
-    `relative whitespace-nowrap shrink-0 py-2 text-[13px] tracking-wide transition-colors cursor-pointer after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:bg-[#7A1438] after:transition-all after:duration-300 ${
+    `relative whitespace-nowrap shrink-0 py-2 text-[13px] tracking-wide transition-colors cursor-pointer after:content-[''] after:absolute after:left-0 after:bottom-0 after:w-full after:h-[2px] after:origin-left after:bg-gradient-to-r after:from-[#7A1438] after:via-[#D4AF37] after:to-[#7A1438] after:transition-transform after:duration-300 motion-reduce:after:transition-none ${
       isActive
-        ? 'text-[#7A1438] font-bold after:w-full'
-        : 'text-[#3F332E] font-medium hover:text-[#7A1438] after:w-0 hover:after:w-full'
+        ? 'text-[#7A1438] font-bold after:scale-x-100'
+        : 'text-[#3F332E] font-medium hover:text-[#7A1438] after:scale-x-0 hover:after:scale-x-100'
     }`;
 
   const renderSuggestionsDropdown = () => {
-    if (!isDropdownOpen) return null;
     const trimmed = inputVal.trim();
 
     return (
-      <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl shadow-2xl border border-[#E5D9CE] overflow-hidden z-50 max-h-[72vh] overflow-y-auto">
+      <AnimatePresence>
+        {isDropdownOpen && (
+          <motion.div
+            key="vyora-header-search-dropdown"
+            initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2, ease: VYORA_EASE }}
+            className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl shadow-2xl border border-[#E5D9CE] overflow-hidden z-50 max-h-[72vh] overflow-y-auto origin-top"
+          >
         {!trimmed ? (
           <div className="p-4 space-y-3">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D58] flex items-center gap-1.5">
@@ -354,7 +364,9 @@ export const Header: React.FC = () => {
             )}
           </div>
         )}
-      </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     );
   };
 
@@ -446,9 +458,15 @@ export const Header: React.FC = () => {
           >
             <Heart className="w-5 h-5" />
             {wishlist.length > 0 && (
-              <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#9F1239] text-white text-[10px] font-bold flex items-center justify-center font-mono tabular-nums">
+              <motion.span
+                key={`wl-${wishlist.length}`}
+                initial={reduceMotion ? false : { scale: 0.72 }}
+                animate={{ scale: 1 }}
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 22 }}
+                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#9F1239] text-white text-[10px] font-bold flex items-center justify-center font-mono tabular-nums"
+              >
                 {wishlist.length}
-              </span>
+              </motion.span>
             )}
           </button>
 
@@ -460,9 +478,15 @@ export const Header: React.FC = () => {
           >
             <ShoppingBag className="w-5 h-5" />
             {cartCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#4A0E17] text-[#D4AF37] text-[10px] font-bold flex items-center justify-center font-mono tabular-nums">
+              <motion.span
+                key={`bag-${cartCount}`}
+                initial={reduceMotion ? false : { scale: 0.72 }}
+                animate={{ scale: 1 }}
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 22 }}
+                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#4A0E17] text-[#D4AF37] text-[10px] font-bold flex items-center justify-center font-mono tabular-nums"
+              >
                 {cartCount}
-              </span>
+              </motion.span>
             )}
           </button>
 
@@ -670,11 +694,18 @@ export const Header: React.FC = () => {
                 />
               </button>
 
-              <div
-                id="header-more-categories-menu"
-                className={`absolute top-full left-0 pt-2 z-50 ${moreMenuOpen ? 'block' : 'hidden'}`}
-              >
-                <div className="w-[440px] bg-white rounded-xl shadow-2xl border border-[#E6DBD1] p-4 grid grid-cols-2 gap-1.5">
+              <AnimatePresence>
+                {moreMenuOpen && (
+                  <motion.div
+                    id="header-more-categories-menu"
+                    key="vyora-more-categories-popover"
+                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8, scale: 0.985 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.22, ease: VYORA_EASE }}
+                    className="absolute top-full left-0 pt-2 z-50 origin-top-left"
+                  >
+                    <div className="w-[440px] bg-white rounded-xl shadow-2xl border border-[#E6DBD1] p-4 grid grid-cols-2 gap-1.5">
                   {categories.filter((category) => !PRIMARY_CATEGORY_IDS.includes(category.id)).map((dept) => (
                     <button
                       key={dept.id}
@@ -710,7 +741,9 @@ export const Header: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
 

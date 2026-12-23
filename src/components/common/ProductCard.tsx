@@ -3,6 +3,7 @@ import { Heart, ShoppingBag, Star, Check, Eye, Scale } from 'lucide-react';
 import { Product } from '../../types';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from './ProductImage';
+import { CinematicTiltSurface } from './CinematicMotion';
 
 interface ProductCardProps {
   product: Product;
@@ -26,6 +27,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
     getVariantProductImage(product, defaultColor)
   );
   const [isAddedAnim, setIsAddedAnim] = useState(false);
+  const [heartPopKey, setHeartPopKey] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [hoverImgFailed, setHoverImgFailed] = useState(false);
   const lastTouchTimeRef = useRef(0);
@@ -67,6 +69,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
   const handleWishlistToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!isWishlisted) {
+      setHeartPopKey((k) => k + 1);
+    }
     toggleWishlist(product.id);
   };
 
@@ -112,7 +117,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
   const primaryTag = product.badge || (product.isNewArrival ? 'New Season' : undefined);
 
   return (
-    <article
+    <CinematicTiltSurface
+      maxTilt={4}
+      liftY={5}
+      className="rounded-xl"
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
         openProductDetail(product.id);
@@ -133,8 +141,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         lastTouchTimeRef.current = Date.now();
         setIsHovered(false);
       }}
-      className="group relative flex flex-col bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/70 overflow-hidden cursor-pointer shadow-2xs hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
     >
+      <article className="vyora-luxury-card group relative flex flex-col h-full bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/80 overflow-hidden cursor-pointer shadow-2xs">
       {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade */}
       <div className="relative aspect-4/5 w-full bg-[#F5EFEA] overflow-hidden">
         {/* Primary Angle */}
@@ -200,9 +208,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-xs cursor-pointer"
           >
             <Heart
+              key={heartPopKey}
               className={`w-4 h-4 transition-colors ${
                 isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : 'text-neutral-600'
-              }`}
+              } ${heartPopKey > 0 && isWishlisted ? 'vyora-heart-pop' : ''}`}
             />
           </button>
 
@@ -346,7 +355,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             <span className="text-neutral-400">({product.reviewCount})</span>
           </div>
         </div>
-      </div>
-    </article>
+        </div>
+      </article>
+    </CinematicTiltSurface>
   );
 };

@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Sparkles, Award } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { CinematicParallax } from '../common/CinematicMotion';
+import { CinematicMaskReveal, CinematicParallax, VYORA_EASE } from '../common/CinematicMotion';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
 import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
@@ -36,45 +36,49 @@ export const EditorialSection: React.FC = () => {
         initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.65, ease: VYORA_EASE }}
         className="bg-[#380811] text-white rounded-2xl overflow-hidden shadow-2xl border border-[#D4AF37]/30"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Editorial Visual Collage (5 Cols) */}
           <div className="lg:col-span-5 relative min-h-[380px] lg:min-h-[560px] bg-[#22050B] overflow-hidden">
-            <CinematicParallax offset={20} className="w-full h-full">
-              <picture className="block w-full h-full">
-                <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-                <img
-                  src={editorialSilkLoom}
-                  alt="Master Indian craftsperson weaving silk brocade"
-                  width={896}
-                  height={1200}
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  className="w-full h-full object-cover object-center"
-                />
-              </picture>
-            </CinematicParallax>
+            <CinematicMaskReveal direction="up" duration={0.86} className="w-full h-full">
+              <CinematicParallax offset={22} className="w-full h-full">
+                <picture className="block w-full h-full">
+                  <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+                  <img
+                    src={editorialSilkLoom}
+                    alt="Master Indian craftsperson weaving silk brocade"
+                    width={896}
+                    height={1200}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    className="w-full h-full object-cover object-center"
+                  />
+                </picture>
+              </CinematicParallax>
+            </CinematicMaskReveal>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
 
-            {/* Secondary Framed Craft Inset */}
+            {/* Secondary Framed Craft Inset with Opposing Depth Parallax */}
             <div className="hidden sm:block absolute bottom-5 right-5 w-44 rounded-xl overflow-hidden border-2 border-[#D4AF37]/60 shadow-2xl bg-[#22050B]">
-              <picture className="block w-full h-28">
-                <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
-                <img
-                  src={aboutArtisanHands}
-                  alt="Fine metalwork and detail craftsmanship"
-                  width={1376}
-                  height={768}
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  className="w-full h-28 object-cover"
-                />
-              </picture>
-              <div className="px-3 py-2 bg-[#22050B]/95 text-[10px] text-rose-100/90 leading-snug">
+              <CinematicParallax offset={-10} className="w-full h-28">
+                <picture className="block w-full h-full">
+                  <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+                  <img
+                    src={aboutArtisanHands}
+                    alt="Fine metalwork and detail craftsmanship"
+                    width={1376}
+                    height={768}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
+                </picture>
+              </CinematicParallax>
+              <div className="relative z-10 px-3 py-2 bg-[#22050B]/95 text-[10px] text-rose-100/90 leading-snug">
                 <span className="text-[#D4AF37] font-semibold block">Zero Middlemen</span>
                 Direct from 180+ ateliers
               </div>
@@ -135,10 +139,10 @@ export const EditorialSection: React.FC = () => {
             <div className="pt-2 flex flex-wrap items-center gap-4">
               <button
                 onClick={handleReadStory}
-                className="vyora-btn-press h-11 px-6 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full inline-flex items-center gap-2 shadow-md whitespace-nowrap cursor-pointer"
+                className="vyora-btn-press vyora-gold-cta-sheen h-11 px-6 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full inline-flex items-center gap-2 shadow-md hover:shadow-[0_12px_28px_-6px_rgba(212,175,55,0.42)] hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/story"
               >
                 <span>Read Our Marketplace Story</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/story:translate-x-1" />
               </button>
 
               <button

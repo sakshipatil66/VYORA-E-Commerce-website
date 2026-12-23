@@ -189,36 +189,44 @@
   }
 }
 
-.animate-vyora-marquee {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-  animation: vyora-marquee 38s linear infinite;
-}
-
-.animate-vyora-marquee:hover {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-vyora-marquee {
-    animation: none;
+@keyframes vyora-marquee-reverse {
+  0% {
+    transform: translate3d(-50%, 0, 0);
   }
-}
-
-@keyframes vyora-page-reveal {
-  from {
-    opacity: 0.01;
-    transform: translate3d(0, 8px, 0);
-  }
-  to {
-    opacity: 1;
+  100% {
     transform: translate3d(0, 0, 0);
   }
 }
 
-.vyora-page-reveal {
-  animation: vyora-page-reveal 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+.animate-vyora-marquee {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: vyora-marquee var(--vyora-marquee-duration, 38s) linear infinite;
+}
+
+.animate-vyora-marquee-reverse {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: vyora-marquee-reverse var(--vyora-marquee-duration, 42s) linear infinite;
+}
+
+.animate-vyora-marquee:hover,
+.animate-vyora-marquee-reverse:hover {
+  animation-play-state: paused;
+}
+
+.vyora-marquee-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-vyora-marquee,
+  .animate-vyora-marquee-reverse {
+    animation: none;
+  }
 }
 
 @keyframes vyora-silk-drift {
@@ -348,16 +356,113 @@
   animation: vyora-skeleton-shimmer 1.6s ease-in-out infinite;
 }
 
+/* Luxury CTA Gold Light Sweep (GPU transform only) */
+.vyora-gold-cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.vyora-gold-cta-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 244, 204, 0.08) 28%,
+    rgba(255, 240, 184, 0.42) 50%,
+    rgba(212, 175, 55, 0.14) 70%,
+    transparent 100%
+  );
+  transform: translate3d(-145%, 0, 0) skewX(-18deg);
+  pointer-events: none;
+  transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vyora-gold-cta-sheen:hover::after,
+  .vyora-gold-cta-sheen:focus-visible::after {
+    transform: translate3d(255%, 0, 0) skewX(-18deg);
+  }
+}
+
+/* Delicate Gold Card Elevation Shadow */
+.vyora-luxury-card {
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vyora-luxury-card:hover {
+    box-shadow: 0 22px 46px -16px rgba(56, 8, 17, 0.18), 0 10px 20px -10px rgba(212, 175, 55, 0.16);
+  }
+}
+
+/* Subtle Wishlist Heart Pop */
+@keyframes vyora-heart-pop-anim {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.28);
+  }
+  72% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.vyora-heart-pop {
+  animation: vyora-heart-pop-anim 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Subtle Cart Free-Delivery Bar Gold Shimmer */
+@keyframes vyora-bar-glint {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+.vyora-progress-glint {
+  position: relative;
+  overflow: hidden;
+}
+
+.vyora-progress-glint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(243, 215, 125, 0.55) 50%,
+    transparent 100%
+  );
+  animation: vyora-bar-glint 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .vyora-page-reveal,
   .vyora-silk-sheen,
   .vyora-crest-reveal,
   .vyora-gold-sweep::after,
-  .vyora-skeleton::after {
+  .vyora-skeleton::after,
+  .vyora-heart-pop,
+  .vyora-progress-glint::after {
     animation: none !important;
   }
   .vyora-gold-underline::after,
-  .vyora-btn-press {
+  .vyora-btn-press,
+  .vyora-gold-cta-sheen::after,
+  .vyora-luxury-card {
     transition: none !important;
   }
 }

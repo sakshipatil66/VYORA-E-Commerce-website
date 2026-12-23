@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Search, X, ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from './ProductImage';
+import { VYORA_EASE } from './CinematicMotion';
 import { resolveCategoryMeta, searchProducts } from '../../data/categories';
 
 export const SearchModal: React.FC = () => {
@@ -19,6 +21,7 @@ export const SearchModal: React.FC = () => {
 
   const [term, setTerm] = useState(searchQuery || '');
   const inputRef = useRef<HTMLInputElement>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (isSearchModalOpen) {
@@ -54,8 +57,6 @@ export const SearchModal: React.FC = () => {
     return Array.from(brands).slice(0, 4);
   }, [products, term]);
 
-  if (!isSearchModalOpen) return null;
-
   const handleSelectProduct = (id: string) => {
     setIsSearchModalOpen(false);
     openProductDetail(id);
@@ -83,16 +84,29 @@ export const SearchModal: React.FC = () => {
   ];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Search marketplace products and categories"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setIsSearchModalOpen(false);
-      }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 px-3 sm:px-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-    >
-      <div className="w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-2xl border border-[#EBE4DD] overflow-hidden flex flex-col max-h-[85dvh]">
+    <AnimatePresence>
+      {isSearchModalOpen && (
+        <motion.div
+          key="vyora-search-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search marketplace products and categories"
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: VYORA_EASE }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsSearchModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 px-3 sm:px-4 bg-black/60 backdrop-blur-xs"
+        >
+          <motion.div
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -12, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: VYORA_EASE }}
+            className="w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-2xl border border-[#EBE4DD] overflow-hidden flex flex-col max-h-[85dvh]"
+          >
         {/* Search Input Bar */}
         <form onSubmit={handleFormSubmit} className="p-3.5 sm:p-4 bg-white border-b border-[#EBE4DD] flex items-center gap-2 sm:gap-3">
           <Search className="w-5 h-5 text-[#7A1438] shrink-0" />
@@ -287,7 +301,9 @@ export const SearchModal: React.FC = () => {
             </div>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

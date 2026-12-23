@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X, Star, ShoppingBag, ArrowRight, ShieldCheck, Minus, Plus } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from './ProductImage';
+import { VYORA_EASE } from './CinematicMotion';
 
 export const QuickViewModal: React.FC = () => {
   const {
@@ -15,6 +17,7 @@ export const QuickViewModal: React.FC = () => {
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [activeImg, setActiveImg] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (quickViewProduct) {
@@ -44,28 +47,32 @@ export const QuickViewModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [quickViewProduct, setQuickViewProduct]);
 
-  if (!quickViewProduct) return null;
-
-  const currentSize =
-    selectedSize ||
-    (quickViewProduct.sizes && quickViewProduct.sizes.length > 0 ? quickViewProduct.sizes[0] : '');
-  const currentColor =
-    selectedColor ||
-    (quickViewProduct.colors && quickViewProduct.colors.length > 0
-      ? quickViewProduct.colors[0].name
-      : '');
-  const rawGallery =
-    currentColor && quickViewProduct.colorGalleries?.[currentColor]?.length
+  const currentSize = quickViewProduct
+    ? selectedSize ||
+      (quickViewProduct.sizes && quickViewProduct.sizes.length > 0 ? quickViewProduct.sizes[0] : '')
+    : '';
+  const currentColor = quickViewProduct
+    ? selectedColor ||
+      (quickViewProduct.colors && quickViewProduct.colors.length > 0
+        ? quickViewProduct.colors[0].name
+        : '')
+    : '';
+  const rawGallery = quickViewProduct
+    ? currentColor && quickViewProduct.colorGalleries?.[currentColor]?.length
       ? quickViewProduct.colorGalleries[currentColor]
-      : [quickViewProduct.primaryImage, ...(quickViewProduct.images || [])];
+      : [quickViewProduct.primaryImage, ...(quickViewProduct.images || [])]
+    : [];
   const galleryImages = Array.from(new Set(rawGallery.filter(Boolean)));
-  const currentImg =
-    activeImg || getVariantProductImage(quickViewProduct, currentColor);
-  const maxStock = Math.max(0, quickViewProduct.stockQuantity || 0);
-  const isOutOfStock =
-    quickViewProduct.isActive === false || !quickViewProduct.inStock || maxStock <= 0;
+  const currentImg = quickViewProduct
+    ? activeImg || getVariantProductImage(quickViewProduct, currentColor)
+    : '';
+  const maxStock = quickViewProduct ? Math.max(0, quickViewProduct.stockQuantity || 0) : 0;
+  const isOutOfStock = quickViewProduct
+    ? quickViewProduct.isActive === false || !quickViewProduct.inStock || maxStock <= 0
+    : true;
 
   const handleColorChange = (name: string) => {
+    if (!quickViewProduct) return;
     setSelectedColor(name);
     const variantGallery = quickViewProduct.colorGalleries?.[name];
     if (variantGallery && variantGallery.length > 0) {
@@ -76,55 +83,80 @@ export const QuickViewModal: React.FC = () => {
   };
 
   const handleAddToCart = () => {
-    if (isOutOfStock) return;
+    if (!quickViewProduct || isOutOfStock) return;
     const safeQty = Math.min(Math.max(1, quantity), maxStock || 1);
     addToCart(quickViewProduct, safeQty, currentSize, currentColor);
     setQuickViewProduct(null);
   };
 
   const handleGoToPDP = () => {
+    if (!quickViewProduct) return;
     const prodId = quickViewProduct.id;
     setQuickViewProduct(null);
     openProductDetail(prodId);
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Quick view: ${quickViewProduct.name}`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setQuickViewProduct(null);
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-    >
-      <div className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#EBE4DD] overflow-y-auto md:overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[90dvh]">
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={() => setQuickViewProduct(null)}
-          aria-label="Close quick view"
-          className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-neutral-600 hover:text-black transition-colors cursor-pointer"
+    <AnimatePresence>
+      {quickViewProduct && (
+        <motion.div
+          key="vyora-quick-view-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Quick view: ${quickViewProduct.name}`}
+          initial={reduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.22, ease: VYORA_EASE }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQuickViewProduct(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
         >
-          <X className="w-5 h-5" />
-        </button>
+          <motion.div
+            initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.975 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
+            transition={{ duration: reduceMotion ? 0 : 0.3, ease: VYORA_EASE }}
+            className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#EBE4DD] overflow-y-auto md:overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[90dvh]"
+          >
+            {/* Close Button */}
+            <button
+              type="button"
+              onClick={() => setQuickViewProduct(null)}
+              aria-label="Close quick view"
+              className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-neutral-600 hover:text-black transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
 
-        {/* Gallery Preview Left (5 cols) */}
-        <div className="md:w-1/2 bg-[#FAF7F5] p-4 sm:p-6 flex flex-col justify-between gap-3">
-          <div className="relative aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white">
-            <ProductImage
-              src={currentImg}
-              alt={currentColor ? `${quickViewProduct.name} (${currentColor})` : quickViewProduct.name}
-              category={quickViewProduct.category}
-              label={quickViewProduct.brand}
-              className="w-full h-full object-cover object-top"
-            />
-            {quickViewProduct.badge && (
-              <span className="absolute top-3 left-3 bg-[#5B112B] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-xs">
-                {quickViewProduct.badge}
-              </span>
-            )}
-          </div>
+            {/* Gallery Preview Left (5 cols) */}
+            <div className="md:w-1/2 bg-[#FAF7F5] p-4 sm:p-6 flex flex-col justify-between gap-3">
+              <div className="relative aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={currentImg}
+                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.015 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.28, ease: VYORA_EASE }}
+                    className="w-full h-full"
+                  >
+                    <ProductImage
+                      src={currentImg}
+                      alt={currentColor ? `${quickViewProduct.name} (${currentColor})` : quickViewProduct.name}
+                      category={quickViewProduct.category}
+                      label={quickViewProduct.brand}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </motion.div>
+                </AnimatePresence>
+                {quickViewProduct.badge && (
+                  <span className="absolute top-3 left-3 bg-[#5B112B] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-xs">
+                    {quickViewProduct.badge}
+                  </span>
+                )}
+              </div>
 
           {/* Multi-angle thumbnails */}
           {galleryImages.length > 1 && (
@@ -291,7 +323,7 @@ export const QuickViewModal: React.FC = () => {
                 type="button"
                 disabled={isOutOfStock}
                 onClick={handleAddToCart}
-                className="py-2.5 px-4 text-xs font-bold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="vyora-btn-press vyora-gold-cta-sheen py-2.5 px-4 text-xs font-bold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
@@ -311,7 +343,9 @@ export const QuickViewModal: React.FC = () => {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

@@ -3,6 +3,8 @@ import React from 'react';
 interface MarqueeBannerProps {
   variant?: 'dark' | 'light';
   items?: string[];
+  reverse?: boolean;
+  speed?: 'slow' | 'normal' | 'brisk';
 }
 
 const DEFAULT_ITEMS = [
@@ -16,9 +18,17 @@ const DEFAULT_ITEMS = [
   'Insured Pan-India Express Air Delivery'
 ];
 
+const SPEED_SECONDS: Record<NonNullable<MarqueeBannerProps['speed']>, string> = {
+  slow: '50s',
+  normal: '38s',
+  brisk: '28s'
+};
+
 export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
   variant = 'dark',
-  items = DEFAULT_ITEMS
+  items = DEFAULT_ITEMS,
+  reverse = false,
+  speed = 'normal'
 }) => {
   const isDark = variant === 'dark';
 
@@ -59,9 +69,14 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
           : 'bg-[#F4EBE2] border-[#E3D5C8]'
       }`}
     >
-      <div className="animate-vyora-marquee">
-        {renderTrack(false)}
-        {renderTrack(true)}
+      <div className="vyora-marquee-mask w-full overflow-hidden">
+        <div
+          className={reverse ? 'animate-vyora-marquee-reverse' : 'animate-vyora-marquee'}
+          style={{ ['--vyora-marquee-duration' as string]: SPEED_SECONDS[speed] }}
+        >
+          {renderTrack(false)}
+          {renderTrack(true)}
+        </div>
       </div>
     </div>
   );

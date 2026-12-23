@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
+import { CinematicMaskReveal, CinematicTextReveal, VYORA_EASE } from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroAcousticTech from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
@@ -92,7 +93,7 @@ export const FeaturedCollections: React.FC = () => {
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.55, ease: VYORA_EASE }}
         className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
       >
         <div>
@@ -103,7 +104,7 @@ export const FeaturedCollections: React.FC = () => {
             <span>Multi-Category Worlds</span>
           </div>
           <h2 className="typo-h1 text-neutral-900 mt-1.5">
-            Featured Marketplace Collections
+            <CinematicTextReveal text="Featured Marketplace Collections" stagger={0.05} />
           </h2>
         </div>
 
@@ -125,23 +126,30 @@ export const FeaturedCollections: React.FC = () => {
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.5, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.55, delay: idx * 0.07, ease: VYORA_EASE }}
             onClick={() => handleOpenWorld(world.category)}
-            className={`group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm hover:shadow-xl cursor-pointer flex items-end text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${world.spanClass}`}
+            className={`vyora-luxury-card group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm cursor-pointer flex items-end text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${world.spanClass}`}
           >
-            <picture className="contents">
-              <source srcSet={world.webpImage} type="image/webp" />
-              <img
-                src={world.image}
-                alt={world.title}
-                width={1376}
-                height={768}
-                decoding="async"
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-              />
-            </picture>
+            <CinematicMaskReveal
+              direction={idx % 2 === 0 ? 'up' : 'left'}
+              delay={idx * 0.06}
+              duration={0.85}
+              className="absolute inset-0 w-full h-full"
+            >
+              <picture className="contents">
+                <source srcSet={world.webpImage} type="image/webp" />
+                <img
+                  src={world.image}
+                  alt={world.title}
+                  width={1376}
+                  height={768}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              </picture>
+            </CinematicMaskReveal>
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/45 to-transparent" />
             <div className="absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/40 transition-colors duration-300 pointer-events-none" />
 
@@ -197,9 +205,9 @@ export const FeaturedCollections: React.FC = () => {
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.45, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.48, delay: idx * 0.07, ease: VYORA_EASE }}
             onClick={item.onClick}
-            className="text-left rounded-xl bg-white hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-5 transition-all shadow-2xs hover:shadow-md flex flex-col justify-between gap-3 cursor-pointer group"
+            className="vyora-luxury-card text-left rounded-xl bg-white hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-5 shadow-2xs flex flex-col justify-between gap-3 cursor-pointer group hover:-translate-y-0.5"
           >
             <div className="space-y-1">
               <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">

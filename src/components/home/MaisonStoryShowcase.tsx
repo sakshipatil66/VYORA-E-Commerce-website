@@ -15,7 +15,7 @@ import { api, BrandStoryContent } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
-import { CinematicReveal } from '../common/CinematicMotion';
+import { CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -255,13 +255,21 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveChapterId(chap.id)}
-                  className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
+                  className={`relative px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
                     selected
-                      ? 'bg-[#D4AF37] text-[#1E040A] border-[#D4AF37] shadow-sm'
+                      ? 'text-[#1E040A] border-[#D4AF37] shadow-sm'
                       : 'bg-white/8 text-rose-100/85 border-white/15 hover:bg-white/15 hover:border-[#D4AF37]/45'
                   }`}
                 >
-                  {chap.label}
+                  {selected && (
+                    <motion.span
+                      layoutId="vyora-maison-chapter-pill"
+                      transition={{ duration: 0.32, ease: VYORA_EASE }}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-[#D4AF37]"
+                    />
+                  )}
+                  <span className="relative z-10">{chap.label}</span>
                 </button>
               );
             })}

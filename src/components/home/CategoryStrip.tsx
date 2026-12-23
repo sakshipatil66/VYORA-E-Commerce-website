@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
+import { CinematicTextReveal, VYORA_EASE } from '../common/CinematicMotion';
 
 interface CategoryItem {
   id: CategoryId;
@@ -126,7 +127,7 @@ export const CategoryStrip: React.FC = () => {
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.52, ease: VYORA_EASE }}
         className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6"
       >
         <div>
@@ -134,7 +135,7 @@ export const CategoryStrip: React.FC = () => {
             {categories.length} Curated Pavilions
           </p>
           <h2 className="typo-h1 text-neutral-900 mt-1.5">
-            Explore by Category
+            <CinematicTextReveal text="Explore by Category" stagger={0.055} />
           </h2>
           <p className="typo-body-sm text-neutral-600 mt-1 max-w-xl">
             From women’s & men’s designer couture and fine jewellery to acoustic electronics, pure skincare, footwear, and home décor.
@@ -195,9 +196,9 @@ export const CategoryStrip: React.FC = () => {
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.45, delay: (idx % 6) * 0.05, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.48, delay: (idx % 6) * 0.05, ease: VYORA_EASE }}
             onClick={() => handleSelect(cat.id)}
-            className="group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs hover:shadow-xl transition-all duration-300 text-left cursor-pointer"
+            className="vyora-luxury-card group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1"
           >
             {/* Category Photography */}
             <ProductImage

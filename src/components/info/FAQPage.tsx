@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ChevronDown, HelpCircle } from 'lucide-react';
 import { useCmsContent } from '../../hooks/useCmsContent';
-import { CinematicReveal } from '../common/CinematicMotion';
+import { CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
 
 interface FAQItem {
   question: string;
@@ -39,6 +40,7 @@ const FAQS: FAQItem[] = [
 
 export const FAQPage: React.FC = () => {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const prefersReducedMotion = useReducedMotion();
   const cmsContent = useCmsContent();
   const faqItems = cmsContent?.faq.items.length ? cmsContent.faq.items : FAQS;
 
@@ -89,16 +91,31 @@ export const FAQPage: React.FC = () => {
                     {faq.question}
                   </h3>
                 </div>
-                <div className="p-1 rounded-full bg-[#FAF7F5] text-neutral-500 shrink-0">
-                  {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </div>
+                <motion.div
+                  animate={{ rotate: isOpen ? 180 : 0 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.26, ease: VYORA_EASE }}
+                  className="p-1.5 rounded-full bg-[#FAF7F5] text-neutral-600 shrink-0"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </motion.div>
               </button>
 
-              {isOpen && (
-                <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-neutral-600 leading-relaxed font-light border-t border-[#F3ECE7]">
-                  {faq.answer}
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    key={`faq-panel-${idx}`}
+                    initial={prefersReducedMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: VYORA_EASE }}
+                    className="overflow-hidden"
+                  >
+                    <div className="px-5 pb-5 pt-3 text-xs sm:text-sm text-neutral-600 leading-relaxed font-light border-t border-[#F3ECE7]">
+                      {faq.answer}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           );
         })}

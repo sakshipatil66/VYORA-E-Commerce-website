@@ -133,7 +133,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openCategoryPage(card.targetCategory, card.subCategory ?? null)}
-                className="group w-full h-full flex flex-col text-left rounded-2xl bg-white border border-[#E5D9CE] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-xl transition-all duration-300 cursor-pointer"
+                className="vyora-luxury-card group relative w-full h-full flex flex-col text-left rounded-2xl bg-white border border-[#E5D9CE] hover:border-[#D4AF37] overflow-hidden shadow-2xs cursor-pointer hover:-translate-y-1"
               >
                 {/* Dual-Frame Real Product Photography Collage */}
                 <div className="grid grid-cols-12 gap-0.5 bg-[#EAE0D6] aspect-16/10 w-full overflow-hidden">

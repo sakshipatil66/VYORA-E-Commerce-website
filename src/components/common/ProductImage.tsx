@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   Sparkles,
   Gem,
@@ -53,12 +53,24 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   compact = false,
   className = '',
   onError,
+  onLoad,
   ...rest
 }) => {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(false);
+  }, [src]);
+
+  useLayoutEffect(() => {
+    const node = imgRef.current;
+    if (node && node.complete && node.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [src]);
 
   if (!src || failed) {
@@ -94,16 +106,29 @@ export const ProductImage: React.FC<ProductImageProps> = ({
     );
   }
 
+  const hasCustomTransition = /\btransition-(?!none\b)/.test(className);
+  const resolvedClassName = className.includes('transition-transform')
+    ? className.replace(/\btransition-transform\b/g, 'transition-[transform,opacity]')
+    : className;
+  const fadeTransitionClass = hasCustomTransition ? '' : 'transition-opacity duration-300 ease-out';
+
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
+      onLoad={(e) => {
+        setLoaded(true);
+        onLoad?.(e);
+      }}
       onError={(e) => {
         setFailed(true);
         onError?.(e);
       }}
-      className={className}
+      className={`${resolvedClassName} ${fadeTransitionClass} motion-reduce:transition-none motion-reduce:opacity-100 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      }`}
       {...rest}
     />
   );

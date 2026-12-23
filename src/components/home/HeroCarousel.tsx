@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { motion } from 'motion/react';
+import { motion, useMotionValue, useScroll, useSpring, useTransform } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api, HomeBanner } from '../../lib/api';
 import { CategoryId } from '../../types';
+import { VYORA_EASE, CinematicTextReveal, useCanHoverMotion } from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -20,6 +21,15 @@ const GoldenParticlesLayer = lazy(() =>
 );
 
 const HERO_AUTOPLAY_INTERVAL_MS = 2500;
+
+// Subtle directional Ken Burns vectors (zoom + gentle pan) per slide so transitions feel alive without edge gaps
+const KEN_BURNS_VECTORS = [
+  { x: '-1.4%', y: '-0.8%', scale: 1.07 },
+  { x: '1.2%', y: '-0.6%', scale: 1.065 },
+  { x: '-1.0%', y: '0.8%', scale: 1.065 },
+  { x: '1.4%', y: '0.6%', scale: 1.07 },
+  { x: '0%', y: '-1.1%', scale: 1.068 }
+] as const;
 
 interface Slide {
   id: string;
@@ -135,6 +145,18 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   const pointerDownInsideRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const heroSectionRef = useRef<HTMLElement>(null);
+  const canHoverMotion = useCanHoverMotion();
+  const { scrollYProgress } = useScroll({
+    target: heroSectionRef,
+    offset: ['start start', 'end start']
+  });
+  // Clamped subtle vertical parallax kept well inside the overscanned wrapper below
+  const bgScrollY = useTransform(scrollYProgress, [0, 1], ['0%', '5%'], { clamp: true });
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const depthX = useSpring(pointerX, { stiffness: 90, damping: 24, mass: 0.9 });
+  const depthY = useSpring(pointerY, { stiffness: 90, damping: 24, mass: 0.9 });
   const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
 
   useEffect(() => {
@@ -309,10 +331,20 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
 
   return (
     <section
+      ref={heroSectionRef}
       aria-roledescription="carousel"
       aria-label="Featured marketplace campaigns"
       tabIndex={0}
       onKeyDown={handleCarouselKeyDown}
+      onMouseMove={(e) => {
+        if (!canHoverMotion || Date.now() - lastTouchTimeRef.current < 800) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        pointerX.set(-nx * 14);
+        pointerY.set(-ny * 10);
+      }}
       onMouseEnter={() => {
         if (Date.now() - lastTouchTimeRef.current < 800) {
           return;
@@ -325,6 +357,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         ignoreHoverUntilLeaveRef.current = false;
         setIsHovered(false);
         pointerDownInsideRef.current = false;
+        pointerX.set(0);
+        pointerY.set(0);
       }}
       onPointerDown={() => {
         pointerDownInsideRef.current = true;
@@ -362,55 +396,78 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
     >
       {/* Main Hero Canvas */}
       <div className="relative min-h-[500px] sm:min-h-[580px] lg:min-h-[640px] flex items-center">
-        {/* Persistently Mounted Crossfading Slide Layers (zero remounting, zero black flashes) */}
-        <div className="absolute inset-0 bg-[#22050B]" aria-hidden="true">
-          {slides.map((s, idx) => {
-            const isActive = idx === slideIndex;
-            const fallbackSlide = SLIDES[idx % SLIDES.length];
-            const imgSrc = failedImages[s.id] || !s.image ? fallbackSlide.image : s.image;
-            const webpSrc = !failedImages[s.id] ? s.webpImage : undefined;
+        {/* Persistently Mounted Crossfading Slide Layers with Subtle Depth Parallax (zero remounting, zero black flashes) */}
+        <motion.div
+          style={
+            prefersReducedMotion
+              ? undefined
+              : canHoverMotion
+                ? { y: bgScrollY, x: depthX, willChange: 'transform' }
+                : { y: bgScrollY, willChange: 'transform' }
+          }
+          className={`absolute bg-[#22050B] ${
+            prefersReducedMotion ? 'inset-0' : '-inset-y-[9%] -inset-x-[2.5%]'
+          }`}
+          aria-hidden="true"
+        >
+          <motion.div
+            style={canHoverMotion ? { y: depthY } : undefined}
+            className="absolute inset-0"
+          >
+            {slides.map((s, idx) => {
+              const isActive = idx === slideIndex;
+              const fallbackSlide = SLIDES[idx % SLIDES.length];
+              const imgSrc = failedImages[s.id] || !s.image ? fallbackSlide.image : s.image;
+              const webpSrc = !failedImages[s.id] ? s.webpImage : undefined;
 
-            return (
-              <motion.div
-                key={s.id}
-                initial={false}
-                animate={{
-                  opacity: isActive ? 1 : 0,
-                  scale: prefersReducedMotion ? 1 : isActive ? 1.0 : 1.055
-                }}
-                transition={{
-                  opacity: { duration: prefersReducedMotion ? 0.15 : 0.78, ease: [0.22, 1, 0.36, 1] },
-                  scale: { duration: prefersReducedMotion ? 0 : 2.6, ease: [0.22, 1, 0.36, 1] }
-                }}
-                className={`absolute inset-0 will-change-[opacity,transform] ${
-                  isActive ? 'z-[1]' : 'z-0 pointer-events-none'
-                }`}
-              >
-                <picture className="block w-full h-full">
-                  {webpSrc && <source srcSet={webpSrc} type="image/webp" />}
-                  <img
-                    src={imgSrc}
-                    alt={isActive ? s.imageAlt || s.title : ''}
-                    width={1600}
-                    height={900}
-                    sizes="100vw"
-                    loading="eager"
-                    decoding={idx === 0 ? 'sync' : 'async'}
-                    fetchPriority={idx === 0 ? 'high' : 'low'}
-                    referrerPolicy="no-referrer"
-                    onError={() => {
-                      setFailedImages((prev) => (prev[s.id] ? prev : { ...prev, [s.id]: true }));
-                    }}
-                    className="w-full h-full object-cover object-center"
-                  />
-                </picture>
-              </motion.div>
-            );
-          })}
+              const kenBurns = KEN_BURNS_VECTORS[idx % KEN_BURNS_VECTORS.length];
+
+              return (
+                <motion.div
+                  key={s.id}
+                  initial={false}
+                  animate={{
+                    opacity: isActive ? 1 : 0,
+                    scale: prefersReducedMotion ? 1 : isActive ? kenBurns.scale : 1.015,
+                    x: prefersReducedMotion ? '0%' : isActive ? kenBurns.x : '0%',
+                    y: prefersReducedMotion ? '0%' : isActive ? kenBurns.y : '0%'
+                  }}
+                  transition={{
+                    opacity: { duration: prefersReducedMotion ? 0.15 : 0.88, ease: VYORA_EASE },
+                    scale: { duration: prefersReducedMotion ? 0 : 4.8, ease: 'easeOut' },
+                    x: { duration: prefersReducedMotion ? 0 : 4.8, ease: 'easeOut' },
+                    y: { duration: prefersReducedMotion ? 0 : 4.8, ease: 'easeOut' }
+                  }}
+                  className={`absolute inset-0 will-change-[opacity,transform] ${
+                    isActive ? 'z-[1]' : 'z-0 pointer-events-none'
+                  }`}
+                >
+                  <picture className="block w-full h-full">
+                    {webpSrc && <source srcSet={webpSrc} type="image/webp" />}
+                    <img
+                      src={imgSrc}
+                      alt={isActive ? s.imageAlt || s.title : ''}
+                      width={1600}
+                      height={900}
+                      sizes="100vw"
+                      loading="eager"
+                      decoding={idx === 0 ? 'sync' : 'async'}
+                      fetchPriority={idx === 0 ? 'high' : 'low'}
+                      referrerPolicy="no-referrer"
+                      onError={() => {
+                        setFailedImages((prev) => (prev[s.id] ? prev : { ...prev, [s.id]: true }));
+                      }}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </picture>
+                </motion.div>
+              );
+            })}
+          </motion.div>
           {/* Measured Luxury Contrast Scrim */}
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-[#1E040A]/92 via-[#2A0710]/70 to-[#1E040A]/22" />
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-[#1E040A]/82 via-transparent to-transparent" />
-        </div>
+        </motion.div>
 
         {/* Subtle Three.js Golden Atmospheric Particles */}
         <Suspense fallback={null}>
@@ -435,15 +492,16 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
               <span className="text-rose-100/85">{slide.edition}</span>
             </motion.div>
 
-            {/* Serif Display Headline */}
-            <motion.h1
-              initial={prefersReducedMotion ? false : { opacity: 0.78, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 0.42, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-              className="typo-display text-white"
-            >
-              {slide.title}
-            </motion.h1>
+            {/* Serif Display Headline with Staggered Masked Word Reveal */}
+            <h1 className="typo-display text-white">
+              <CinematicTextReveal
+                key={slide.id}
+                text={slide.title}
+                delay={0.04}
+                stagger={0.04}
+                immediate
+              />
+            </h1>
 
             {/* Gold Hairline Accent */}
             <motion.div
@@ -473,15 +531,15 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
               <button
                 type="button"
                 onClick={() => handleCta(slide.category)}
-                className="vyora-btn-press h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-lg inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"
+                className="vyora-btn-press vyora-gold-cta-sheen h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-lg hover:shadow-[0_12px_28px_-6px_rgba(212,175,55,0.45)] inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/cta"
               >
                 <span>{slide.ctaText}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/cta:translate-x-1" />
               </button>
               <button
                 type="button"
                 onClick={() => handleCta(slide.secondaryCategory)}
-                className="vyora-btn-press h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
+                className="vyora-btn-press h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 hover:border-[#D4AF37]/65 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
               >
                 {slide.secondaryCta}
               </button>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { VYORA_EASE } from '../common/CinematicMotion';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -12,6 +13,7 @@ import {
   Expand,
   Heart,
   LoaderCircle,
+  RefreshCw,
   RotateCw,
   Scale,
   X,
@@ -38,6 +40,204 @@ interface ProductMedia3DViewerProps {
 }
 
 type ViewerMode = 'studio' | 'angles' | '3d';
+
+type ModelErrorCategory =
+  | 'webgl'
+  | 'not_found'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'cors'
+  | 'network'
+  | 'invalid_model'
+  | 'unknown';
+
+interface ModelErrorState {
+  category: ModelErrorCategory;
+  title: string;
+  message: string;
+  canRetry: boolean;
+}
+
+const DEFAULT_CAM_POS = new THREE.Vector3(0, 0.35, 3.25);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0, 0);
+const _zoomDir = new THREE.Vector3();
+
+function isCrossOriginUrl(url: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const parsed = new URL(url, window.location.href);
+    return parsed.origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function extractHttpStatus(err: unknown): number | null {
+  if (err && typeof err === 'object') {
+    const response = (err as { response?: { status?: unknown } }).response;
+    if (response && typeof response.status === 'number') {
+      return response.status;
+    }
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === 'number') {
+      return status;
+    }
+  }
+  const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const match = message.match(/(?:responded with|status(?:\s*code)?|HTTP)\s*:?\s*(\d{3})\b/i);
+  if (match) {
+    const code = Number(match[1]);
+    if (Number.isFinite(code)) return code;
+  }
+  return null;
+}
+
+function classifyModelLoadError(err: unknown, url: string): ModelErrorState {
+  const status = extractHttpStatus(err);
+  const rawMessage = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+
+  if (status === 404 || status === 410) {
+    return {
+      category: 'not_found',
+      title: '3D Model Not Found',
+      message: `The configured 3D asset returned HTTP ${status}. Verify the model URL or view Studio photography.`,
+      canRetry: true
+    };
+  }
+
+  if (status === 401) {
+    return {
+      category: 'unauthorized',
+      title: 'Authorization Required',
+      message:
+        'The server requires authentication to load this 3D asset (HTTP 401). Sign in or check access credentials.',
+      canRetry: true
+    };
+  }
+
+  if (status === 403) {
+    return {
+      category: 'forbidden',
+      title: 'Access Denied',
+      message:
+        'You do not have permission to load this 3D asset (HTTP 403). Check file access permissions.',
+      canRetry: true
+    };
+  }
+
+  if (status !== null && status >= 500) {
+    return {
+      category: 'network',
+      title: '3D Asset Server Unavailable',
+      message: `The model host returned HTTP ${status}. Please retry in a moment.`,
+      canRetry: true
+    };
+  }
+
+  if (
+    err instanceof SyntaxError ||
+    err instanceof RangeError ||
+    /GLTFLoader|unsupported|invalid|unexpected token|magic|json|binary|parse|draco|meshopt|corrupt|version|buffer/i.test(
+      rawMessage
+    )
+  ) {
+    return {
+      category: 'invalid_model',
+      title: 'Invalid 3D Model File',
+      message: 'The asset could not be parsed as a valid GLB/GLTF 3D model.',
+      canRetry: true
+    };
+  }
+
+  if (/cors|cross-origin|access-control/i.test(rawMessage)) {
+    return {
+      category: 'cors',
+      title: 'Cross-Origin (CORS) Blocked',
+      message: 'The external host blocked cross-origin loading. Enable CORS headers or serve the model locally.',
+      canRetry: true
+    };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      category: 'network',
+      title: 'Network Offline',
+      message: 'You appear to be offline. Reconnect and retry loading the 3D model.',
+      canRetry: true
+    };
+  }
+
+  if (
+    err instanceof TypeError ||
+    /failed to fetch|networkerror|load failed|network|timeout/i.test(rawMessage)
+  ) {
+    if (isCrossOriginUrl(url)) {
+      return {
+        category: 'cors',
+        title: 'CORS or Network Failure',
+        message:
+          'Unable to fetch the external 3D model. Browsers do not distinguish missing CORS headers from an unreachable host.',
+        canRetry: true
+      };
+    }
+    return {
+      category: 'network',
+      title: 'Network Error',
+      message: 'The 3D model could not be downloaded due to a network interruption. Please retry.',
+      canRetry: true
+    };
+  }
+
+  return {
+    category: 'unknown',
+    title: 'Unable to Load 3D Model',
+    message: 'Could not load this 3D asset. Retry or switch back to Studio photography.',
+    canRetry: true
+  };
+}
+
+function disposeObject3D(root: THREE.Object3D): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
+  root.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      if (child.geometry && !disposedGeometries.has(child.geometry)) {
+        disposedGeometries.add(child.geometry);
+        child.geometry.dispose();
+      }
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((mat) => {
+        if (!mat || disposedMaterials.has(mat)) return;
+        disposedMaterials.add(mat);
+        Object.values(mat).forEach((val) => {
+          if (val instanceof THREE.Texture && !disposedTextures.has(val)) {
+            disposedTextures.add(val);
+            val.dispose();
+          }
+        });
+        mat.dispose();
+      });
+    }
+  });
+}
+
+function createContactShadowTexture(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
+    grad.addColorStop(0, 'rgba(56, 8, 17, 0.28)');
+    grad.addColorStop(0.45, 'rgba(56, 8, 17, 0.12)');
+    grad.addColorStop(1, 'rgba(56, 8, 17, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  return canvas;
+}
 
 export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
   productName,
@@ -66,13 +266,19 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [autoSpinAngles, setAutoSpinAngles] = useState(false);
 
+  const prefersReducedMotion = useReducedMotion();
+
   // 3D Viewer state (used only when verified model3dUrl is configured)
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const desiredCamPosRef = useRef<THREE.Vector3 | null>(null);
+  const desiredTargetRef = useRef<THREE.Vector3 | null>(null);
+  const isSoftwareGlRef = useRef(false);
   const [modelLoading, setModelLoading] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
-  const [modelError, setModelError] = useState<string | null>(null);
+  const [modelError, setModelError] = useState<ModelErrorState | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [autoRotate3D, setAutoRotate3D] = useState(!getPrefersReducedMotion());
 
   const dragStartX = useRef<number | null>(null);
@@ -122,8 +328,15 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     if (!host) return;
 
     const caps = detectWebGLCapabilities();
+    isSoftwareGlRef.current = caps.isSoftwareGl;
     if (!caps.supported) {
-      setModelError('WebGL is unavailable on this browser. Showing studio photography instead.');
+      setModelLoading(false);
+      setModelError({
+        category: 'webgl',
+        title: 'WebGL Unavailable',
+        message: 'WebGL is unavailable on this browser. Showing studio photography instead.',
+        canRetry: false
+      });
       return;
     }
 
@@ -135,7 +348,13 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         powerPreference: 'high-performance'
       });
     } catch {
-      setModelError('3D viewer could not initialize.');
+      setModelLoading(false);
+      setModelError({
+        category: 'webgl',
+        title: '3D Viewer Unavailable',
+        message: 'The 3D viewer could not initialize on this device.',
+        canRetry: true
+      });
       return;
     }
 
@@ -146,12 +365,14 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     setModelLoading(true);
     setModelProgress(0);
     setModelError(null);
+    desiredCamPosRef.current = null;
+    desiredTargetRef.current = null;
 
-    const width = Math.max(host.clientWidth || 560, 280);
-    const height = Math.max(host.clientHeight || 640, 320);
+    let lastWidth = Math.max(Math.round(host.clientWidth || 560), 280);
+    let lastHeight = Math.max(Math.round(host.clientHeight || 640), 320);
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 2));
-    renderer.setSize(width, height);
+    renderer.setSize(lastWidth, lastHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
@@ -166,46 +387,185 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf5efea);
 
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-    camera.position.set(0, 0.4, 3.2);
+    const camera = new THREE.PerspectiveCamera(38, lastWidth / lastHeight, 0.1, 100);
+    camera.position.copy(DEFAULT_CAM_POS);
     cameraRef.current = camera;
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
-    if (!caps.isSoftwareGl) {
-      pmrem = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      envTarget = pmrem.fromScene(roomEnv, 0.04);
-      scene.environment = envTarget.texture;
-      roomEnv.dispose();
-    } else {
-      const hemi = new THREE.HemisphereLight(0xfff5ea, 0x3b0b16, 1.35);
-      scene.add(hemi);
-    }
+    const setupEnvironment = () => {
+      if (caps.isSoftwareGl || !renderer) return;
+      try {
+        envTarget?.dispose();
+        pmrem?.dispose();
+        pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envTarget = pmrem.fromScene(roomEnv, 0.04);
+        scene.environment = envTarget.texture;
+        roomEnv.dispose();
+      } catch {
+        scene.environment = null;
+      }
+    };
+    setupEnvironment();
 
-    const ambient = new THREE.AmbientLight(0xfff5ea, 0.9);
-    const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    const hemi = new THREE.HemisphereLight(0xfff7ee, 0x3b0b16, caps.isSoftwareGl ? 1.35 : 0.65);
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
     key.position.set(3, 5, 4);
-    const fill = new THREE.DirectionalLight(0xd4af37, 0.75);
+    const fill = new THREE.DirectionalLight(0xd4af37, 0.85);
     fill.position.set(-4, 2, -2);
-    scene.add(ambient, key, fill);
+    const rim = new THREE.DirectionalLight(0xfaf7f5, 0.55);
+    rim.position.set(0, 3, -4);
+    scene.add(hemi, key, fill, rim);
+
+    // Subtle procedural contact shadow grounding (zero external asset dependency)
+    const shadowTexture = new THREE.CanvasTexture(createContactShadowTexture());
+    const shadowGeo = new THREE.PlaneGeometry(2.4, 2.4);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTexture,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72
+    });
+    const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.94;
+    scene.add(shadowPlane);
 
     const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.minDistance = 1.4;
-    controls.maxDistance = 6.5;
-    controls.minPolarAngle = Math.PI * 0.18;
+    controls.enableDamping = !caps.isSoftwareGl;
+    controls.dampingFactor = 0.05;
+    controls.enablePan = false;
+    controls.rotateSpeed = 0.72;
+    controls.zoomSpeed = 0.85;
+    controls.minDistance = 1.45;
+    controls.maxDistance = 6.2;
+    controls.minPolarAngle = Math.PI * 0.16;
     controls.maxPolarAngle = Math.PI * 0.72;
-    controls.autoRotate = autoRotate3D;
-    controls.autoRotateSpeed = 1.6;
+    controls.autoRotate = !caps.isSoftwareGl && autoRotate3D;
+    controls.autoRotateSpeed = 1.2;
+    const handleControlsStart = () => {
+      desiredCamPosRef.current = null;
+      desiredTargetRef.current = null;
+    };
+    controls.addEventListener('start', handleControlsStart);
     controlsRef.current = controls;
+
+    let lastDraw = performance.now();
+    const minFrameMs = caps.isSoftwareGl ? 1000 / 24 : 0;
+    let loadFailed = false;
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const animate = (now: number) => {
+      rafId = 0;
+      if (disposed || contextLost || loadFailed || !renderer) return;
+      if (document.visibilityState === 'hidden') return;
+      rafId = window.requestAnimationFrame(animate);
+      if (minFrameMs > 0 && now - lastDraw < minFrameMs) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastDraw) / 1000));
+      lastDraw = now;
+
+      // Exponentially damped camera preset / zoom transition
+      const dPos = desiredCamPosRef.current;
+      const dTarget = desiredTargetRef.current;
+      if (dPos) {
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, dPos.x, 7, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, dPos.y, 7, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, dPos.z, 7, dt);
+        if (camera.position.distanceTo(dPos) < 0.01) {
+          camera.position.copy(dPos);
+          desiredCamPosRef.current = null;
+        }
+      }
+      if (dTarget) {
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, dTarget.x, 7, dt);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, dTarget.y, 7, dt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, dTarget.z, 7, dt);
+        if (controls.target.distanceTo(dTarget) < 0.01) {
+          controls.target.copy(dTarget);
+          desiredTargetRef.current = null;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    };
+
+    const startLoop = () => {
+      if (disposed || contextLost || loadFailed || !renderer || rafId !== 0) return;
+      if (document.visibilityState === 'hidden') return;
+      lastDraw = performance.now();
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    const handleResize = (entryWidth?: number, entryHeight?: number) => {
+      if (disposed || !renderer || !host) return;
+      const rawW = entryWidth ?? host.clientWidth;
+      const rawH = entryHeight ?? host.clientHeight;
+      if (rawW <= 0 || rawH <= 0) return;
+      const w = Math.max(Math.round(rawW), 280);
+      const h = Math.max(Math.round(rawH), 320);
+      if (w === lastWidth && h === lastHeight) return;
+      lastWidth = w;
+      lastHeight = h;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        handleResize(entry.contentRect.width, entry.contentRect.height);
+      });
+      resizeObserver.observe(host);
+    }
+    const onWindowResize = () => handleResize();
+    if (!resizeObserver) {
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      stopLoop();
+    };
+
+    const handleContextRestored = () => {
+      if (disposed || !renderer) return;
+      contextLost = false;
+      setupEnvironment();
+      handleResize();
+      controls.update();
+      startLoop();
+    };
+
+    const handleVisibilityChange = () => {
+      if (disposed) return;
+      if (document.visibilityState === 'hidden') {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    canvas.addEventListener('webglcontextlost', handleContextLost);
+    canvas.addEventListener('webglcontextrestored', handleContextRestored);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     let loadedRoot: THREE.Object3D | null = null;
     const manager = new THREE.LoadingManager();
     manager.onProgress = (_url, loaded, total) => {
       if (!disposed && total > 0) {
-        setModelProgress(Math.round((loaded / total) * 100));
+        setModelProgress(Math.min(100, Math.max(0, Math.round((loaded / total) * 100))));
       }
     };
 
@@ -213,8 +573,29 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     loader.load(
       model3dUrl,
       (gltf) => {
-        if (disposed) return;
-        const root = gltf.scene;
+        if (disposed) {
+          if (gltf?.scene) disposeObject3D(gltf.scene);
+          return;
+        }
+        const root = gltf?.scene;
+        let meshCount = 0;
+        root?.traverse((child) => {
+          if (child instanceof THREE.Mesh) meshCount += 1;
+        });
+        if (!root || meshCount === 0) {
+          if (root) disposeObject3D(root);
+          loadFailed = true;
+          stopLoop();
+          setModelLoading(false);
+          setModelError({
+            category: 'invalid_model',
+            title: 'Invalid 3D Model File',
+            message: 'The loaded GLB/GLTF file contains no renderable 3D mesh geometry.',
+            canRetry: true
+          });
+          return;
+        }
+
         const box = new THREE.Box3().setFromObject(root);
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
@@ -222,98 +603,105 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         const normScale = 1.85 / maxDim;
         root.position.sub(center.multiplyScalar(normScale));
         root.scale.setScalar(normScale);
+        // Seat the procedural contact shadow flush beneath the normalized model bottom
+        const groundedBox = new THREE.Box3().setFromObject(root);
+        shadowPlane.position.y = groundedBox.min.y - 0.02;
         scene.add(root);
         loadedRoot = root;
         setModelLoading(false);
+        startLoop();
       },
       undefined,
-      () => {
-        if (!disposed) {
-          setModelLoading(false);
-          setModelError('Could not load 3D asset. Switch back to Studio photography.');
-        }
+      (err) => {
+        if (disposed) return;
+        loadFailed = true;
+        stopLoop();
+        setModelLoading(false);
+        setModelError(classifyModelLoadError(err, model3dUrl));
       }
     );
 
-    const handleResize = () => {
-      if (disposed || !renderer || !host) return;
-      const w = Math.max(host.clientWidth || 560, 280);
-      const h = Math.max(host.clientHeight || 640, 320);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      contextLost = true;
-      window.cancelAnimationFrame(rafId);
-    };
-
-    const handleContextRestored = () => {
-      contextLost = false;
-    };
-
-    window.addEventListener('resize', handleResize);
-    canvas.addEventListener('webglcontextlost', handleContextLost);
-    canvas.addEventListener('webglcontextrestored', handleContextRestored);
-
-    let lastDraw = 0;
-    const minFrameMs = caps.isSoftwareGl ? 1000 / 24 : 0;
-
-    const animate = (now: number) => {
-      if (disposed || contextLost || !renderer) return;
-      rafId = window.requestAnimationFrame(animate);
-      if (minFrameMs > 0 && now - lastDraw < minFrameMs) return;
-      lastDraw = now;
-      controls.update();
-      renderer.render(scene, camera);
-    };
-
-    rafId = window.requestAnimationFrame(animate);
+    startLoop();
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', handleResize);
+      stopLoop();
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      window.removeEventListener('resize', onWindowResize);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      controls.removeEventListener('start', handleControlsStart);
       controls.dispose();
       controlsRef.current = null;
       cameraRef.current = null;
+      desiredCamPosRef.current = null;
+      desiredTargetRef.current = null;
 
       if (loadedRoot) {
-        loadedRoot.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            child.geometry?.dispose();
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((m) => {
-              if (!m) return;
-              Object.values(m).forEach((val) => {
-                if (val instanceof THREE.Texture) val.dispose();
-              });
-              m.dispose();
-            });
-          }
-        });
+        scene.remove(loadedRoot);
+        disposeObject3D(loadedRoot);
+        loadedRoot = null;
       }
+      scene.environment = null;
+      scene.clear();
+      shadowGeo.dispose();
+      shadowMat.dispose();
+      shadowTexture.dispose();
       envTarget?.dispose();
+      envTarget = null;
       pmrem?.dispose();
+      pmrem = null;
       renderer?.dispose();
+      if (host.contains(canvas)) {
+        host.removeChild(canvas);
+      }
+      renderer = null;
     };
-  }, [mode, hasModel3D, model3dUrl]);
+  }, [mode, hasModel3D, model3dUrl, retryNonce]);
 
   useEffect(() => {
     if (controlsRef.current) {
-      controlsRef.current.autoRotate = autoRotate3D;
+      controlsRef.current.autoRotate = !isSoftwareGlRef.current && autoRotate3D;
     }
   }, [autoRotate3D]);
 
+  const handleRetry3D = () => {
+    setModelError(null);
+    setModelLoading(true);
+    setModelProgress(0);
+    setRetryNonce((prev) => prev + 1);
+  };
+
   const handleReset3DView = () => {
     if (cameraRef.current && controlsRef.current) {
-      cameraRef.current.position.set(0, 0.4, 3.2);
-      controlsRef.current.target.set(0, 0, 0);
-      controlsRef.current.update();
+      if (prefersReducedMotion) {
+        cameraRef.current.position.copy(DEFAULT_CAM_POS);
+        controlsRef.current.target.copy(DEFAULT_CAM_TARGET);
+        controlsRef.current.update();
+      } else {
+        desiredCamPosRef.current = DEFAULT_CAM_POS.clone();
+        desiredTargetRef.current = DEFAULT_CAM_TARGET.clone();
+      }
+    }
+  };
+
+  const handleStepZoom3D = (factor: number) => {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) return;
+    const basePos = desiredCamPosRef.current ?? camera.position;
+    _zoomDir.subVectors(basePos, controls.target);
+    const currentDist = _zoomDir.length();
+    if (currentDist <= 0.001) return;
+    const nextDist = Math.min(controls.maxDistance, Math.max(controls.minDistance, currentDist * factor));
+    const nextPos = controls.target.clone().add(_zoomDir.normalize().multiplyScalar(nextDist));
+    if (prefersReducedMotion) {
+      camera.position.copy(nextPos);
+      controls.update();
+    } else {
+      desiredCamPosRef.current = nextPos;
     }
   };
 
@@ -382,63 +770,105 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
               </div>
             )}
             {modelError && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#F5EFEA] p-6 text-center">
-                <p className="text-xs text-[#4A0E17] font-medium">{modelError}</p>
+              <div
+                role="alert"
+                data-error-category={modelError.category}
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#F5EFEA] p-6 text-center"
+              >
+                <p className="text-sm font-serif font-bold text-[#4A0E17]">{modelError.title}</p>
+                <p className="max-w-xs text-xs text-[#5C493E] leading-relaxed">
+                  {modelError.message}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {modelError.canRetry && (
+                    <button
+                      type="button"
+                      onClick={handleRetry3D}
+                      className="vyora-btn-press inline-flex items-center gap-1.5 rounded-full border border-[#5B112B] bg-white px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Retry</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMode('studio')}
+                    className="vyora-btn-press rounded-full bg-[#5B112B] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                  >
+                    Return to Studio View
+                  </button>
+                </div>
+              </div>
+            )}
+            {/* 3D Orbit Toolbar (solid surface, zero backdrop-blur over WebGL) */}
+            {!modelError && (
+              <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-full bg-white border border-[#E5D9CE] px-2 py-1 shadow-md text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setMode('studio')}
-                  className="rounded-full bg-[#5B112B] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                  onClick={() => setAutoRotate3D((prev) => !prev)}
+                  className={`vyora-btn-press px-2.5 py-1 rounded-full font-semibold cursor-pointer ${
+                    autoRotate3D ? 'bg-[#5B112B] text-white' : 'text-[#4A0E17] hover:bg-[#FAF7F5]'
+                  }`}
                 >
-                  Return to Studio View
+                  {autoRotate3D ? 'Auto-Spin On' : 'Auto-Spin Off'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepZoom3D(0.78)}
+                  aria-label="Zoom in 3D view"
+                  title="Zoom in"
+                  className="vyora-btn-press p-1 rounded-full text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepZoom3D(1.25)}
+                  aria-label="Zoom out 3D view"
+                  title="Zoom out"
+                  className="vyora-btn-press p-1 rounded-full text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset3DView}
+                  className="vyora-btn-press px-2.5 py-1 rounded-full font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                >
+                  Reset
                 </button>
               </div>
             )}
-            {/* 3D Orbit Toolbar */}
-            <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-white/95 border border-[#E5D9CE] px-2.5 py-1.5 shadow-md text-[11px]">
-              <button
-                type="button"
-                onClick={() => setAutoRotate3D((prev) => !prev)}
-                className={`px-2 py-0.5 rounded-full font-semibold cursor-pointer ${
-                  autoRotate3D ? 'bg-[#5B112B] text-white' : 'text-[#4A0E17] hover:bg-[#FAF7F5]'
-                }`}
-              >
-                {autoRotate3D ? 'Auto-Spin On' : 'Auto-Spin Off'}
-              </button>
-              <button
-                type="button"
-                onClick={handleReset3DView}
-                className="px-2 py-0.5 rounded-full font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
-              >
-                Reset Angle
-              </button>
-            </div>
           </div>
         ) : (
-          <motion.div
-            key={activeImage}
-            initial={{ opacity: 0.82 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            onClick={() => {
-              if (mode === 'studio') setZoomed((prev) => !prev);
-            }}
-            className="w-full h-full"
-          >
-            <ProductImage
-              src={activeImage}
-              alt={displayAlt}
-              category={category}
-              label={brand}
-              className={`w-full h-full object-cover object-top transition-transform duration-300 ${
-                mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-104'
-              }`}
-              style={
-                mode === 'studio' && zoomed
-                  ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
-                  : undefined
-              }
-            />
-          </motion.div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeImage}
+              initial={prefersReducedMotion ? false : { opacity: 0.72, scale: 1.015 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0.72, scale: 0.99 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
+              onClick={() => {
+                if (mode === 'studio') setZoomed((prev) => !prev);
+              }}
+              className="w-full h-full"
+            >
+              <ProductImage
+                src={activeImage}
+                alt={displayAlt}
+                category={category}
+                label={brand}
+                className={`w-full h-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-104'
+                }`}
+                style={
+                  mode === 'studio' && zoomed
+                    ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
+                    : undefined
+                }
+              />
+            </motion.div>
+          </AnimatePresence>
         )}
 
         {/* Product Badge */}
@@ -630,73 +1060,97 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         </div>
       )}
 
-      {/* Fullscreen Studio Lightbox (portaled to document.body) */}
-      {isLightboxOpen &&
-        typeof document !== 'undefined' &&
+      {/* Fullscreen Studio Lightbox (portaled to document.body with smooth transitions) */}
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${productName} fullscreen inspection`}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setIsLightboxOpen(false);
-            }}
-            className="fixed inset-0 z-[90] bg-[#140206]/96 flex flex-col items-center justify-center p-4 sm:p-8"
-          >
-            <div className="w-full max-w-4xl flex items-center justify-between text-white mb-3">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
-                  {brand} · Detail Inspection
-                  {safeImages.length > 1 ? ` (${activeIdx + 1} / ${safeImages.length})` : ''}
-                </p>
-                <h3 className="font-serif text-lg sm:text-xl font-bold">{productName}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsLightboxOpen(false)}
-                aria-label="Close fullscreen inspection"
-                className="rounded-full bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
+          <AnimatePresence>
+            {isLightboxOpen && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${productName} fullscreen inspection`}
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.24, ease: VYORA_EASE }}
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setIsLightboxOpen(false);
+                }}
+                className="fixed inset-0 z-[90] bg-[#140206]/96 flex flex-col items-center justify-center p-4 sm:p-8"
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="relative w-full max-w-3xl aspect-4/5 max-h-[76dvh] bg-[#22050B] rounded-2xl overflow-hidden border border-[#D4AF37]/35">
-              <ProductImage
-                src={activeImage}
-                alt={displayAlt}
-                category={category}
-                className="w-full h-full object-contain bg-[#FAF7F5]"
-              />
-
-              {safeImages.length > 1 && (
-                <>
+                <div className="w-full max-w-4xl flex items-center justify-between text-white mb-3">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
+                      {brand} · Detail Inspection
+                      {safeImages.length > 1 ? ` (${activeIdx + 1} / ${safeImages.length})` : ''}
+                    </p>
+                    <h3 className="font-serif text-lg sm:text-xl font-bold">{productName}</h3>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      const prev = (activeIdx - 1 + safeImages.length) % safeImages.length;
-                      onSelectImage(safeImages[prev]);
-                    }}
-                    aria-label="Previous product angle"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                    onClick={() => setIsLightboxOpen(false)}
+                    aria-label="Close fullscreen inspection"
+                    className="vyora-btn-press rounded-full bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
                   >
-                    <ChevronLeft className="w-5 h-5" />
+                    <X className="w-5 h-5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = (activeIdx + 1) % safeImages.length;
-                      onSelectImage(safeImages[next]);
-                    }}
-                    aria-label="Next product angle"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>,
+                </div>
+
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.97, y: 8 }}
+                  transition={{ duration: 0.3, ease: VYORA_EASE }}
+                  className="relative w-full max-w-3xl aspect-4/5 max-h-[76dvh] bg-[#22050B] rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-2xl"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={activeImage}
+                      initial={prefersReducedMotion ? false : { opacity: 0.65 }}
+                      animate={{ opacity: 1 }}
+                      exit={prefersReducedMotion ? undefined : { opacity: 0.65 }}
+                      transition={{ duration: 0.22, ease: VYORA_EASE }}
+                      className="w-full h-full"
+                    >
+                      <ProductImage
+                        src={activeImage}
+                        alt={displayAlt}
+                        category={category}
+                        className="w-full h-full object-contain bg-[#FAF7F5]"
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+
+                  {safeImages.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prev = (activeIdx - 1 + safeImages.length) % safeImages.length;
+                          onSelectImage(safeImages[prev]);
+                        }}
+                        aria-label="Previous product angle"
+                        className="vyora-btn-press absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = (activeIdx + 1) % safeImages.length;
+                          onSelectImage(safeImages[next]);
+                        }}
+                        aria-label="Next product angle"
+                        className="vyora-btn-press absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </>
+                  )}
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
     </div>

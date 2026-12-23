@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapPin, Lock, LogIn } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { VYORA_EASE } from '../common/CinematicMotion';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
 export const CartDrawer: React.FC = () => {
@@ -36,6 +37,7 @@ export const CartDrawer: React.FC = () => {
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!isCartDrawerOpen) return;
@@ -94,7 +96,7 @@ export const CartDrawer: React.FC = () => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: reduceMotion ? 0 : 0.24, ease: VYORA_EASE }}
           className="fixed inset-0 z-50 overflow-hidden"
         >
           {/* Backdrop */}
@@ -105,10 +107,10 @@ export const CartDrawer: React.FC = () => {
 
           <div className="absolute inset-y-0 right-0 max-w-full flex pl-4 sm:pl-10">
             <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              initial={reduceMotion ? { opacity: 1 } : { x: '100%' }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={reduceMotion ? { opacity: 0 } : { x: '100%' }}
+              transition={{ duration: reduceMotion ? 0 : 0.32, ease: VYORA_EASE }}
               className="w-screen max-w-md bg-[#FAF7F5] shadow-2xl flex flex-col border-l border-[#EBE4DD]"
             >
           
@@ -157,7 +159,9 @@ export const CartDrawer: React.FC = () => {
             )}
             <div className="w-full bg-[#E3D4C7] h-1.5 rounded-full overflow-hidden">
               <div
-                className="bg-[#BE185D] h-full transition-all duration-300 rounded-full"
+                className={`bg-[#BE185D] h-full transition-all duration-300 rounded-full ${
+                  deliveryProgress > 0 ? 'vyora-progress-glint' : ''
+                }`}
                 style={{ width: `${deliveryProgress}%` }}
               />
             </div>
@@ -226,11 +230,16 @@ export const CartDrawer: React.FC = () => {
                 </button>
               </div>
             ) : (
-              cart.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-3 bg-white rounded-lg border border-[#EBE4DD] flex gap-3.5 shadow-2xs"
-                >
+              <AnimatePresence initial={false}>
+                {cart.map((item) => (
+                  <motion.div
+                    key={item.id}
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 18 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.24, ease: VYORA_EASE }}
+                    className="p-3 bg-white rounded-lg border border-[#EBE4DD] flex gap-3.5 shadow-2xs"
+                  >
                   {/* Thumbnail */}
                   <button
                     type="button"
@@ -327,9 +336,10 @@ export const CartDrawer: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            )}
 
               {/* Saved For Later Section */}
               {currentUser && savedForLater && savedForLater.length > 0 && (
@@ -470,7 +480,7 @@ export const CartDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCheckout}
-                className="vyora-btn-press typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="vyora-btn-press vyora-gold-cta-sheen typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 <span>Proceed to Secure Checkout</span>
                 <ArrowRight className="w-4 h-4" />

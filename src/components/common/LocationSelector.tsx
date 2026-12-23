@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MapPin, ChevronDown, Check, Truck, Search, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { VYORA_EASE } from './CinematicMotion';
 import {
   SELECTABLE_INDIAN_LOCATIONS,
   DeliveryLocation,
@@ -13,6 +15,7 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
 
   const [isOpen, setIsOpen] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
+  const prefersReducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -91,8 +94,16 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
       </button>
 
       {/* Dropdown Popover */}
-      {isOpen && (
-        <div className="fixed inset-x-3 top-24 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[390px] z-50 bg-white rounded-2xl shadow-2xl border border-[#E5D9CE] overflow-hidden animate-in fade-in duration-150">
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="vyora-location-popover"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -8, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: VYORA_EASE }}
+            className="fixed inset-x-3 top-24 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[390px] z-50 bg-white rounded-2xl shadow-2xl border border-[#E5D9CE] overflow-hidden origin-top-left"
+          >
           {/* Popover Header */}
           <div className="bg-gradient-to-r from-[#380811] to-[#5B112B] text-white px-4 py-3.5 flex items-start justify-between gap-3">
             <div>
@@ -190,8 +201,9 @@ export const LocationSelector: React.FC<{ compact?: boolean }> = ({ compact = fa
               Default shopping & delivery location: Pune, Maharashtra, India. Delivery estimates update automatically when you switch your city.
             </p>
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

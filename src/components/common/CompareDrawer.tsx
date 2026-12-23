@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Scale, X, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage } from './ProductImage';
+import { VYORA_EASE } from './CinematicMotion';
 
 export const CompareDrawer: React.FC = () => {
   const { compareList, toggleCompare, clearCompare, products, addToCart, openProductDetail } = useStore();
   const [isOpen, setIsOpen] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -25,29 +28,46 @@ export const CompareDrawer: React.FC = () => {
   return (
     <>
       {/* Floating Bottom Pill Trigger */}
-      <div className="fixed bottom-4 left-3 z-40 sm:bottom-6 sm:left-6 animate-in slide-in-from-bottom duration-300">
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
+        className="fixed bottom-4 left-3 z-40 sm:bottom-6 sm:left-6"
+      >
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105 cursor-pointer"
+          className="vyora-btn-press flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105 cursor-pointer"
         >
           <Scale className="w-4 h-4 text-[#D4AF37]" />
           <span>Compare ({compareList.length} items)</span>
         </button>
-      </div>
+      </motion.div>
 
       {/* Comparison Modal Overlay */}
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Side-by-Side Product Comparison"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsOpen(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200"
-        >
-          <div className="w-full max-w-5xl bg-white rounded-2xl border border-[#EBE4DD] overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]">
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="vyora-compare-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Side-by-Side Product Comparison"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: VYORA_EASE }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs"
+          >
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.26, ease: VYORA_EASE }}
+              className="w-full max-w-5xl bg-white rounded-2xl border border-[#EBE4DD] overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]"
+            >
             
             {/* Header */}
             <div className="p-4 sm:p-5 bg-[#FAF7F5] border-b border-[#EBE4DD] flex flex-wrap items-center justify-between gap-2">
@@ -186,9 +206,10 @@ export const CompareDrawer: React.FC = () => {
                 ))}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 };

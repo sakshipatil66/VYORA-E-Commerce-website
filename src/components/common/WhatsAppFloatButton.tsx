@@ -39,7 +39,7 @@ export const WhatsAppFloatButton: React.FC = () => {
   }, [noticeOpen]);
 
   const positionClass =
-    activePage === 'product_detail'
+    activePage === 'pdp'
       ? 'fixed bottom-36 right-3 z-40 flex flex-col items-end gap-2.5 md:bottom-[84px] md:right-6'
       : 'fixed bottom-[72px] right-3 z-40 flex flex-col items-end gap-2.5 sm:bottom-[84px] sm:right-6';
 
