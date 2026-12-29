@@ -93,10 +93,10 @@ export const ShoppingAssistant: React.FC = () => {
 
   const resetConversation = () => setMessages([starterMessage]);
 
-  const positionClass =
-    activePage === 'pdp'
-      ? 'fixed bottom-20 right-3 z-40 flex flex-col items-end gap-3 md:bottom-6 md:right-6'
-      : 'fixed bottom-4 right-3 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6';
+  const isPdp = activePage === 'pdp';
+  const positionClass = isPdp
+    ? 'fixed bottom-20 right-3 z-40 flex flex-col items-end gap-3 md:bottom-3 md:right-1 min-[1400px]:bottom-4 min-[1400px]:right-4'
+    : 'fixed bottom-4 right-3 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6';
 
   return (
     <div className={positionClass}>
@@ -161,9 +161,20 @@ export const ShoppingAssistant: React.FC = () => {
         </section>
       )}
 
-      <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-label={isOpen ? 'Close VYORA Smart Guide' : 'Open VYORA Smart Guide'} className="flex items-center gap-2 rounded-full border border-[#d7b968] bg-[#4A0E17] px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold text-white shadow-[0_12px_32px_rgba(61,14,27,.25)] transition-transform hover:-translate-y-0.5 hover:bg-[#64172f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]">
-        {isOpen ? <X className="h-4 w-4"/> : <MessageCircle className="h-4 w-4 text-[#E7C879]"/>}
-        <span>{isOpen ? 'Close guide' : 'Ask VYORA'}</span>
+      <button
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-expanded={isOpen}
+        aria-label={isOpen ? 'Close VYORA Smart Guide' : 'Open VYORA Smart Guide'}
+        title={isOpen ? 'Close VYORA Smart Guide' : 'Ask VYORA'}
+        className={`flex items-center justify-center gap-2 rounded-full border border-[#d7b968] bg-[#4A0E17] text-xs font-semibold text-white shadow-[0_12px_32px_rgba(61,14,27,.25)] transition-transform hover:-translate-y-0.5 hover:bg-[#64172f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer ${
+          isPdp && !isOpen
+            ? 'px-3.5 py-2.5 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 md:p-0'
+            : 'px-3.5 sm:px-4 py-2.5 sm:py-3'
+        }`}
+      >
+        {isOpen ? <X className="h-4 w-4"/> : <MessageCircle className="h-4 w-4 text-[#E7C879] shrink-0"/>}
+        <span className={isPdp && !isOpen ? 'md:hidden' : undefined}>{isOpen ? 'Close guide' : 'Ask VYORA'}</span>
       </button>
     </div>
   );

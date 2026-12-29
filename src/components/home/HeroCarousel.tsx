@@ -20,6 +20,28 @@ const GoldenParticlesLayer = lazy(() =>
   import('../immersive/GoldenParticlesLayer').then((m) => ({ default: m.GoldenParticlesLayer }))
 );
 
+class HeroParticlesErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('Hero decorative particles unavailable:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
+  }
+}
+
 const HERO_AUTOPLAY_INTERVAL_MS = 2500;
 
 // Subtle directional Ken Burns vectors (zoom + gentle pan) per slide so transitions feel alive without edge gaps
@@ -470,9 +492,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         </motion.div>
 
         {/* Subtle Three.js Golden Atmospheric Particles */}
-        <Suspense fallback={null}>
-          <GoldenParticlesLayer className="z-[3]" count={48} />
-        </Suspense>
+        <HeroParticlesErrorBoundary>
+          <Suspense fallback={null}>
+            <GoldenParticlesLayer className="z-[3]" count={48} />
+          </Suspense>
+        </HeroParticlesErrorBoundary>
 
         {/* Editorial Foreground Copy (always immediately readable, smooth staggered GPU reveal) */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24 w-full">

@@ -2,13 +2,11 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Sparkles, ArrowRight, Check, Copy, LoaderCircle, AlertCircle } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { useCmsContent } from '../../hooks/useCmsContent';
 import { api } from '../../lib/api';
 
 const NEWSLETTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export const NewsletterSection: React.FC = () => {
-  const cmsContent = useCmsContent();
   const {
     applyCoupon,
     addToast,
@@ -118,29 +116,33 @@ export const NewsletterSection: React.FC = () => {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 pt-4">
+    <section
+      aria-label="First-order welcome privilege"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 sm:pb-20"
+    >
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
         transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#EFE2D5] border border-[#DFCDBE] p-8 sm:p-12 lg:p-14 shadow-sm"
+        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#EFE2D5] border border-[#D9C3AE] p-8 sm:p-12 lg:p-14 shadow-sm"
       >
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#B8860B]" />
-              <span>{cmsContent?.footer.newsletterTitle || 'The Vyora Inner Circle'}</span>
+              <span>New Patron Welcome Invitation</span>
               <span aria-hidden="true">·</span>
-              <span>Private Previews &amp; Privileges</span>
+              <span>Code FIRST500</span>
             </div>
 
             <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
-              Receive ₹500 Off Your First Atelier Order
+              Claim ₹500 Off Your First Atelier Order
             </h2>
 
             <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed max-w-xl">
-              {cmsContent?.footer.newsletterDescription || 'Join our connoisseur dispatch for early access to seasonal Banarasi weaves, Jaipur jewellery drops, limited acoustic editions, and festive gifting privileges.'}
+              Register once with your email to unlock instant ₹500 savings on orders of ₹2,000 or more across our handcrafted pavilions, plus private drop alerts.
             </p>
           </div>
 

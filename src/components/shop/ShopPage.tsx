@@ -19,7 +19,8 @@ import {
   resolveCategoryMeta,
   WOMENS_FASHION_SUBCATEGORIES,
   isMensProduct,
-  isWomensProduct
+  isWomensProduct,
+  getCuratedShowcaseTier
 } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
@@ -102,21 +103,27 @@ export const ShopPage: React.FC = () => {
   const categoryTrendingSlidePool = useMemo(() => {
     return [...categoryPool].sort(
       (a, b) =>
+        (selectedCategory === 'all'
+          ? getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category)
+          : 0) ||
         (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
         (b.isTrending ? 1 : 0) - (a.isTrending ? 1 : 0) ||
         b.reviewCount - a.reviewCount
     );
-  }, [categoryPool]);
+  }, [categoryPool, selectedCategory]);
 
   // Multi-slide Carousel 2 within active category: New Arrivals & Featured
   const categoryNewAndFeaturedPool = useMemo(() => {
     return [...categoryPool].sort(
       (a, b) =>
+        (selectedCategory === 'all'
+          ? getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category)
+          : 0) ||
         (b.isNewArrival ? 1 : 0) - (a.isNewArrival ? 1 : 0) ||
         (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
         b.id.localeCompare(a.id)
     );
-  }, [categoryPool]);
+  }, [categoryPool, selectedCategory]);
 
   // Available subcategories within active category
   const availableSubCategories = useMemo(() => {
@@ -202,8 +209,13 @@ export const ShopPage: React.FC = () => {
         return true;
       })
       .sort((a, b) => {
+        const tierDiff =
+          selectedCategory === 'all'
+            ? getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category)
+            : 0;
         if (sortBy === 'popular') {
           return (
+            tierDiff ||
             (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
             b.reviewCount - a.reviewCount ||
             b.rating - a.rating
@@ -223,10 +235,11 @@ export const ShopPage: React.FC = () => {
         if (sortBy === 'discount-desc') {
           return b.discountPercent - a.discountPercent || b.rating - a.rating;
         }
-        return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || b.rating - a.rating;
+        return tierDiff || (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || b.rating - a.rating;
       });
   }, [
     categoryPool,
+    selectedCategory,
     selectedSubCategory,
     collectionFilter,
     priceRange,

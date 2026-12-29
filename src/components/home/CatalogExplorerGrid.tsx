@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
-import { resolveCategoryMeta } from '../../data/categories';
+import { resolveCategoryMeta, getCuratedShowcaseTier } from '../../data/categories';
 import { ProductCard } from '../common/ProductCard';
 import { CinematicReveal } from '../common/CinematicMotion';
 
@@ -48,6 +48,9 @@ export const CatalogExplorerGrid: React.FC = () => {
       if (sortBy === 'price-asc') return a.discountPrice - b.discountPrice;
       if (sortBy === 'price-desc') return b.discountPrice - a.discountPrice;
       return (
+        (selectedCat === 'all'
+          ? getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category)
+          : 0) ||
         (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
         (b.isTrending ? 1 : 0) - (a.isTrending ? 1 : 0) ||
         b.reviewCount - a.reviewCount
@@ -182,7 +185,7 @@ export const CatalogExplorerGrid: React.FC = () => {
               onClick={() => setVisibleCount((prev) => prev + LOAD_STEP)}
               className="vyora-btn-press py-3 px-7 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn shadow-sm cursor-pointer"
             >
-              Load More Creations ({Math.min(LOAD_STEP, remaining)} more)
+              Load More Creations ({remaining} remaining)
             </button>
           )}
           <button

@@ -60,7 +60,7 @@ const MaisonStoryShowcase = lazy(() =>
 
 import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight, Eye, Layers } from 'lucide-react';
 import { CategoryId, Product, StoreCategory } from './types';
-import { resolveCategoryMeta } from './data/categories';
+import { resolveCategoryMeta, getCuratedShowcaseTier } from './data/categories';
 import { formatEstimatedDate, formatLocationLabel } from './data/locations';
 import { rankCatalogRecommendations } from './lib/catalogIntelligence';
 
@@ -288,7 +288,15 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   const trendingShowcase = useMemo(() => {
     if (activeTab === 'all') {
       const trending = products.filter((p) => p.isTrending);
-      return trending.length >= 12 ? trending.slice(0, 16) : products.slice(0, 16);
+      const pool = trending.length >= 12 ? trending : products;
+      return [...pool]
+        .sort(
+          (a, b) =>
+            getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+            (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
+            b.reviewCount - a.reviewCount
+        )
+        .slice(0, 16);
     }
     if (activeTab === 'lifestyle') {
       return products.filter((p) =>
@@ -302,7 +310,12 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   const bestSellersShowcase = useMemo(() => {
     return [...products]
       .filter((p) => p.isBestseller)
-      .sort((a, b) => b.reviewCount - a.reviewCount || b.rating - a.rating)
+      .sort(
+        (a, b) =>
+          getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+          b.reviewCount - a.reviewCount ||
+          b.rating - a.rating
+      )
       .slice(0, 16);
   }, [products]);
 

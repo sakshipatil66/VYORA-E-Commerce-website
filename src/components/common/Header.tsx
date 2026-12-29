@@ -377,7 +377,7 @@ export const Header: React.FC = () => {
       }`}
     >
       {/* Row 1: Brand Wordmark + Pune Location Selector + Modern Inline Search Bar + Actions */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-18 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-12 sm:h-14 lg:h-18 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
         {/* Zone 1: Brand + Desktop Location Selector */}
         <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0 shrink-0">
           <button
@@ -550,19 +550,8 @@ export const Header: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile & Tablet Search & Pune Location Strip (< lg) */}
-      <div className="lg:hidden px-3 sm:px-6 pb-2.5 space-y-1.5 border-t border-[#EFE5DC] pt-1.5 bg-[#FAF7F5]">
-        <div className="flex items-center justify-between gap-2">
-          <LocationSelector compact />
-          <button
-            type="button"
-            onClick={() => handleNavClick('offers')}
-            className="text-[11px] font-semibold text-[#9F1239] hover:underline shrink-0 cursor-pointer"
-          >
-            Festive Offers →
-          </button>
-        </div>
-
+      {/* Mobile & Tablet Compact Search Strip (< lg) */}
+      <div className="lg:hidden px-3 sm:px-6 pb-2 border-t border-[#EFE5DC] pt-1.5 bg-[#FAF7F5]">
         <div ref={searchMobileRef} className="relative">
           <form
             onSubmit={handleSearchFormSubmit}
@@ -570,7 +559,7 @@ export const Header: React.FC = () => {
             className="flex items-center w-full bg-white border border-[#DFD2C5] focus-within:border-[#7A1438] rounded-full overflow-hidden shadow-2xs"
           >
             <div className="pl-3 pr-1.5 text-[#7A1438]">
-              <Search className="w-4 h-4" />
+              <Search className="w-3.5 h-3.5" />
             </div>
             <input
               type="text"
@@ -582,7 +571,7 @@ export const Header: React.FC = () => {
                 setIsDropdownOpen(true);
               }}
               placeholder="Search name, category, brand, or ID..."
-              className="w-full py-2 text-xs text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
+              className="w-full py-1.5 text-xs text-neutral-900 placeholder:text-[#8C7A70] bg-transparent focus:outline-none"
             />
             {inputVal && (
               <button
@@ -596,7 +585,7 @@ export const Header: React.FC = () => {
             )}
             <button
               type="submit"
-              className="py-1.5 px-3.5 mr-1 my-1 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+              className="py-1 px-3 mr-1 my-0.5 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Go
             </button>
@@ -771,6 +760,16 @@ export const Header: React.FC = () => {
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78vh] overflow-y-auto shadow-xl"
           >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#EADFD7]">
+              <LocationSelector compact />
+              <button
+                type="button"
+                onClick={() => handleNavClick('offers')}
+                className="text-xs font-semibold text-[#9F1239] hover:underline shrink-0 cursor-pointer"
+              >
+                Festive Offers →
+              </button>
+            </div>
             <p className="typo-eyebrow text-[#8C6D58] px-2">
               Shop by Category
             </p>

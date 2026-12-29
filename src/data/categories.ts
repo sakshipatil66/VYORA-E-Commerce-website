@@ -587,3 +587,25 @@ export function searchProducts(products: Product[], rawQuery: string): Product[]
     .sort((a, b) => b.score - a.score || b.product.rating - a.product.rating)
     .map((entry) => entry.product);
 }
+
+const LUXURY_SHOWCASE_CATEGORY_SET = new Set<CategoryId>([
+  'fashion',
+  'jewellery',
+  'beauty',
+  'electronics',
+  'home',
+  'footwear',
+  'bags',
+  'gifting'
+]);
+
+/**
+ * Display tier for cross-category curated rails ("All" views only).
+ * Keeps flagship luxury pavilions grouped ahead of everyday/pantry items
+ * without deleting or modifying any product record.
+ */
+export function getCuratedShowcaseTier(category: CategoryId): number {
+  if (LUXURY_SHOWCASE_CATEGORY_SET.has(category)) return 0;
+  if (category === 'essentials') return 2;
+  return 1;
+}
