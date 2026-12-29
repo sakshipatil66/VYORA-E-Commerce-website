@@ -118,6 +118,31 @@ export const seedCatalogDefaults = async (db: DbClient): Promise<CatalogSeedResu
     }
   }
 
+  // Non-destructive backfill for verified CC0 3D model URLs on pre-seeded databases
+  {
+    const seededWith3d = INITIAL_PRODUCTS.filter((p) => Boolean(p.model3dUrl));
+    if (seededWith3d.length > 0) {
+      await db.transaction(async (tx) => {
+        for (const seedProduct of seededWith3d) {
+          const row = await tx.get<{ id: string; data_json: string }>(
+            'SELECT id, data_json FROM products WHERE id = ?',
+            seedProduct.id
+          );
+          if (!row) continue;
+          const parsed = JSON.parse(row.data_json) as Product;
+          if (!Object.prototype.hasOwnProperty.call(parsed, 'model3dUrl') || parsed.model3dUrl === undefined) {
+            const nextProduct: Product = { ...parsed, model3dUrl: seedProduct.model3dUrl };
+            await tx.run(
+              'UPDATE products SET data_json = ? WHERE id = ?',
+              JSON.stringify(nextProduct),
+              row.id
+            );
+          }
+        }
+      });
+    }
+  }
+
   await db.run(
     "UPDATE users SET updated_at = COALESCE(NULLIF(created_at, ''), ?) WHERE updated_at = ''",
     new Date().toISOString()

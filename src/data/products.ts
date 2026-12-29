@@ -1500,7 +1500,8 @@ export const INITIAL_PRODUCTS: Product[] = [
         "https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_C_result.webp?width=1200",
         "https://cdn.shopify.com/s/files/1/0030/9759/1872/files/EL-008-423_D_result.webp?width=1200"
       ]
-    }
+    },
+    "model3dUrl": "/models/brass_pot_02/brass_pot_02_1k.gltf"
   },
   {
     "id": "vyo-home-02",
@@ -2009,7 +2010,8 @@ export const INITIAL_PRODUCTS: Product[] = [
         "https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3919.jpg?width=1200",
         "https://cdn.shopify.com/s/files/1/0731/4312/4251/files/0W8A3920.jpg?width=1200"
       ]
-    }
+    },
+    "model3dUrl": "/models/leather-duffel-bag.glb"
   },
   {
     "id": "vyo-bags-02",
@@ -3584,7 +3586,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     ],
     "returnPolicy": "7-Day Insured Doorstep Reverse Pickup",
     "isBudgetFriendly": false,
-    "featured": true
+    "featured": true,
+    "model3dUrl": "/models/turntable-record-player.glb"
   },
   {
     "id": "vyo-elec-08",

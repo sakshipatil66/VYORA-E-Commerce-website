@@ -249,7 +249,7 @@ const contentSecurityPolicy = [
   "font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   `script-src 'self' 'unsafe-inline'${!isProductionEnv ? " 'unsafe-eval'" : ''} https://checkout.razorpay.com`,
-  `connect-src 'self' https://*.razorpay.com https://api.razorpay.com https:${!isProductionEnv ? ' http: ws: wss:' : ''}`,
+  `connect-src 'self' blob: https://*.razorpay.com https://api.razorpay.com https:${!isProductionEnv ? ' http: ws: wss:' : ''}`,
   "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com"
 ].join('; ');
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;

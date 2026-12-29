@@ -272,6 +272,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const defaultCamPosRef = useRef<THREE.Vector3>(DEFAULT_CAM_POS.clone());
   const desiredCamPosRef = useRef<THREE.Vector3 | null>(null);
   const desiredTargetRef = useRef<THREE.Vector3 | null>(null);
   const isSoftwareGlRef = useRef(false);
@@ -394,7 +395,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
     const setupEnvironment = () => {
-      if (caps.isSoftwareGl || !renderer) return;
+      if (!renderer) return;
       try {
         envTarget?.dispose();
         pmrem?.dispose();
@@ -409,7 +410,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     };
     setupEnvironment();
 
-    const hemi = new THREE.HemisphereLight(0xfff7ee, 0x3b0b16, caps.isSoftwareGl ? 1.35 : 0.65);
+    const hemi = new THREE.HemisphereLight(0xfff7ee, 0x3b0b16, 0.72);
     const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
     key.position.set(3, 5, 4);
     const fill = new THREE.DirectionalLight(0xd4af37, 0.85);
@@ -608,6 +609,23 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         shadowPlane.position.y = groundedBox.min.y - 0.02;
         scene.add(root);
         loadedRoot = root;
+
+        // Frame model comfortably inside current viewport aspect (both 4:5 desktop and mobile)
+        const gSize = groundedBox.getSize(new THREE.Vector3());
+        const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+        const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * Math.max(camera.aspect, 0.45));
+        const fitHeightDist = (gSize.y * 0.5) / Math.tan(vFovRad / 2);
+        const fitWidthDist = (Math.max(gSize.x, gSize.z) * 0.55) / Math.tan(hFovRad / 2);
+        const fitDist = Math.max(fitHeightDist, fitWidthDist, 1.55) * 1.48;
+        const heroDir = new THREE.Vector3(0.46, 0.34, 0.82).normalize();
+        const fittedPos = heroDir.multiplyScalar(fitDist);
+        controls.minDistance = Math.max(1.2, fitDist * 0.42);
+        controls.maxDistance = Math.max(6.2, fitDist * 2.2);
+        camera.position.copy(fittedPos);
+        controls.target.copy(DEFAULT_CAM_TARGET);
+        controls.update();
+        defaultCamPosRef.current.copy(fittedPos);
+
         setModelLoading(false);
         startLoop();
       },
@@ -676,12 +694,13 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
   const handleReset3DView = () => {
     if (cameraRef.current && controlsRef.current) {
+      const targetPos = defaultCamPosRef.current;
       if (prefersReducedMotion) {
-        cameraRef.current.position.copy(DEFAULT_CAM_POS);
+        cameraRef.current.position.copy(targetPos);
         controlsRef.current.target.copy(DEFAULT_CAM_TARGET);
         controlsRef.current.update();
       } else {
-        desiredCamPosRef.current = DEFAULT_CAM_POS.clone();
+        desiredCamPosRef.current = targetPos.clone();
         desiredTargetRef.current = DEFAULT_CAM_TARGET.clone();
       }
     }
@@ -1022,7 +1041,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
         <span className="text-[11px] text-neutral-500">
           {mode === '3d'
-            ? 'Drag to orbit · Scroll to zoom'
+            ? 'Drag to orbit · Representative 3D view'
             : mode === 'angles'
               ? 'Drag across frame or select thumbnails'
               : 'Click image to magnify detail'}

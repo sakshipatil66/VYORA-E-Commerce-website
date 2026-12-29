@@ -293,7 +293,7 @@ const ProductEditor: React.FC<{
       tagline: draft.tagline.trim(),
       artisanOrigin: (draft.artisanOrigin || '').trim() || undefined,
       fabricDetails: (draft.fabricDetails || '').trim() || undefined,
-      model3dUrl: cleanModelUrl || undefined,
+      model3dUrl: cleanModelUrl,
       images,
       primaryImage: (draft.primaryImage && images.includes(draft.primaryImage)) ? draft.primaryImage : (images[0] || ''),
       inStock: draft.stockQuantity > 0,
