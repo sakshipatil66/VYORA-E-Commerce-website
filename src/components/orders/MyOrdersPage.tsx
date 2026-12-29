@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Ban, Download, Package, RefreshCw, RotateCcw, Truck, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import { Order } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { CinematicAmbientDivider, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
 import {
   ReturnRequestModal,
   ReturnStatusTimelineCard,
@@ -97,9 +99,10 @@ export const MyOrdersPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       {/* Header */}
-      <div className="mb-8 border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <CinematicReveal immediate>
+      <div className="border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="typo-eyebrow text-[#7A1438]">
             Patron Records
@@ -148,6 +151,8 @@ export const MyOrdersPage: React.FC = () => {
           </div>
         </div>
       </div>
+      </CinematicReveal>
+      <CinematicAmbientDivider />
 
       {/* Orders List */}
       {filteredOrders.length === 0 ? (
@@ -166,7 +171,7 @@ export const MyOrdersPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-6">
-          {filteredOrders.map((ord) => {
+          {filteredOrders.map((ord, ordIdx) => {
             const orderReturns = returns.filter((r) => r.orderId === ord.id);
             const eligibility = getOrderReturnEligibility(ord, returns);
             const cancelRequest = cancellationRequests.find((request) => request.order_id === ord.id && ['pending', 'approved', 'rejected'].includes(request.status));
@@ -176,8 +181,11 @@ export const MyOrdersPage: React.FC = () => {
             const actualDel = ord.shipment?.actualDeliveryDate || ord.shipment?.deliveredDate;
 
             return (
-              <div
+              <motion.div
                 key={ord.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.34, delay: Math.min(ordIdx, 4) * 0.045, ease: VYORA_EASE }}
                 className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs hover:shadow-xs transition-shadow"
               >
                 {/* Card Header Strip */}
@@ -339,7 +347,7 @@ export const MyOrdersPage: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>

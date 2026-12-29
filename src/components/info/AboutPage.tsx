@@ -1,14 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Award, ShieldCheck, HeartHandshake, Sparkles, ArrowRight } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Award, ShieldCheck, HeartHandshake, Sparkles, ArrowRight, Compass } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api, BrandStoryContent } from '../../lib/api';
 import { useCmsContentState } from '../../hooks/useCmsContent';
-import { CinematicParallax, CinematicReveal } from '../common/CinematicMotion';
+import { getCuratedShowcaseTier } from '../../data/categories';
+import { ProductCarousel } from '../common/ProductCarousel';
+import {
+  CinematicAmbientDivider,
+  CinematicKenBurnsFrame,
+  CinematicMaskReveal,
+  CinematicParallax,
+  CinematicReveal,
+  CinematicStagger,
+  CinematicStaggerItem,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
+import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
+import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
+
+const MAKER_CLUSTERS = [
+  { region: 'Varanasi, UP', craft: 'Katan silk, brocade & antique dabka', note: 'Generational pit-loom weavers' },
+  { region: 'Jaipur, Rajasthan', craft: 'Kundan polki jewelry & Bagru block prints', note: 'Royal meenakari & hand-setting' },
+  { region: 'Kannauj, UP', craft: 'Steam-distilled Damask rose attars', note: 'Copper deg-bhapka perfumery' },
+  { region: 'Chanderi, MP', craft: 'Gossamer cotton-silk anarkalis', note: 'Hand-spun sheer zari weaves' }
+];
 
 export const AboutPage: React.FC = () => {
-  const { setActivePage, setSelectedCategory } = useStore();
+  const { products, setActivePage, setSelectedCategory, openCategoryPage } = useStore();
   const { content: cmsContent, error: cmsError, reload: reloadCms } = useCmsContentState();
   const [brandStory, setBrandStory] = useState<BrandStoryContent | null>(null);
   const [storyLoadError, setStoryLoadError] = useState<string | null>(null);
@@ -35,24 +55,118 @@ export const AboutPage: React.FC = () => {
 
   useEffect(() => loadBrandStory(), [loadBrandStory]);
 
+  const flagshipProducts = useMemo(() => {
+    return [...products]
+      .sort(
+        (a, b) =>
+          getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+          (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
+          b.rating - a.rating
+      )
+      .slice(0, 12);
+  }, [products]);
+
+  const categoryCount = useMemo(() => new Set(products.map((p) => p.category)).size, [products]);
+  const brandCount = useMemo(() => new Set(products.map((p) => p.brand)).size, [products]);
+
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      
-      {/* Hero Narrative */}
-      <CinematicReveal immediate>
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>{cmsContent?.about.eyebrow || 'The Maison & The Mission'}</span>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-14 sm:space-y-16">
+      {/* 1. Distinct Editorial Monograph Split Hero */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div className="lg:col-span-6 space-y-5">
+          <CinematicReveal immediate>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+              <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
+              <span>{cmsContent?.about.eyebrow || 'The Maison & The Mission'}</span>
+            </div>
+          </CinematicReveal>
+
+          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#2D0A11] leading-[1.08] tracking-tight">
+            <CinematicTextReveal
+              text={cmsContent?.about.title || brandStory?.title || 'Crafting Contemporary Indian Luxury from Ancient Loom Roots'}
+              immediate
+              stagger={0.032}
+            />
+          </h1>
+
+          <CinematicReveal immediate delay={0.14}>
+            <p className="text-sm sm:text-base text-neutral-600 leading-relaxed font-light max-w-xl">
+              {brandStory?.introduction || cmsContent?.about.description || 'Headquartered in Pune, Maharashtra, India, VYORA was born out of a profound reverence for India’s living craft continuum — uniting generational makers on one modern marketplace.'}
+            </p>
+          </CinematicReveal>
+
+          <CinematicReveal immediate delay={0.2}>
+            <div className="pt-4 border-t border-[#E3D6C9] grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-8 sm:gap-y-3 text-xs">
+              <div>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{products.length}+</span>
+                <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Curated Creations</span>
+              </div>
+              <div>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{categoryCount}</span>
+                <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Departments</span>
+              </div>
+              <div>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{brandCount}+</span>
+                <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Partner Ateliers</span>
+              </div>
+            </div>
+          </CinematicReveal>
+
+          <CinematicReveal immediate delay={0.24}>
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setActivePage('shop');
+                }}
+                className="vyora-btn-press py-3 px-7 text-xs font-semibold text-white bg-[#4A0E17] hover:bg-[#380811] rounded-full transition-colors inline-flex items-center gap-2 shadow-sm cursor-pointer"
+              >
+                <span>Explore The Collection</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePage('contact');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="py-3 px-6 text-xs font-semibold text-[#4A0E17] border border-[#D8C7B8] bg-white hover:bg-[#FAF2EB] rounded-full transition-colors cursor-pointer"
+              >
+                Visit Pune Concierge
+              </button>
+            </div>
+          </CinematicReveal>
         </div>
-        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-neutral-900 leading-tight">
-          {cmsContent?.about.title || brandStory?.title || 'Crafting Contemporary Indian Luxury from Ancient Loom Roots'}
-        </h1>
-        <p className="text-sm sm:text-base text-neutral-600 leading-relaxed font-light">
-          {brandStory?.introduction || cmsContent?.about.description || 'Headquartered in Pune, Maharashtra, India, VYORA was born out of a profound reverence for India’s living craft continuum — uniting generational makers on one modern marketplace.'}
-        </p>
-      </div>
-      </CinematicReveal>
+
+        <div className="lg:col-span-6">
+          <CinematicMaskReveal className="relative rounded-2xl overflow-hidden aspect-[4/3] sm:aspect-[5/4] bg-[#2D0A11] border border-[#DFD1C2] shadow-lg">
+            <CinematicKenBurnsFrame duration={22} maxScale={1.06} className="w-full h-full">
+              <picture className="block w-full h-full">
+                <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+                <img
+                  src={aboutArtisanHands}
+                  alt="Indian artisan craftsmanship"
+                  width={1376}
+                  height={768}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </picture>
+            </CinematicKenBurnsFrame>
+            <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/35" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#180408]/92 via-[#180408]/50 to-transparent p-5 sm:p-7">
+              <span className="text-[10px] uppercase font-bold text-[#D4AF37] tracking-[0.2em]">
+                {cmsContent?.about.promiseTitle || 'Our Sacred Promise'}
+              </span>
+              <p className="font-serif text-lg sm:text-xl font-bold text-white mt-1 leading-snug">
+                {cmsContent?.about.promiseDescription || 'Zero Imitations. 100% Certified Direct Artisan Hands.'}
+              </p>
+            </div>
+          </CinematicMaskReveal>
+        </div>
+      </section>
 
       {(cmsError || storyLoadError) && (
         <div
@@ -73,121 +187,186 @@ export const AboutPage: React.FC = () => {
         </div>
       )}
 
-      {brandStory && (brandStory.mission || brandStory.vision || brandStory.values.length > 0 || brandStory.milestones.length > 0) && <section className="space-y-8 rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] p-5 sm:p-8">
-        {(brandStory.mission || brandStory.vision) && <div className="grid gap-4 md:grid-cols-2">{brandStory.mission && <article className="rounded-xl border border-[#EBE4DD] bg-white p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our mission</p><p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.mission}</p></article>}{brandStory.vision && <article className="rounded-xl border border-[#EBE4DD] bg-white p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our vision</p><p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.vision}</p></article>}</div>}
-        {brandStory.values.length > 0 && <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Values we carry</p><div className="mt-3 flex flex-wrap gap-2">{brandStory.values.map((value) => <span key={value} className="rounded-full border border-[#decdb4] bg-white px-3 py-2 text-xs font-medium text-[#54353a]">{value}</span>)}</div></div>}
-        {brandStory.milestones.length > 0 && <div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our journey</p><div className="mt-4 space-y-4 border-l border-[#C5A46D] pl-5">{brandStory.milestones.map((milestone) => <article key={milestone.id} className="relative grid gap-3 sm:grid-cols-[72px_1fr]"><span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border-2 border-[#FAF7F5] bg-[#8A5D32]"/><p className="font-serif text-sm font-semibold text-[#6D3D40]">{milestone.year}</p><div>{milestone.image && <img src={milestone.image} alt={milestone.imageAlt || milestone.title} loading="lazy" className="mb-3 max-h-56 w-full rounded-xl object-cover"/>}<h3 className="font-serif text-lg font-semibold text-neutral-900">{milestone.title}</h3><p className="mt-1 text-sm leading-6 text-neutral-600">{milestone.description}</p></div></article>)}</div></div>}
-      </section>}
+      {brandStory && (brandStory.mission || brandStory.vision || brandStory.values.length > 0 || brandStory.milestones.length > 0) && (
+        <CinematicReveal>
+          <section className="space-y-8 rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] p-6 sm:p-10">
+            {(brandStory.mission || brandStory.vision) && (
+              <div className="grid gap-5 md:grid-cols-2">
+                {brandStory.mission && (
+                  <article className="rounded-xl border border-[#EBE4DD] bg-white p-6">
+                    <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our mission</p>
+                    <p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.mission}</p>
+                  </article>
+                )}
+                {brandStory.vision && (
+                  <article className="rounded-xl border border-[#EBE4DD] bg-white p-6">
+                    <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our vision</p>
+                    <p className="mt-2 text-sm leading-6 text-neutral-700">{brandStory.vision}</p>
+                  </article>
+                )}
+              </div>
+            )}
+            {brandStory.values.length > 0 && (
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Values we carry</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {brandStory.values.map((value) => (
+                    <span key={value} className="rounded-full border border-[#decdb4] bg-white px-3 py-2 text-xs font-medium text-[#54353a]">
+                      {value}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {brandStory.milestones.length > 0 && (
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#9A7652]">Our journey</p>
+                <div className="mt-4 space-y-5 border-l border-[#C5A46D] pl-5">
+                  {brandStory.milestones.map((milestone) => (
+                    <article key={milestone.id} className="relative grid gap-3 sm:grid-cols-[72px_1fr]">
+                      <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border-2 border-[#FAF7F5] bg-[#8A5D32]" />
+                      <p className="font-serif text-sm font-semibold text-[#6D3D40]">{milestone.year}</p>
+                      <div>
+                        {milestone.image && (
+                          <img
+                            src={milestone.image}
+                            alt={milestone.imageAlt || milestone.title}
+                            loading="lazy"
+                            className="mb-3 max-h-56 w-full rounded-xl object-cover"
+                          />
+                        )}
+                        <h3 className="font-serif text-lg font-semibold text-neutral-900">{milestone.title}</h3>
+                        <p className="mt-1 text-sm leading-6 text-neutral-600">{milestone.description}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        </CinematicReveal>
+      )}
 
-      {/* Visual Editorial Banner */}
+      {/* 2. Secondary Full-Bleed Silk Loom Parallax Editorial Banner */}
       <CinematicReveal variant="scale-in">
-      <div className="relative rounded-2xl overflow-hidden aspect-16/9 bg-[#2D0A11] border border-[#EBE4DD] shadow-lg">
-        <CinematicParallax offset={18} className="w-full h-full">
-          <picture className="block w-full h-full">
-            <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
-            <img
-              src={aboutArtisanHands}
-              alt="Indian craftsmanship"
-              width={1376}
-              height={768}
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-          </picture>
-        </CinematicParallax>
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-6 sm:p-10">
-          <div className="text-white max-w-lg">
-            <span className="text-xs uppercase font-bold text-[#D4AF37] tracking-wider">{cmsContent?.about.promiseTitle || 'Our Sacred Promise'}</span>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold mt-1">
-              {cmsContent?.about.promiseDescription || 'Zero Imitations. 100% Certified Direct Artisan Hands.'}
-            </h3>
+        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[21/9] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
+          <CinematicParallax offset={22} className="w-full h-full">
+            <picture className="block w-full h-full">
+              <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+              <img
+                src={editorialSilkLoom}
+                alt="Traditional Indian silk loom weaving heritage"
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover"
+              />
+            </picture>
+          </CinematicParallax>
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/90 via-[#2D070F]/60 to-transparent flex items-center p-6 sm:p-12">
+            <div className="max-w-lg text-white space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+                Loom to Living Room
+              </p>
+              <h2 className="font-serif text-2xl sm:text-4xl font-bold leading-tight">
+                Preserving Centuries of Hand-Crafted Mastery
+              </h2>
+              <p className="text-xs sm:text-sm text-rose-100/85 font-light leading-relaxed">
+                Every creation travels directly from regional guilds in Varanasi, Jaipur, Kannauj, and Chanderi to our curation desk in Pune.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
       </CinematicReveal>
 
-      {/* 4 Pillars Grid */}
+      {/* 3. Three Pillars Grid */}
+      <section className="space-y-6">
+        <CinematicAmbientDivider />
+        <CinematicStagger className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <CinematicStaggerItem>
+            <div className="h-full p-7 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-3">
+              <div className="w-11 h-11 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
+                <Award className="w-5 h-5" />
+              </div>
+              <h3 className="font-serif text-lg font-bold text-neutral-900">Certified Purity</h3>
+              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
+                Every raw silk saree carries the official Silk Mark of India. Every silver piece is BIS hallmarked 925, and all Ayurvedic serums carry Ministry of AYUSH GMP verification.
+              </p>
+            </div>
+          </CinematicStaggerItem>
+
+          <CinematicStaggerItem>
+            <div className="h-full p-7 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-3">
+              <div className="w-11 h-11 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
+                <HeartHandshake className="w-5 h-5" />
+              </div>
+              <h3 className="font-serif text-lg font-bold text-neutral-900">Direct Weaver Dignity</h3>
+              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
+                By eliminating up to 5 distributor markups, our artisan guilds earn up to 4× standard market wages, keeping younger generations inspired to continue their families&apos; ancestral looms.
+              </p>
+            </div>
+          </CinematicStaggerItem>
+
+          <CinematicStaggerItem>
+            <div className="h-full p-7 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-3">
+              <div className="w-11 h-11 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <h3 className="font-serif text-lg font-bold text-neutral-900">Conscious Packaging</h3>
+              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
+                We use unbleached cotton muslin bags, natural cedar wood tags, and recyclable corrugated boxes crafted from post-consumer agricultural waste.
+              </p>
+            </div>
+          </CinematicStaggerItem>
+        </CinematicStagger>
+      </section>
+
+      {/* 4. Primary Maker Clusters */}
       <CinematicReveal>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="p-6 bg-white rounded-xl border border-[#EBE4DD] shadow-2xs space-y-3">
-          <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
-            <Award className="w-5 h-5" />
+        <section className="rounded-2xl border border-[#E6DAD0] bg-gradient-to-br from-[#FFFDF9] to-[#F5EDE4] p-6 sm:p-10 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5 text-[#B8922E]" />
+                Heritage Geography
+              </p>
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] mt-1">
+                Our Primary Maker Clusters Across India
+              </h2>
+            </div>
           </div>
-          <h3 className="font-serif text-base font-bold text-neutral-900">
-            Certified Purity
-          </h3>
-          <p className="text-xs text-neutral-600 leading-relaxed font-light">
-            Every raw silk saree carries the official Silk Mark of India. Every silver piece is BIS hallmarked 925, and all Ayurvedic serums carry Ministry of AYUSH GMP verification.
-          </p>
-        </div>
-
-        <div className="p-6 bg-white rounded-xl border border-[#EBE4DD] shadow-2xs space-y-3">
-          <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
-            <HeartHandshake className="w-5 h-5" />
-          </div>
-          <h3 className="font-serif text-base font-bold text-neutral-900">
-            Direct Weaver Dignity
-          </h3>
-          <p className="text-xs text-neutral-600 leading-relaxed font-light">
-            By eliminating up to 5 distributor markups, our artisan guilds earn up to 4× standard market wages, keeping younger generations inspired to continue their families' ancestral looms.
-          </p>
-        </div>
-
-        <div className="p-6 bg-white rounded-xl border border-[#EBE4DD] shadow-2xs space-y-3">
-          <div className="w-10 h-10 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <h3 className="font-serif text-base font-bold text-neutral-900">
-            Conscious Packaging
-          </h3>
-          <p className="text-xs text-neutral-600 leading-relaxed font-light">
-            We use unbleached cotton muslin bags, natural cedar wood tags, and recyclable corrugated boxes crafted from post-consumer agricultural waste.
-          </p>
-        </div>
-      </div>
+          <CinematicStagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {MAKER_CLUSTERS.map((cluster, idx) => (
+              <CinematicStaggerItem key={cluster.region}>
+                <div className="h-full p-5 rounded-xl bg-white border border-[#EBE4DD] space-y-1.5">
+                  <span className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[#B8922E]">
+                    0{idx + 1}
+                  </span>
+                  <h3 className="font-serif text-base font-bold text-[#2D0A11]">{cluster.region}</h3>
+                  <p className="text-xs text-neutral-700 leading-relaxed">{cluster.craft}</p>
+                  <p className="text-[11px] text-neutral-500 pt-1">{cluster.note}</p>
+                </div>
+              </CinematicStaggerItem>
+            ))}
+          </CinematicStagger>
+        </section>
       </CinematicReveal>
 
-      {/* Guild Clusters Map Description */}
-      <CinematicReveal>
-      <div className="bg-[#FAF7F5] p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-4">
-        <h3 className="font-serif text-xl font-bold text-neutral-900">
-          Our Primary Maker Clusters Across India
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-          <div>
-            <strong className="text-neutral-900 block font-sans">Varanasi, UP</strong>
-            <span className="text-neutral-500">Katan silk, brocade, antique dabka</span>
-          </div>
-          <div>
-            <strong className="text-neutral-900 block font-sans">Jaipur, Rajasthan</strong>
-            <span className="text-neutral-500">Kundan polki jewelry, Bagru block prints</span>
-          </div>
-          <div>
-            <strong className="text-neutral-900 block font-sans">Kannauj, UP</strong>
-            <span className="text-neutral-500">Steam-distilled Damask rose attars</span>
-          </div>
-          <div>
-            <strong className="text-neutral-900 block font-sans">Chanderi, MP</strong>
-            <span className="text-neutral-500">Gossamer cotton-silk anarkalis</span>
-          </div>
-        </div>
-      </div>
-      </CinematicReveal>
-
-      {/* CTA */}
-      <div className="text-center pt-4">
-        <button
-          onClick={() => {
-            setSelectedCategory('all');
-            setActivePage('shop');
-          }}
-          className="py-3 px-8 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors inline-flex items-center gap-2 shadow-xs"
-        >
-          <span>Explore The Curated Masterpieces</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </div>
+      {/* 5. Flagship Showcase Rail */}
+      {flagshipProducts.length > 0 && (
+        <CinematicReveal className="space-y-6">
+          <CinematicAmbientDivider />
+          <ProductCarousel
+            eyebrow="From Our Partner Ateliers"
+            title="Curated Flagship Masterpieces"
+            subtitle="Explore celebrated pieces crafted across VYORA's partner guilds."
+            products={flagshipProducts}
+            onViewAll={() => openCategoryPage('all', null)}
+            viewAllLabel="Browse Full Catalog"
+            bgVariant="ivory"
+          />
+        </CinematicReveal>
+      )}
     </div>
   );
 };
+

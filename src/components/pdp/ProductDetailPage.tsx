@@ -22,6 +22,12 @@ import { api } from '../../lib/api';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { ProductMedia3DViewer } from './ProductMedia3DViewer';
+import {
+  CinematicAmbientDivider,
+  CinematicEditorialSplit,
+  CinematicMaskReveal,
+  CinematicReveal
+} from '../common/CinematicMotion';
 import { Review } from '../../types';
 import { resolveCategoryMeta } from '../../data/categories';
 import {
@@ -753,8 +759,65 @@ export const ProductDetailPage: React.FC = () => {
         </motion.section>
       )}
 
+      {/* Atelier Provenance & Craft Story Editorial Split */}
+      <section className="mt-16 pt-10 space-y-10">
+        <CinematicAmbientDivider />
+        <CinematicEditorialSplit
+          media={
+            <CinematicMaskReveal className="relative rounded-2xl overflow-hidden aspect-[4/3] bg-[#F3ECE7] border border-[#E6DAD0] shadow-md">
+              <ProductImage
+                src={product.secondaryImage || product.primaryImage}
+                alt={`${product.name} — craft detail`}
+                category={product.category}
+                label={product.brand}
+                className="w-full h-full object-cover object-top"
+              />
+              <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/30" />
+            </CinematicMaskReveal>
+          }
+          content={
+            <div className="space-y-4">
+              <p className="typo-eyebrow text-[#7A1438]">
+                Atelier Dossier · {product.brand}
+              </p>
+              <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] leading-snug">
+                {product.tagline || `The Story Behind ${product.name}`}
+              </h3>
+              <p className="text-sm text-neutral-600 leading-relaxed font-light">
+                {product.description}
+              </p>
+              <div className="pt-3 border-t border-[#E6DAD0] grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span className="block text-[10px] uppercase tracking-[0.18em] text-[#8C7567]">Department</span>
+                  <span className="font-semibold text-neutral-900 mt-0.5 block">{catShortLabel}</span>
+                </div>
+                {product.subCategory && (
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#8C7567]">Collection</span>
+                    <span className="font-semibold text-neutral-900 mt-0.5 block">{product.subCategory}</span>
+                  </div>
+                )}
+                {product.artisanOrigin && (
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#8C7567]">Provenance</span>
+                    <span className="font-semibold text-neutral-900 mt-0.5 block">{product.artisanOrigin}</span>
+                  </div>
+                )}
+                <div>
+                  <span className="block text-[10px] uppercase tracking-[0.18em] text-[#8C7567]">Patron Score</span>
+                  <span className="font-mono tabular-nums font-semibold text-[#4A0E17] mt-0.5 block">
+                    {product.rating} ★ ({product.reviewCount})
+                  </span>
+                </div>
+              </div>
+            </div>
+          }
+        />
+      </section>
+
       {/* Product Highlights & Specifications */}
-      <div className="mt-16 pt-12 border-t border-[#EBE4DD] space-y-10">
+      <div className="mt-12 pt-10 border-t border-[#EBE4DD] space-y-10">
+        <CinematicReveal>
         <div>
           <h3 className="font-serif text-2xl font-bold text-neutral-900 mb-4">
             Highlights & Craft Specifications
@@ -817,6 +880,7 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
         </div>
+        </CinematicReveal>
 
         {/* Product Q&A Module */}
         {product.qaList && product.qaList.length > 0 && (
@@ -843,6 +907,8 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        <CinematicAmbientDivider />
 
         {/* Customer Reviews & Ratings Module */}
         <div>
@@ -1051,7 +1117,8 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Similar / Related Category Carousel (Multi-Slide) */}
         {relatedProducts.length > 0 && (
-          <div className="pt-8 border-t border-[#EBE4DD]">
+          <CinematicReveal className="pt-4 space-y-6">
+            <CinematicAmbientDivider />
             <ProductCarousel
               eyebrow={`More in ${catShortLabel}`}
               title={`Recommended ${catShortLabel} Creations`}
@@ -1061,19 +1128,20 @@ export const ProductDetailPage: React.FC = () => {
               viewAllLabel={`View All ${catShortLabel}`}
               compactHeader
             />
-          </div>
+          </CinematicReveal>
         )}
 
         {/* Recently Viewed Carousel */}
         {recentlyViewedProducts.length > 0 && (
-          <div className="pt-8 border-t border-[#EBE4DD]">
+          <CinematicReveal className="pt-4 space-y-6">
+            <CinematicAmbientDivider />
             <ProductCarousel
               eyebrow="Your Journey"
               title="Recently Viewed Masterpieces"
               products={recentlyViewedProducts}
               compactHeader
             />
-          </div>
+          </CinematicReveal>
         )}
       </div>
 

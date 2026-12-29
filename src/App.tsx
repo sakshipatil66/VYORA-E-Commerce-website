@@ -34,7 +34,12 @@ import { CatalogExplorerGrid } from './components/home/CatalogExplorerGrid';
 import { AtelierPromiseSection } from './components/home/AtelierPromiseSection';
 import { CollectionFanCarousel } from './components/home/CollectionFanCarousel';
 import { HorizontalEditorialShowcase } from './components/home/HorizontalEditorialShowcase';
-import { CinematicReveal, CinematicGoldRule, VYORA_EASE } from './components/common/CinematicMotion';
+import {
+  CinematicReveal,
+  CinematicAmbientDivider,
+  CinematicScrollProgress,
+  VYORA_EASE
+} from './components/common/CinematicMotion';
 import { CmsMetadata } from './hooks/useCmsContent';
 
 const MaisonStoryShowcase = lazy(() =>
@@ -816,8 +821,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 14b. Endless-Style Paginated Marketplace Discovery Grid (Real Catalogue Data) */}
       <CatalogExplorerGrid />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <CinematicGoldRule />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+        <CinematicAmbientDivider />
       </div>
 
       {/* 14c. Indian Craft Clusters & Marketplace Assurance Showcase */}
@@ -1283,6 +1288,7 @@ const MainLayout: React.FC = () => {
 
   return (
     <div className={`min-h-screen flex flex-col text-neutral-900 ${isAdminRoute ? 'bg-[#f8f4ef]' : 'bg-[#FAF7F5]'}`}>
+      {!isAdminRoute && <CinematicScrollProgress />}
       {!isAdminRoute && <AnnouncementBar />}
       {!isAdminRoute && <Header />}
 
@@ -1300,10 +1306,10 @@ const MainLayout: React.FC = () => {
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={activePage}
-                  initial={prefersReducedMotion ? false : { opacity: 0.86, y: 10 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.85, y: -6 }}
-                  transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.32, ease: VYORA_EASE }}
                 >
                   {renderCurrentPage()}
                 </motion.div>

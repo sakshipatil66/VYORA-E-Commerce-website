@@ -482,3 +482,139 @@ export const CinematicTextReveal: React.FC<CinematicTextRevealProps> = ({
     </span>
   );
 };
+
+/**
+ * Hairline gold scroll-reading progress indicator driven by viewport scroll progress.
+ * Zero target ref hydration risk; automatically hidden under prefers-reduced-motion.
+ */
+export const CinematicScrollProgress: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 180, damping: 28, restDelta: 0.001 });
+
+  if (prefersReducedMotion) return null;
+
+  return (
+    <motion.div
+      aria-hidden="true"
+      style={{ scaleX, transformOrigin: '0% 50%' }}
+      className={`pointer-events-none fixed top-0 left-0 right-0 z-50 h-[2px] bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] ${className}`}
+    />
+  );
+};
+
+interface CinematicKenBurnsFrameProps {
+  children: React.ReactNode;
+  className?: string;
+  duration?: number;
+  maxScale?: number;
+}
+
+/**
+ * Slow GPU-composited Ken Burns drift for editorial hero photography (no video required).
+ * Renders a crisp static frame when prefers-reduced-motion is enabled.
+ */
+export const CinematicKenBurnsFrame: React.FC<CinematicKenBurnsFrameProps> = ({
+  children,
+  className = '',
+  duration = 18,
+  maxScale = 1.06
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={`overflow-hidden ${className}`}>{children}</div>;
+  }
+
+  return (
+    <div className={`overflow-hidden ${className}`}>
+      <motion.div
+        className="w-full h-full will-change-transform"
+        initial={{ scale: 1.01, x: '0%', y: '0%' }}
+        animate={{
+          scale: [1.01, maxScale, 1.02],
+          x: ['0%', '-1.2%', '0.6%', '0%'],
+          y: ['0%', '-0.8%', '0.4%', '0%']
+        }}
+        transition={{
+          duration,
+          repeat: Infinity,
+          ease: 'easeInOut'
+        }}
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
+/**
+ * Refined hairline gold rule with a subtle centered diamond motif to pace editorial sections.
+ */
+export const CinematicAmbientDivider: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <div aria-hidden="true" className={`flex items-center justify-center gap-3 ${className}`}>
+      {prefersReducedMotion ? (
+        <div className="h-px flex-1 bg-gradient-to-r from-transparent to-[#C8A464]/55" />
+      ) : (
+        <motion.div
+          initial={{ scaleX: 0, opacity: 0.25 }}
+          whileInView={{ scaleX: 1, opacity: 1 }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 0.72, ease: VYORA_EASE }}
+          className="h-px flex-1 origin-right bg-gradient-to-r from-transparent to-[#C8A464]/55"
+        />
+      )}
+      <span className="h-1.5 w-1.5 rotate-45 bg-[#D4AF37]/80 shrink-0" />
+      {prefersReducedMotion ? (
+        <div className="h-px flex-1 bg-gradient-to-l from-transparent to-[#C8A464]/55" />
+      ) : (
+        <motion.div
+          initial={{ scaleX: 0, opacity: 0.25 }}
+          whileInView={{ scaleX: 1, opacity: 1 }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 0.72, ease: VYORA_EASE }}
+          className="h-px flex-1 origin-left bg-gradient-to-l from-transparent to-[#C8A464]/55"
+        />
+      )}
+    </div>
+  );
+};
+
+interface CinematicEditorialSplitProps {
+  media: React.ReactNode;
+  content: React.ReactNode;
+  reverse?: boolean;
+  className?: string;
+}
+
+/**
+ * Asymmetric editorial split container with gentle opposing reveal choreography.
+ */
+export const CinematicEditorialSplit: React.FC<CinematicEditorialSplitProps> = ({
+  media,
+  content,
+  reverse = false,
+  className = ''
+}) => {
+  return (
+    <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center ${className}`}>
+      <CinematicReveal
+        variant={reverse ? 'slide-right' : 'slide-left'}
+        className={`lg:col-span-6 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}
+      >
+        {media}
+      </CinematicReveal>
+      <CinematicReveal
+        variant={reverse ? 'slide-left' : 'slide-right'}
+        delay={0.08}
+        className={`lg:col-span-6 ${reverse ? 'lg:order-1' : 'lg:order-2'}`}
+      >
+        {content}
+      </CinematicReveal>
+    </div>
+  );
+};
+

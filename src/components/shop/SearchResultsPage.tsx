@@ -15,7 +15,12 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductCard } from '../common/ProductCard';
-import { resolveCategoryMeta, searchProducts } from '../../data/categories';
+import {
+  CinematicAmbientDivider,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
+import { resolveCategoryMeta, searchProducts, getCuratedShowcaseTier } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
 const RECOVERY_KEYWORDS = [
@@ -189,6 +194,17 @@ export const SearchResultsPage: React.FC = () => {
   const estDate = formatEstimatedDate(selectedLocation.expressDays);
   const locationLabel = formatLocationLabel(selectedLocation);
 
+  const fallbackShowcase = useMemo(() => {
+    return [...products]
+      .sort(
+        (a, b) =>
+          getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+          b.rating - a.rating ||
+          b.reviewCount - a.reviewCount
+      )
+      .slice(0, 4);
+  }, [products]);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Breadcrumb Navigation */}
@@ -209,21 +225,28 @@ export const SearchResultsPage: React.FC = () => {
         )}
       </nav>
 
-      {/* Search Header Banner */}
-      <div className="bg-gradient-to-r from-[#2D070F] via-[#4A0E17] to-[#65122F] rounded-2xl p-6 sm:p-8 text-white border border-[#D4AF37]/30 shadow-md space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <p className="typo-eyebrow text-[#D4AF37] flex flex-wrap items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>VYORA Centralized Catalog Search · {products.length} Indexed Creations</span>
+      {/* Sunlit Ivory Archival Search Hero (distinct from Shop dark split hero) */}
+      <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-6 sm:p-9 space-y-5">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#5B112B]"
+        />
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="space-y-2 min-w-0">
+            <p className="typo-eyebrow text-[#7A1438] flex flex-wrap items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E]" />
+              <span>VYORA Archive Search · {products.length} Indexed Creations</span>
             </p>
-            <h1 className="typo-h1 text-white">
-              {activeQuery
-                ? `Search Results for “${activeQuery}”`
-                : 'Browse Complete Marketplace Catalog'}
+            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
+              <CinematicTextReveal
+                key={activeQuery || 'all'}
+                text={activeQuery ? `Results for “${activeQuery}”` : 'Explore the Complete Archive'}
+                immediate
+                stagger={0.04}
+              />
             </h1>
-            <div className="text-xs sm:text-sm text-rose-100/85 flex flex-wrap items-center gap-2">
-              <span className="font-mono tabular-nums font-semibold text-[#D4AF37]">
+            <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-2">
+              <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
                 {displayedProducts.length}{' '}
                 {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
                 {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
@@ -232,17 +255,17 @@ export const SearchResultsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={requestLocationPicker}
-                className="inline-flex items-center gap-1.5 text-rose-100/90 hover:text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
               >
-                <Truck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <Truck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
                 <span>Delivering to {locationLabel} · Est. {estDate}</span>
-                <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                <MapPin className="w-3 h-3 text-[#B8922E] shrink-0" />
               </button>
             </div>
           </div>
 
           {/* Inline Refine Search Form */}
-          <form onSubmit={handleRefineSubmit} className="w-full lg:w-[440px] flex items-center bg-white rounded-full p-1 shadow-sm min-w-0">
+          <form onSubmit={handleRefineSubmit} className="w-full lg:w-[440px] flex items-center bg-white rounded-full p-1 border border-[#DCCBB8] shadow-xs min-w-0 focus-within:border-[#7A1438]">
             <Search className="w-4 h-4 text-[#7A1438] ml-3 shrink-0" />
             <input
               type="text"
@@ -267,7 +290,7 @@ export const SearchResultsPage: React.FC = () => {
             )}
             <button
               type="submit"
-              className="py-2 px-4 sm:px-5 rounded-full bg-[#5B112B] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="py-2 px-4 sm:px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               Search
             </button>
@@ -276,7 +299,7 @@ export const SearchResultsPage: React.FC = () => {
 
         {/* Category Facet Filter Row when results exist */}
         {rawMatchedProducts.length > 0 && (
-          <div className="space-y-3 pt-4 border-t border-white/15">
+          <div className="space-y-3 pt-4 border-t border-[#E5D7C8]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
@@ -285,8 +308,8 @@ export const SearchResultsPage: React.FC = () => {
                   onClick={resetSubFilters}
                   className={`py-1.5 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     !hasSubFilters
-                      ? 'bg-[#D4AF37] text-neutral-950'
-                      : 'bg-white/15 text-white hover:bg-white/25'
+                      ? 'bg-[#4A0E17] text-white'
+                      : 'bg-white text-[#4A0E17] border border-[#DFCFC0] hover:border-[#7A1438]'
                   }`}
                 >
                   View All Results ({rawMatchedProducts.length})
@@ -302,8 +325,8 @@ export const SearchResultsPage: React.FC = () => {
                     }}
                     className={`py-1.5 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       categoryFilter === catId
-                        ? 'bg-[#D4AF37] text-neutral-950'
-                        : 'bg-white/10 text-rose-100 hover:bg-white/20'
+                        ? 'bg-[#4A0E17] text-white'
+                        : 'bg-white text-[#4A0E17] border border-[#DFCFC0] hover:border-[#7A1438]'
                     }`}
                   >
                     {resolveCategoryMeta(catId, categories).shortLabel} ({count})
@@ -318,7 +341,7 @@ export const SearchResultsPage: React.FC = () => {
                     handleRefineChange('');
                     submitSearch('');
                   }}
-                  className="text-xs font-semibold text-[#D4AF37] hover:underline whitespace-nowrap cursor-pointer"
+                  className="text-xs font-semibold text-[#7A1438] hover:underline whitespace-nowrap cursor-pointer"
                 >
                   Browse All {products.length} Catalog Products →
                 </button>
@@ -509,7 +532,7 @@ export const SearchResultsPage: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Results Grid or Helpful Empty State */}
       {displayedProducts.length === 0 ? (
@@ -590,6 +613,23 @@ export const SearchResultsPage: React.FC = () => {
               ))}
             </div>
           </div>
+
+          {fallbackShowcase.length > 0 && (
+            <CinematicReveal className="pt-4 space-y-4 text-left">
+              <CinematicAmbientDivider />
+              <div className="text-center">
+                <p className="typo-eyebrow text-[#7A1438]">While You Are Here</p>
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900 mt-0.5">
+                  Collector’s Favorites to Explore
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {fallbackShowcase.map((item) => (
+                  <ProductCard key={item.id} product={item} />
+                ))}
+              </div>
+            </CinematicReveal>
+          )}
         </div>
       ) : (
         <div className="space-y-8">

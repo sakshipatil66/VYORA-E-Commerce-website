@@ -3,6 +3,7 @@ import { CheckCircle2, Truck, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
+import { CinematicGoldRule, CinematicReveal } from '../common/CinematicMotion';
 
 export const OrderConfirmationPage: React.FC = () => {
   const { currentOrder, products, trackOrder, setActivePage, addToast } = useStore();
@@ -28,6 +29,7 @@ export const OrderConfirmationPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+      <CinematicReveal immediate variant="scale-in">
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-lg text-center space-y-6">
         
         {/* Success / Pending Icon */}
@@ -69,6 +71,8 @@ export const OrderConfirmationPage: React.FC = () => {
                 : 'Your order has been saved. Payment is due when it is delivered.'}
           </p>
         </div>
+
+        <CinematicGoldRule />
 
         <div className="typo-body-sm grid grid-cols-2 gap-x-4 gap-y-2 border-y border-[#F3ECE7] py-4 text-left">
           <span className="text-neutral-500">Items subtotal</span>
@@ -196,6 +200,7 @@ export const OrderConfirmationPage: React.FC = () => {
           </button>
         </div>
       </div>
+      </CinematicReveal>
     </div>
   );
 };

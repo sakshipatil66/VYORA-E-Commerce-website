@@ -12,7 +12,11 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
-import { CinematicReveal } from '../common/CinematicMotion';
+import {
+  CinematicAmbientDivider,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 
 export type PolicyType = 'shipping' | 'returns' | 'privacy' | 'terms';
 
@@ -243,7 +247,11 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
 
       {/* Hero Header Card */}
       <CinematicReveal immediate variant="scale-in">
-      <div className="rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"
+        />
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
@@ -253,7 +261,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
         </div>
 
         <h1 className="font-serif text-2xl sm:text-4xl font-bold text-white leading-tight">
-          {doc.title}
+          <CinematicTextReveal key={policyType} text={doc.title} immediate stagger={0.04} />
         </h1>
         <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-3xl font-light">
           {doc.summary}
@@ -296,6 +304,8 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
         ))}
       </div>
       </CinematicReveal>
+
+      <CinematicAmbientDivider />
 
       {/* Helpful Footer CTA */}
       <div className="rounded-2xl bg-[#F6EFE9] border border-[#E5D9CE] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

@@ -1,8 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ChevronDown, HelpCircle } from 'lucide-react';
+import { ChevronDown, HelpCircle, ArrowRight } from 'lucide-react';
 import { useCmsContent } from '../../hooks/useCmsContent';
-import { CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import { useStore } from '../../context/StoreContext';
+import {
+  CinematicAmbientDivider,
+  CinematicMaskReveal,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
+import heroBrassLiving from '../../assets/images/hero_brass_living_1793694607275.jpg';
+import heroBrassLivingWebp from '../../assets/images/hero_brass_living_1793694607275.webp';
 
 interface FAQItem {
   question: string;
@@ -39,88 +48,184 @@ const FAQS: FAQItem[] = [
 ];
 
 export const FAQPage: React.FC = () => {
+  const { setActivePage, openCategoryPage } = useStore();
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const prefersReducedMotion = useReducedMotion();
   const cmsContent = useCmsContent();
   const faqItems = cmsContent?.faq.items.length ? cmsContent.faq.items : FAQS;
+
+  const faqCategories = useMemo(() => {
+    const unique = Array.from(new Set(faqItems.map((item) => item.category).filter(Boolean)));
+    return ['All', ...unique];
+  }, [faqItems]);
+
+  const filteredFaqs = useMemo(() => {
+    if (selectedCategory === 'All') return faqItems;
+    return faqItems.filter((item) => item.category === selectedCategory);
+  }, [faqItems, selectedCategory]);
 
   const toggle = (idx: number) => {
     setOpenIdx(openIdx === idx ? null : idx);
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      
-      {/* Header */}
-      <CinematicReveal immediate>
-      <div className="text-center max-w-2xl mx-auto mb-10">
-        <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
-          <HelpCircle className="w-4 h-4" />
-          <span>{cmsContent?.faq.eyebrow || 'Knowledge Sanctuary'}</span>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      {/* 1. Distinct Calm Sunlit Ivory Split Editorial Header */}
+      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-6 sm:p-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+        <div className="md:col-span-7 space-y-3.5">
+          <CinematicReveal immediate>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+              <HelpCircle className="w-4 h-4 text-[#B8922E]" />
+              <span>{cmsContent?.faq.eyebrow || 'Knowledge Sanctuary'}</span>
+            </div>
+          </CinematicReveal>
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
+            <CinematicTextReveal
+              text={cmsContent?.faq.title || 'Frequently Answered Questions'}
+              immediate
+              stagger={0.045}
+            />
+          </h1>
+          <CinematicReveal immediate delay={0.14}>
+            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-lg font-light">
+              {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
+            </p>
+          </CinematicReveal>
         </div>
-        <h1 className="font-serif text-3xl font-bold text-neutral-900 mt-1">
-          {cmsContent?.faq.title || 'Frequently Answered Questions'}
-        </h1>
-        <p className="text-xs text-neutral-500 mt-2">
-          {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
-        </p>
-      </div>
+
+        <div className="md:col-span-5">
+          <CinematicMaskReveal className="relative rounded-xl overflow-hidden aspect-[16/10] border border-[#DFD1C2] shadow-sm">
+            <picture className="block w-full h-full">
+              <source srcSet={heroBrassLivingWebp} type="image/webp" />
+              <img
+                src={heroBrassLiving}
+                alt="Handcrafted brass living room sanctuary"
+                className="w-full h-full object-cover"
+              />
+            </picture>
+            <div className="pointer-events-none absolute inset-2.5 rounded-lg border border-[#D4AF37]/35" />
+          </CinematicMaskReveal>
+        </div>
+      </section>
+
+      {/* 2. Topic Filter Tabs */}
+      {faqCategories.length > 2 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {faqCategories.map((cat) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  setOpenIdx(0);
+                }}
+                className={`py-2 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#4A0E17] text-white shadow-2xs'
+                    : 'bg-white border border-[#E2D4C6] text-[#4A0E17] hover:bg-[#FAF2EB]'
+                }`}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 3. Accordion */}
+      <CinematicReveal delay={0.05} immediate>
+        <div className="space-y-3">
+          {filteredFaqs.map((faq, idx) => {
+            const isOpen = openIdx === idx;
+            return (
+              <div
+                key={`${faq.category}-${faq.question}`}
+                className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs transition-all"
+              >
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(idx)}
+                  className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF7F5] transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <span className="text-[10px] uppercase font-bold tracking-[0.16em] text-[#7A1438] block mb-1">
+                      {faq.category}
+                    </span>
+                    <h3 className="font-serif text-sm sm:text-base font-bold text-neutral-900">
+                      {faq.question}
+                    </h3>
+                  </div>
+                  <motion.div
+                    animate={{ rotate: isOpen ? 180 : 0 }}
+                    transition={{ duration: prefersReducedMotion ? 0 : 0.26, ease: VYORA_EASE }}
+                    className="p-1.5 rounded-full bg-[#FAF7F5] text-neutral-600 shrink-0"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </motion.div>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      key={`faq-panel-${idx}`}
+                      initial={prefersReducedMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: VYORA_EASE }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-5 pb-5 pt-3 text-xs sm:text-sm text-neutral-600 leading-relaxed font-light border-t border-[#F3ECE7]">
+                        {faq.answer}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+        </div>
       </CinematicReveal>
 
-      {/* Accordion */}
-      <CinematicReveal delay={0.06} immediate>
-      <div className="space-y-3">
-        {faqItems.map((faq, idx) => {
-          const isOpen = openIdx === idx;
-          return (
-            <div
-              key={idx}
-              className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs transition-all"
-            >
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => toggle(idx)}
-                className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF7F5] transition-colors"
-              >
-                <div className="min-w-0">
-                  <span className="text-[10px] uppercase font-bold text-[#7A1438] block mb-1">
-                    {faq.category}
-                  </span>
-                  <h3 className="font-serif text-sm sm:text-base font-bold text-neutral-900">
-                    {faq.question}
-                  </h3>
-                </div>
-                <motion.div
-                  animate={{ rotate: isOpen ? 180 : 0 }}
-                  transition={{ duration: prefersReducedMotion ? 0 : 0.26, ease: VYORA_EASE }}
-                  className="p-1.5 rounded-full bg-[#FAF7F5] text-neutral-600 shrink-0"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </motion.div>
-              </button>
+      <CinematicAmbientDivider />
 
-              <AnimatePresence initial={false}>
-                {isOpen && (
-                  <motion.div
-                    key={`faq-panel-${idx}`}
-                    initial={prefersReducedMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                    transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: VYORA_EASE }}
-                    className="overflow-hidden"
-                  >
-                    <div className="px-5 pb-5 pt-3 text-xs sm:text-sm text-neutral-600 leading-relaxed font-light border-t border-[#F3ECE7]">
-                      {faq.answer}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          );
-        })}
-      </div>
+      {/* 4. Concierge & Policy Quick-Links */}
+      <CinematicReveal>
+        <div className="rounded-2xl bg-[#4A0E17] text-white p-6 sm:p-9 border border-[#D4AF37]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1.5 max-w-lg">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+              Personal Assistance
+            </p>
+            <h2 className="font-serif text-xl sm:text-2xl font-bold">
+              Still have a question for our Atelier Desk?
+            </h2>
+            <p className="text-xs sm:text-sm text-rose-100/80 font-light">
+              Speak with our concierge team in Pune or review our shipping and returns policies anytime.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActivePage('contact')}
+              className="py-2.5 px-5 rounded-full bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Contact Concierge
+            </button>
+            <button
+              type="button"
+              onClick={() => openCategoryPage('all', null)}
+              className="inline-flex items-center gap-1.5 py-2.5 px-5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <span>Shop Catalog</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </CinematicReveal>
     </div>
   );
 };
+

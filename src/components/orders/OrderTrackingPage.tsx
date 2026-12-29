@@ -17,6 +17,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { OrderStatus } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { CinematicAmbientDivider, CinematicReveal } from '../common/CinematicMotion';
 import {
   ReturnRequestModal,
   ReturnStatusTimelineCard,
@@ -135,6 +136,7 @@ export const OrderTrackingPage: React.FC = () => {
       </nav>
 
       {/* Main Tracking Card */}
+      <CinematicReveal immediate variant="fade-up">
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-8 shadow-xs space-y-8">
         {/* Header Strip */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
@@ -419,8 +421,10 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
         )}
 
+        <CinematicAmbientDivider />
+
         {/* Items & Shipping Address Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-[#EBE4DD]">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
           {/* Destination */}
           <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-2 typo-caption">
             <div className="typo-eyebrow flex items-center gap-2 text-[#7A1438]">
@@ -506,6 +510,7 @@ export const OrderTrackingPage: React.FC = () => {
           </button>
         </div>
       </div>
+      </CinematicReveal>
 
       {returnModalOpen && (
         <ReturnRequestModal

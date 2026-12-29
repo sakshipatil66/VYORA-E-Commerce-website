@@ -10,11 +10,19 @@ import {
   Truck,
   MapPin,
   X,
-  Star
+  Star,
+  ArrowUpRight
 } from 'lucide-react';
 import { useStore, ShopSortOption, ShopCollectionPreset, ShopPricePreset } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 import { ProductCarousel } from '../common/ProductCarousel';
+import { ProductImage } from '../common/ProductImage';
+import {
+  CinematicAmbientDivider,
+  CinematicKenBurnsFrame,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 import {
   resolveCategoryMeta,
   WOMENS_FASHION_SUBCATEGORIES,
@@ -52,6 +60,7 @@ export const ShopPage: React.FC = () => {
     setSelectedSubCategory,
     shopPreset,
     openCategoryPage,
+    openProductDetail,
     setActivePage,
     selectedLocation,
     requestLocationPicker
@@ -328,6 +337,45 @@ export const ShopPage: React.FC = () => {
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const currentExpandedPages = Math.min(totalPages, Math.ceil(visibleCount / pageSize));
 
+  // Real department metrics & editorial trio derived strictly from active categoryPool
+  const departmentStats = useMemo(() => {
+    if (categoryPool.length === 0) return null;
+    const avgRating = (
+      categoryPool.reduce((sum, item) => sum + item.rating, 0) / categoryPool.length
+    ).toFixed(1);
+    const brands = new Set(categoryPool.map((item) => item.brand)).size;
+    const minPrice = Math.min(...categoryPool.map((item) => item.discountPrice));
+    return { avgRating, brands, minPrice };
+  }, [categoryPool]);
+
+  const curatorsTrio = useMemo(() => {
+    if (categoryPool.length < 3) return [];
+    const sorted = [...categoryPool].sort(
+      (a, b) =>
+        (selectedCategory === 'all'
+          ? getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category)
+          : 0) ||
+        (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
+        b.rating - a.rating ||
+        b.reviewCount - a.reviewCount
+    );
+    const picked: typeof sorted = [];
+    const seenCats = new Set<string>();
+    for (const item of sorted) {
+      if (selectedCategory === 'all' && seenCats.has(item.category)) continue;
+      picked.push(item);
+      seenCats.add(item.category);
+      if (picked.length === 3) break;
+    }
+    if (picked.length < 3) {
+      for (const item of sorted) {
+        if (!picked.some((p) => p.id === item.id)) picked.push(item);
+        if (picked.length === 3) break;
+      }
+    }
+    return picked;
+  }, [categoryPool, selectedCategory]);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
       {/* 1. Breadcrumb Navigation */}
@@ -374,49 +422,86 @@ export const ShopPage: React.FC = () => {
         )}
       </nav>
 
-      {/* 2. Dedicated Category Hero Banner */}
-      <section className="relative rounded-2xl overflow-hidden bg-[#26060D] border border-[#D4AF37]/30 shadow-md">
-        <img
-          src={activeMeta.bannerImage}
-          alt={pageTitle}
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-40"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#1E040A]/95 via-[#2D070F]/85 to-[#1E040A]/55" />
-
-        <div className="relative z-10 p-6 sm:p-9 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>{activeMeta.eyebrow}</span>
+      {/* 2. Distinct Asymmetric Split Editorial Department Hero */}
+      <section className="relative rounded-2xl overflow-hidden bg-[#24050B] border border-[#D4AF37]/30 shadow-lg">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          {/* Left Typography & Department Dossier (7 cols) */}
+          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-11 flex flex-col justify-between gap-6 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>{activeMeta.eyebrow}</span>
+              </div>
+              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-white leading-[1.08] tracking-tight">
+                <CinematicTextReveal key={pageTitle} text={pageTitle} immediate stagger={0.04} />
+              </h1>
+              <p className="typo-body-sm text-rose-100/85 font-light max-w-xl leading-relaxed">
+                {pageDescription}
+              </p>
             </div>
-            <h1 className="typo-h1 text-white">
-              {pageTitle}
-            </h1>
-            <p className="typo-body-sm text-rose-100/85 font-light">
-              {pageDescription}
-            </p>
+
+            <div className="space-y-4">
+              {departmentStats && (
+                <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 border-y border-white/15 py-3 text-xs">
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Curations</span>
+                    <span className="font-mono tabular-nums font-bold text-white text-sm">{filteredProducts.length}</span>
+                  </div>
+                  <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Ateliers</span>
+                    <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.brands}</span>
+                  </div>
+                  <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Avg Rating</span>
+                    <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.avgRating} ★</span>
+                  </div>
+                  <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Starting At</span>
+                    <span className="font-mono tabular-nums font-bold text-white text-sm">₹{departmentStats.minPrice.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 text-[11px]">
+                <div className="flex items-center gap-1.5 text-rose-100/90">
+                  <Award className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span>{activeMeta.assuranceBadge}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={requestLocationPicker}
+                  className="flex items-center gap-1.5 text-emerald-300 hover:text-white font-medium transition-colors cursor-pointer"
+                >
+                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Delivering to {locationLabel} · Est. {estDate}</span>
+                  <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-2.5 shrink-0">
-            <div className="px-4 py-2 rounded-full bg-white/10 backdrop-blur-xs border border-[#D4AF37]/40 text-white text-xs font-mono tabular-nums">
-              <strong className="text-[#D4AF37]">{filteredProducts.length}</strong>{' '}
-              {filteredProducts.length === 1 ? 'Product' : 'Products'} Available
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-rose-100/90">
-              <Award className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              <span>{activeMeta.assuranceBadge}</span>
-            </div>
+          {/* Right Framed Editorial Photography with Subtle Ken Burns Motion (5 cols) */}
+          <div className="lg:col-span-5 relative min-h-[210px] sm:min-h-[260px] lg:min-h-[320px] bg-[#160307] overflow-hidden">
+            <CinematicKenBurnsFrame duration={20} maxScale={1.07} className="w-full h-full">
+              <img
+                src={activeMeta.bannerImage}
+                alt={pageTitle}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-[84%_top] opacity-95"
+              />
+            </CinematicKenBurnsFrame>
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/75 via-transparent to-[#1B0308]/20 lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/65" />
+            <div className="pointer-events-none absolute inset-3 sm:inset-4 rounded-xl border border-[#D4AF37]/30" />
             <button
               type="button"
-              onClick={requestLocationPicker}
-              className="flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-white font-medium transition-colors cursor-pointer"
+              onClick={scrollToFullCatalog}
+              className="absolute bottom-5 right-5 sm:bottom-6 sm:right-6 inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F5]/95 hover:bg-[#D4AF37] text-[#2A070F] px-4 py-2 text-[11px] font-semibold shadow-md transition-colors cursor-pointer"
             >
-              <Truck className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Delivering to {locationLabel} · Est. {estDate}
-              </span>
-              <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+              <span>Shop Grid</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -545,6 +630,67 @@ export const ShopPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* 3b. Curator's Trio Asymmetric Spotlight Interlude */}
+      {curatorsTrio.length === 3 && !hasActiveFilters && (
+        <CinematicReveal>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="typo-eyebrow text-[#7A1438]">Atelier Lookbook</p>
+                <h2 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900">
+                  Signature Trio in {activeMeta.shortLabel}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={scrollToFullCatalog}
+                className="vyora-gold-underline pb-0.5 text-xs font-semibold text-[#5B112B] cursor-pointer"
+              >
+                Explore Complete Grid
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              {curatorsTrio.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openProductDetail(item.id)}
+                  className={`group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs ${
+                    idx === 0 ? 'md:col-span-6 aspect-[16/11] md:aspect-auto md:min-h-[290px]' : 'md:col-span-3 aspect-[4/5] md:aspect-auto md:min-h-[290px]'
+                  }`}
+                >
+                  <ProductImage
+                    src={item.primaryImage}
+                    alt={item.name}
+                    category={item.category}
+                    label={item.brand}
+                    className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white space-y-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                      {item.brand} · {item.subCategory || activeMeta.shortLabel}
+                    </p>
+                    <h3 className={`font-serif font-bold leading-snug line-clamp-1 ${idx === 0 ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'}`}>
+                      {item.name}
+                    </h3>
+                    <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                      <span className="font-mono tabular-nums text-[#FAF7F5]">
+                        ₹{item.discountPrice.toLocaleString('en-IN')}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[#D4AF37] font-semibold group-hover:translate-x-0.5 transition-transform">
+                        View <ArrowUpRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <CinematicAmbientDivider className="pt-2" />
+          </section>
+        </CinematicReveal>
+      )}
 
       {/* 4. Multi-Slide Horizontal Carousels Strictly Scoped to Selected Category */}
       {categoryPool.length >= 5 && !hasActiveFilters && (

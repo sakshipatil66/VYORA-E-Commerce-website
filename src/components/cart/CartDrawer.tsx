@@ -470,7 +470,8 @@ export const CartDrawer: React.FC = () => {
                   <span>Pan-India Delivery</span>
                   <span>{neededForFreeDelivery === 0 ? <strong className="text-emerald-700">FREE</strong> : '₹99'}</span>
                 </div>
-                <div className="flex justify-between text-sm font-bold text-[#4A0E17] pt-2 border-t border-[#EBE4DD]">
+                <div className="h-px w-full bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent pt-0.5" aria-hidden="true" />
+                <div className="flex justify-between text-sm font-bold text-[#4A0E17] pt-2">
                   <span>Total Payable</span>
                   <span className="typo-num">₹{cartTotal.toLocaleString('en-IN')}</span>
                 </div>

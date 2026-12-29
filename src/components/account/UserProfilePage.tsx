@@ -19,6 +19,7 @@ import {
   findLocationByCityOrState,
   formatEstimatedDate
 } from '../../data/locations';
+import { CinematicReveal } from '../common/CinematicMotion';
 
 export const UserProfilePage: React.FC = () => {
   const {
@@ -158,31 +159,36 @@ export const UserProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {/* Profile Header */}
-      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] shadow-2xs mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      {/* Luxury Membership Crest Profile Header */}
+      <CinematicReveal immediate>
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#2B070E] via-[#4A0E17] to-[#61132E] text-white p-6 sm:p-8 rounded-2xl border border-[#D4AF37]/35 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"
+        />
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-[#5B112B] text-white flex items-center justify-center font-serif text-2xl font-bold shadow-xs">
+          <div className="w-16 h-16 rounded-full bg-white/10 text-[#D4AF37] border border-[#D4AF37]/60 flex items-center justify-center font-serif text-2xl font-bold shadow-xs shrink-0">
             {currentUser.name.charAt(0)}
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-serif text-2xl font-bold text-neutral-900 leading-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-serif text-2xl font-bold text-white leading-tight">
                 {currentUser.name}
               </h1>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#F3D77D] border border-[#D4AF37]/40">
                 {currentUser.clubTier} Member
               </span>
             </div>
-            <p className="text-xs text-neutral-500 mt-0.5">
+            <p className="text-xs text-rose-100/80 mt-0.5">
               {currentUser.email}
               {currentUser.phone ? ` · ${currentUser.phone}` : ''}
             </p>
-            <p className="text-xs text-emerald-800 font-medium mt-1 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-[#7A1438]" />
+            <p className="text-xs text-rose-100/90 font-medium mt-1 flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Shopping Location: {formatLocationLabel(selectedLocation)}</span>
             </p>
-            <div className="flex items-center gap-2 mt-1.5 text-xs text-[#7A1438] font-mono font-bold">
+            <div className="flex items-center gap-2 mt-1.5 text-xs text-[#F3D77D] font-mono font-bold">
               <Award className="w-4 h-4 text-[#D4AF37]" />
               <span>
                 {currentUser.clubPoints} Vyora Loyalty Points (Value: ₹{currentUser.clubPoints})
@@ -200,22 +206,23 @@ export const UserProfilePage: React.FC = () => {
                 setActivePage('admin');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="py-1.5 px-3 bg-[#5B112B] hover:bg-[#380811] text-white text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="py-1.5 px-3.5 bg-[#D4AF37] hover:bg-[#e2c258] text-[#2B070E] text-xs font-semibold rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <ShieldCheck className="w-3.5 h-3.5" />
               <span>Open Admin Dashboard</span>
             </button>
           )}
           <button
             type="button"
             onClick={logout}
-            className="py-1.5 px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-md transition-colors flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
+            className="py-1.5 px-3.5 text-xs font-medium text-white hover:bg-white/15 border border-white/25 rounded-full transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
           </button>
         </div>
       </div>
+      </CinematicReveal>
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-[#EBE4DD] mb-6">

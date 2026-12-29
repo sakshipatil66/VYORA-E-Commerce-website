@@ -20,6 +20,7 @@ import { useStore } from '../../context/StoreContext';
 import { Address } from '../../types';
 import { api } from '../../lib/api';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { CinematicReveal } from '../common/CinematicMotion';
 import {
   SELECTABLE_INDIAN_LOCATIONS,
   formatLocationLabel,
@@ -492,22 +493,31 @@ export const CheckoutPage: React.FC = () => {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {/* Title & Trust Header */}
-      <div className="mb-8 border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="typo-eyebrow text-[#7A1438]">
-            Vyora Secure Checkout
-          </span>
-          <h1 className="typo-h1 text-neutral-900 mt-0.5">
-            Delivery & Payment Concierge
-          </h1>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+      {/* Editorial Atelier Checkout Header */}
+      <CinematicReveal immediate>
+        <div className="rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div>
+            <span className="typo-eyebrow text-[#D4AF37]">
+              Vyora Secure Checkout
+            </span>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white mt-0.5">
+              Delivery &amp; Payment Concierge
+            </h1>
+            <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] font-medium text-rose-100/85">
+              <span className="text-[#D4AF37] font-semibold">01 Delivery</span>
+              <span aria-hidden="true" className="text-white/35">·</span>
+              <span>02 Payment</span>
+              <span aria-hidden="true" className="text-white/35">·</span>
+              <span>03 Confirmation</span>
+            </div>
+          </div>
+          <div className="typo-caption flex items-center gap-2 text-rose-100 bg-white/10 py-2 px-3.5 rounded-full border border-white/20 shrink-0">
+            <Lock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+            <span>Your order details are validated by the VYORA server</span>
+          </div>
         </div>
-        <div className="typo-caption flex items-center gap-2 text-neutral-600 bg-white py-1.5 px-3 rounded-md border border-[#EBE4DD]">
-          <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-          <span>Your order details are validated by the VYORA server</span>
-        </div>
-      </div>
+      </CinematicReveal>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left 7 Columns: Checkout Steps */}

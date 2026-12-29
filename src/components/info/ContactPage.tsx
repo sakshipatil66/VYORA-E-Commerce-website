@@ -6,6 +6,15 @@ import { api } from '../../lib/api';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import { getWhatsAppConfig } from '../../lib/whatsapp';
 import { WhatsAppIcon } from '../common/WhatsAppFloatButton';
+import {
+  CinematicAmbientDivider,
+  CinematicKenBurnsFrame,
+  CinematicMaskReveal,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
+import heroAyurveda from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
+import heroAyurvedaWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
 
 export const ContactPage: React.FC = () => {
   const { addToast, selectedLocation, requestLocationPicker, currentUser, setIsAuthModalOpen, setAuthReturnPage } = useStore();
@@ -80,23 +89,56 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      {/* Header */}
-      <div className="text-center max-w-2xl mx-auto mb-12">
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#7A1438]">
-          {cmsContent?.contact.eyebrow || 'Atelier Concierge'}
-        </p>
-        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-neutral-900 mt-1">
-          {cmsContent?.contact.title || 'We Are Here to Assist You'}
-        </h1>
-        <p className="text-xs sm:text-sm text-neutral-500 mt-2">
-          {cmsContent?.contact.description || 'From bespoke multi-category consultations to consignment dispatch updates from Pune, Maharashtra, India, our concierge team is at your service.'}
-        </p>
-      </div>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      {/* Distinct Editorial Concierge Split Hero */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-6 sm:p-10">
+        <div className="lg:col-span-7 space-y-3.5">
+          <CinematicReveal immediate>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+              {cmsContent?.contact.eyebrow || 'Atelier Concierge'}
+            </p>
+          </CinematicReveal>
+          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white leading-[1.08]">
+            <CinematicTextReveal
+              text={cmsContent?.contact.title || 'We Are Here to Assist You'}
+              immediate
+              stagger={0.04}
+            />
+          </h1>
+          <CinematicReveal immediate delay={0.14}>
+            <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-xl font-light">
+              {cmsContent?.contact.description || 'From bespoke multi-category consultations to consignment dispatch updates from Pune, Maharashtra, India, our concierge team is at your service.'}
+            </p>
+          </CinematicReveal>
+          <CinematicReveal immediate delay={0.2}>
+            <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] text-[#E6D5B8] border-t border-white/15">
+              <span>Hub: {cmsContent?.contact.location || 'Pune, Maharashtra, India'}</span>
+              <span>Hours: {cmsContent?.contact.hours || 'Mon – Sun · 9:00 AM – 9:00 PM IST'}</span>
+            </div>
+          </CinematicReveal>
+        </div>
+
+        <div className="lg:col-span-5">
+          <CinematicMaskReveal className="relative rounded-xl overflow-hidden aspect-[16/10] border border-[#D4AF37]/35 shadow-md">
+            <CinematicKenBurnsFrame duration={21} maxScale={1.06} className="w-full h-full">
+              <picture className="block w-full h-full">
+                <source srcSet={heroAyurvedaWebp} type="image/webp" />
+                <img
+                  src={heroAyurveda}
+                  alt="VYORA concierge atelier desk"
+                  className="w-full h-full object-cover"
+                />
+              </picture>
+            </CinematicKenBurnsFrame>
+          </CinematicMaskReveal>
+        </div>
+      </section>
+
+      <CinematicAmbientDivider />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Contact Information (5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
+        <CinematicReveal variant="slide-left" className="lg:col-span-5 space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-6">
             <h3 className="font-serif text-lg font-bold text-neutral-900">
               Concierge &amp; Location Details
@@ -207,10 +249,10 @@ export const ContactPage: React.FC = () => {
               {cmsContent?.contact.conciergeDescription || 'Planning bespoke wedding favors, handloom couture ensembles, or luxury corporate hampers? Submit an inquiry and our curation desk in Pune, Maharashtra, India will prepare a tailored proposal.'}
             </p>
           </div>
-        </div>
+        </CinematicReveal>
 
         {/* Message Form (7 cols) */}
-        <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] shadow-2xs">
+        <CinematicReveal variant="slide-right" delay={0.08} className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] shadow-2xs">
           {isSent ? (
             <div className="text-center py-12 space-y-4">
               <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
@@ -335,7 +377,7 @@ export const ContactPage: React.FC = () => {
               </button>
             </form>
           )}
-        </div>
+        </CinematicReveal>
       </div>
     </div>
   );
