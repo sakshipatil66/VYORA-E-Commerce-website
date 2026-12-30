@@ -1,7 +1,13 @@
 import React from 'react';
 import { ArrowRight, Award, MapPin, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { CinematicParallax, CinematicReveal, CinematicStagger, CinematicStaggerItem } from '../common/CinematicMotion';
+import {
+  CinematicDepthReveal,
+  CinematicLightTrail,
+  CinematicParallax,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
@@ -93,7 +99,7 @@ export const AtelierPromiseSection: React.FC = () => {
               Provenance &amp; Heritage Map
             </p>
             <h2 className="typo-h1 text-neutral-900">
-              Where Every VYORA Creation Begins
+              <CinematicTextReveal text="Where Every VYORA Creation Begins" stagger={0.045} />
             </h2>
             <p className="typo-body-sm text-neutral-600 max-w-2xl">
               Explore authentic regional craft lineages behind our sarees, jewellery, brassware, fragrances, and handcrafted leather companions.
@@ -141,12 +147,14 @@ export const AtelierPromiseSection: React.FC = () => {
         </CinematicReveal>
       </div>
 
+      <CinematicLightTrail />
+
       {/* Bottom 4 Assurance Cards with Direct Policy Links */}
-      <CinematicStagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {ASSURANCE_LINKS.map((item) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {ASSURANCE_LINKS.map((item, idx) => {
           const Icon = item.icon;
           return (
-            <CinematicStaggerItem key={item.title}>
+            <CinematicDepthReveal key={item.title} tiltAxis="x" delay={idx * 0.065} className="h-full">
               <button
                 type="button"
                 onClick={() => go(item.page)}
@@ -168,10 +176,10 @@ export const AtelierPromiseSection: React.FC = () => {
                   <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </span>
               </button>
-            </CinematicStaggerItem>
+            </CinematicDepthReveal>
           );
         })}
-      </CinematicStagger>
+      </div>
     </section>
   );
 };

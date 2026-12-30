@@ -6,7 +6,12 @@ import { api } from '../../lib/api';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import { Order } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
-import { CinematicAmbientDivider, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 import {
   ReturnRequestModal,
   ReturnStatusTimelineCard,
@@ -108,7 +113,7 @@ export const MyOrdersPage: React.FC = () => {
             Patron Records
           </p>
           <h1 className="typo-h1 text-neutral-900 mt-1">
-            My Orders &amp; Consignments
+            <CinematicTextReveal text="My Orders & Consignments" immediate stagger={0.045} />
           </h1>
         </div>
 
@@ -124,35 +129,37 @@ export const MyOrdersPage: React.FC = () => {
             Refresh
           </button>
           <div className="flex flex-wrap items-center gap-1.5 bg-[#FAF7F5] p-1 rounded-lg border border-[#EBE4DD]">
-            <button
-              onClick={() => setFilter('all')}
-              className={`typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
-                filter === 'all' ? 'bg-[#5B112B] text-white shadow-xs' : 'text-neutral-600 hover:text-black'
-              }`}
-            >
-              All Orders ({orders.length})
-            </button>
-            <button
-              onClick={() => setFilter('active')}
-              className={`typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
-                filter === 'active' ? 'bg-[#5B112B] text-white shadow-xs' : 'text-neutral-600 hover:text-black'
-              }`}
-            >
-              Active ({orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled').length})
-            </button>
-            <button
-              onClick={() => setFilter('delivered')}
-              className={`typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
-                filter === 'delivered' ? 'bg-[#5B112B] text-white shadow-xs' : 'text-neutral-600 hover:text-black'
-              }`}
-            >
-              Delivered ({orders.filter((o) => o.status === 'delivered').length})
-            </button>
+            {([
+              { id: 'all', label: `All Orders (${orders.length})` },
+              { id: 'active', label: `Active (${orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled').length})` },
+              { id: 'delivered', label: `Delivered (${orders.filter((o) => o.status === 'delivered').length})` }
+            ] as const).map((tab) => {
+              const isSelected = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setFilter(tab.id)}
+                  className={`relative typo-btn-sm px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                    isSelected ? 'text-white shadow-xs' : 'text-neutral-600 hover:text-black'
+                  }`}
+                >
+                  {isSelected && (
+                    <motion.span
+                      layoutId="vyora-orders-filter-pill"
+                      transition={{ duration: 0.28, ease: VYORA_EASE }}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-md bg-[#5B112B]"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
       </CinematicReveal>
-      <CinematicAmbientDivider />
+      <CinematicLightTrail />
 
       {/* Orders List */}
       {filteredOrders.length === 0 ? (

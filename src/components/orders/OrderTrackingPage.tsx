@@ -17,7 +17,12 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { OrderStatus } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
-import { CinematicAmbientDivider, CinematicReveal } from '../common/CinematicMotion';
+import {
+  CinematicAmbientDivider,
+  CinematicLightTrail,
+  CinematicReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 import {
   ReturnRequestModal,
   ReturnStatusTimelineCard,
@@ -136,8 +141,9 @@ export const OrderTrackingPage: React.FC = () => {
       </nav>
 
       {/* Main Tracking Card */}
-      <CinematicReveal immediate variant="fade-up">
-      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-8 shadow-xs space-y-8">
+      <CinematicReveal immediate variant="scale-in">
+      <div className="relative overflow-hidden bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-8 shadow-xs space-y-8">
+        <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.1} />
         {/* Header Strip */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
           <div className="min-w-0">
@@ -206,7 +212,20 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
         ) : (
           <div className="relative pt-4 pb-2">
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+            <div
+              aria-hidden="true"
+              className="hidden lg:block absolute top-9 left-[7.15%] right-[7.15%] h-[2px] bg-[#EFE6DD] rounded-full overflow-hidden"
+            >
+              <motion.div
+                initial={{ scaleX: 0 }}
+                animate={{
+                  scaleX: Math.max(0, Math.min(1, statusProgressIndex / Math.max(1, steps.length - 1)))
+                }}
+                transition={{ duration: 0.9, delay: 0.15, ease: VYORA_EASE }}
+                className="h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-emerald-600"
+              />
+            </div>
+            <div className="relative z-10 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
               {steps.map((step, idx) => {
                 const Icon = step.icon;
                 const isCompleted = step.isComplete;

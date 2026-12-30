@@ -618,3 +618,308 @@ export const CinematicEditorialSplit: React.FC<CinematicEditorialSplitProps> = (
   );
 };
 
+interface CinematicDepthRevealProps {
+  children: React.ReactNode;
+  tiltAxis?: 'x' | 'y';
+  direction?: 'left' | 'right';
+  delay?: number;
+  duration?: number;
+  className?: string;
+  immediate?: boolean;
+}
+
+/**
+ * Controlled 3D perspective entrance for flagship cards, carousels, and showcase panels.
+ * Uses GPU-only transforms with a gentle settle and full prefers-reduced-motion fallback.
+ */
+export const CinematicDepthReveal: React.FC<CinematicDepthRevealProps> = ({
+  children,
+  tiltAxis = 'x',
+  direction = 'left',
+  delay = 0,
+  duration = 0.72,
+  className = '',
+  immediate = false
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  const initial =
+    tiltAxis === 'y'
+      ? {
+          opacity: 0,
+          rotateY: direction === 'left' ? 7 : -7,
+          x: direction === 'left' ? -18 : 18,
+          scale: 0.972
+        }
+      : {
+          opacity: 0,
+          rotateX: 7,
+          y: 24,
+          scale: 0.974
+        };
+
+  const animateProps = immediate
+    ? { animate: { opacity: 1, rotateX: 0, rotateY: 0, x: 0, y: 0, scale: 1 } }
+    : {
+        whileInView: { opacity: 1, rotateX: 0, rotateY: 0, x: 0, y: 0, scale: 1 },
+        viewport: { once: true, amount: 'some' as const }
+      };
+
+  return (
+    <div style={{ perspective: '1150px' }} className={className}>
+      <motion.div
+        initial={initial}
+        {...animateProps}
+        transition={{ duration, delay, ease: VYORA_EASE }}
+        style={{ transformOrigin: tiltAxis === 'y' ? 'center center' : 'center top' }}
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
+interface CinematicZoomRevealProps {
+  children: React.ReactNode;
+  direction?: 'in' | 'out';
+  delay?: number;
+  duration?: number;
+  className?: string;
+  immediate?: boolean;
+}
+
+/**
+ * Film-lens aperture zoom-in or zoom-out reveal for banners, lookbooks, and editorial panels.
+ */
+export const CinematicZoomReveal: React.FC<CinematicZoomRevealProps> = ({
+  children,
+  direction = 'out',
+  delay = 0,
+  duration = 0.78,
+  className = '',
+  immediate = false
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  const initialScale = direction === 'in' ? 0.955 : 1.035;
+  const animateProps = immediate
+    ? { animate: { opacity: 1, scale: 1, y: 0 } }
+    : {
+        whileInView: { opacity: 1, scale: 1, y: 0 },
+        viewport: { once: true, amount: 'some' as const }
+      };
+
+  return (
+    <div className={`overflow-x-clip ${className}`}>
+      <motion.div
+        initial={{ opacity: 0, scale: initialScale, y: direction === 'in' ? 14 : 8 }}
+        {...animateProps}
+        transition={{ duration, delay, ease: VYORA_EASE }}
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
+interface CinematicLightTrailProps {
+  className?: string;
+  delay?: number;
+}
+
+/**
+ * Single-pass GPU-accelerated gold light-trail rule that sweeps across once on entry.
+ * Renders a crisp static gold hairline when prefers-reduced-motion is enabled.
+ */
+export const CinematicLightTrail: React.FC<CinematicLightTrailProps> = ({
+  className = '',
+  delay = 0.1
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+  const hasExplicitPosition = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/.test(className);
+  const positionClass = hasExplicitPosition ? '' : 'relative';
+
+  if (prefersReducedMotion) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none h-px w-full bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent ${positionClass} ${className}`.trim()}
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none h-px w-full overflow-hidden bg-[#D4AF37]/15 ${positionClass} ${className}`.trim()}
+    >
+      <motion.div
+        initial={{ scaleX: 0, opacity: 0.35 }}
+        whileInView={{ scaleX: 1, opacity: 1 }}
+        viewport={{ once: true, amount: 'some' }}
+        transition={{ duration: 0.85, delay, ease: VYORA_EASE }}
+        className="absolute inset-0 origin-left bg-gradient-to-r from-transparent via-[#D4AF37]/55 to-transparent"
+      />
+      <motion.div
+        initial={{ x: '-40%', opacity: 0 }}
+        whileInView={{ x: '240%', opacity: [0, 1, 0.85, 0] }}
+        viewport={{ once: true, amount: 'some' }}
+        transition={{ duration: 1.15, delay: delay + 0.12, ease: VYORA_EASE }}
+        className="absolute inset-y-0 left-0 w-[34%] bg-gradient-to-r from-transparent via-[#FBE7A1] to-transparent"
+      />
+    </div>
+  );
+};
+
+interface CinematicFocusRevealProps {
+  children: React.ReactNode;
+  delay?: number;
+  duration?: number;
+  blurPx?: number;
+  y?: number;
+  className?: string;
+  immediate?: boolean;
+}
+
+/**
+ * Cinema lens rack-focus pull entrance: gentle defocus-to-sharp settle with minimal scale drift.
+ * GPU-safe, zero layout shift, full prefers-reduced-motion compliance.
+ */
+export const CinematicFocusReveal: React.FC<CinematicFocusRevealProps> = ({
+  children,
+  delay = 0,
+  duration = 0.68,
+  blurPx = 6,
+  y = 12,
+  className = '',
+  immediate = false
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  const initial = {
+    opacity: 0,
+    y,
+    scale: 0.988,
+    filter: `blur(${blurPx}px)`
+  };
+  const target = {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    filter: 'blur(0px)'
+  };
+
+  if (immediate) {
+    return (
+      <motion.div
+        initial={initial}
+        animate={target}
+        transition={{ duration, delay, ease: VYORA_EASE }}
+        className={className}
+      >
+        {children}
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={initial}
+      whileInView={target}
+      viewport={{ once: true, amount: 'some' }}
+      transition={{ duration, delay, ease: VYORA_EASE }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+interface CinematicCurtainFrameProps {
+  children: React.ReactNode;
+  direction?: 'left' | 'right' | 'up';
+  delay?: number;
+  duration?: number;
+  className?: string;
+}
+
+/**
+ * Gallery shutter reveal with a single-pass hairline gold aperture glint sweeping across the frame edge.
+ * Uses clip-path and GPU transform only; never blocks clicks or hides content on reduced motion.
+ */
+export const CinematicCurtainFrame: React.FC<CinematicCurtainFrameProps> = ({
+  children,
+  direction = 'left',
+  delay = 0,
+  duration = 0.82,
+  className = ''
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+  const hasExplicitPosition = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/.test(className);
+  const positionClass = hasExplicitPosition ? '' : 'relative';
+
+  if (prefersReducedMotion) {
+    return <div className={`${positionClass} overflow-hidden ${className}`.trim()}>{children}</div>;
+  }
+
+  const initialClip =
+    direction === 'left'
+      ? 'inset(0% 100% 0% 0%)'
+      : direction === 'right'
+        ? 'inset(0% 0% 0% 100%)'
+        : 'inset(100% 0% 0% 0%)';
+
+  const sweepAxis =
+    direction === 'left'
+      ? {
+          initial: { x: '-8%', opacity: 0.9 },
+          whileInView: { x: '108%', opacity: 0 },
+          cls: 'inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-[#FBE7A1] to-transparent'
+        }
+      : direction === 'right'
+        ? {
+            initial: { x: '108%', opacity: 0.9 },
+            whileInView: { x: '-8%', opacity: 0 },
+            cls: 'inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-[#FBE7A1] to-transparent'
+          }
+        : {
+            initial: { y: '108%', opacity: 0.9 },
+            whileInView: { y: '-8%', opacity: 0 },
+            cls: 'inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FBE7A1] to-transparent'
+          };
+
+  return (
+    <div className={`${positionClass} overflow-hidden ${className}`.trim()}>
+      <motion.div
+        initial={{ clipPath: initialClip, scale: 1.045 }}
+        whileInView={{ clipPath: 'inset(0% 0% 0% 0%)', scale: 1 }}
+        viewport={{ once: true, amount: 'some' }}
+        transition={{ duration, delay, ease: VYORA_EASE }}
+        className="w-full h-full will-change-[clip-path,transform]"
+      >
+        {children}
+      </motion.div>
+      <motion.div
+        aria-hidden="true"
+        initial={sweepAxis.initial}
+        whileInView={sweepAxis.whileInView}
+        viewport={{ once: true, amount: 'some' }}
+        transition={{ duration: duration * 0.96, delay, ease: VYORA_EASE }}
+        className={`pointer-events-none absolute z-20 ${sweepAxis.cls}`}
+      />
+    </div>
+  );
+};
+

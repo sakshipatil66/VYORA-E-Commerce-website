@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   MapPin,
   Award,
@@ -19,7 +20,7 @@ import {
   findLocationByCityOrState,
   formatEstimatedDate
 } from '../../data/locations';
-import { CinematicReveal } from '../common/CinematicMotion';
+import { CinematicLightTrail, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
 
 export const UserProfilePage: React.FC = () => {
   const {
@@ -34,6 +35,21 @@ export const UserProfilePage: React.FC = () => {
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'addresses' | 'club'>('profile');
+  const tabRefs = useRef<Partial<Record<'profile' | 'addresses' | 'club', HTMLButtonElement | null>>>({});
+  const PROFILE_TAB_IDS = ['profile', 'addresses', 'club'] as const;
+  const handleProfileTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIdx: number) => {
+    const count = PROFILE_TAB_IDS.length;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % count;
+    else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + count) % count;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = count - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = PROFILE_TAB_IDS[nextIdx];
+    setActiveTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
   const [isAddingAddr, setIsAddingAddr] = useState(false);
   const [fullName, setFullName] = useState(currentUser?.name || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
@@ -163,10 +179,7 @@ export const UserProfilePage: React.FC = () => {
       {/* Luxury Membership Crest Profile Header */}
       <CinematicReveal immediate>
       <div className="relative overflow-hidden bg-gradient-to-br from-[#2B070E] via-[#4A0E17] to-[#61132E] text-white p-6 sm:p-8 rounded-2xl border border-[#D4AF37]/35 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"
-        />
+        <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.1} />
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-white/10 text-[#D4AF37] border border-[#D4AF37]/60 flex items-center justify-center font-serif text-2xl font-bold shadow-xs shrink-0">
             {currentUser.name.charAt(0)}
@@ -225,45 +238,64 @@ export const UserProfilePage: React.FC = () => {
       </CinematicReveal>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#EBE4DD] mb-6">
-        <button
-          type="button"
-          onClick={() => setActiveTab('profile')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
-            activeTab === 'profile'
-              ? 'border-[#7A1438] text-[#7A1438]'
-              : 'border-transparent text-neutral-500 hover:text-black'
-          }`}
-        >
-          Account Overview
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('addresses')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
-            activeTab === 'addresses'
-              ? 'border-[#7A1438] text-[#7A1438]'
-              : 'border-transparent text-neutral-500 hover:text-black'
-          }`}
-        >
-          Saved Locations & Addresses ({currentUser.addresses.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('club')}
-          className={`py-2 px-4 text-xs font-semibold border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
-            activeTab === 'club'
-              ? 'border-[#7A1438] text-[#7A1438]'
-              : 'border-transparent text-neutral-500 hover:text-black'
-          }`}
-        >
-          The Vyora Privilege Club
-        </button>
+      <div
+        role="tablist"
+        aria-label="Account profile sections"
+        className="flex flex-wrap items-center gap-2 border-b border-[#EBE4DD] mb-6"
+      >
+        {([
+          { id: 'profile', label: 'Account Overview' },
+          { id: 'addresses', label: `Saved Locations & Addresses (${currentUser.addresses.length})` },
+          { id: 'club', label: 'The Vyora Privilege Club' }
+        ] as const).map((tab, idx) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`profile-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`profile-panel-${tab.id}`}
+              tabIndex={isActive ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => handleProfileTabKeyDown(e, idx)}
+              className={`relative py-2.5 px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
+                isActive ? 'text-[#7A1438]' : 'text-neutral-500 hover:text-black'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {isActive && (
+                <motion.span
+                  layoutId="vyora-profile-tab-underline"
+                  transition={{ duration: 0.3, ease: VYORA_EASE }}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#5B112B]"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
+      <AnimatePresence mode="wait">
       {/* Tab 1: Profile Overview */}
       {activeTab === 'profile' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <motion.div
+          key="profile"
+          id="profile-panel-profile"
+          role="tabpanel"
+          aria-labelledby="profile-tab-profile"
+          tabIndex={0}
+          initial={{ opacity: 0.72, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0.72, y: -6 }}
+          transition={{ duration: 0.24, ease: VYORA_EASE }}
+          className="grid grid-cols-1 md:grid-cols-3 gap-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
+        >
           <button
             type="button"
             onClick={() => setActivePage('my_orders')}
@@ -305,12 +337,23 @@ export const UserProfilePage: React.FC = () => {
               Manage Pune, Maharashtra, India and other Indian delivery destinations.
             </p>
           </button>
-        </div>
+        </motion.div>
       )}
 
       {/* Tab 2: Addresses & Location Management */}
       {activeTab === 'addresses' && (
-        <div className="space-y-6">
+        <motion.div
+          key="addresses"
+          id="profile-panel-addresses"
+          role="tabpanel"
+          aria-labelledby="profile-tab-addresses"
+          tabIndex={0}
+          initial={{ opacity: 0.72, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0.72, y: -6 }}
+          transition={{ duration: 0.24, ease: VYORA_EASE }}
+          className="space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
+        >
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-serif text-lg font-bold text-neutral-900">
@@ -559,7 +602,7 @@ export const UserProfilePage: React.FC = () => {
               );
             })}
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* Tab 3: VYORA Privé Privilege Club */}
@@ -574,7 +617,18 @@ export const UserProfilePage: React.FC = () => {
           : 100;
 
         return (
-          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-6">
+          <motion.div
+            key="club"
+            id="profile-panel-club"
+            role="tabpanel"
+            aria-labelledby="profile-tab-club"
+            tabIndex={0}
+            initial={{ opacity: 0.72, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0.72, y: -6 }}
+            transition={{ duration: 0.24, ease: VYORA_EASE }}
+            className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#5B112B] to-[#380811] text-[#D4AF37] border border-[#D4AF37]/40 flex items-center justify-center shadow-xs">
@@ -699,9 +753,10 @@ export const UserProfilePage: React.FC = () => {
                 </li>
               </ul>
             </div>
-          </div>
+          </motion.div>
         );
       })()}
+      </AnimatePresence>
     </div>
   );
 };

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
 import { Sparkles, ArrowRight, Check, Copy, LoaderCircle, AlertCircle } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
+import { CinematicLightTrail, CinematicZoomReveal } from '../common/CinematicMotion';
 
 const NEWSLETTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -120,14 +120,11 @@ export const NewsletterSection: React.FC = () => {
       aria-label="First-order welcome privilege"
       className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 sm:pb-20"
     >
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+      <CinematicZoomReveal direction="in" duration={0.72}>
+      <div
         className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#EFE2D5] border border-[#D9C3AE] p-8 sm:p-12 lg:p-14 shadow-sm"
       >
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
+        <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
@@ -240,7 +237,8 @@ export const NewsletterSection: React.FC = () => {
             )}
           </div>
         </div>
-      </motion.div>
+      </div>
+      </CinematicZoomReveal>
     </section>
   );
 };

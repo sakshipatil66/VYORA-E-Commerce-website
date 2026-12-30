@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Truck,
   RotateCcw,
@@ -14,8 +15,10 @@ import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import {
   CinematicAmbientDivider,
+  CinematicLightTrail,
   CinematicReveal,
-  CinematicTextReveal
+  CinematicTextReveal,
+  VYORA_EASE
 } from '../common/CinematicMotion';
 
 export type PolicyType = 'shipping' | 'returns' | 'privacy' | 'terms';
@@ -203,9 +206,44 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
   const locationLabel = formatLocationLabel(selectedLocation);
   const estDate = formatEstimatedDate(selectedLocation.expressDays);
 
-  const switchPolicy = (next: PolicyType) => {
+  const tabRefs = useRef<Partial<Record<PolicyType, HTMLButtonElement | null>>>({});
+
+  useEffect(() => {
+    try {
+      const pendingFocus = window.sessionStorage.getItem('vyora_focus_policy_tab');
+      if (pendingFocus === policyType) {
+        window.sessionStorage.removeItem('vyora_focus_policy_tab');
+        tabRefs.current[policyType]?.focus({ preventScroll: true });
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsing contexts
+    }
+  }, [policyType]);
+
+  const switchPolicy = (next: PolicyType, shouldScroll = true) => {
     setActivePage(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (shouldScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIdx: number) => {
+    const count = POLICY_TABS.length;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % count;
+    else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + count) % count;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = count - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = POLICY_TABS[nextIdx].id;
+    try {
+      window.sessionStorage.setItem('vyora_focus_policy_tab', nextTab);
+    } catch {
+      // Ignore storage access errors in restricted browsing contexts
+    }
+    switchPolicy(nextTab, false);
+    tabRefs.current[nextTab]?.focus({ preventScroll: true });
   };
 
   return (
@@ -224,22 +262,45 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </nav>
 
       {/* Policy Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#E6DBD1] pb-4">
-        {POLICY_TABS.map((tab) => {
+      <div
+        role="tablist"
+        aria-label="Store policy documents"
+        className="flex flex-wrap items-center gap-2 border-b border-[#E6DBD1] pb-4"
+      >
+        {POLICY_TABS.map((tab, idx) => {
           const isCurrent = tab.id === policyType;
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`policy-tab-${tab.id}`}
               type="button"
+              role="tab"
+              aria-selected={isCurrent}
+              aria-controls={`policy-panel-${tab.id}`}
+              tabIndex={isCurrent ? 0 : -1}
               onClick={() => switchPolicy(tab.id)}
-              className={`inline-flex items-center gap-2 py-2 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              className={`relative vyora-btn-press inline-flex items-center gap-2 py-2 px-4 rounded-full text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] focus-visible:ring-offset-2 cursor-pointer ${
                 isCurrent
-                  ? 'bg-[#4A0E17] text-white shadow-2xs'
+                  ? 'text-white shadow-2xs'
                   : 'bg-white hover:bg-[#F3ECE7] text-neutral-700 border border-[#E5D9CE]'
               }`}
             >
-              {tab.icon}
-              <span>{tab.label}</span>
+              {isCurrent && (
+                <motion.span
+                  layoutId="vyora-policy-tab-pill"
+                  transition={{ duration: 0.32, ease: VYORA_EASE }}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-[#4A0E17]"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-2">
+                {tab.icon}
+                <span>{tab.label}</span>
+              </span>
             </button>
           );
         })}
@@ -248,10 +309,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       {/* Hero Header Card */}
       <CinematicReveal immediate variant="scale-in">
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"
-        />
+        <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
@@ -288,8 +346,19 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </CinematicReveal>
 
       {/* Policy Sections */}
-      <CinematicReveal delay={0.05} immediate>
-      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-6 sm:p-10 shadow-2xs divide-y divide-[#F1E8E0]">
+      <AnimatePresence mode="wait">
+      <motion.div
+        key={policyType}
+        id={`policy-panel-${policyType}`}
+        role="tabpanel"
+        aria-labelledby={`policy-tab-${policyType}`}
+        tabIndex={0}
+        initial={{ opacity: 0.72, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0.72, y: -6 }}
+        transition={{ duration: 0.28, ease: VYORA_EASE }}
+        className="bg-white rounded-2xl border border-[#EBE4DD] p-6 sm:p-10 shadow-2xs divide-y divide-[#F1E8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+      >
         {doc.sections.map((sec, idx) => (
           <div key={sec.heading} className={idx === 0 ? 'pb-6 space-y-3' : 'py-6 space-y-3'}>
             <h2 className="font-serif text-lg sm:text-xl font-bold text-neutral-900">
@@ -302,8 +371,8 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
             ))}
           </div>
         ))}
-      </div>
-      </CinematicReveal>
+      </motion.div>
+      </AnimatePresence>
 
       <CinematicAmbientDivider />
 

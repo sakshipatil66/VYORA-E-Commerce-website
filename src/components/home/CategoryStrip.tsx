@@ -1,10 +1,14 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
-import { CinematicTextReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicCurtainFrame,
+  CinematicFocusReveal,
+  CinematicLightTrail,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 
 interface CategoryItem {
   id: CategoryId;
@@ -123,13 +127,7 @@ export const CategoryStrip: React.FC = () => {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
       {/* Editorial Section Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.52, ease: VYORA_EASE }}
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6"
-      >
+      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
         <div>
           <p className="typo-eyebrow text-[#7A1438]">
             {categories.length} Curated Pavilions
@@ -149,7 +147,8 @@ export const CategoryStrip: React.FC = () => {
           <span>Browse Complete Catalog</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
-      </motion.div>
+      </CinematicFocusReveal>
+      <CinematicLightTrail className="mb-5" />
 
       {/* Quick Spotlight Category & Seasonal Discovery Buttons */}
       <div className="flex items-center gap-2 overflow-x-auto pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -191,24 +190,27 @@ export const CategoryStrip: React.FC = () => {
       {/* Rich Portrait Image Category Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
         {categoryCards.map((cat, idx) => (
-          <motion.button
+          <button
             key={cat.id}
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.48, delay: (idx % 6) * 0.05, ease: VYORA_EASE }}
             onClick={() => handleSelect(cat.id)}
-            className="vyora-luxury-card group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1"
+            className="vyora-luxury-card group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300"
           >
-            {/* Category Photography */}
-            <ProductImage
-              src={cat.image}
-              alt={cat.name}
-              category={cat.id}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-108"
-            />
+            {/* Category Photography with Alternating Shutter Curtain Reveal */}
+            <CinematicCurtainFrame
+              direction={idx % 2 === 0 ? 'up' : 'left'}
+              delay={(idx % 6) * 0.055}
+              duration={0.72}
+              className="w-full h-full"
+            >
+              <ProductImage
+                src={cat.image}
+                alt={cat.name}
+                category={cat.id}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-108"
+              />
+            </CinematicCurtainFrame>
 
             {/* Measured Bottom Scrim */}
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/35 to-transparent transition-opacity duration-300" />
@@ -232,7 +234,7 @@ export const CategoryStrip: React.FC = () => {
                 <ArrowRight className="w-3 h-3 transition-transform duration-300 group-hover:translate-x-1" />
               </div>
             </div>
-          </motion.button>
+          </button>
         ))}
       </div>
     </section>

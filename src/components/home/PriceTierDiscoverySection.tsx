@@ -3,7 +3,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, Sparkles, Tag } from 'lucide-react';
 import { useStore, ShopPricePreset } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
-import { CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 
 interface PriceTierDef {
   id: 'under-1500' | '1500-3500' | '3500-7500' | 'above-7500';
@@ -87,7 +92,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
               <span>Real Catalogue Pricing</span>
             </div>
             <h2 className="typo-h1 text-neutral-900">
-              Shop by Value &amp; Price Edit
+              <CinematicTextReveal text="Shop by Value & Price Edit" stagger={0.045} />
             </h2>
             <p className="typo-body-sm text-neutral-600">
               Effortlessly explore authentic creations across every budget — live counts and pricing directly from our current marketplace catalogue.
@@ -124,13 +129,21 @@ export const PriceTierDiscoverySection: React.FC = () => {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTierId(tier.id)}
-                className={`vyora-btn-press text-left p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                className={`relative vyora-btn-press text-left p-4 rounded-xl border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
                   isSelected
-                    ? 'bg-[#4A0E17] text-white border-[#4A0E17] shadow-md'
+                    ? 'text-white border-[#4A0E17] shadow-md'
                     : 'bg-white text-neutral-900 border-[#E5D9CE] hover:border-[#D4AF37] hover:bg-[#FAF5EF]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 w-full">
+                {isSelected && (
+                  <motion.span
+                    layoutId="vyora-price-tier-pill"
+                    transition={{ duration: 0.34, ease: VYORA_EASE }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-xl bg-[#4A0E17]"
+                  />
+                )}
+                <div className="relative z-10 flex items-center justify-between gap-2 w-full">
                   <span className="font-serif text-base sm:text-lg font-bold leading-tight">
                     {tier.label}
                   </span>
@@ -141,14 +154,14 @@ export const PriceTierDiscoverySection: React.FC = () => {
                   />
                 </div>
                 <p
-                  className={`text-[11px] leading-snug line-clamp-2 ${
+                  className={`relative z-10 text-[11px] leading-snug line-clamp-2 ${
                     isSelected ? 'text-rose-100/80' : 'text-neutral-500'
                   }`}
                 >
                   {tier.subtitle}
                 </p>
                 <span
-                  className={`text-[11px] font-mono tabular-nums font-semibold ${
+                  className={`relative z-10 text-[11px] font-mono tabular-nums font-semibold ${
                     isSelected ? 'text-[#D4AF37]' : 'text-[#7A1438]'
                   }`}
                 >
@@ -158,6 +171,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
             );
           })}
         </div>
+        <CinematicLightTrail className="mb-6" />
       </CinematicReveal>
 
       <AnimatePresence mode="wait">

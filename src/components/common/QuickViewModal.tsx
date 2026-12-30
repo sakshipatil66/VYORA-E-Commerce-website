@@ -136,10 +136,10 @@ export const QuickViewModal: React.FC = () => {
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={currentImg}
-                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.015 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0 }}
-                    transition={{ duration: reduceMotion ? 0 : 0.28, ease: VYORA_EASE }}
+                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.03, filter: 'blur(3px)' }}
+                    animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, filter: 'blur(2px)' }}
+                    transition={{ duration: reduceMotion ? 0 : 0.3, ease: VYORA_EASE }}
                     className="w-full h-full"
                   >
                     <ProductImage
@@ -151,6 +151,7 @@ export const QuickViewModal: React.FC = () => {
                     />
                   </motion.div>
                 </AnimatePresence>
+                <div aria-hidden="true" className="pointer-events-none absolute inset-2 rounded-lg border border-[#D4AF37]/25" />
                 {quickViewProduct.badge && (
                   <span className="absolute top-3 left-3 bg-[#5B112B] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-xs">
                     {quickViewProduct.badge}

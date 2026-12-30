@@ -36,6 +36,10 @@ import { CollectionFanCarousel } from './components/home/CollectionFanCarousel';
 import { HorizontalEditorialShowcase } from './components/home/HorizontalEditorialShowcase';
 import {
   CinematicReveal,
+  CinematicDepthReveal,
+  CinematicZoomReveal,
+  CinematicLightTrail,
+  CinematicTextReveal,
   CinematicAmbientDivider,
   CinematicScrollProgress,
   VYORA_EASE
@@ -434,13 +438,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 4. Pune, Maharashtra, India Priority Dispatch & Delivery Assurance Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-6">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs"
-        >
+        <CinematicReveal variant="slide-left" duration={0.55}>
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+            <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.18} />
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0">
               <MapPin className="w-5 h-5" />
@@ -479,7 +479,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
               <ArrowRight className="w-3.5 h-3.5 text-[#7A1438]" />
             </button>
           </div>
-        </motion.div>
+          </div>
+        </CinematicReveal>
       </section>
 
       {/* 5. Multi-Slide Carousel 1: Trending Products */}
@@ -550,7 +551,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="best-sellers-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <CinematicReveal>
+        <CinematicDepthReveal tiltAxis="x">
           <ProductCarousel
             eyebrow="Most Acclaimed · Highest Patron Reviews"
             title="Best Sellers"
@@ -560,7 +561,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             viewAllLabel="View All Best Sellers"
             bgVariant="card"
           />
-        </CinematicReveal>
+        </CinematicDepthReveal>
       </section>
 
       {/* 6b. Curated Occasion & Mood Visual Lookbook Mosaic */}
@@ -580,7 +581,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="featured-products-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <CinematicReveal>
+        <CinematicZoomReveal direction="out">
           <ProductCarousel
             eyebrow="Curator’s Spotlight · Signature Editions"
             title="Featured Products"
@@ -590,7 +591,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             viewAllLabel="View All Featured"
             bgVariant="ivory"
           />
-        </CinematicReveal>
+        </CinematicZoomReveal>
       </section>
 
       {/* 9. Curator's Seasonal Vault (Limited Drops) */}
@@ -598,6 +599,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-6 border-t border-[#EAE0D6]">
+        <CinematicLightTrail className="mb-2" />
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
@@ -605,7 +607,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
               <span>12 Curated Marketplace Pavilions · Multi-Slide Showcases</span>
             </div>
             <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900">
-              Explore Every Category Slide-by-Slide
+              <CinematicTextReveal text="Explore Every Category Slide-by-Slide" stagger={0.045} />
             </h2>
             <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
               Switch effortlessly between all {categories.length} artisan departments below — or expand every pavilion at once — with strictly scoped product slides and instant filtering.
@@ -713,13 +715,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 11. Regal Festive Privilege Promotional Banner */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#2D070F] via-[#5B112B] to-[#7A1438] text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8"
-        >
+        <CinematicZoomReveal direction="in" duration={0.72}>
+          <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#2D070F] via-[#5B112B] to-[#7A1438] text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8">
+            <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
           <div className="space-y-3 text-center lg:text-left max-w-2xl">
             <div className="inline-flex items-center gap-2 text-[#D4AF37] font-semibold text-[11px] uppercase tracking-[0.22em]">
               <Gift className="w-3.5 h-3.5" />
@@ -768,7 +766,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
               </p>
             )}
           </div>
-        </motion.div>
+          </div>
+        </CinematicZoomReveal>
       </section>
 
       {/* 12. Interactive Maison Storytelling Showcase (Banarasi Silk WebGL + Chapters) */}
@@ -787,7 +786,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="new-arrivals-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <CinematicReveal>
+        <CinematicReveal variant="slide-right" duration={0.62}>
           <ProductCarousel
             eyebrow="Freshly Curated · New Season Releases"
             title="New Arrivals"
@@ -805,7 +804,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         id="recommended-products-section"
         className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
       >
-        <CinematicReveal>
+        <CinematicDepthReveal tiltAxis="y" direction="left">
           <ProductCarousel
             eyebrow={recommendations.personalized ? "Personalized Picks" : "Curated Picks"}
             title="Recommended Products"
@@ -815,7 +814,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             viewAllLabel="Explore All Recommendations"
             bgVariant="ivory"
           />
-        </CinematicReveal>
+        </CinematicDepthReveal>
       </section>
 
       {/* 14b. Endless-Style Paginated Marketplace Discovery Grid (Real Catalogue Data) */}
@@ -836,7 +835,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 17. Recently Viewed Creations Carousel / Starter Trail */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-[#EAE0D6]">
-        <CinematicReveal>
+        <CinematicReveal variant="scale-in" duration={0.6}>
           {recentProducts.length > 0 ? (
             <ProductCarousel
               eyebrow="Your Personal Trail"
@@ -1306,10 +1305,11 @@ const MainLayout: React.FC = () => {
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={activePage}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                  transition={{ duration: prefersReducedMotion ? 0 : 0.32, ease: VYORA_EASE }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12, scale: 0.992 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.996 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.34, ease: VYORA_EASE }}
+                  style={{ transformOrigin: 'center top' }}
                 >
                   {renderCurrentPage()}
                 </motion.div>

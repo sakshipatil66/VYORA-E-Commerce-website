@@ -24,7 +24,10 @@ import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { ProductMedia3DViewer } from './ProductMedia3DViewer';
 import {
   CinematicAmbientDivider,
+  CinematicDepthReveal,
   CinematicEditorialSplit,
+  CinematicFocusReveal,
+  CinematicLightTrail,
   CinematicMaskReveal,
   CinematicReveal
 } from '../common/CinematicMotion';
@@ -370,14 +373,15 @@ export const ProductDetailPage: React.FC = () => {
           />
 
           {/* Artisan & Heritage Story Module */}
-          <div className="bg-[#FAF7F5] p-6 rounded-xl border border-[#EBE4DD] space-y-3 mt-6">
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-[#7A1438]">
-              <span className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Artisan Provenance</span>
-              </span>
-              <span className="font-mono text-[11px] text-neutral-500">ID: {product.id}</span>
-            </div>
+          <CinematicDepthReveal tiltAxis="x" delay={0.08}>
+            <div className="bg-[#FAF7F5] p-6 rounded-xl border border-[#EBE4DD] space-y-3 mt-6">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-[#7A1438]">
+                <span className="flex items-center gap-2">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Artisan Provenance</span>
+                </span>
+                <span className="font-mono text-[11px] text-neutral-500">ID: {product.id}</span>
+              </div>
             <h4 className="font-serif text-base font-bold text-neutral-900">
               Direct from {product.artisanOrigin || 'Master Guild Artisans of India'}
             </h4>
@@ -390,13 +394,14 @@ export const ProductDetailPage: React.FC = () => {
                 {product.fabricDetails}
               </div>
             )}
-          </div>
+            </div>
+          </CinematicDepthReveal>
         </div>
 
         {/* Right Column: Contiguous Purchase Module (5 cols sticky) */}
         <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
           {/* Header & Title */}
-          <div className="space-y-2 border-b border-[#EBE4DD] pb-5">
+          <CinematicFocusReveal immediate blurPx={4} y={8} className="space-y-2 pb-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs uppercase tracking-widest text-[#8C7A70] font-semibold">
                 {product.brand} · {product.subCategory}
@@ -416,6 +421,7 @@ export const ProductDetailPage: React.FC = () => {
               {product.name}
             </h1>
             <p className="text-xs text-neutral-500">{product.tagline}</p>
+            <CinematicLightTrail className="pt-2" />
 
             {/* Rating Stars & Count */}
             <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
@@ -430,7 +436,7 @@ export const ProductDetailPage: React.FC = () => {
                   : ''}
               </span>
             </div>
-          </div>
+          </CinematicFocusReveal>
 
           {/* Pricing Module with Tabular Numerals */}
           <div className="space-y-1">

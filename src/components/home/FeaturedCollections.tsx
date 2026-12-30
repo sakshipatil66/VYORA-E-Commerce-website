@@ -1,9 +1,14 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
-import { CinematicMaskReveal, CinematicTextReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicCurtainFrame,
+  CinematicDepthReveal,
+  CinematicFocusReveal,
+  CinematicLightTrail,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroAcousticTech from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
@@ -89,13 +94,7 @@ export const FeaturedCollections: React.FC = () => {
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.55, ease: VYORA_EASE }}
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
-      >
+      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
             <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -116,24 +115,21 @@ export const FeaturedCollections: React.FC = () => {
           <span>Explore All Collections</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
-      </motion.div>
+      </CinematicFocusReveal>
+      <CinematicLightTrail className="mb-8" />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {WORLDS.map((world, idx) => (
-          <motion.button
+          <button
             key={world.id}
             type="button"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.55, delay: idx * 0.07, ease: VYORA_EASE }}
             onClick={() => handleOpenWorld(world.category)}
             className={`vyora-luxury-card group relative rounded-2xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-sm cursor-pointer flex items-end text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${world.spanClass}`}
           >
-            <CinematicMaskReveal
-              direction={idx % 2 === 0 ? 'up' : 'left'}
-              delay={idx * 0.06}
-              duration={0.85}
+            <CinematicCurtainFrame
+              direction={idx === 0 ? 'up' : idx === 1 ? 'right' : 'left'}
+              delay={idx * 0.08}
+              duration={0.86}
               className="absolute inset-0 w-full h-full"
             >
               <picture className="contents">
@@ -149,7 +145,7 @@ export const FeaturedCollections: React.FC = () => {
                   className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
                 />
               </picture>
-            </CinematicMaskReveal>
+            </CinematicCurtainFrame>
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/45 to-transparent" />
             <div className="absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/40 transition-colors duration-300 pointer-events-none" />
 
@@ -170,7 +166,7 @@ export const FeaturedCollections: React.FC = () => {
                 </span>
               </div>
             </div>
-          </motion.button>
+          </button>
         ))}
       </div>
 
@@ -199,32 +195,34 @@ export const FeaturedCollections: React.FC = () => {
             onClick: () => handleOpenWorld('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })
           }
         ].map((item, idx) => (
-          <motion.button
+          <CinematicDepthReveal
             key={item.title}
-            type="button"
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.48, delay: idx * 0.07, ease: VYORA_EASE }}
-            onClick={item.onClick}
-            className="vyora-luxury-card text-left rounded-xl bg-white hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-5 shadow-2xs flex flex-col justify-between gap-3 cursor-pointer group hover:-translate-y-0.5"
+            tiltAxis="x"
+            delay={idx * 0.08}
+            className="h-full"
           >
-            <div className="space-y-1">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
-                {item.tag}
+            <button
+              type="button"
+              onClick={item.onClick}
+              className="vyora-luxury-card w-full h-full text-left rounded-xl bg-white hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-5 shadow-2xs flex flex-col justify-between gap-3 cursor-pointer group hover:-translate-y-0.5"
+            >
+              <div className="space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                  {item.tag}
+                </span>
+                <h3 className="font-serif text-lg font-bold text-neutral-900 group-hover:text-[#5B112B] transition-colors">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-neutral-600 leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B112B]">
+                <span>{item.cta}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37] transition-transform group-hover:translate-x-1" />
               </span>
-              <h3 className="font-serif text-lg font-bold text-neutral-900 group-hover:text-[#5B112B] transition-colors">
-                {item.title}
-              </h3>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                {item.desc}
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B112B]">
-              <span>{item.cta}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37] transition-transform group-hover:translate-x-1" />
-            </span>
-          </motion.button>
+            </button>
+          </CinematicDepthReveal>
         ))}
       </div>
     </section>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   Award,
@@ -15,7 +15,7 @@ import { api, BrandStoryContent } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
-import { CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import { CinematicLightTrail, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -163,6 +163,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
     setActivePage
   } = useStore();
 
+  const prefersReducedMotion = useReducedMotion();
   const [activeChapterId, setActiveChapterId] = useState<StoryChapterId>('heritage');
   const [cmsBrandStory, setCmsBrandStory] = useState<BrandStoryContent | null>(null);
 
@@ -239,6 +240,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               </button>
             )}
           </div>
+          <CinematicLightTrail className="-mt-2" />
 
           {/* Interactive Chapter Selector Tabs */}
           <div
@@ -279,14 +281,19 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
           <AnimatePresence mode="wait">
             <motion.div
               key={activeChapter.id}
-              initial={{ opacity: 0.72, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0.72, y: -6 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              initial={prefersReducedMotion ? false : { opacity: 0.4, y: 8, filter: 'blur(3px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.25, y: -6, filter: 'blur(2px)' }}
+              transition={{ duration: prefersReducedMotion ? 0.12 : 0.32, ease: VYORA_EASE }}
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
               {/* Left Visual Portrait */}
-              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[260px] sm:min-h-[340px] bg-[#160307]">
+              <motion.div
+                initial={prefersReducedMotion ? false : { scale: 1.04 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.6, ease: VYORA_EASE }}
+                className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[260px] sm:min-h-[340px] bg-[#160307]"
+              >
                 <picture className="block w-full h-full">
                   <source srcSet={activeChapter.webp} type="image/webp" />
                   <img
@@ -311,7 +318,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
+              </motion.div>
 
               {/* Right Story Copy & Live Curated Pieces */}
               <div className="lg:col-span-7 flex flex-col justify-between gap-6">

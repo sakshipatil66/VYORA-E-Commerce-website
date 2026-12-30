@@ -450,13 +450,34 @@
   pointer-events: none;
 }
 
+/* Subtle Diamond Crest Flare (plays once during intro) */
+@keyframes vyora-diamond-flare-anim {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  45% {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+}
+
+.vyora-diamond-flare {
+  animation: vyora-diamond-flare-anim 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vyora-silk-sheen,
   .vyora-crest-reveal,
   .vyora-gold-sweep::after,
   .vyora-skeleton::after,
   .vyora-heart-pop,
-  .vyora-progress-glint::after {
+  .vyora-progress-glint::after,
+  .vyora-diamond-flare {
     animation: none !important;
   }
   .vyora-gold-underline::after,

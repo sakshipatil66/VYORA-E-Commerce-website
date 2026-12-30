@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, ArrowRight, Sparkles } from 'lucide-react';
 import { Product } from '../../types';
 import { ProductCard } from './ProductCard';
+import { CinematicTextReveal } from './CinematicMotion';
 
 interface ProductCarouselProps {
   eyebrow?: string;
@@ -33,6 +34,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   const touchResumeTimerRef = useRef<number | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [totalSlides, setTotalSlides] = useState(1);
+  const [scrollProgress, setScrollProgress] = useState(0);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
@@ -56,12 +58,14 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
 
     if (maxScroll <= 4 || computedSlides <= 1) {
       setActiveSlide(0);
+      setScrollProgress(0);
       setCanScrollPrev(false);
       setCanScrollNext(false);
       return;
     }
 
     const progress = Math.min(1, Math.max(0, scrollLeft / maxScroll));
+    setScrollProgress(progress);
     const currentIdx = Math.min(
       computedSlides - 1,
       Math.round(progress * (computedSlides - 1))
@@ -270,7 +274,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
               compactHeader ? 'text-xl sm:text-2xl' : 'typo-h2'
             }`}
           >
-            {title}
+            <CinematicTextReveal text={title} stagger={0.038} />
           </h2>
           {subtitle && (
             <p className="typo-body-sm text-neutral-600 font-light">
@@ -309,6 +313,17 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
             </div>
           ))}
         </div>
+        {totalSlides > 1 && (
+          <div
+            aria-hidden="true"
+            className="mt-2 h-[1.5px] w-full rounded-full bg-[#E5D9CE]/75 overflow-hidden"
+          >
+            <div
+              className="h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] transition-transform duration-150 ease-out"
+              style={{ transform: `scaleX(${Math.max(0.08, scrollProgress)})` }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Interactive Pagination Dots & Slide Counter */}

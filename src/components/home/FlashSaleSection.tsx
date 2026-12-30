@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
 import { Timer, ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
+import {
+  CinematicDepthReveal,
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 
 export const FlashSaleSection: React.FC = () => {
   const { products, setActivePage, setSelectedCategory, openCategoryPage } = useStore();
@@ -37,12 +42,9 @@ export const FlashSaleSection: React.FC = () => {
     <section className="bg-[#F5EDE4] border-y border-[#E5D7C9] py-14 sm:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header & Tabular Countdown */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-10"
+        <CinematicReveal variant="slide-left" className="mb-4">
+        <div
+          className="flex flex-col md:flex-row md:items-end justify-between gap-5"
         >
           <div>
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
@@ -52,7 +54,7 @@ export const FlashSaleSection: React.FC = () => {
               <span>Up to 44% Off</span>
             </div>
             <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
-              Curator’s Limited Vault
+              <CinematicTextReveal text="Curator’s Limited Vault" stagger={0.055} />
             </h2>
             <p className="text-xs sm:text-sm text-neutral-600 mt-1 max-w-xl">
               Small-batch allocations across Chanderi couture, Hyderabadi jhumkas, smart audio, and carved rosewood decor.
@@ -79,20 +81,22 @@ export const FlashSaleSection: React.FC = () => {
               </span>
             </div>
           </div>
-        </motion.div>
+        </div>
+        </CinematicReveal>
+        <CinematicLightTrail className="mb-9" />
 
         {/* Product Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {flashProducts.map((prod, idx) => (
-            <motion.div
+            <CinematicDepthReveal
               key={prod.id}
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 'some' }}
-              transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
+              tiltAxis="y"
+              direction={idx % 2 === 0 ? 'left' : 'right'}
+              delay={idx * 0.06}
+              duration={0.62}
             >
               <ProductCard product={prod} />
-            </motion.div>
+            </CinematicDepthReveal>
           ))}
         </div>
 

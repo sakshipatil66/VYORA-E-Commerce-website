@@ -1,10 +1,16 @@
 import React, { useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { resolveCategoryMeta, getCuratedShowcaseTier } from '../../data/categories';
 import { ProductCard } from '../common/ProductCard';
-import { CinematicReveal } from '../common/CinematicMotion';
+import {
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 
 type ExplorerSort = 'popular' | 'discount-desc' | 'newest' | 'rating-desc' | 'price-asc' | 'price-desc';
 
@@ -83,7 +89,7 @@ export const CatalogExplorerGrid: React.FC = () => {
               <span className="font-mono tabular-nums">{activeProducts.length} Live Creations</span>
             </div>
             <h2 className="typo-h1 text-neutral-900">
-              Products For You
+              <CinematicTextReveal text="Products For You" stagger={0.05} />
             </h2>
             <p className="typo-body-sm text-neutral-600">
               Keep scrolling and discovering real creations across all {categories.length} departments — filter instantly by pavilion or sort by value, rating, and latest arrivals.
@@ -133,13 +139,21 @@ export const CatalogExplorerGrid: React.FC = () => {
             role="tab"
             aria-selected={selectedCat === 'all'}
             onClick={() => handleCategoryChange('all')}
-            className={`vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+            className={`relative vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
               selectedCat === 'all'
-                ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
+                ? 'text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
                 : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
             }`}
           >
-            All ({products.filter((p) => p.isActive !== false).length})
+            {selectedCat === 'all' && (
+              <motion.span
+                layoutId="vyora-catalog-cat-pill"
+                transition={{ duration: 0.3, ease: VYORA_EASE }}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full bg-[#4A0E17]"
+              />
+            )}
+            <span className="relative z-10">All ({products.filter((p) => p.isActive !== false).length})</span>
           </button>
           {categories.map((cat) => {
             const meta = resolveCategoryMeta(cat.id, categories);
@@ -153,25 +167,43 @@ export const CatalogExplorerGrid: React.FC = () => {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleCategoryChange(cat.id)}
-                className={`vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                className={`relative vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                   isSelected
-                    ? 'bg-[#4A0E17] text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
+                    ? 'text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
                     : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
                 }`}
               >
-                {meta.shortLabel} ({count})
+                {isSelected && (
+                  <motion.span
+                    layoutId="vyora-catalog-cat-pill"
+                    transition={{ duration: 0.3, ease: VYORA_EASE }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-[#4A0E17]"
+                  />
+                )}
+                <span className="relative z-10">{meta.shortLabel} ({count})</span>
               </button>
             );
           })}
         </div>
+        <CinematicLightTrail className="mb-4" />
       </CinematicReveal>
 
       {/* Rich Responsive 4-Column Product Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-        {displayedProducts.map((prod) => (
-          <ProductCard key={prod.id} product={prod} />
-        ))}
-      </div>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={`${selectedCat}-${sortBy}`}
+          initial={{ opacity: 0.78, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0.78, y: -6 }}
+          transition={{ duration: 0.24, ease: VYORA_EASE }}
+          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5"
+        >
+          {displayedProducts.map((prod) => (
+            <ProductCard key={prod.id} product={prod} />
+          ))}
+        </motion.div>
+      </AnimatePresence>
 
       {/* Pagination Footer */}
       <div className="mt-10 flex flex-col items-center gap-3">

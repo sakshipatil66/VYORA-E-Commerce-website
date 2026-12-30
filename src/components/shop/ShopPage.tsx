@@ -20,6 +20,7 @@ import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
+  CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
@@ -505,6 +506,7 @@ export const ShopPage: React.FC = () => {
             </button>
           </div>
         </div>
+        <CinematicLightTrail className="absolute inset-x-0 bottom-0 z-10" />
       </section>
 
       {/* 3. Quick Category Switcher Bar (Includes Women, Men & All 12 Categories) */}

@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapPin, Lock, LogIn } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
-import { VYORA_EASE } from '../common/CinematicMotion';
+import { CinematicLightTrail, VYORA_EASE } from '../common/CinematicMotion';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
 export const CartDrawer: React.FC = () => {
@@ -115,7 +115,7 @@ export const CartDrawer: React.FC = () => {
             >
           
           {/* Header */}
-          <div className="p-4 sm:p-5 bg-white border-b border-[#EBE4DD] flex items-center justify-between">
+          <div className="relative p-4 sm:p-5 bg-white border-b border-[#EBE4DD] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-[#7A1438]" />
               <h2 className="typo-h3 text-[#4A0E17]">
@@ -130,6 +130,7 @@ export const CartDrawer: React.FC = () => {
             >
               <X className="w-5 h-5" />
             </button>
+            <CinematicLightTrail className="absolute inset-x-0 bottom-0" />
           </div>
 
           {/* Free Shipping + Pune Location Estimate Banner */}

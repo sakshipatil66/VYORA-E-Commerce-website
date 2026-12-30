@@ -125,6 +125,20 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
               transition={{ duration: prefersReducedMotion ? 0 : 0.55, ease: VYORA_EASE }}
               className="relative max-w-md w-full space-y-5 px-6 py-8 sm:px-9 sm:py-10 rounded-3xl overflow-hidden border border-[#D4AF37]/30 bg-[#1B0409]/65 backdrop-blur-sm shadow-[0_24px_80px_rgba(0,0,0,0.55)] vyora-gold-sweep"
             >
+              {/* Anamorphic cinema light sweep synchronized with monogram completion */}
+              {!prefersReducedMotion && (
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ x: '-120%', opacity: 0 }}
+                  animate={
+                    glowReady
+                      ? { x: '120%', opacity: [0, 0.65, 0] }
+                      : { x: '-120%', opacity: 0 }
+                  }
+                  transition={{ duration: 0.92, ease: VYORA_EASE }}
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/22 to-transparent"
+                />
+              )}
               {/* Gold Stroke-Drawn Monogram Crest */}
               <div className="relative mx-auto w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
                 <motion.div
@@ -134,6 +148,18 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
                   transition={{ duration: prefersReducedMotion ? 0 : 0.55, ease: VYORA_EASE }}
                   className="pointer-events-none absolute inset-0 rounded-full bg-[#D4AF37]/20 blur-xl"
                 />
+                {!prefersReducedMotion && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      className="vyora-diamond-flare pointer-events-none absolute top-[27.42%] left-1/2 -translate-x-1/2 -translate-y-1/2 h-px w-20 bg-gradient-to-r from-transparent via-[#FBE7A1] to-transparent"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="vyora-diamond-flare pointer-events-none absolute top-[27.42%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-px h-10 bg-gradient-to-b from-transparent via-[#FBE7A1]/80 to-transparent"
+                    />
+                  </>
+                )}
                 <svg
                   viewBox="0 0 120 124"
                   className="relative w-full h-full drop-shadow-[0_0_24px_rgba(212,175,55,0.42)]"

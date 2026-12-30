@@ -17,6 +17,7 @@ import { CategoryId } from '../../types';
 import { ProductCard } from '../common/ProductCard';
 import {
   CinematicAmbientDivider,
+  CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
@@ -227,10 +228,7 @@ export const SearchResultsPage: React.FC = () => {
 
       {/* Sunlit Ivory Archival Search Hero (distinct from Shop dark split hero) */}
       <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-6 sm:p-9 space-y-5">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#5B112B]"
-        />
+        <CinematicLightTrail className="absolute inset-x-0 top-0" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 min-w-0">
             <p className="typo-eyebrow text-[#7A1438] flex flex-wrap items-center gap-1.5">

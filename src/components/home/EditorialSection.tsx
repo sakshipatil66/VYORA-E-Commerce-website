@@ -1,8 +1,12 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { ArrowRight, Sparkles, Award } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { CinematicMaskReveal, CinematicParallax, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicDepthReveal,
+  CinematicLightTrail,
+  CinematicMaskReveal,
+  CinematicParallax
+} from '../common/CinematicMotion';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
 import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
@@ -32,11 +36,8 @@ export const EditorialSection: React.FC = () => {
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.65, ease: VYORA_EASE }}
+      <CinematicDepthReveal tiltAxis="x" duration={0.78}>
+      <div
         className="bg-[#380811] text-white rounded-2xl overflow-hidden shadow-2xl border border-[#D4AF37]/30"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
@@ -104,7 +105,7 @@ export const EditorialSection: React.FC = () => {
                 Crafted Across India, Curated For Modern Connoisseurs
               </h2>
 
-              <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
+              <CinematicLightTrail className="w-28" delay={0.18} />
 
               <p className="text-sm sm:text-base text-rose-100/85 leading-relaxed font-light">
                 VYORA brings together India’s finest master guilds and contemporary design studios under one roof—spanning Silk Mark Banarasi couture, Johari Bazaar fine jewellery, Kottakkal Ayurvedic elixirs, teakwood acoustic engineering, Jodhpur leather footwear, and solid Moradabad brassware.
@@ -117,21 +118,22 @@ export const EditorialSection: React.FC = () => {
               {/* 4 Quantitative Marketplace Counters */}
               <div className="pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3.5 tabular-nums">
                 {MILESTONES.map((item, idx) => (
-                  <motion.div
+                  <CinematicDepthReveal
                     key={item.label}
-                    initial={{ opacity: 0, y: 12 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 'some' }}
-                    transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                    className="p-3.5 bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25 hover:border-[#D4AF37]/55 transition-colors"
+                    tiltAxis="y"
+                    direction={idx % 2 === 0 ? 'left' : 'right'}
+                    delay={idx * 0.06}
+                    duration={0.55}
                   >
-                    <span className="block font-serif text-xl sm:text-2xl font-bold text-[#D4AF37]">
-                      {item.value}
-                    </span>
-                    <span className="block text-[11px] text-rose-100/80 mt-1 leading-snug">
-                      {item.label}
-                    </span>
-                  </motion.div>
+                    <div className="p-3.5 h-full bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25 hover:border-[#D4AF37]/55 transition-colors">
+                      <span className="block font-serif text-xl sm:text-2xl font-bold text-[#D4AF37]">
+                        {item.value}
+                      </span>
+                      <span className="block text-[11px] text-rose-100/80 mt-1 leading-snug">
+                        {item.label}
+                      </span>
+                    </div>
+                  </CinematicDepthReveal>
                 ))}
               </div>
             </div>
@@ -159,7 +161,8 @@ export const EditorialSection: React.FC = () => {
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
+      </CinematicDepthReveal>
     </section>
   );
 };

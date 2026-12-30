@@ -1,7 +1,12 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { Star, ShieldCheck, Quote, ArrowUpRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import {
+  CinematicDepthReveal,
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 
 interface ReviewItem {
   id: string;
@@ -88,33 +93,31 @@ export const CustomerReviews: React.FC = () => {
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="text-center max-w-2xl mx-auto mb-12"
-      >
+      <CinematicReveal variant="fade-in" className="text-center max-w-2xl mx-auto mb-12">
         <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
           Patron Voices · 4.92 / 5.0 Average Rating
         </p>
         <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
-          Cherished Across All Twelve Pavilions
+          <CinematicTextReveal text="Cherished Across All Twelve Pavilions" stagger={0.045} />
         </h2>
         <p className="text-xs sm:text-sm text-neutral-600 mt-2">
           Verified reflections from over 48,000 patrons across 180 Indian cities experiencing VYORA’s multi-category marketplace.
         </p>
-      </motion.div>
+        <CinematicLightTrail className="max-w-xs mx-auto mt-5" />
+      </CinematicReveal>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {REVIEWS.map((review, idx) => (
-          <motion.article
+          <CinematicDepthReveal
             key={review.id}
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.45, delay: (idx % 3) * 0.06, ease: [0.22, 1, 0.36, 1] }}
-            className="p-6 bg-white rounded-2xl border border-[#E8DDD3] hover:border-[#D4AF37]/60 shadow-2xs hover:shadow-lg flex flex-col justify-between relative transition-all duration-300"
+            tiltAxis={idx % 2 === 0 ? 'x' : 'y'}
+            direction={idx % 3 === 2 ? 'right' : 'left'}
+            delay={(idx % 3) * 0.06}
+            duration={0.62}
+            className="h-full"
+          >
+          <article
+            className="vyora-luxury-card h-full p-6 bg-white rounded-2xl border border-[#E8DDD3] hover:border-[#D4AF37]/60 shadow-2xs hover:shadow-lg flex flex-col justify-between relative"
           >
             <Quote className="w-8 h-8 text-[#5B112B]/10 absolute top-5 right-5 pointer-events-none" />
 
@@ -161,7 +164,8 @@ export const CustomerReviews: React.FC = () => {
                 </button>
               </div>
             </div>
-          </motion.article>
+          </article>
+          </CinematicDepthReveal>
         ))}
       </div>
     </section>

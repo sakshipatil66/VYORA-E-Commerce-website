@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { motion } from 'motion/react';
 import { Heart, Sparkles, ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
@@ -7,10 +6,11 @@ import { ProductCarousel } from '../common/ProductCarousel';
 import { getCuratedShowcaseTier } from '../../data/categories';
 import {
   CinematicAmbientDivider,
+  CinematicDepthReveal,
+  CinematicLightTrail,
   CinematicMaskReveal,
   CinematicReveal,
-  CinematicTextReveal,
-  VYORA_EASE
+  CinematicTextReveal
 } from '../common/CinematicMotion';
 import heroAcoustic from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
 import heroAcousticWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
@@ -43,7 +43,8 @@ export const WishlistPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12">
       {/* Distinct Compact Editorial Vault Hero */}
-      <section className="rounded-2xl overflow-hidden border border-[#E4D6C8] bg-gradient-to-br from-[#FFFDF9] via-[#FAF3EA] to-[#F3E7DA] grid grid-cols-1 md:grid-cols-12 items-center shadow-xs">
+      <section className="relative rounded-2xl overflow-hidden border border-[#E4D6C8] bg-gradient-to-br from-[#FFFDF9] via-[#FAF3EA] to-[#F3E7DA] grid grid-cols-1 md:grid-cols-12 items-center shadow-xs">
+        <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
         <div className="md:col-span-8 p-6 sm:p-9 space-y-3">
           <CinematicReveal immediate>
             <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
@@ -121,14 +122,16 @@ export const WishlistPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {wishlistedProducts.map((prod, idx) => (
-            <motion.div
+            <CinematicDepthReveal
               key={prod.id}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.34, delay: Math.min(idx % 4, 3) * 0.045, ease: VYORA_EASE }}
+              tiltAxis="y"
+              direction={idx % 2 === 0 ? 'left' : 'right'}
+              delay={Math.min(idx % 4, 3) * 0.05}
+              duration={0.56}
+              immediate
             >
               <ProductCard product={prod} />
-            </motion.div>
+            </CinematicDepthReveal>
           ))}
         </div>
       )}

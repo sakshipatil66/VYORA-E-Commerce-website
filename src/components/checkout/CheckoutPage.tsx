@@ -20,7 +20,7 @@ import { useStore } from '../../context/StoreContext';
 import { Address } from '../../types';
 import { api } from '../../lib/api';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
-import { CinematicReveal } from '../common/CinematicMotion';
+import { CinematicFocusReveal, CinematicLightTrail } from '../common/CinematicMotion';
 import {
   SELECTABLE_INDIAN_LOCATIONS,
   formatLocationLabel,
@@ -495,8 +495,8 @@ export const CheckoutPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Editorial Atelier Checkout Header */}
-      <CinematicReveal immediate>
-        <div className="rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <CinematicFocusReveal immediate blurPx={4} y={10}>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div>
             <span className="typo-eyebrow text-[#D4AF37]">
               Vyora Secure Checkout
@@ -516,8 +516,9 @@ export const CheckoutPage: React.FC = () => {
             <Lock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
             <span>Your order details are validated by the VYORA server</span>
           </div>
+          <CinematicLightTrail className="absolute inset-x-0 bottom-0" />
         </div>
-      </CinematicReveal>
+      </CinematicFocusReveal>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left 7 Columns: Checkout Steps */}

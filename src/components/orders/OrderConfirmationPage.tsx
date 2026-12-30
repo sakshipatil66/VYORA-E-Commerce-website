@@ -1,9 +1,10 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { CheckCircle2, Truck, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
-import { CinematicGoldRule, CinematicReveal } from '../common/CinematicMotion';
+import { CinematicLightTrail, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
 
 export const OrderConfirmationPage: React.FC = () => {
   const { currentOrder, products, trackOrder, setActivePage, addToast } = useStore();
@@ -33,7 +34,10 @@ export const OrderConfirmationPage: React.FC = () => {
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-lg text-center space-y-6">
         
         {/* Success / Pending Icon */}
-        <div
+        <motion.div
+          initial={{ scale: 0.72, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.52, delay: 0.08, ease: VYORA_EASE }}
           className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
             currentOrder.paymentStatus === 'Pending'
               ? 'bg-amber-100 text-amber-700'
@@ -41,7 +45,7 @@ export const OrderConfirmationPage: React.FC = () => {
           }`}
         >
           <CheckCircle2 className="w-9 h-9" />
-        </div>
+        </motion.div>
 
         {/* Heading */}
         <div className="space-y-1.5">
@@ -72,7 +76,7 @@ export const OrderConfirmationPage: React.FC = () => {
           </p>
         </div>
 
-        <CinematicGoldRule />
+        <CinematicLightTrail />
 
         <div className="typo-body-sm grid grid-cols-2 gap-x-4 gap-y-2 border-y border-[#F3ECE7] py-4 text-left">
           <span className="text-neutral-500">Items subtotal</span>

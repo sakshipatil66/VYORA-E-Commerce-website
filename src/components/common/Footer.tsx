@@ -19,6 +19,7 @@ import { useCmsContent } from '../../hooks/useCmsContent';
 import { api } from '../../lib/api';
 import { getWhatsAppConfig } from '../../lib/whatsapp';
 import { WhatsAppIcon } from './WhatsAppFloatButton';
+import { CinematicLightTrail } from './CinematicMotion';
 
 const FOOTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -144,13 +145,14 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="bg-[#1E040A] text-[#FAF6F2] border-t border-[#4A0E17] mt-14">
+    <footer className="relative bg-[#1E040A] text-[#FAF6F2] border-t border-[#4A0E17] mt-14">
+      <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" />
       {/* Top 4 Luxury Assurance Pillars */}
       <div className="border-b border-[#4A0E17]/80 bg-[#28060E]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
+          viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
         >
@@ -276,7 +278,7 @@ export const Footer: React.FC = () => {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.12 }}
+        viewport={{ once: true, amount: 'some' }}
         transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16"
       >

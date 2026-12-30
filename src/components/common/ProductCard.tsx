@@ -247,13 +247,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             type="button"
             disabled={isOutOfStock}
             onClick={handleQuickAdd}
-            className={`vyora-btn-press w-full py-2.5 px-3 typo-btn-sm rounded-lg flex items-center justify-center gap-1.5 shadow-lg ${
-              isOutOfStock
-                ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
-                : isAddedAnim
-                  ? 'bg-emerald-700 text-white cursor-pointer'
-                  : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs cursor-pointer'
-            }`}
+              className={`vyora-btn-press vyora-gold-cta-sheen w-full py-2.5 px-3 typo-btn-sm rounded-lg flex items-center justify-center gap-1.5 shadow-lg ${
+                isOutOfStock
+                  ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
+                  : isAddedAnim
+                    ? 'bg-emerald-700 text-white cursor-pointer'
+                    : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs cursor-pointer'
+              }`}
           >
             {isOutOfStock ? (
               <span>Out of Stock</span>
