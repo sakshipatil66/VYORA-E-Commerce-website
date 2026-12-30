@@ -154,7 +154,7 @@ export const FeaturedCollections: React.FC = () => {
 
   return (
     <section className="relative overflow-hidden vyora-bg-silk border-y border-[#E6D6C4] py-10 sm:py-13">
-      <CinematicAtmosphere variant="champagne" intensity="subtle" />
+      <CinematicAtmosphere preset="home" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
         <div>

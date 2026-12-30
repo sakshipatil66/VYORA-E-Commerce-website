@@ -84,7 +84,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
       id="price-tier-discovery-section"
       className="relative overflow-hidden scroll-mt-24 vyora-bg-silk py-10 sm:py-12 border-t border-[#E6D6C4]"
     >
-      <CinematicAtmosphere variant="champagne" intensity="subtle" />
+      <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <CinematicReveal>
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">

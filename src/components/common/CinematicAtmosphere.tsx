@@ -34,6 +34,8 @@ interface CinematicAtmosphereProps {
   luminousLines?: boolean;
   sunlight?: boolean;
   interactive?: boolean;
+  pointerHostRef?: React.RefObject<HTMLElement | null>;
+  blendMode?: 'normal' | 'screen-lights';
 }
 
 interface PresetConfig {
@@ -325,11 +327,14 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
   aurora,
   luminousLines,
   sunlight,
-  interactive
+  interactive,
+  pointerHostRef,
+  blendMode = 'normal'
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const pointerLightRef = useRef<HTMLDivElement>(null);
+  const isVisibleRef = useRef(true);
   const [isVisible, setIsVisible] = useState(true);
 
   const recipe = preset ? PRESET_RECIPES[preset] : null;
@@ -339,7 +344,7 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
 
   const showSilk = silk ?? recipe?.silk ?? true;
   const showSpotlights = spotlights ?? recipe?.spotlights ?? true;
-  const showVolumetric = volumetric ?? recipe?.volumetric ?? (preset ? false : true);
+  const showVolumetric = volumetric ?? recipe?.volumetric ?? false;
   const showParticles = particles ?? recipe?.particles ?? true;
   const showLiquidGold = liquidGold ?? recipe?.liquidGold ?? false;
   const showVelvet = velvet ?? recipe?.velvet ?? false;
@@ -357,7 +362,11 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
       (entries) => {
         const entry = entries[0];
         if (entry) {
+          isVisibleRef.current = entry.isIntersecting;
           setIsVisible(entry.isIntersecting);
+          if (!entry.isIntersecting && pointerLightRef.current) {
+            pointerLightRef.current.style.setProperty('--vyora-m-active', '0');
+          }
         }
       },
       { rootMargin: '160px 0px', threshold: 0.01 }
@@ -374,7 +383,7 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
     if (!finePointer.matches) return;
 
     const rootEl = rootRef.current;
-    const host = rootEl?.parentElement;
+    const host = pointerHostRef?.current ?? rootEl?.parentElement;
     const lightEl = pointerLightRef.current;
     if (!host || !lightEl) return;
 
@@ -389,7 +398,7 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
     };
 
     const handleMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || !isVisibleRef.current) return;
       const rect = host.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       nextX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
@@ -401,17 +410,23 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
     };
 
     const handleLeave = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       lightEl.style.setProperty('--vyora-m-active', '0');
     };
 
     host.addEventListener('pointermove', handleMove, { passive: true });
     host.addEventListener('pointerleave', handleLeave, { passive: true });
+    host.addEventListener('pointercancel', handleLeave, { passive: true });
     return () => {
       host.removeEventListener('pointermove', handleMove);
       host.removeEventListener('pointerleave', handleLeave);
+      host.removeEventListener('pointercancel', handleLeave);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [enableInteractive, prefersReducedMotion]);
+  }, [enableInteractive, prefersReducedMotion, pointerHostRef]);
 
   const isDark = resolvedVariant === 'wine' || resolvedVariant === 'plum';
   const mult = INTENSITY_SCALE[resolvedIntensity];
@@ -493,12 +508,8 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
   const constellationStroke = isDark ? 'rgba(236, 202, 114, 0.34)' : 'rgba(176, 134, 48, 0.24)';
   const constellationDot = isDark ? '#F5DE96' : '#C59B27';
 
-  return (
-    <div
-      ref={rootRef}
-      aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${pausedClass} ${className}`}
-    >
+  const luminousLayers = (
+    <>
       {/* H. Cinematic Aurora waves */}
       {showAurora && (
         <>
@@ -525,14 +536,6 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
             style={{ background: silkSecondaryGradient }}
           />
         </>
-      )}
-
-      {/* E. Velvet Shadow Depth */}
-      {showVelvet && (
-        <div
-          className={`absolute -inset-[10%] ${animate ? 'vyora-velvet-depth' : ''}`}
-          style={{ background: velvetGradient }}
-        />
       )}
 
       {/* B. Drifting Luminous Cinema Spotlights */}
@@ -601,6 +604,40 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
         />
       )}
 
+      {/* Interactive desktop fine-pointer light */}
+      {enableInteractive && animate && (
+        <div
+          ref={pointerLightRef}
+          className="vyora-pointer-light absolute inset-0"
+          style={{ background: pointerGradient }}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <div
+      ref={rootRef}
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${pausedClass} ${className}`}
+    >
+      {/* E. Velvet Shadow Depth (always normal-blended so dark shadows remain visible) */}
+      {showVelvet && (
+        <div
+          className={`absolute -inset-[10%] ${animate ? 'vyora-velvet-depth' : ''}`}
+          style={{ background: velvetGradient }}
+        />
+      )}
+
+      {/* Luminous layers (optionally screen-blended without washing out velvet/vignette) */}
+      {blendMode === 'screen-lights' ? (
+        <div className="pointer-events-none absolute inset-0 mix-blend-screen">
+          {luminousLayers}
+        </div>
+      ) : (
+        luminousLayers
+      )}
+
       {/* G. Golden Constellation (lightweight SVG nodes + thin lines) */}
       {showConstellation && (
         <svg
@@ -664,16 +701,7 @@ export const CinematicAtmosphere: React.FC<CinematicAtmosphereProps> = ({
         </div>
       )}
 
-      {/* Interactive desktop fine-pointer light */}
-      {enableInteractive && animate && (
-        <div
-          ref={pointerLightRef}
-          className="vyora-pointer-light absolute inset-0"
-          style={{ background: pointerGradient }}
-        />
-      )}
-
-      {/* Depth vignette framing */}
+      {/* Depth vignette framing (always normal-blended so edge shadows remain visible) */}
       <div
         className="absolute inset-0"
         style={{

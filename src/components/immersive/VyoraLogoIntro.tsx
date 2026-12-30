@@ -87,7 +87,7 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
                 'radial-gradient(ellipse 68% 54% at 32% 36%, rgba(152, 28, 72, 0.62) 0%, transparent 66%), radial-gradient(ellipse 60% 52% at 70% 64%, rgba(226, 186, 74, 0.24) 0%, transparent 65%)'
             }}
           />
-          <CinematicAtmosphere variant="wine" intensity="dramatic" />
+          <CinematicAtmosphere preset="fashion" variant="wine" intensity="dramatic" silk={true} particles={true} />
 
           {/* Subtle golden radial bloom that swells once strokes complete */}
           <motion.div

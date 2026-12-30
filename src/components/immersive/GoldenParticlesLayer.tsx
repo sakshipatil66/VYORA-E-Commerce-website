@@ -34,6 +34,7 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
 
       let disposed2d = false;
       let raf2d = 0;
+      let inViewport2d = true;
       const resize2d = () => {
         const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const w = Math.max(container.clientWidth || 960, 320);
@@ -56,10 +57,19 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
         twinkle: Math.random() * Math.PI * 2
       }));
 
+      const stop2d = () => {
+        if (raf2d) {
+          window.cancelAnimationFrame(raf2d);
+          raf2d = 0;
+        }
+      };
+
+      const canRun2d = () =>
+        !disposed2d && inViewport2d && document.visibilityState !== 'hidden';
+
       const tick2d = () => {
-        if (disposed2d) return;
-        raf2d = window.requestAnimationFrame(tick2d);
-        if (document.visibilityState === 'hidden') return;
+        raf2d = 0;
+        if (!canRun2d()) return;
         const w = Math.max(container.clientWidth || 960, 320);
         const h = Math.max(container.clientHeight || 540, 240);
         ctx.clearRect(0, 0, w, h);
@@ -85,12 +95,51 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
           ctx.arc(px, py, p.r * 4.4, 0, Math.PI * 2);
           ctx.fill();
         }
+        if (canRun2d()) {
+          raf2d = window.requestAnimationFrame(tick2d);
+        }
       };
 
-      raf2d = window.requestAnimationFrame(tick2d);
+      const start2d = () => {
+        if (!raf2d && canRun2d()) {
+          raf2d = window.requestAnimationFrame(tick2d);
+        }
+      };
+
+      const onVisibility2d = () => {
+        if (canRun2d()) {
+          start2d();
+        } else {
+          stop2d();
+        }
+      };
+
+      const observer2d =
+        typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              (entries) => {
+                const entry = entries[0];
+                if (!entry) return;
+                inViewport2d = entry.isIntersecting;
+                if (canRun2d()) {
+                  start2d();
+                } else {
+                  stop2d();
+                }
+              },
+              { rootMargin: '120px 0px', threshold: 0.01 }
+            )
+          : null;
+
+      observer2d?.observe(container);
+      document.addEventListener('visibilitychange', onVisibility2d);
+      start2d();
+
       return () => {
         disposed2d = true;
-        window.cancelAnimationFrame(raf2d);
+        stop2d();
+        observer2d?.disconnect();
+        document.removeEventListener('visibilitychange', onVisibility2d);
         window.removeEventListener('resize', resize2d);
       };
     }
@@ -108,6 +157,7 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
 
     let disposed = false;
     let contextLost = false;
+    let inViewport = true;
     let rafId = 0;
 
     const width = Math.max(container.clientWidth || 960, 320);
@@ -155,6 +205,49 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
     const points = new THREE.Points(geometry, material);
     scene.add(points);
 
+    const start = performance.now();
+    let lastDraw = 0;
+    const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 40;
+
+    const canRun = () =>
+      !disposed && !contextLost && Boolean(renderer) && inViewport && document.visibilityState !== 'hidden';
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const tick = (now: number) => {
+      rafId = 0;
+      if (!canRun() || !renderer) return;
+      if (now - lastDraw >= minFrameMs) {
+        lastDraw = now;
+
+        const t = (now - start) * 0.001;
+        const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < particleCount; i++) {
+          let y = attr.getY(i) + 0.0045 * drifts[i];
+          if (y > 3.6) y = -3.6;
+          attr.setY(i, y);
+        }
+        attr.needsUpdate = true;
+        points.rotation.y = Math.sin(t * 0.2) * 0.08;
+
+        renderer.render(scene, camera);
+      }
+      if (canRun()) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const startLoop = () => {
+      if (!rafId && canRun()) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
     const onResize = () => {
       if (disposed || !renderer || !container) return;
       const w = Math.max(container.clientWidth || 960, 320);
@@ -167,46 +260,52 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
     const onContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
     };
 
     const onContextRestored = () => {
       contextLost = false;
+      startLoop();
     };
+
+    const onVisibilityChange = () => {
+      if (canRun()) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              inViewport = entry.isIntersecting;
+              if (canRun()) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { rootMargin: '120px 0px', threshold: 0.01 }
+          )
+        : null;
 
     window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
+    observer?.observe(container);
 
-    const start = performance.now();
-    let lastDraw = 0;
-    const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 40;
-
-    const tick = (now: number) => {
-      if (disposed || contextLost || !renderer) return;
-      rafId = window.requestAnimationFrame(tick);
-      if (document.visibilityState === 'hidden') return;
-      if (now - lastDraw < minFrameMs) return;
-      lastDraw = now;
-
-      const t = (now - start) * 0.001;
-      const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < particleCount; i++) {
-        let y = attr.getY(i) + 0.0045 * drifts[i];
-        if (y > 3.6) y = -3.6;
-        attr.setY(i, y);
-      }
-      attr.needsUpdate = true;
-      points.rotation.y = Math.sin(t * 0.2) * 0.08;
-
-      renderer.render(scene, camera);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
+    startLoop();
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', onResize);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);

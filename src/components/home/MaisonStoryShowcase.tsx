@@ -230,10 +230,8 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[#22050B]/76 via-transparent to-[#22050B]/38" />
         </div>
         <CinematicAtmosphere
-          variant="wine"
+          preset="fashion"
           intensity="dramatic"
-          silk={false}
-          velvet={true}
           constellation={true}
           interactive={true}
           className="z-[2]"

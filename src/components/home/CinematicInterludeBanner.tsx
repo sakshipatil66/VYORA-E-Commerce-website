@@ -206,9 +206,10 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               }`}
             />
             <CinematicAtmosphere
+              preset={styles.isDark ? 'fashion' : 'home'}
               variant={styles.atmosphere}
               intensity="medium"
-              silk={false}
+              volumetric={false}
               velvet={styles.isDark}
               sunlight={!styles.isDark}
               interactive
@@ -234,9 +235,9 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
         <CinematicReveal variant="fade-up" duration={0.6}>
           <div className={`relative overflow-hidden rounded-2xl border shadow-sm p-5 sm:p-7 ${styles.container}`}>
             <CinematicAtmosphere
+              preset={styles.isDark ? 'jewellery' : 'home'}
               variant={styles.atmosphere}
               intensity="medium"
-              silk={false}
               liquidGold
               glassRefraction={styles.isDark}
               particles
@@ -292,9 +293,10 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
         <CinematicReveal variant="scale-in" duration={0.62}>
           <div className={`relative overflow-hidden rounded-2xl border shadow-md p-6 sm:p-8 ${styles.container}`}>
             <CinematicAtmosphere
+              preset={styles.isDark ? 'fashion' : 'home'}
               variant={styles.atmosphere}
               intensity="dramatic"
-              silk={false}
+              volumetric={false}
               velvet={styles.isDark}
               constellation
               particles
@@ -341,13 +343,16 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
           }`}
         >
           <CinematicAtmosphere
+            preset={isShowcase ? 'hero' : styles.isDark ? 'fashion' : 'beauty'}
             variant={styles.atmosphere}
             intensity={styles.isDark ? 'dramatic' : 'medium'}
             silk={isShowcase}
+            volumetric={isShowcase}
             liquidGold={isShowcase}
+            velvet={styles.isDark}
             aurora={!styles.isDark}
             toneOverride={!styles.isDark ? 'rose-aurora' : undefined}
-            particles={true}
+            particles={isShowcase || styles.isDark}
             interactive
           />
           <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.1} />

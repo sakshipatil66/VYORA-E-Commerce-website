@@ -46,7 +46,7 @@ export const FlashSaleSection: React.FC = () => {
 
   return (
     <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-9 sm:py-11">
-      <CinematicAtmosphere variant="champagne" intensity="medium" particles={true} />
+      <CinematicAtmosphere preset="home" intensity="medium" particles={true} />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header & Tabular Countdown */}
         <CinematicReveal variant="slide-left" className="mb-4">

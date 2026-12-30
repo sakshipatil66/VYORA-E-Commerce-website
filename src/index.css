@@ -693,6 +693,7 @@
   .vyora-luminous-line,
   .vyora-sunlight-beam {
     animation: none !important;
+    will-change: auto !important;
   }
   .vyora-gold-underline::after,
   .vyora-btn-press,
@@ -763,8 +764,11 @@
 .vyora-cinema-paused .vyora-aurora-flow-alt,
 .vyora-cinema-paused .vyora-constellation-drift,
 .vyora-cinema-paused .vyora-luminous-line,
-.vyora-cinema-paused .vyora-sunlight-beam {
+.vyora-cinema-paused .vyora-sunlight-beam,
+.vyora-cinema-paused .vyora-footer-aura,
+.vyora-cinema-paused.vyora-footer-aura {
   animation-play-state: paused;
+  will-change: auto;
 }
 
 @keyframes vyora-silk-flow-anim {

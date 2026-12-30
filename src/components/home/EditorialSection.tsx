@@ -48,7 +48,7 @@ export const EditorialSection: React.FC = () => {
       <div
         className="relative vyora-bg-wine text-white rounded-2xl overflow-hidden shadow-2xl border border-[#D4AF37]/35"
       >
-        <CinematicAtmosphere variant="wine" intensity="dramatic" />
+        <CinematicAtmosphere preset="fashion" intensity="dramatic" />
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Editorial Visual Collage (5 Cols) */}
           <div className="lg:col-span-5 relative min-h-[300px] sm:min-h-[360px] lg:min-h-[470px] bg-[#22050B] overflow-hidden">

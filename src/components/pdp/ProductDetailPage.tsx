@@ -341,7 +341,7 @@ export const ProductDetailPage: React.FC = () => {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[440px] sm:h-[520px] overflow-hidden vyora-bg-cream border-b border-[#E8D9C8]/70"
       >
-        <CinematicAtmosphere variant="ivory" intensity="subtle" />
+        <CinematicAtmosphere preset="grid-minimal" />
       </div>
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-20 md:pb-10">
       {/* Breadcrumb Navigation */}

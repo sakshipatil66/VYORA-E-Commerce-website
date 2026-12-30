@@ -89,7 +89,7 @@ export const AboutPage: React.FC = () => {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-11 sm:space-y-12">
       {/* 1. Distinct Editorial Monograph Split Hero */}
       <section className="relative overflow-hidden rounded-3xl vyora-bg-silk border border-[#E6D6C4] p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        <CinematicAtmosphere variant="champagne" intensity="subtle" />
+        <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
         <div className="relative z-10 lg:col-span-6 space-y-5">
           <CinematicReveal immediate>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
@@ -280,7 +280,7 @@ export const AboutPage: React.FC = () => {
             </picture>
           </CinematicParallax>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/84 via-[#2D070F]/54 to-transparent flex items-center p-6 sm:p-12">
-            <CinematicAtmosphere variant="wine" intensity="medium" silk={false} />
+            <CinematicAtmosphere preset="fashion" variant="wine" intensity="medium" />
             <div className="relative z-10 max-w-lg text-white space-y-2.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                 Loom to Living Room

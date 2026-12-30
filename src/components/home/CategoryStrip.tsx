@@ -128,7 +128,7 @@ export const CategoryStrip: React.FC = () => {
 
   return (
     <section className="relative overflow-hidden vyora-bg-cream border-b border-[#E6D6C4] py-10 sm:py-12">
-      <CinematicAtmosphere variant="ivory" intensity="subtle" />
+      <CinematicAtmosphere preset="grid-minimal" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Editorial Section Header */}
       <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">

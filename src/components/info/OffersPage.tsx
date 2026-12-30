@@ -47,7 +47,7 @@ export const OffersPage: React.FC = () => {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 space-y-10 sm:space-y-12">
       {/* 1. Distinct Deep Garnet Campaign Diptych Hero */}
       <section className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white border border-[#D4AF37]/35 shadow-xl">
-        <CinematicAtmosphere variant="wine" intensity="dramatic" />
+        <CinematicAtmosphere preset="fashion" variant="wine" intensity="dramatic" />
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-7 p-6 sm:p-9 lg:p-10 flex flex-col justify-center space-y-3.5">
             <CinematicReveal immediate>
@@ -114,7 +114,7 @@ export const OffersPage: React.FC = () => {
 
       {/* 2. Active Coupons Grid */}
       <section id="active-vouchers" className="relative overflow-hidden rounded-3xl vyora-bg-cream border border-[#E6D6C4] p-5 sm:p-8 scroll-mt-24 space-y-6">
-        <CinematicAtmosphere variant="champagne" intensity="subtle" />
+        <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
         <div className="relative z-10 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="typo-eyebrow text-[#7A1438]">Redeemable Folio</p>

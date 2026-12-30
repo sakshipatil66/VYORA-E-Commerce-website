@@ -217,6 +217,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   const touchStartYRef = useRef<number | null>(null);
   const currentRef = useRef(0);
   const heroSectionRef = useRef<HTMLElement>(null);
+  const heroCanvasRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress: heroScrollProgress } = useScroll({
     target: heroSectionRef,
     offset: ['start start', 'end start']
@@ -414,7 +415,10 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       className="relative overflow-hidden touch-pan-y bg-[#22050B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
     >
       {/* Main Hero Canvas */}
-      <div className="relative min-h-[480px] sm:min-h-[540px] lg:min-h-[590px] xl:min-h-[615px] flex items-center">
+      <div
+        ref={heroCanvasRef}
+        className="relative min-h-[480px] sm:min-h-[540px] lg:min-h-[590px] xl:min-h-[615px] flex items-center"
+      >
         {/* Persistently Mounted Background Slides: Steady During Text Reveal, Smooth Wipe + Fade + Subtle Zoom Only on Slide Change */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: bgDepthY }}
@@ -594,7 +598,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           <CinematicAtmosphere
             preset="hero"
             particles={false}
-            className="z-[4] mix-blend-screen opacity-75"
+            blendMode="screen-lights"
+            pointerHostRef={heroCanvasRef}
+            className="z-[4] opacity-75"
           />
         </motion.div>
 

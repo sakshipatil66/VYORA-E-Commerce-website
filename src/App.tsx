@@ -638,11 +638,11 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         className="relative overflow-hidden scroll-mt-24 vyora-bg-silk border-y border-[#E6D6C4] py-8 sm:py-10"
       >
         <CinematicAtmosphere
+          preset="grid-minimal"
           variant="champagne"
           intensity="subtle"
-          silk={false}
-          volumetric={false}
-          particles={false}
+          sunlight={false}
+          spotlights={true}
           liquidGold={true}
           interactive={true}
         />
@@ -775,11 +775,10 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           className="relative scroll-mt-24 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-9 sm:py-11 text-white"
         >
           <CinematicAtmosphere
+            preset="fashion"
             variant="wine"
             intensity="dramatic"
-            silk={false}
             volumetric={false}
-            velvet={true}
             liquidGold={true}
             particles={true}
             interactive={true}

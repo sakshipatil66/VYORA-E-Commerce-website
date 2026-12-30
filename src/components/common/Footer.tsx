@@ -154,14 +154,6 @@ export const Footer: React.FC = () => {
 
   return (
     <footer className="relative overflow-hidden vyora-bg-wine text-[#FAF6F2] border-t border-[#D4AF37]/30 mt-10">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-16 vyora-footer-aura"
-        style={{
-          background:
-            'radial-gradient(ellipse 68% 54% at 18% 20%, rgba(168, 34, 78, 0.5) 0%, transparent 66%), radial-gradient(ellipse 60% 48% at 84% 80%, rgba(226, 186, 74, 0.24) 0%, transparent 62%)'
-        }}
-      />
       <CinematicAtmosphere preset="footer" />
       <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" />
       {/* Top 4 Luxury Assurance Pillars */}
