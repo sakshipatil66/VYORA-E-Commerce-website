@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
+import { isChunkLoadError, reloadPageForUpdatedAssets } from '../../lib/chunkError';
 import {
   AdminAnalyticsData,
   AdminCouponSummary,
@@ -601,23 +602,25 @@ const ProductEditor: React.FC<{
         </div>
       </form>
       {canManageMedia && (
-        <Suspense fallback={null}>
-          <MediaPickerModal
-            open={mediaPickerOpen}
-            onClose={() => setMediaPickerOpen(false)}
-            onSelect={(asset) => {
-              setDraft((current) => {
-                const images = Array.from(new Set([...current.images, asset.url]));
-                return {
-                  ...current,
-                  images,
-                  primaryImage: current.primaryImage || asset.url
-                };
-              });
-              setMediaPickerOpen(false);
-            }}
-          />
-        </Suspense>
+        <MediaPickerErrorBoundary open={mediaPickerOpen} onClose={() => setMediaPickerOpen(false)}>
+          <Suspense fallback={null}>
+            <MediaPickerModal
+              open={mediaPickerOpen}
+              onClose={() => setMediaPickerOpen(false)}
+              onSelect={(asset) => {
+                setDraft((current) => {
+                  const images = Array.from(new Set([...current.images, asset.url]));
+                  return {
+                    ...current,
+                    images,
+                    primaryImage: current.primaryImage || asset.url
+                  };
+                });
+                setMediaPickerOpen(false);
+              }}
+            />
+          </Suspense>
+        </MediaPickerErrorBoundary>
       )}
     </Modal>
   );
@@ -633,6 +636,126 @@ const Modal: React.FC<{ children: React.ReactNode; onClose: () => void; wide?: b
   </div>
 );
 
+interface MediaPickerErrorBoundaryProps {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+interface MediaPickerErrorBoundaryState {
+  hasError: boolean;
+  isChunkError: boolean;
+  message: string;
+  retryKey: number;
+}
+
+class MediaPickerErrorBoundary extends React.Component<
+  MediaPickerErrorBoundaryProps,
+  MediaPickerErrorBoundaryState
+> {
+  state: MediaPickerErrorBoundaryState = {
+    hasError: false,
+    isChunkError: false,
+    message: '',
+    retryKey: 0
+  };
+
+  static getDerivedStateFromError(error: unknown): Partial<MediaPickerErrorBoundaryState> {
+    const chunkError = isChunkLoadError(error);
+    return {
+      hasError: true,
+      isChunkError: chunkError,
+      message: chunkError
+        ? 'A newer version of VYORA is available, or the media library could not be downloaded. Reload the page to continue.'
+        : error instanceof Error && error.message
+          ? error.message
+          : 'Unable to open the media library.'
+    };
+  }
+
+  componentDidUpdate(prevProps: MediaPickerErrorBoundaryProps) {
+    if (
+      this.state.hasError &&
+      !this.state.isChunkError &&
+      !prevProps.open &&
+      this.props.open
+    ) {
+      this.setState((prev) => ({
+        hasError: false,
+        isChunkError: false,
+        message: '',
+        retryKey: prev.retryKey + 1
+      }));
+    }
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('VYORA media picker render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      if (!this.props.open) {
+        return null;
+      }
+      return (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="media-picker-error-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) this.props.onClose();
+          }}
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-[#1d0810]/65 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#eadcc5] bg-[#fcfaf7] p-6 text-center shadow-2xl space-y-3">
+            <p id="media-picker-error-title" className="font-serif text-lg font-semibold text-[#32101E]">
+              {this.state.isChunkError
+                ? 'Update required to open media library'
+                : 'Media library failed to load'}
+            </p>
+            <p className="text-xs text-[#7f6d65] leading-relaxed">{this.state.message}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              {this.state.isChunkError ? (
+                <button
+                  type="button"
+                  onClick={reloadPageForUpdatedAssets}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E] cursor-pointer"
+                >
+                  Reload page
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    this.setState((prev) => ({
+                      hasError: false,
+                      isChunkError: false,
+                      message: '',
+                      retryKey: prev.retryKey + 1
+                    }))
+                  }
+                  className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E] cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={this.props.onClose}
+                className="inline-flex items-center gap-2 rounded-full border border-[#E8DDD5] bg-white px-4 py-2 text-xs font-semibold text-[#32101E] hover:bg-[#f7f1ec] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return <React.Fragment key={this.state.retryKey}>{this.props.children}</React.Fragment>;
+  }
+}
+
 interface AdminModuleErrorBoundaryProps {
   resetKey: string;
   children: React.ReactNode;
@@ -640,19 +763,33 @@ interface AdminModuleErrorBoundaryProps {
 
 interface AdminModuleErrorBoundaryState {
   hasError: boolean;
+  isChunkError: boolean;
   message: string;
 }
 
 class AdminModuleErrorBoundary extends React.Component<AdminModuleErrorBoundaryProps, AdminModuleErrorBoundaryState> {
-  state: AdminModuleErrorBoundaryState = { hasError: false, message: '' };
+  state: AdminModuleErrorBoundaryState = { hasError: false, isChunkError: false, message: '' };
 
-  static getDerivedStateFromError(error: Error): AdminModuleErrorBoundaryState {
-    return { hasError: true, message: error?.message || 'Unable to load this workspace module.' };
+  static getDerivedStateFromError(error: unknown): AdminModuleErrorBoundaryState {
+    const chunkError = isChunkLoadError(error);
+    return {
+      hasError: true,
+      isChunkError: chunkError,
+      message: chunkError
+        ? 'A newer version of VYORA is available, or this workspace module could not be downloaded. Reload the page to continue.'
+        : error instanceof Error && error.message
+          ? error.message
+          : 'Unable to load this workspace module.'
+    };
   }
 
   componentDidUpdate(prevProps: AdminModuleErrorBoundaryProps) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false, message: '' });
+    if (
+      this.state.hasError &&
+      !this.state.isChunkError &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
+      this.setState({ hasError: false, isChunkError: false, message: '' });
     }
   }
 
@@ -663,16 +800,30 @@ class AdminModuleErrorBoundary extends React.Component<AdminModuleErrorBoundaryP
   render() {
     if (this.state.hasError) {
       return (
-        <div className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center space-y-3">
-          <p className="font-serif text-lg font-semibold text-[#32101E]">Workspace module failed to load</p>
+        <div role="alert" className="rounded-2xl border border-[#E8DDD5] bg-white p-8 text-center space-y-3">
+          <p className="font-serif text-lg font-semibold text-[#32101E]">
+            {this.state.isChunkError
+              ? 'Update required to open this module'
+              : 'Workspace module failed to load'}
+          </p>
           <p className="text-xs text-[#7f6d65]">{this.state.message}</p>
-          <button
-            type="button"
-            onClick={() => this.setState({ hasError: false, message: '' })}
-            className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E]"
-          >
-            Retry module
-          </button>
+          {this.state.isChunkError ? (
+            <button
+              type="button"
+              onClick={reloadPageForUpdatedAssets}
+              className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E] cursor-pointer"
+            >
+              Reload page
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, isChunkError: false, message: '' })}
+              className="inline-flex items-center gap-2 rounded-full bg-[#5B112B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#32101E] cursor-pointer"
+            >
+              Retry module
+            </button>
+          )}
         </div>
       );
     }
@@ -2047,17 +2198,22 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </form>
           {canAccess('manage_media') && (
-            <Suspense fallback={null}>
-              <MediaPickerModal
-                open={categoryMediaPickerOpen}
-                onClose={() => setCategoryMediaPickerOpen(false)}
-                onSelect={(asset) => {
-                  setCategoryError('');
-                  setCategoryDraft((current) => current ? { ...current, image: asset.url } : current);
-                  setCategoryMediaPickerOpen(false);
-                }}
-              />
-            </Suspense>
+            <MediaPickerErrorBoundary
+              open={categoryMediaPickerOpen}
+              onClose={() => setCategoryMediaPickerOpen(false)}
+            >
+              <Suspense fallback={null}>
+                <MediaPickerModal
+                  open={categoryMediaPickerOpen}
+                  onClose={() => setCategoryMediaPickerOpen(false)}
+                  onSelect={(asset) => {
+                    setCategoryError('');
+                    setCategoryDraft((current) => current ? { ...current, image: asset.url } : current);
+                    setCategoryMediaPickerOpen(false);
+                  }}
+                />
+              </Suspense>
+            </MediaPickerErrorBoundary>
           )}
         </Modal>
       )}

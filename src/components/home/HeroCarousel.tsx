@@ -46,6 +46,23 @@ class HeroParticlesErrorBoundary extends React.Component<
 
 const HERO_AUTOPLAY_INTERVAL_MS = 2500;
 
+let cachedWebpSupport: boolean | null = null;
+const supportsWebp = (): boolean => {
+  if (cachedWebpSupport !== null) return cachedWebpSupport;
+  if (typeof document === 'undefined') return false;
+  try {
+    const probe = document.createElement('canvas');
+    if (probe.getContext && probe.getContext('2d')) {
+      cachedWebpSupport = probe.toDataURL('image/webp').startsWith('data:image/webp');
+      return cachedWebpSupport;
+    }
+  } catch {
+    // Fall back to JPG if canvas WebP probe is unavailable
+  }
+  cachedWebpSupport = false;
+  return false;
+};
+
 // Smooth cinematic easing curves tuned for the RiverSmile-inspired wipe choreography
 const WIPE_EASE = [0.25, 0.46, 0.45, 0.94] as const;
 
@@ -300,35 +317,29 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   }, [current, interactionNonce, slides.length, isAutoplayPaused, goToSlide]);
 
   const slideIndex = current % slides.length;
+  const nextSlideIndex = slides.length > 1 ? (slideIndex + 1) % slides.length : slideIndex;
   const slide = slides[slideIndex];
   const [headlineLine1, headlineLine2] = splitHeadlineLines(slide.title);
 
-  // Preload all hero slides quietly upfront so transitions never flash dark/blank on desktop or mobile
+  // Preload only the upcoming slide in a single format (WebP if supported, otherwise JPG fallback).
+  // Slide 1 WebP is statically preloaded via index.html in Vite config.
   useEffect(() => {
-    if (typeof document === 'undefined' || slides.length === 0) return;
-    const firstSrc = slides[0]?.webpImage || slides[0]?.image;
-    const links: HTMLLinkElement[] = [];
-    if (firstSrc) {
-      const link = document.createElement('link');
-      link.rel = 'preload';
-      link.as = 'image';
-      link.href = firstSrc;
-      document.head.appendChild(link);
-      links.push(link);
-    }
-    slides.slice(1).forEach((s) => {
-      if (typeof window === 'undefined') return;
-      const sources = [s.webpImage, s.image].filter((src): src is string => Boolean(src));
-      sources.forEach((src) => {
-        const img = new window.Image();
-        img.decoding = 'async';
-        img.src = src;
-      });
-    });
-    return () => {
-      links.forEach((l) => l.remove());
-    };
-  }, [slides]);
+    if (typeof window === 'undefined' || slides.length <= 1) return;
+    const useWebp = supportsWebp();
+    const upcomingSlide = slides[nextSlideIndex];
+    if (!upcomingSlide) return;
+    const fallbackSlide = SLIDES[nextSlideIndex % SLIDES.length];
+    const preferredSrc =
+      useWebp && !failedImages[upcomingSlide.id] && upcomingSlide.webpImage
+        ? upcomingSlide.webpImage
+        : failedImages[upcomingSlide.id] || !upcomingSlide.image
+          ? fallbackSlide.image
+          : upcomingSlide.image;
+    if (!preferredSrc) return;
+    const img = new window.Image();
+    img.decoding = 'async';
+    img.src = preferredSrc;
+  }, [nextSlideIndex, slides, failedImages]);
 
   const handleCta = (cat: CategoryId) => {
     setSelectedCategory(cat);
@@ -562,7 +573,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                       width={1600}
                       height={900}
                       sizes="100vw"
-                      loading="eager"
+                      loading={isPrevious || idx === nextSlideIndex ? 'eager' : 'lazy'}
                       decoding="async"
                       fetchPriority="low"
                       referrerPolicy="no-referrer"

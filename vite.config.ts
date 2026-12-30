@@ -1,11 +1,52 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+const HERO_SLIDE1_WEBP_DEV_PATH = '/src/assets/images/hero_royal_couture_1793694603599.webp';
+
+function heroSlide1PreloadPlugin(): Plugin {
+  let isBuild = false;
+  return {
+    name: 'vyora-hero-slide1-preload',
+    configResolved(config) {
+      isBuild = config.command === 'build';
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        let href = HERO_SLIDE1_WEBP_DEV_PATH;
+        if (isBuild && ctx.bundle) {
+          const match = Object.values(ctx.bundle).find(
+            (item) =>
+              item.type === 'asset' &&
+              item.fileName.includes('hero_royal_couture_1793694603599') &&
+              item.fileName.endsWith('.webp')
+          );
+          if (!match) return [];
+          href = `/${match.fileName.replace(/^\/+/, '')}`;
+        }
+        return [
+          {
+            tag: 'link',
+            attrs: {
+              rel: 'preload',
+              as: 'image',
+              type: 'image/webp',
+              href,
+              fetchpriority: 'high',
+            },
+            injectTo: 'head',
+          },
+        ];
+      },
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), heroSlide1PreloadPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname),
@@ -50,9 +91,16 @@ export default defineConfig(() => {
                 priority: 30,
               },
               {
+                name: 'three-addons-vendor',
+                test: /[\\/]node_modules[\\/]three[\\/](?:examples|addons)[\\/]/,
+                priority: 30,
+                includeDependenciesRecursively: false,
+              },
+              {
                 name: 'three-vendor',
                 test: /[\\/]node_modules[\\/]three[\\/]/,
                 priority: 25,
+                includeDependenciesRecursively: false,
               },
               {
                 name: 'motion-vendor',

@@ -4,39 +4,16 @@ import { StoreProvider, resolvePageFromPath, useStore } from './context/StoreCon
 import { AnnouncementBar } from './components/common/AnnouncementBar';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
-import { SearchModal } from './components/common/SearchModal';
-import { CartDrawer } from './components/cart/CartDrawer';
-import { AuthModal } from './components/auth/AuthModal';
-import { ProtectedRouteGate } from './components/auth/ProtectedRouteGate';
-import { AdminLoginPage } from './components/auth/AdminLoginPage';
-import { LoginSelectionPage } from './components/auth/LoginSelectionPage';
-import { QuickViewModal } from './components/common/QuickViewModal';
-import { CompareDrawer } from './components/common/CompareDrawer';
 import { ShoppingAssistant } from './components/common/ShoppingAssistant';
 import { WhatsAppFloatButton } from './components/common/WhatsAppFloatButton';
 import { ProductCarousel } from './components/common/ProductCarousel';
-import { RoyalEntranceOverlay } from './components/immersive/RoyalEntranceOverlay';
-import { VyoraLogoIntro } from './components/immersive/VyoraLogoIntro';
+import { ProtectedRouteGate } from './components/auth/ProtectedRouteGate';
 
-// Home sections
+// Critical above-the-fold home sections
 import { HeroCarousel } from './components/home/HeroCarousel';
 import { CmsStorySections } from './components/home/CmsStorySections';
 import { MarqueeBanner } from './components/home/MarqueeBanner';
 import { CategoryStrip } from './components/home/CategoryStrip';
-import { FeaturedCollections } from './components/home/FeaturedCollections';
-import { FlashSaleSection } from './components/home/FlashSaleSection';
-import { EditorialSection } from './components/home/EditorialSection';
-import { CustomerReviews } from './components/home/CustomerReviews';
-import { NewsletterSection } from './components/home/NewsletterSection';
-import { PriceTierDiscoverySection } from './components/home/PriceTierDiscoverySection';
-import { DiscoveryMosaicSection } from './components/home/DiscoveryMosaicSection';
-import { CatalogExplorerGrid } from './components/home/CatalogExplorerGrid';
-import { AtelierPromiseSection } from './components/home/AtelierPromiseSection';
-import { CollectionFanCarousel } from './components/home/CollectionFanCarousel';
-import { HorizontalEditorialShowcase } from './components/home/HorizontalEditorialShowcase';
-import { CinematicInterludeBanner } from './components/home/CinematicInterludeBanner';
-import { CinematicCategoryStories } from './components/home/CinematicCategoryStories';
-import { DenseProductGridSection } from './components/home/MarketplaceDiscoverySections';
 import { CinematicAtmosphere } from './components/common/CinematicAtmosphere';
 import { CinematicSceneTransition } from './components/common/CinematicSceneTransition';
 import heroRoyalCouture from './assets/images/hero_royal_couture_1793694603599.jpg';
@@ -60,9 +37,255 @@ import {
   VYORA_EASE
 } from './components/common/CinematicMotion';
 import { CmsMetadata } from './hooks/useCmsContent';
+import { isChunkLoadError, reloadPageForUpdatedAssets } from './lib/chunkError';
 
 const MaisonStoryShowcase = lazy(() =>
   import('./components/home/MaisonStoryShowcase').then((module) => ({ default: module.MaisonStoryShowcase }))
+);
+
+// Deferred interactive overlays, auth gates & session intros
+const SearchModal = lazy(() =>
+  import('./components/common/SearchModal').then((module) => ({ default: module.SearchModal }))
+);
+const CartDrawer = lazy(() =>
+  import('./components/cart/CartDrawer').then((module) => ({ default: module.CartDrawer }))
+);
+const QuickViewModal = lazy(() =>
+  import('./components/common/QuickViewModal').then((module) => ({ default: module.QuickViewModal }))
+);
+const CompareDrawer = lazy(() =>
+  import('./components/common/CompareDrawer').then((module) => ({ default: module.CompareDrawer }))
+);
+const AuthModal = lazy(() =>
+  import('./components/auth/AuthModal').then((module) => ({ default: module.AuthModal }))
+);
+const AdminLoginPage = lazy(() =>
+  import('./components/auth/AdminLoginPage').then((module) => ({ default: module.AdminLoginPage }))
+);
+const LoginSelectionPage = lazy(() =>
+  import('./components/auth/LoginSelectionPage').then((module) => ({ default: module.LoginSelectionPage }))
+);
+const RoyalEntranceOverlay = lazy(() =>
+  import('./components/immersive/RoyalEntranceOverlay').then((module) => ({ default: module.RoyalEntranceOverlay }))
+);
+const VyoraLogoIntro = lazy(() =>
+  import('./components/immersive/VyoraLogoIntro').then((module) => ({ default: module.VyoraLogoIntro }))
+);
+
+// Deferred below-the-fold homepage sections
+const FeaturedCollections = lazy(() =>
+  import('./components/home/FeaturedCollections').then((module) => ({ default: module.FeaturedCollections }))
+);
+const FlashSaleSection = lazy(() =>
+  import('./components/home/FlashSaleSection').then((module) => ({ default: module.FlashSaleSection }))
+);
+const EditorialSection = lazy(() =>
+  import('./components/home/EditorialSection').then((module) => ({ default: module.EditorialSection }))
+);
+const CustomerReviews = lazy(() =>
+  import('./components/home/CustomerReviews').then((module) => ({ default: module.CustomerReviews }))
+);
+const NewsletterSection = lazy(() =>
+  import('./components/home/NewsletterSection').then((module) => ({ default: module.NewsletterSection }))
+);
+const PriceTierDiscoverySection = lazy(() =>
+  import('./components/home/PriceTierDiscoverySection').then((module) => ({ default: module.PriceTierDiscoverySection }))
+);
+const DiscoveryMosaicSection = lazy(() =>
+  import('./components/home/DiscoveryMosaicSection').then((module) => ({ default: module.DiscoveryMosaicSection }))
+);
+const CatalogExplorerGrid = lazy(() =>
+  import('./components/home/CatalogExplorerGrid').then((module) => ({ default: module.CatalogExplorerGrid }))
+);
+const AtelierPromiseSection = lazy(() =>
+  import('./components/home/AtelierPromiseSection').then((module) => ({ default: module.AtelierPromiseSection }))
+);
+const CollectionFanCarousel = lazy(() =>
+  import('./components/home/CollectionFanCarousel').then((module) => ({ default: module.CollectionFanCarousel }))
+);
+const HorizontalEditorialShowcase = lazy(() =>
+  import('./components/home/HorizontalEditorialShowcase').then((module) => ({ default: module.HorizontalEditorialShowcase }))
+);
+const CinematicInterludeBanner = lazy(() =>
+  import('./components/home/CinematicInterludeBanner').then((module) => ({ default: module.CinematicInterludeBanner }))
+);
+const CinematicCategoryStories = lazy(() =>
+  import('./components/home/CinematicCategoryStories').then((module) => ({ default: module.CinematicCategoryStories }))
+);
+const DenseProductGridSection = lazy(() =>
+  import('./components/home/MarketplaceDiscoverySections').then((module) => ({ default: module.DenseProductGridSection }))
+);
+
+const SectionSuspenseFallback: React.FC<{ minHeight?: string }> = ({ minHeight = 'min-h-[260px]' }) => (
+  <div aria-hidden="true" className={`w-full ${minHeight}`} />
+);
+
+class SectionErrorBoundary extends React.Component<
+  { label: string; minHeight?: string; children: React.ReactNode },
+  { hasError: boolean; isChunkError: boolean; retryKey: number }
+> {
+  state = { hasError: false, isChunkError: false, retryKey: 0 };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { hasError: true, isChunkError: isChunkLoadError(error) };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error(`VYORA section render error (${this.props.label}):`, error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          className={`mx-auto flex w-full max-w-7xl flex-col items-center justify-center gap-3 px-4 py-10 text-center ${this.props.minHeight || 'min-h-[200px]'}`}
+        >
+          <p className="text-xs font-medium text-neutral-600">
+            {this.state.isChunkError
+              ? `A newer version of VYORA is available, or ${this.props.label} could not be downloaded.`
+              : `Unable to load ${this.props.label}.`}
+          </p>
+          {this.state.isChunkError ? (
+            <button
+              type="button"
+              onClick={reloadPageForUpdatedAssets}
+              className="rounded-full bg-[#5B112B] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#430C1F] cursor-pointer"
+            >
+              Reload page
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                this.setState((prev) => ({
+                  hasError: false,
+                  isChunkError: false,
+                  retryKey: prev.retryKey + 1
+                }))
+              }
+              className="rounded-full border border-[#D8C7B8] bg-white px-4 py-1.5 text-xs font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+            >
+              Retry section
+            </button>
+          )}
+        </div>
+      );
+    }
+    return <React.Fragment key={this.state.retryKey}>{this.props.children}</React.Fragment>;
+  }
+}
+
+const LazySectionSlot: React.FC<{
+  label: string;
+  minHeight?: string;
+  children: React.ReactNode;
+}> = ({ label, minHeight = 'min-h-[260px]', children }) => (
+  <SectionErrorBoundary label={label} minHeight={minHeight}>
+    <Suspense fallback={<SectionSuspenseFallback minHeight={minHeight} />}>
+      {children}
+    </Suspense>
+  </SectionErrorBoundary>
+);
+
+class OverlayErrorBoundary extends React.Component<
+  {
+    label: string;
+    resetKey?: string | number | boolean;
+    onDismiss?: () => void;
+    silent?: boolean;
+    children: React.ReactNode;
+  },
+  { hasError: boolean; isChunkError: boolean; dismissed: boolean; retryKey: number }
+> {
+  state = { hasError: false, isChunkError: false, dismissed: false, retryKey: 0 };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { hasError: true, isChunkError: isChunkLoadError(error) };
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string | number | boolean }) {
+    if (
+      !this.state.isChunkError &&
+      (this.state.hasError || this.state.dismissed) &&
+      prevProps.resetKey !== this.props.resetKey &&
+      Boolean(this.props.resetKey)
+    ) {
+      this.setState({ hasError: false, dismissed: false });
+    }
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error(`VYORA overlay render error (${this.props.label}):`, error);
+    if (this.props.silent && this.props.onDismiss) {
+      this.props.onDismiss();
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      if (this.props.silent || this.state.dismissed) {
+        return null;
+      }
+      return (
+        <div
+          role="alert"
+          className="fixed bottom-4 right-4 z-[90] flex max-w-xs items-center gap-3 rounded-xl border border-[#D4AF37]/45 bg-[#2A060F] px-4 py-3 text-xs text-white shadow-2xl"
+        >
+          <span className="flex-1 leading-snug">
+            {this.state.isChunkError
+              ? `${this.props.label} could not be downloaded. Reload to update.`
+              : `${this.props.label} could not load.`}
+          </span>
+          {this.state.isChunkError ? (
+            <button
+              type="button"
+              onClick={reloadPageForUpdatedAssets}
+              className="rounded-full bg-[#D4AF37] px-2.5 py-1 text-[11px] font-semibold text-[#1E040A] cursor-pointer shrink-0"
+            >
+              Reload page
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                this.setState((prev) => ({
+                  hasError: false,
+                  isChunkError: false,
+                  dismissed: false,
+                  retryKey: prev.retryKey + 1
+                }))
+              }
+              className="rounded-full bg-[#D4AF37] px-2.5 py-1 text-[11px] font-semibold text-[#1E040A] cursor-pointer shrink-0"
+            >
+              Retry
+            </button>
+          )}
+          {this.props.onDismiss && (
+            <button
+              type="button"
+              aria-label={`Dismiss ${this.props.label} error`}
+              onClick={() => {
+                this.setState({ dismissed: true });
+                this.props.onDismiss?.();
+              }}
+              className="text-rose-200 hover:text-white p-0.5 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      );
+    }
+    return <React.Fragment key={this.state.retryKey}>{this.props.children}</React.Fragment>;
+  }
+}
+
+const AuthScreenFallback: React.FC = () => (
+  <div className="min-h-screen bg-[#FAF7F5] text-neutral-900 flex flex-col items-center justify-center gap-3 text-center px-4">
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7A1438] border-t-transparent" />
+    <p className="text-sm text-neutral-500">Loading VYORA…</p>
+  </div>
 );
 
 // Pages
@@ -112,19 +335,39 @@ interface PageErrorBoundaryProps {
 
 interface PageErrorBoundaryState {
   hasError: boolean;
+  isChunkError: boolean;
   message: string;
+  retryKey: number;
 }
 
 class PageErrorBoundary extends React.Component<PageErrorBoundaryProps, PageErrorBoundaryState> {
-  state: PageErrorBoundaryState = { hasError: false, message: '' };
+  state: PageErrorBoundaryState = { hasError: false, isChunkError: false, message: '', retryKey: 0 };
 
-  static getDerivedStateFromError(error: Error): PageErrorBoundaryState {
-    return { hasError: true, message: error?.message || 'An unexpected rendering error occurred.' };
+  static getDerivedStateFromError(error: unknown): Partial<PageErrorBoundaryState> {
+    const chunkError = isChunkLoadError(error);
+    return {
+      hasError: true,
+      isChunkError: chunkError,
+      message: chunkError
+        ? 'A newer version of VYORA is available, or this view could not be downloaded. Reload the page to continue.'
+        : error instanceof Error && error.message
+          ? error.message
+          : 'An unexpected rendering error occurred.'
+    };
   }
 
   componentDidUpdate(prevProps: PageErrorBoundaryProps) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false, message: '' });
+    if (
+      this.state.hasError &&
+      !this.state.isChunkError &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
+      this.setState((prev) => ({
+        hasError: false,
+        isChunkError: false,
+        message: '',
+        retryKey: prev.retryKey + 1
+      }));
     }
   }
 
@@ -135,20 +378,53 @@ class PageErrorBoundary extends React.Component<PageErrorBoundaryProps, PageErro
   render() {
     if (this.state.hasError) {
       return (
-        <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
-          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">Unable to display this view</h1>
+        <div role="alert" className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
+          <h1 className="font-serif text-2xl font-bold text-[#4A0E17]">
+            {this.state.isChunkError ? 'Update required to open this view' : 'Unable to display this view'}
+          </h1>
           <p className="text-sm text-neutral-600">{this.state.message}</p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {this.state.isChunkError ? (
+              <button
+                type="button"
+                onClick={reloadPageForUpdatedAssets}
+                className="rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F] cursor-pointer"
+              >
+                Reload page
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  this.setState((prev) => ({
+                    hasError: false,
+                    isChunkError: false,
+                    message: '',
+                    retryKey: prev.retryKey + 1
+                  }))
+                }
+                className="rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F] cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
-              className="rounded-full bg-[#5B112B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#430C1F] cursor-pointer"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={this.props.onReturnHome}
+              onClick={() => {
+                if (this.state.isChunkError) {
+                  if (typeof window !== 'undefined') {
+                    window.location.assign('/');
+                  }
+                  return;
+                }
+                this.setState((prev) => ({
+                  hasError: false,
+                  isChunkError: false,
+                  message: '',
+                  retryKey: prev.retryKey + 1
+                }));
+                this.props.onReturnHome();
+              }}
               className="rounded-full border border-[#D8C7B8] bg-white px-5 py-2.5 text-xs font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
             >
               Return to storefront
@@ -157,7 +433,7 @@ class PageErrorBoundary extends React.Component<PageErrorBoundaryProps, PageErro
         </div>
       );
     }
-    return this.props.children;
+    return <React.Fragment key={this.state.retryKey}>{this.props.children}</React.Fragment>;
   }
 }
 
@@ -663,83 +939,101 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 6a. Film Interlude 1: Discover Your Style (Split / Burgundy) */}
-      <CinematicInterludeBanner
-        eyebrow="Act I · Style Atelier"
-        title="Discover Your Style"
-        description="Handloom Katan sarees, raw-silk sherwanis, and festive silhouettes traced straight to master weaving clusters across India."
-        ctaLabel="Explore Fashion & Couture"
-        onCta={() => navigateToCategory('fashion')}
-        image={heroRoyalCouture}
-        webp={heroRoyalCoutureWebp}
-        imageAlt="VYORA Indian couture editorial portrait"
-        variant="burgundy"
-        layout="split"
-        products={departmentPools.fashion}
-        onProductClick={openProductDetail}
-      />
+      <LazySectionSlot label="Style Atelier interlude" minHeight="min-h-[360px]">
+        <CinematicInterludeBanner
+          eyebrow="Act I · Style Atelier"
+          title="Discover Your Style"
+          description="Handloom Katan sarees, raw-silk sherwanis, and festive silhouettes traced straight to master weaving clusters across India."
+          ctaLabel="Explore Fashion & Couture"
+          onCta={() => navigateToCategory('fashion')}
+          image={heroRoyalCouture}
+          webp={heroRoyalCoutureWebp}
+          imageAlt="VYORA Indian couture editorial portrait"
+          variant="burgundy"
+          layout="split"
+          products={departmentPools.fashion}
+          onProductClick={openProductDetail}
+        />
+      </LazySectionSlot>
 
       {/* 6b. Curated Occasion & Mood Visual Lookbook Mosaic */}
-      <DiscoveryMosaicSection />
+      <LazySectionSlot label="curated lookbook mosaic" minHeight="min-h-[320px]">
+        <DiscoveryMosaicSection />
+      </LazySectionSlot>
 
       {/* 7. Asymmetric Multi-Category Featured Collections Lookbook */}
-      <FeaturedCollections />
+      <LazySectionSlot label="featured collections" minHeight="min-h-[360px]">
+        <FeaturedCollections />
+      </LazySectionSlot>
 
       {/* 7a. 11 Distinct Cinematic Department Stories */}
-      <CinematicCategoryStories />
+      <LazySectionSlot label="department stories" minHeight="min-h-[360px]">
+        <CinematicCategoryStories />
+      </LazySectionSlot>
 
       {/* 7b. Interactive 3D Fanned Collection Deck (Real Catalogue Imagery) */}
-      <CollectionFanCarousel />
+      <LazySectionSlot label="collection fan carousel" minHeight="min-h-[340px]">
+        <CollectionFanCarousel />
+      </LazySectionSlot>
 
       {/* 7b. Value Shopping — Under ₹999 (12 genuine catalog items; Under ₹499 omitted because lowest active price is ₹549) */}
       {under999Products.length > 0 && (
-        <DenseProductGridSection
-          id="under-999-section"
-          eyebrow="Value Shopping · Real Catalogue Prices"
-          title="Value Shopping — Under ₹999"
-          subtitle="Genuine finds priced between ₹549 and ₹999 across Ayurveda, stationery, artisanal toys, and gourmet essentials."
-          products={under999Products}
-          surface="cream"
-          initialCount={10}
-          loadStep={10}
-          viewAllLabel="Shop Under ₹2,000"
-          onViewAll={() => navigateToCategory('all', { priceRange: 'under2k', sortBy: 'price-asc' })}
-        />
+        <LazySectionSlot label="Value Shopping section" minHeight="min-h-[360px]">
+          <DenseProductGridSection
+            id="under-999-section"
+            eyebrow="Value Shopping · Real Catalogue Prices"
+            title="Value Shopping — Under ₹999"
+            subtitle="Genuine finds priced between ₹549 and ₹999 across Ayurveda, stationery, artisanal toys, and gourmet essentials."
+            products={under999Products}
+            surface="cream"
+            initialCount={10}
+            loadStep={10}
+            viewAllLabel="Shop Under ₹2,000"
+            onViewAll={() => navigateToCategory('all', { priceRange: 'under2k', sortBy: 'price-asc' })}
+          />
+        </LazySectionSlot>
       )}
 
       {/* 7d. Film Interlude 2: The Everyday Edit (Editorial / Ivory) */}
-      <CinematicInterludeBanner
-        eyebrow="Act II · Effortless Daily Craft"
-        title="The Everyday Edit"
-        description="Breathable weaves, practical leather carry, and small-batch pantry staples elevated for daily Indian living."
-        ctaLabel="Explore Everyday Finds"
-        onCta={() => navigateToCategory('essentials')}
-        image={departmentPools.fitnessAndEssentials[0]?.primaryImage || heroBrassLiving}
-        imageAlt="Everyday curated essentials and artisanal staples"
-        variant="ivory"
-        layout="editorial"
-        products={departmentPools.fitnessAndEssentials}
-        onProductClick={openProductDetail}
-      />
+      <LazySectionSlot label="The Everyday Edit interlude" minHeight="min-h-[320px]">
+        <CinematicInterludeBanner
+          eyebrow="Act II · Effortless Daily Craft"
+          title="The Everyday Edit"
+          description="Breathable weaves, practical leather carry, and small-batch pantry staples elevated for daily Indian living."
+          ctaLabel="Explore Everyday Finds"
+          onCta={() => navigateToCategory('essentials')}
+          image={departmentPools.fitnessAndEssentials[0]?.primaryImage || heroBrassLiving}
+          imageAlt="Everyday curated essentials and artisanal staples"
+          variant="ivory"
+          layout="editorial"
+          products={departmentPools.fitnessAndEssentials}
+          onProductClick={openProductDetail}
+        />
+      </LazySectionSlot>
 
       {/* 7e. Film Interlude 3: Little Luxuries (Spotlight / Plum) */}
-      <CinematicInterludeBanner
-        eyebrow="Act III · Apothecary & Rituals"
-        title="Little Luxuries"
-        description="Cold-pressed saffron elixirs, copper-distilled rose mists, and small-batch scents crafted to turn daily rituals luminous."
-        ctaLabel="Shop Beauty & Perfumery"
-        onCta={() => navigateToCategory('beauty')}
-        image={heroAyurvedaAtelier}
-        webp={heroAyurvedaAtelierWebp}
-        imageAlt="VYORA Ayurvedic elixirs and fragrance apothecary"
-        variant="plum"
-        layout="spotlight"
-        reverse
-        products={departmentPools.beauty}
-        onProductClick={openProductDetail}
-      />
+      <LazySectionSlot label="Little Luxuries interlude" minHeight="min-h-[320px]">
+        <CinematicInterludeBanner
+          eyebrow="Act III · Apothecary & Rituals"
+          title="Little Luxuries"
+          description="Cold-pressed saffron elixirs, copper-distilled rose mists, and small-batch scents crafted to turn daily rituals luminous."
+          ctaLabel="Shop Beauty & Perfumery"
+          onCta={() => navigateToCategory('beauty')}
+          image={heroAyurvedaAtelier}
+          webp={heroAyurvedaAtelierWebp}
+          imageAlt="VYORA Ayurvedic elixirs and fragrance apothecary"
+          variant="plum"
+          layout="spotlight"
+          reverse
+          products={departmentPools.beauty}
+          onProductClick={openProductDetail}
+        />
+      </LazySectionSlot>
 
       {/* 7d. Accessible Luxury — Shop by Value & Price Edit (Interactive Tiers) */}
-      <PriceTierDiscoverySection />
+      <LazySectionSlot label="price tier discovery" minHeight="min-h-[260px]">
+        <PriceTierDiscoverySection />
+      </LazySectionSlot>
 
       {/* 8. Multi-Slide Carousel 3: Featured Products (Dense) */}
       <section
@@ -764,7 +1058,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 9. Curator's Seasonal Vault (Flash Deals — Dense 2→5 Grid) */}
-      <FlashSaleSection />
+      <LazySectionSlot label="seasonal flash deals" minHeight="min-h-[320px]">
+        <FlashSaleSection />
+      </LazySectionSlot>
 
       <CinematicSceneTransition tone="ivory-to-wine" chapterLabel="The Heirloom Archive" />
 
@@ -801,75 +1097,83 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       <CinematicSceneTransition tone="wine-to-ivory" />
 
       {/* 9c. Department-Scoped Meesho-Style Discovery Sections */}
-      <DenseProductGridSection
-        id="fashion-discovery-section"
-        eyebrow="Fashion & Lifestyle Discovery"
-        title="Couture, Sarees & Festive Wardrobe"
-        subtitle="Explore our complete 19-piece fashion department with compact shopping cards and instant filtering."
-        products={departmentPools.fashion}
-        surface="ivory"
-        initialCount={10}
-        loadStep={10}
-        viewAllLabel="Shop All Fashion"
-        onViewAll={() => navigateToCategory('fashion')}
-        tabLayoutId="vyora-home-fashion-tab"
-        tabs={[
-          { id: 'all', label: 'All Fashion', predicate: () => true },
-          { id: 'sarees', label: 'Sarees & Drapes', predicate: (p) => /saree|lehenga|dupatta/i.test(`${p.name} ${p.subCategory}`) },
-          { id: 'mens', label: 'Men’s Edit', predicate: (p) => /sherwani|kurta|nehru|men/i.test(`${p.name} ${p.subCategory}`) }
-        ]}
-      />
+      <LazySectionSlot label="fashion discovery section" minHeight="min-h-[360px]">
+        <DenseProductGridSection
+          id="fashion-discovery-section"
+          eyebrow="Fashion & Lifestyle Discovery"
+          title="Couture, Sarees & Festive Wardrobe"
+          subtitle="Explore our complete 19-piece fashion department with compact shopping cards and instant filtering."
+          products={departmentPools.fashion}
+          surface="ivory"
+          initialCount={10}
+          loadStep={10}
+          viewAllLabel="Shop All Fashion"
+          onViewAll={() => navigateToCategory('fashion')}
+          tabLayoutId="vyora-home-fashion-tab"
+          tabs={[
+            { id: 'all', label: 'All Fashion', predicate: () => true },
+            { id: 'sarees', label: 'Sarees & Drapes', predicate: (p) => /saree|lehenga|dupatta/i.test(`${p.name} ${p.subCategory}`) },
+            { id: 'mens', label: 'Men’s Edit', predicate: (p) => /sherwani|kurta|nehru|men/i.test(`${p.name} ${p.subCategory}`) }
+          ]}
+        />
+      </LazySectionSlot>
 
       {/* Film Interlude 4: Modern Living (Widescreen Parallax / Ivory) */}
-      <CinematicInterludeBanner
-        eyebrow="Act IV · Sanctuary Interiors"
-        title="Modern Living"
-        description="Hand-hammered Moradabad brass urlis, mulmul dohars, and warm artisan lighting curated for serene Indian homes."
-        ctaLabel="Explore Home & Living"
-        onCta={() => navigateToCategory('home')}
-        image={heroBrassLiving}
-        webp={heroBrassLivingWebp}
-        imageAlt="Curated brass urli and textured Indian home living sanctuary"
-        variant="ivory"
-        layout="widescreen"
-        products={departmentPools.home}
-        onProductClick={openProductDetail}
-      />
+      <LazySectionSlot label="Modern Living interlude" minHeight="min-h-[320px]">
+        <CinematicInterludeBanner
+          eyebrow="Act IV · Sanctuary Interiors"
+          title="Modern Living"
+          description="Hand-hammered Moradabad brass urlis, mulmul dohars, and warm artisan lighting curated for serene Indian homes."
+          ctaLabel="Explore Home & Living"
+          onCta={() => navigateToCategory('home')}
+          image={heroBrassLiving}
+          webp={heroBrassLivingWebp}
+          imageAlt="Curated brass urli and textured Indian home living sanctuary"
+          variant="ivory"
+          layout="widescreen"
+          products={departmentPools.home}
+          onProductClick={openProductDetail}
+        />
+      </LazySectionSlot>
 
-      <DenseProductGridSection
-        id="bags-accessories-section"
-        eyebrow="Bags & Artisan Footwear"
-        title="Bags and Accessories"
-        subtitle="Jodhpur hand-sewn leather duffles, zari potlis, and embroidered mojaris."
-        products={departmentPools.bagsAndFootwear}
-        surface="silk"
-        initialCount={10}
-        loadStep={8}
-        viewAllLabel="Shop Bags & Footwear"
-        onViewAll={() => navigateToCategory('bags')}
-        tabLayoutId="vyora-home-bags-tab"
-        tabs={[
-          { id: 'bags', label: 'Bags & Luggage', predicate: (p) => p.category === 'bags' },
-          { id: 'footwear', label: 'Artisan Footwear', predicate: (p) => p.category === 'footwear' },
-          { id: 'all', label: 'All Combined', predicate: () => true }
-        ]}
-      />
+      <LazySectionSlot label="bags and accessories section" minHeight="min-h-[360px]">
+        <DenseProductGridSection
+          id="bags-accessories-section"
+          eyebrow="Bags & Artisan Footwear"
+          title="Bags and Accessories"
+          subtitle="Jodhpur hand-sewn leather duffles, zari potlis, and embroidered mojaris."
+          products={departmentPools.bagsAndFootwear}
+          surface="silk"
+          initialCount={10}
+          loadStep={8}
+          viewAllLabel="Shop Bags & Footwear"
+          onViewAll={() => navigateToCategory('bags')}
+          tabLayoutId="vyora-home-bags-tab"
+          tabs={[
+            { id: 'bags', label: 'Bags & Luggage', predicate: (p) => p.category === 'bags' },
+            { id: 'footwear', label: 'Artisan Footwear', predicate: (p) => p.category === 'footwear' },
+            { id: 'all', label: 'All Combined', predicate: () => true }
+          ]}
+        />
+      </LazySectionSlot>
 
       {/* Film Interlude 6: The Premium Collection (Showcase / Burgundy) */}
-      <CinematicInterludeBanner
-        eyebrow="Act VI · Flagship Editions"
-        title="The Premium Collection"
-        description="Warm teakwood acoustics, heirloom Katan silk, and collector-grade masterpieces priced ₹7,500 and above."
-        ctaLabel="Explore Premium Picks"
-        onCta={() => navigateToCategory('all', { sortBy: 'price-desc' })}
-        image={heroAcousticTech}
-        webp={heroAcousticTechWebp}
-        imageAlt="Teakwood Bluetooth speaker and flagship VYORA collection"
-        variant="burgundy"
-        layout="showcase"
-        products={premiumPicksProducts.slice(0, 3)}
-        onProductClick={openProductDetail}
-      />
+      <LazySectionSlot label="The Premium Collection interlude" minHeight="min-h-[320px]">
+        <CinematicInterludeBanner
+          eyebrow="Act VI · Flagship Editions"
+          title="The Premium Collection"
+          description="Warm teakwood acoustics, heirloom Katan silk, and collector-grade masterpieces priced ₹7,500 and above."
+          ctaLabel="Explore Premium Picks"
+          onCta={() => navigateToCategory('all', { sortBy: 'price-desc' })}
+          image={heroAcousticTech}
+          webp={heroAcousticTechWebp}
+          imageAlt="Teakwood Bluetooth speaker and flagship VYORA collection"
+          variant="burgundy"
+          layout="showcase"
+          products={premiumPicksProducts.slice(0, 3)}
+          onProductClick={openProductDetail}
+        />
+      </LazySectionSlot>
 
       <CinematicSceneTransition tone="cream-to-plum" chapterLabel="Design Engineering" />
 
@@ -912,59 +1216,65 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* Film Interlude 5: Gifts Worth Giving (Triptych / Champagne) */}
-      <CinematicInterludeBanner
-        eyebrow="Act V · Heirloom Keepsakes & Shagun"
-        title="Gifts Worth Giving"
-        description="Polki accents, brass keepsake trunks, and artisanal hampers thoughtfully composed for weddings, festivals, and milestones."
-        ctaLabel="Explore Royal Gifting"
-        onCta={() => navigateToCategory('gifting')}
-        image={heroPolkiJewels}
-        webp={heroPolkiJewelsWebp}
-        imageAlt="Uncut Polki jewellery and emerald festive gifting edit"
-        variant="champagne"
-        layout="triptych"
-        reverse
-        products={departmentPools.gifting}
-        onProductClick={openProductDetail}
-      />
+      <LazySectionSlot label="Gifts Worth Giving interlude" minHeight="min-h-[320px]">
+        <CinematicInterludeBanner
+          eyebrow="Act V · Heirloom Keepsakes & Shagun"
+          title="Gifts Worth Giving"
+          description="Polki accents, brass keepsake trunks, and artisanal hampers thoughtfully composed for weddings, festivals, and milestones."
+          ctaLabel="Explore Royal Gifting"
+          onCta={() => navigateToCategory('gifting')}
+          image={heroPolkiJewels}
+          webp={heroPolkiJewelsWebp}
+          imageAlt="Uncut Polki jewellery and emerald festive gifting edit"
+          variant="champagne"
+          layout="triptych"
+          reverse
+          products={departmentPools.gifting}
+          onProductClick={openProductDetail}
+        />
+      </LazySectionSlot>
 
-      <DenseProductGridSection
-        id="toys-stationery-section"
-        eyebrow="Crafted Play & Paper Goods"
-        title="Toys and Stationery"
-        subtitle="Channapatna wooden heirlooms, Sheesham chess sets, and hand-bound khadi journals."
-        products={departmentPools.toysAndStationery}
-        surface="rose"
-        initialCount={10}
-        loadStep={8}
-        viewAllLabel="Shop Toys"
-        onViewAll={() => navigateToCategory('toys')}
-        tabLayoutId="vyora-home-toys-tab"
-        tabs={[
-          { id: 'all', label: 'All Combined', predicate: () => true },
-          { id: 'toys', label: 'Toys & Games', predicate: (p) => p.category === 'toys' },
-          { id: 'stationery', label: 'Books & Stationery', predicate: (p) => p.category === 'stationery' }
-        ]}
-      />
+      <LazySectionSlot label="toys and stationery section" minHeight="min-h-[360px]">
+        <DenseProductGridSection
+          id="toys-stationery-section"
+          eyebrow="Crafted Play & Paper Goods"
+          title="Toys and Stationery"
+          subtitle="Channapatna wooden heirlooms, Sheesham chess sets, and hand-bound khadi journals."
+          products={departmentPools.toysAndStationery}
+          surface="rose"
+          initialCount={10}
+          loadStep={8}
+          viewAllLabel="Shop Toys"
+          onViewAll={() => navigateToCategory('toys')}
+          tabLayoutId="vyora-home-toys-tab"
+          tabs={[
+            { id: 'all', label: 'All Combined', predicate: () => true },
+            { id: 'toys', label: 'Toys & Games', predicate: (p) => p.category === 'toys' },
+            { id: 'stationery', label: 'Books & Stationery', predicate: (p) => p.category === 'stationery' }
+          ]}
+        />
+      </LazySectionSlot>
 
-      <DenseProductGridSection
-        id="fitness-essentials-section"
-        eyebrow="Mindful Living & Gourmet Pantry"
-        title="Fitness and Essentials"
-        subtitle="Organic cork yoga equipment, A2 wellness staples, and Kashmir Mongra saffron."
-        products={departmentPools.fitnessAndEssentials}
-        surface="cream"
-        initialCount={10}
-        loadStep={8}
-        viewAllLabel="Shop Fitness"
-        onViewAll={() => navigateToCategory('fitness')}
-        tabLayoutId="vyora-home-fitness-tab"
-        tabs={[
-          { id: 'all', label: 'All Combined', predicate: () => true },
-          { id: 'fitness', label: 'Sports & Fitness', predicate: (p) => p.category === 'fitness' },
-          { id: 'essentials', label: 'Gourmet Pantry', predicate: (p) => p.category === 'essentials' }
-        ]}
-      />
+      <LazySectionSlot label="fitness and essentials section" minHeight="min-h-[360px]">
+        <DenseProductGridSection
+          id="fitness-essentials-section"
+          eyebrow="Mindful Living & Gourmet Pantry"
+          title="Fitness and Essentials"
+          subtitle="Organic cork yoga equipment, A2 wellness staples, and Kashmir Mongra saffron."
+          products={departmentPools.fitnessAndEssentials}
+          surface="cream"
+          initialCount={10}
+          loadStep={8}
+          viewAllLabel="Shop Fitness"
+          onViewAll={() => navigateToCategory('fitness')}
+          tabLayoutId="vyora-home-fitness-tab"
+          tabs={[
+            { id: 'all', label: 'All Combined', predicate: () => true },
+            { id: 'fitness', label: 'Sports & Fitness', predicate: (p) => p.category === 'fitness' },
+            { id: 'essentials', label: 'Gourmet Pantry', predicate: (p) => p.category === 'essentials' }
+          ]}
+        />
+      </LazySectionSlot>
 
       {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-6 border-t border-[#EAE0D6]">
@@ -1141,15 +1451,19 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 12. Interactive Maison Storytelling Showcase (Banarasi Silk WebGL + Chapters) */}
-      <Suspense fallback={null}>
+      <LazySectionSlot label="Maison storytelling showcase" minHeight="min-h-[320px]">
         <MaisonStoryShowcase onReplayEntrance={onReplayEntrance} />
-      </Suspense>
+      </LazySectionSlot>
 
       {/* 13. Multi-Category Brand Storytelling & Provenance */}
-      <EditorialSection />
+      <LazySectionSlot label="editorial showcase" minHeight="min-h-[320px]">
+        <EditorialSection />
+      </LazySectionSlot>
 
       {/* 13a. Horizontal Editorial Campaign Showcase (desktop scroll-linked, mobile swipe) */}
-      <HorizontalEditorialShowcase />
+      <LazySectionSlot label="horizontal editorial showcase" minHeight="min-h-[320px]">
+        <HorizontalEditorialShowcase />
+      </LazySectionSlot>
 
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
       <section
@@ -1192,20 +1506,26 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 14b. Endless-Style Paginated Marketplace Discovery Grid (Real Catalogue Data) */}
-      <CatalogExplorerGrid />
+      <LazySectionSlot label="catalogue explorer grid" minHeight="min-h-[360px]">
+        <CatalogExplorerGrid />
+      </LazySectionSlot>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <CinematicAmbientDivider />
       </div>
 
       {/* 14c. Indian Craft Clusters & Marketplace Assurance Showcase */}
-      <AtelierPromiseSection />
+      <LazySectionSlot label="atelier promise section" minHeight="min-h-[280px]">
+        <AtelierPromiseSection />
+      </LazySectionSlot>
 
       {/* 15. Secondary Warm Silk Scrolling Marquee (Opposing Flow) */}
       <MarqueeBanner variant="light" items={SECONDARY_MARQUEE_ITEMS} reverse speed="slow" />
 
       {/* 16. Verified Multi-Category Patron Testimonials */}
-      <CustomerReviews />
+      <LazySectionSlot label="customer reviews" minHeight="min-h-[280px]">
+        <CustomerReviews />
+      </LazySectionSlot>
 
       {/* 17. Recently Viewed Products — shown ONLY when real browsing history exists */}
       {recentProducts.length > 0 && (
@@ -1225,7 +1545,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       )}
 
       {/* 18. Dedicated Homepage Newsletter & Welcome Voucher */}
-      <NewsletterSection />
+      <LazySectionSlot label="newsletter section" minHeight="min-h-[220px]">
+        <NewsletterSection />
+      </LazySectionSlot>
     </div>
   );
 };
@@ -1238,7 +1560,17 @@ const MainLayout: React.FC = () => {
     currentUser,
     isAuthLoading,
     setActivePage,
-    addToast
+    addToast,
+    isSearchModalOpen,
+    setIsSearchModalOpen,
+    isCartDrawerOpen,
+    setIsCartDrawerOpen,
+    quickViewProduct,
+    setQuickViewProduct,
+    compareList,
+    clearCompare,
+    isAuthModalOpen,
+    setIsAuthModalOpen
   } = useStore();
   const isAdminRoute = activePage === 'admin';
   const isAdminLoginRoute = activePage === 'admin_login';
@@ -1247,7 +1579,52 @@ const MainLayout: React.FC = () => {
   const lastScrolledPageRef = useRef(activePage);
   const [showRoyalEntrance, setShowRoyalEntrance] = useState(false);
   const [showPublicIntro, setShowPublicIntro] = useState(false);
+  const [publicIntroMounted, setPublicIntroMounted] = useState(false);
   const [showAdminIntro, setShowAdminIntro] = useState(false);
+  const [adminIntroMounted, setAdminIntroMounted] = useState(false);
+  const [searchModalMounted, setSearchModalMounted] = useState(false);
+  const [cartDrawerMounted, setCartDrawerMounted] = useState(false);
+  const [quickViewMounted, setQuickViewMounted] = useState(false);
+
+  // Sticky latches defer chunk download until first open while preserving exit animations
+  useEffect(() => {
+    if (isSearchModalOpen) setSearchModalMounted(true);
+  }, [isSearchModalOpen]);
+
+  useEffect(() => {
+    if (isCartDrawerOpen) setCartDrawerMounted(true);
+  }, [isCartDrawerOpen]);
+
+  useEffect(() => {
+    if (quickViewProduct) setQuickViewMounted(true);
+  }, [quickViewProduct]);
+
+  // Keep VyoraLogoIntro mounted briefly after open=false so AnimatePresence completes its exit fade
+  useEffect(() => {
+    if (showPublicIntro) {
+      setPublicIntroMounted(true);
+      return;
+    }
+    if (!publicIntroMounted) return;
+    const unmountTimer = window.setTimeout(
+      () => setPublicIntroMounted(false),
+      prefersReducedMotion ? 220 : 520
+    );
+    return () => window.clearTimeout(unmountTimer);
+  }, [showPublicIntro, publicIntroMounted, prefersReducedMotion]);
+
+  useEffect(() => {
+    if (showAdminIntro && isAdminRoute && currentUser?.role === 'admin') {
+      setAdminIntroMounted(true);
+      return;
+    }
+    if (!adminIntroMounted) return;
+    const unmountTimer = window.setTimeout(
+      () => setAdminIntroMounted(false),
+      prefersReducedMotion ? 220 : 520
+    );
+    return () => window.clearTimeout(unmountTimer);
+  }, [showAdminIntro, adminIntroMounted, isAdminRoute, currentUser?.role, prefersReducedMotion]);
 
   // Smooth scroll restoration on route transitions (skips initial mount and admin workspace)
   useEffect(() => {
@@ -1471,19 +1848,53 @@ const MainLayout: React.FC = () => {
     if (isAdminRoute || isAdminLoginRoute) {
       return (
         <div className="min-h-screen text-neutral-900">
-          <AdminLoginPage />
+          <PageErrorBoundary
+            resetKey="admin_login"
+            onReturnHome={() => {
+              setActivePage('login');
+              if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+                window.history.replaceState({}, '', '/');
+              }
+            }}
+          >
+            <Suspense fallback={<AuthScreenFallback />}>
+              <AdminLoginPage />
+            </Suspense>
+          </PageErrorBoundary>
           {renderToastStack()}
         </div>
       );
     }
     return (
       <div className="min-h-screen text-neutral-900">
-        <LoginSelectionPage />
-        <VyoraLogoIntro
-          variant="public"
-          open={showPublicIntro}
-          onComplete={dismissPublicIntro}
-        />
+        <PageErrorBoundary
+          resetKey="login"
+          onReturnHome={() => {
+            if (typeof window !== 'undefined') {
+              window.location.assign('/');
+            }
+          }}
+        >
+          <Suspense fallback={<AuthScreenFallback />}>
+            <LoginSelectionPage />
+          </Suspense>
+        </PageErrorBoundary>
+        {(publicIntroMounted || showPublicIntro) && (
+          <OverlayErrorBoundary
+            label="Brand intro"
+            resetKey={showPublicIntro}
+            onDismiss={dismissPublicIntro}
+            silent
+          >
+            <Suspense fallback={null}>
+              <VyoraLogoIntro
+                variant="public"
+                open={showPublicIntro}
+                onComplete={dismissPublicIntro}
+              />
+            </Suspense>
+          </OverlayErrorBoundary>
+        )}
         {renderToastStack()}
       </div>
     );
@@ -1659,17 +2070,37 @@ const MainLayout: React.FC = () => {
         </main>
       )}
 
-      {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped, immediate 0ms mount) */}
+      {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped) */}
       {showRoyalEntrance && !isAdminRoute && !isAdminLoginRoute && (
-        <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
+        <OverlayErrorBoundary
+          label="Royal entrance"
+          resetKey={showRoyalEntrance}
+          onDismiss={dismissRoyalEntrance}
+          silent
+        >
+          <Suspense fallback={null}>
+            <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
+          </Suspense>
+        </OverlayErrorBoundary>
       )}
 
       {/* Authenticated Admin Branded Intro (shown once after admin login before workspace) */}
-      <VyoraLogoIntro
-        variant="admin"
-        open={showAdminIntro && isAdminRoute && currentUser?.role === 'admin'}
-        onComplete={dismissAdminIntro}
-      />
+      {(adminIntroMounted || (showAdminIntro && isAdminRoute && currentUser?.role === 'admin')) && (
+        <OverlayErrorBoundary
+          label="Admin intro"
+          resetKey={showAdminIntro}
+          onDismiss={dismissAdminIntro}
+          silent
+        >
+          <Suspense fallback={null}>
+            <VyoraLogoIntro
+              variant="admin"
+              open={showAdminIntro && isAdminRoute && currentUser?.role === 'admin'}
+              onComplete={dismissAdminIntro}
+            />
+          </Suspense>
+        </OverlayErrorBoundary>
+      )}
 
       {/* Luxury Multi-Column Footer */}
       {!isAdminRoute && <Footer />}
@@ -1677,13 +2108,63 @@ const MainLayout: React.FC = () => {
       {/* Interactive Overlays */}
       {!isAdminRoute && !isAdminLoginRoute && (
         <>
-          <SearchModal />
-          <CartDrawer />
-          <QuickViewModal />
-          <CompareDrawer />
+          {(searchModalMounted || isSearchModalOpen) && (
+            <OverlayErrorBoundary
+              label="Search modal"
+              resetKey={isSearchModalOpen}
+              onDismiss={() => setIsSearchModalOpen(false)}
+            >
+              <Suspense fallback={null}>
+                <SearchModal />
+              </Suspense>
+            </OverlayErrorBoundary>
+          )}
+          {(cartDrawerMounted || isCartDrawerOpen) && (
+            <OverlayErrorBoundary
+              label="Shopping bag"
+              resetKey={isCartDrawerOpen}
+              onDismiss={() => setIsCartDrawerOpen(false)}
+            >
+              <Suspense fallback={null}>
+                <CartDrawer />
+              </Suspense>
+            </OverlayErrorBoundary>
+          )}
+          {(quickViewMounted || quickViewProduct !== null) && (
+            <OverlayErrorBoundary
+              label="Quick view"
+              resetKey={quickViewProduct?.id ?? ''}
+              onDismiss={() => setQuickViewProduct(null)}
+            >
+              <Suspense fallback={null}>
+                <QuickViewModal />
+              </Suspense>
+            </OverlayErrorBoundary>
+          )}
+          {compareList.length > 0 && (
+            <OverlayErrorBoundary
+              label="Product comparison"
+              resetKey={compareList.length}
+              onDismiss={clearCompare}
+            >
+              <Suspense fallback={null}>
+                <CompareDrawer />
+              </Suspense>
+            </OverlayErrorBoundary>
+          )}
           <ShoppingAssistant />
           {activePage !== 'login' && <WhatsAppFloatButton />}
-          <AuthModal />
+          {isAuthModalOpen && (
+            <OverlayErrorBoundary
+              label="Sign-in modal"
+              resetKey={isAuthModalOpen}
+              onDismiss={() => setIsAuthModalOpen(false)}
+            >
+              <Suspense fallback={null}>
+                <AuthModal />
+              </Suspense>
+            </OverlayErrorBoundary>
+          )}
         </>
       )}
 

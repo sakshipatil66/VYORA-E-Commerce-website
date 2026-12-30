@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   ShieldCheck,
@@ -44,6 +44,7 @@ export const Footer: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const {
     products,
+    activePage,
     setActivePage,
     openCategoryPage,
     openProductDetail,
@@ -122,16 +123,92 @@ export const Footer: React.FC = () => {
     }
   };
 
+  const pendingJumpRef = useRef<{
+    sectionId: string;
+    fallbackCategory: CategoryId;
+    deadline: number;
+    leftHome: boolean;
+  } | null>(null);
+  const jumpRafRef = useRef<number | null>(null);
+  const activePageRef = useRef(activePage);
+  activePageRef.current = activePage;
+
+  const cancelPendingJump = () => {
+    if (jumpRafRef.current !== null) {
+      window.cancelAnimationFrame(jumpRafRef.current);
+      jumpRafRef.current = null;
+    }
+    pendingJumpRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      cancelPendingJump();
+    };
+  }, []);
+
+  useEffect(() => {
+    const pending = pendingJumpRef.current;
+    if (!pending) return;
+    if (activePage === 'home') {
+      pending.leftHome = false;
+      return;
+    }
+    // User navigated to another route while a jump to home was pending — abort.
+    if (!pending.leftHome) {
+      cancelPendingJump();
+    }
+  }, [activePage]);
+
   const handleCollectionJump = (sectionId: string, fallbackCategory: CategoryId = 'all') => {
-    setActivePage('home');
-    window.setTimeout(() => {
-      const target = document.getElementById(sectionId);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else {
-        openCategoryPage(fallbackCategory, null);
+    cancelPendingJump();
+    const startingOffHome = activePageRef.current !== 'home';
+    const deadline = Date.now() + 900;
+    pendingJumpRef.current = {
+      sectionId,
+      fallbackCategory,
+      deadline,
+      leftHome: startingOffHome
+    };
+
+    if (startingOffHome) {
+      setActivePage('home');
+    }
+
+    const attemptScroll = () => {
+      const pending = pendingJumpRef.current;
+      if (!pending) {
+        jumpRafRef.current = null;
+        return;
       }
-    }, 80);
+
+      if (activePageRef.current === 'home') {
+        pending.leftHome = false;
+        const target = document.getElementById(pending.sectionId);
+        if (target) {
+          cancelPendingJump();
+          target.scrollIntoView({
+            behavior: prefersReducedMotion ? 'auto' : 'smooth',
+            block: 'start'
+          });
+          return;
+        }
+      } else if (!pending.leftHome) {
+        cancelPendingJump();
+        return;
+      }
+
+      if (Date.now() >= pending.deadline) {
+        const fallback = pending.fallbackCategory;
+        cancelPendingJump();
+        openCategoryPage(fallback, null);
+        return;
+      }
+
+      jumpRafRef.current = window.requestAnimationFrame(attemptScroll);
+    };
+
+    jumpRafRef.current = window.requestAnimationFrame(attemptScroll);
   };
 
   const handleSocialClick = async (channelName: string, handle: string) => {

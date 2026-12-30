@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Product, CartItem, Order, OrderItem, User, Coupon, CategoryId, Address, OrderStatus, OrderShipmentInfo, StoreCategory, ReturnReason, ReturnRequest, RollbackRefundRecord } from '../types';
-import { INITIAL_PRODUCTS } from '../data/products';
 import { CATEGORY_METADATA, ORDERED_CATEGORIES } from '../data/categories';
 import { api, setUnauthorizedSessionHandler } from '../lib/api';
 import {
-  enrichCartItems,
-  enrichProductImages,
+  enrichCartItemsWithLazyBaseline,
+  enrichProductsWithLazyBaseline,
+  needsBaselineEnrichment,
+  normalizeCartItems,
+  normalizeProductImages,
   resolveCanonicalCategoryLabel
-} from '../lib/product-hydration';
+} from '../lib/client-product-hydration';
 import {
   DeliveryLocation,
   LocationLookupResult,
@@ -371,7 +373,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       api.coupons()
     ]).then(([serverProducts, { categories: serverCategories }, { coupons: serverCoupons }]) => {
       if (!active) return;
-      setProducts(serverProducts.map(enrichProductImages));
+      applyHydratedProducts(serverProducts, () => active);
 
       const mergedCategories = serverCategories.map((category) => {
         const fallback = CATEGORY_METADATA[category.id];
@@ -403,6 +405,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return () => { active = false; };
   }, [currentUser?.id]);
+
+  const applyHydratedProducts = (
+    serverProducts: Product[],
+    shouldApply: () => boolean = () => true
+  ) => {
+    if (!serverProducts.some(needsBaselineEnrichment)) {
+      if (shouldApply()) {
+        setProducts(serverProducts.map(normalizeProductImages));
+      }
+      return;
+    }
+    void enrichProductsWithLazyBaseline(serverProducts).then((hydrated) => {
+      if (shouldApply()) {
+        setProducts(hydrated);
+      }
+    });
+  };
+
+  const applyHydratedCart = (
+    items: CartItem[],
+    shouldApply: () => boolean = () => true
+  ) => {
+    if (!items.some((item) => needsBaselineEnrichment(item.product))) {
+      if (shouldApply()) {
+        setCart(normalizeCartItems(items));
+      }
+      return;
+    }
+    void enrichCartItemsWithLazyBaseline(items).then((hydrated) => {
+      if (shouldApply()) {
+        setCart(hydrated);
+      }
+    });
+  };
 
   // Toast Helpers
   const addToast = (message: string, type: 'success' | 'info' | 'warning' = 'success') => {
@@ -528,7 +564,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ])
       .then(([serverCart, serverWishlist, serverOrders, serverReturns]) => {
         if (!active) return;
-        setCart(enrichCartItems(serverCart.items));
+        applyHydratedCart(serverCart.items, () => active);
         setWishlist(serverWishlist.productIds);
         setOrders(serverOrders.orders);
         setReturns(serverReturns.returns);
@@ -650,7 +686,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     api.addCartItem(product.id, quantity, selectedSize, selectedColor)
       .then(() => api.cart())
       .then(({ items }) => {
-        setCart(enrichCartItems(items));
+        applyHydratedCart(items);
         addToast(`Added "${product.name.slice(0, 26)}..." to bag`);
       })
       .catch((error: Error) => addToast(`Could not add item to bag: ${error.message}`, 'warning'));
@@ -714,7 +750,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!item) return;
     const move = () => {
       setSavedForLater((prev) => prev.filter((i) => i.id !== itemId));
-      api.cart().then(({ items }) => setCart(enrichCartItems(items)))
+      api.cart().then(({ items }) => applyHydratedCart(items))
         .catch((error: Error) => addToast(`Could not refresh your bag: ${error.message}`, 'warning'));
       addToast('Moved back to shopping bag');
     };
@@ -869,7 +905,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCart([]);
     setAppliedCoupon(null);
     addToast(`Order ${order.id} has been placed.`);
-    api.products().then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
+    api.products().then((serverProducts) => applyHydratedProducts(serverProducts))
       .catch((error: Error) => addToast(`Order placed, but inventory refresh failed: ${error.message}`, 'warning'));
     api.me().then(({ user }) => setCurrentUser(user))
       .catch((error: Error) => addToast(`Order placed, but account refresh failed: ${error.message}`, 'warning'));
@@ -909,7 +945,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCurrentOrder((prev) => (prev?.id === orderId ? order : prev));
       if (outcome === 'failure') {
         api.products()
-          .then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
+          .then((serverProducts) => applyHydratedProducts(serverProducts))
           .catch(() => { /* ignore background inventory refresh error */ });
         addToast(`Order #${orderId} cancelled after simulated payment failure.`, 'warning');
       } else {
@@ -964,7 +1000,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCurrentOrder((prev) => prev?.id === orderId ? order : prev);
       if (status === 'cancelled') {
         api.products()
-          .then((serverProducts) => setProducts(serverProducts.map(enrichProductImages)))
+          .then((serverProducts) => applyHydratedProducts(serverProducts))
           .catch(() => { /* ignore background inventory refresh error */ });
       }
       addToast(`Order #${orderId} marked as ${status.replace(/_/g, ' ').toUpperCase()}`);
@@ -1150,7 +1186,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Admin Product CRUD & Storefront Sync
   const refreshProducts = async () => {
     const serverProducts = await api.products();
-    setProducts(serverProducts.map(enrichProductImages));
+    if (!serverProducts.some(needsBaselineEnrichment)) {
+      setProducts(serverProducts.map(normalizeProductImages));
+      return;
+    }
+    setProducts(await enrichProductsWithLazyBaseline(serverProducts));
   };
 
   const addProduct = async (newProdData: Omit<Product, 'id'>) => {

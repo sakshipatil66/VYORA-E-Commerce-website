@@ -62,11 +62,13 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
   className = '',
   intensity = 1.0
 }) => {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const [webglActive, setWebglActive] = useState(false);
 
   useEffect(() => {
     const reduced = getPrefersReducedMotion();
+    const wrapper = wrapperRef.current;
     const container = hostRef.current;
     if (reduced || !container) {
       setWebglActive(false);
@@ -93,6 +95,7 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
 
     let disposed = false;
     let contextLost = false;
+    let inViewport = true;
     let rafId = 0;
 
     const width = Math.max(container.clientWidth || 640, 240);
@@ -131,15 +134,66 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
 
+    const pointerHost = wrapper?.parentElement ?? container;
+    let cachedRect: DOMRect | null = null;
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
+
+    const onPointerEnter = () => {
+      if (!inViewport) return;
+      cachedRect = pointerHost.getBoundingClientRect();
+    };
+
     const onPointerMove = (e: PointerEvent) => {
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      uniforms.uMouse.value.x = THREE.MathUtils.clamp((e.clientX - rect.left) / rect.width, 0, 1);
-      uniforms.uMouse.value.y = THREE.MathUtils.clamp(1 - (e.clientY - rect.top) / rect.height, 0, 1);
+      if (!inViewport || e.pointerType === 'touch') return;
+      if (!cachedRect) {
+        cachedRect = pointerHost.getBoundingClientRect();
+      }
+      if (cachedRect.width <= 0 || cachedRect.height <= 0) return;
+      uniforms.uMouse.value.x = THREE.MathUtils.clamp((e.clientX - cachedRect.left) / cachedRect.width, 0, 1);
+      uniforms.uMouse.value.y = THREE.MathUtils.clamp(1 - (e.clientY - cachedRect.top) / cachedRect.height, 0, 1);
+    };
+
+    const onPointerLeave = () => {
+      invalidateRect();
+    };
+
+    const start = performance.now();
+    let lastDraw = 0;
+    const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 45;
+
+    const canRun = () =>
+      !disposed && !contextLost && Boolean(renderer) && inViewport && document.visibilityState !== 'hidden';
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const tick = (now: number) => {
+      rafId = 0;
+      if (!canRun() || !renderer) return;
+      if (now - lastDraw >= minFrameMs) {
+        lastDraw = now;
+        uniforms.uTime.value = (now - start) * 0.001;
+        renderer.render(scene, camera);
+      }
+      if (canRun()) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const startLoop = () => {
+      if (!rafId && canRun()) {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
     const onResize = () => {
+      invalidateRect();
       if (disposed || !renderer || !container) return;
       const w = Math.max(container.clientWidth || 640, 240);
       const h = Math.max(container.clientHeight || 360, 180);
@@ -149,41 +203,64 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
     const onContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
     };
 
     const onContextRestored = () => {
       contextLost = false;
+      startLoop();
     };
 
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    const onVisibilityChange = () => {
+      if (canRun()) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              inViewport = entry.isIntersecting;
+              invalidateRect();
+              if (canRun()) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { rootMargin: '120px 0px', threshold: 0.01 }
+          )
+        : null;
+
+    pointerHost.addEventListener('pointerenter', onPointerEnter, { passive: true });
+    pointerHost.addEventListener('pointermove', onPointerMove, { passive: true });
+    pointerHost.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    pointerHost.addEventListener('pointercancel', onPointerLeave, { passive: true });
     window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', invalidateRect, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
+    observer?.observe(wrapper ?? container);
 
-    const start = performance.now();
-    let lastDraw = 0;
-    const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 45;
-
-    const tick = (now: number) => {
-      if (disposed || contextLost || !renderer) return;
-      rafId = window.requestAnimationFrame(tick);
-
-      if (document.visibilityState === 'hidden') return;
-      if (now - lastDraw < minFrameMs) return;
-      lastDraw = now;
-
-      uniforms.uTime.value = (now - start) * 0.001;
-      renderer.render(scene, camera);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
+    startLoop();
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onPointerMove);
+      stopLoop();
+      observer?.disconnect();
+      pointerHost.removeEventListener('pointerenter', onPointerEnter);
+      pointerHost.removeEventListener('pointermove', onPointerMove);
+      pointerHost.removeEventListener('pointerleave', onPointerLeave);
+      pointerHost.removeEventListener('pointercancel', onPointerLeave);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', invalidateRect);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       geometry.dispose();
@@ -194,6 +271,7 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
 
   return (
     <div
+      ref={wrapperRef}
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
     >

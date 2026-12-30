@@ -3,9 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { VYORA_EASE } from '../common/CinematicMotion';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { OrbitControls as OrbitControlsType } from 'three/addons/controls/OrbitControls.js';
 import {
   Box,
   ChevronLeft,
@@ -270,7 +268,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
   // 3D Viewer state (used only when verified model3dUrl is configured)
   const canvasHostRef = useRef<HTMLDivElement>(null);
-  const controlsRef = useRef<OrbitControls | null>(null);
+  const controlsRef = useRef<OrbitControlsType | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const defaultCamPosRef = useRef<THREE.Vector3>(DEFAULT_CAM_POS.clone());
   const desiredCamPosRef = useRef<THREE.Vector3 | null>(null);
@@ -394,21 +392,31 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
-    const setupEnvironment = () => {
-      if (!renderer) return;
-      try {
-        envTarget?.dispose();
-        pmrem?.dispose();
-        pmrem = new THREE.PMREMGenerator(renderer);
-        const roomEnv = new RoomEnvironment();
-        envTarget = pmrem.fromScene(roomEnv, 0.04);
-        scene.environment = envTarget.texture;
-        roomEnv.dispose();
-      } catch {
-        scene.environment = null;
-      }
-    };
-    setupEnvironment();
+    let cleanupScene: (() => void) | null = null;
+
+    Promise.all([
+      import('three/addons/controls/OrbitControls.js'),
+      import('three/addons/environments/RoomEnvironment.js'),
+      import('three/addons/loaders/GLTFLoader.js')
+    ])
+      .then(([{ OrbitControls }, { RoomEnvironment }, { GLTFLoader }]) => {
+        if (disposed || !renderer) return;
+
+        const setupEnvironment = () => {
+          if (!renderer) return;
+          try {
+            envTarget?.dispose();
+            pmrem?.dispose();
+            pmrem = new THREE.PMREMGenerator(renderer);
+            const roomEnv = new RoomEnvironment();
+            envTarget = pmrem.fromScene(roomEnv, 0.04);
+            scene.environment = envTarget.texture;
+            roomEnv.dispose();
+          } catch {
+            scene.environment = null;
+          }
+        };
+        setupEnvironment();
 
     const hemi = new THREE.HemisphereLight(0xfff7ee, 0x3b0b16, 0.72);
     const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
@@ -641,8 +649,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
     startLoop();
 
-    return () => {
-      disposed = true;
+    cleanupScene = () => {
       stopLoop();
       resizeObserver?.disconnect();
       resizeObserver = null;
@@ -653,20 +660,34 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
       controls.removeEventListener('start', handleControlsStart);
       controls.dispose();
       controlsRef.current = null;
-      cameraRef.current = null;
-      desiredCamPosRef.current = null;
-      desiredTargetRef.current = null;
 
       if (loadedRoot) {
         scene.remove(loadedRoot);
         disposeObject3D(loadedRoot);
         loadedRoot = null;
       }
-      scene.environment = null;
-      scene.clear();
       shadowGeo.dispose();
       shadowMat.dispose();
       shadowTexture.dispose();
+    };
+      })
+      .catch((err) => {
+        if (disposed) return;
+        setModelLoading(false);
+        setModelError(classifyModelLoadError(err, model3dUrl));
+      });
+
+    return () => {
+      disposed = true;
+      cleanupScene?.();
+      cleanupScene = null;
+      controlsRef.current = null;
+      cameraRef.current = null;
+      desiredCamPosRef.current = null;
+      desiredTargetRef.current = null;
+
+      scene.environment = null;
+      scene.clear();
       envTarget?.dispose();
       envTarget = null;
       pmrem?.dispose();
