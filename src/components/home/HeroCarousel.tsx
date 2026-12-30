@@ -611,11 +611,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 animate={{ opacity: 1 }}
                 exit={
                   prefersReducedMotion
-                    ? { opacity: 0, transition: { duration: 0.12 } }
+                    ? { opacity: 0, transition: { duration: 0.1 } }
                     : {
                         opacity: 0,
-                        x: slideDirection === 1 ? -14 : 14,
-                        transition: { duration: 0.2, ease: WIPE_EASE }
+                        x: slideDirection === 1 ? -10 : 10,
+                        transition: { duration: 0.11, ease: WIPE_EASE }
                       }
                 }
                 aria-live={isAutoplayPaused ? 'polite' : 'off'}
@@ -624,11 +624,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
               >
                 {/* Luxury Pill Badge Above Headline */}
                 <motion.div
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 10, scale: 0.97 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0.2, y: 6, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.34,
-                    delay: prefersReducedMotion ? 0 : 0.04,
+                    duration: prefersReducedMotion ? 0 : 0.26,
+                    delay: 0,
                     ease: VYORA_EASE
                   }}
                 >
@@ -655,13 +655,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                       animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
                       transition={{
                         clipPath: {
-                          duration: prefersReducedMotion ? 0 : 0.44,
-                          delay: prefersReducedMotion ? 0 : 0.08,
+                          duration: prefersReducedMotion ? 0 : 0.36,
+                          delay: 0,
                           ease: WIPE_EASE
                         },
                         x: {
-                          duration: prefersReducedMotion ? 0 : 0.44,
-                          delay: prefersReducedMotion ? 0 : 0.08,
+                          duration: prefersReducedMotion ? 0 : 0.36,
+                          delay: 0,
                           ease: VYORA_EASE
                         }
                       }}
@@ -682,13 +682,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                         animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
                         transition={{
                           clipPath: {
-                            duration: prefersReducedMotion ? 0 : 0.46,
-                            delay: prefersReducedMotion ? 0 : 0.18,
+                            duration: prefersReducedMotion ? 0 : 0.38,
+                            delay: prefersReducedMotion ? 0 : 0.08,
                             ease: WIPE_EASE
                           },
                           x: {
-                            duration: prefersReducedMotion ? 0 : 0.46,
-                            delay: prefersReducedMotion ? 0 : 0.18,
+                            duration: prefersReducedMotion ? 0 : 0.38,
+                            delay: prefersReducedMotion ? 0 : 0.08,
                             ease: VYORA_EASE
                           }
                         }}
@@ -705,8 +705,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                   initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0.35 }}
                   animate={{ scaleX: 1, opacity: 1 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.38,
-                    delay: prefersReducedMotion ? 0 : 0.32,
+                    duration: prefersReducedMotion ? 0 : 0.32,
+                    delay: prefersReducedMotion ? 0 : 0.14,
                     ease: VYORA_EASE
                   }}
                   className="w-20 h-[1.5px] origin-left bg-gradient-to-r from-[#FBE7A1] via-[#D4AF37] to-transparent"
@@ -714,11 +714,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
 
                 {/* Subtitle Revealed After Headline */}
                 <motion.p
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.36,
-                    delay: prefersReducedMotion ? 0 : 0.4,
+                    duration: prefersReducedMotion ? 0 : 0.3,
+                    delay: prefersReducedMotion ? 0 : 0.18,
                     ease: VYORA_EASE
                   }}
                   className="typo-body text-rose-100/90 max-w-xl font-light"
@@ -729,11 +729,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 {/* Dual Functional CTAs with Delayed Fade-Up & Restrained Gold Hover Sheen */}
                 <div className="pt-2 flex flex-wrap items-center gap-3.5">
                   <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      duration: prefersReducedMotion ? 0 : 0.32,
-                      delay: prefersReducedMotion ? 0 : 0.5,
+                      duration: prefersReducedMotion ? 0 : 0.28,
+                      delay: prefersReducedMotion ? 0 : 0.24,
                       ease: VYORA_EASE
                     }}
                   >
@@ -747,11 +747,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     </button>
                   </motion.div>
                   <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      duration: prefersReducedMotion ? 0 : 0.32,
-                      delay: prefersReducedMotion ? 0 : 0.56,
+                      duration: prefersReducedMotion ? 0 : 0.28,
+                      delay: prefersReducedMotion ? 0 : 0.28,
                       ease: VYORA_EASE
                     }}
                   >

@@ -31,7 +31,7 @@ const VyoraMonogramCrest: React.FC<{
   return (
     <div
       className={`relative flex ${frameSize} shrink-0 items-center justify-center overflow-hidden border border-[#D4AF37]/45 bg-[#5B112B] shadow-[0_6px_18px_-6px_rgba(212,175,55,0.45)] ${
-        prefersReducedMotion ? '' : 'vyora-gold-sweep'
+        prefersReducedMotion ? '' : 'vyora-gold-sweep vyora-admin-crest-sweep'
       }`}
     >
       <svg
@@ -95,6 +95,18 @@ export const AdminLoginPage: React.FC = () => {
   const [setupStatusNonce, setSetupStatusNonce] = useState(0);
   const autoSelectedSetupRef = useRef(false);
   const hasEnteredRef = useRef(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(max-width: 639px)');
+    const handleChange = () => setIsMobileViewport(mediaQuery.matches);
+    handleChange();
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -568,7 +580,13 @@ export const AdminLoginPage: React.FC = () => {
                     autoComplete={mode === 'admin_signin' ? 'current-password' : 'new-password'}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    placeholder={mode === 'admin_setup' ? 'At least 10 characters' : 'Enter your administrator password'}
+                    placeholder={
+                      mode === 'admin_setup'
+                        ? 'At least 10 characters'
+                        : isMobileViewport
+                          ? 'Enter admin password'
+                          : 'Enter your administrator password'
+                    }
                     required
                     minLength={mode === 'admin_setup' ? 10 : undefined}
                     className="w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-11 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#D4AF37] focus:bg-[#FFFDF9] focus:shadow-[0_0_0_3px_rgba(212,175,55,0.14)] focus-visible:outline-none"

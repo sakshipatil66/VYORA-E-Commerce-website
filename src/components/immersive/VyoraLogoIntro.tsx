@@ -47,11 +47,11 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
 
     const glowTimer = window.setTimeout(
       () => setGlowReady(true),
-      prefersReducedMotion ? 20 : 650
+      prefersReducedMotion ? 20 : 500
     );
     const completeTimer = window.setTimeout(
       finishIntro,
-      prefersReducedMotion ? 240 : 1280
+      prefersReducedMotion ? 240 : 1620
     );
 
     return () => {
@@ -138,7 +138,7 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
                   }
                   transition={
                     glowReady
-                      ? { duration: 0.92, ease: VYORA_EASE, opacity: { duration: 0.92, times: [0, 0.32, 1], ease: 'easeOut' } }
+                      ? { duration: 0.72, ease: VYORA_EASE, opacity: { duration: 0.72, times: [0, 0.35, 1], ease: 'easeOut' } }
                       : { duration: 0 }
                   }
                   className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/25 to-transparent"

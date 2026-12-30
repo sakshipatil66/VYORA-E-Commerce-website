@@ -96,7 +96,7 @@ export const ShoppingAssistant: React.FC = () => {
   const isPdp = activePage === 'pdp';
   const positionClass = isPdp
     ? 'fixed bottom-20 right-3 z-40 flex flex-col items-end gap-3 md:bottom-3 md:right-1 min-[1400px]:bottom-4 min-[1400px]:right-4'
-    : 'fixed bottom-3 right-1.5 z-40 flex flex-col items-end gap-3 sm:bottom-4 sm:right-3 min-[1560px]:bottom-6 min-[1560px]:right-6';
+    : 'fixed bottom-3 right-1.5 z-40 flex flex-col items-end gap-3 sm:bottom-4 sm:right-3 min-[1560px]:bottom-6! min-[1560px]:right-6!';
 
   return (
     <div className={positionClass}>
@@ -171,7 +171,7 @@ export const ShoppingAssistant: React.FC = () => {
           isPdp && !isOpen
             ? 'px-3.5 py-2.5 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 md:p-0'
             : !isOpen
-              ? 'h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto min-[1560px]:w-auto p-0 min-[1560px]:px-4 min-[1560px]:py-3'
+              ? 'h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto! min-[1560px]:w-auto! p-0 min-[1560px]:px-4! min-[1560px]:py-3!'
               : 'px-3.5 sm:px-4 py-2.5 sm:py-3'
         }`}
       >

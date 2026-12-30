@@ -356,6 +356,10 @@
   animation: vyora-gold-sweep-anim 1.85s cubic-bezier(0.22, 1, 0.36, 1) 0.18s 1 both;
 }
 
+.vyora-admin-crest-sweep::after {
+  animation: vyora-gold-sweep-anim 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.56s 1 both;
+}
+
 @keyframes vyora-crest-reveal-anim {
   0% {
     opacity: 0;
@@ -456,8 +460,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .vyora-gold-cta-sheen:hover::after,
-  .vyora-gold-cta-sheen:focus-visible::after {
+  .vyora-gold-cta-sheen:not(.vyora-admin-loading-bar):hover::after,
+  .vyora-gold-cta-sheen:not(.vyora-admin-loading-bar):focus-visible::after {
     transform: translate3d(255%, 0, 0) skewX(-18deg);
   }
 }
@@ -542,7 +546,7 @@
 }
 
 .vyora-diamond-flare {
-  animation: vyora-diamond-flare-anim 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+  animation: vyora-diamond-flare-anim 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
 }
 
 /* Admin Login Page — Scoped Luxury Micro-Animations */
