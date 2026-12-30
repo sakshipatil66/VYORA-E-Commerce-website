@@ -123,20 +123,25 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
               initial={prefersReducedMotion ? false : { opacity: 0.92, scale: 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.55, ease: VYORA_EASE }}
-              className="relative max-w-md w-full space-y-5 px-6 py-8 sm:px-9 sm:py-10 rounded-3xl overflow-hidden border border-[#D4AF37]/30 bg-[#1B0409]/65 backdrop-blur-sm shadow-[0_24px_80px_rgba(0,0,0,0.55)] vyora-gold-sweep"
+              className="relative max-w-md w-full space-y-5 px-6 py-8 sm:px-9 sm:py-10 rounded-3xl overflow-hidden border border-[#D4AF37]/30 bg-[#1B0409]/65 backdrop-blur-sm shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
             >
-              {/* Anamorphic cinema light sweep synchronized with monogram completion */}
+              {/* Single anamorphic cinema gold light sweep synchronized with monogram crest glow */}
               {!prefersReducedMotion && (
                 <motion.div
                   aria-hidden="true"
-                  initial={{ x: '-120%', opacity: 0 }}
+                  data-testid="vyora-intro-gold-sweep"
+                  initial={{ x: '-130%', opacity: 0 }}
                   animate={
                     glowReady
-                      ? { x: '120%', opacity: [0, 0.65, 0] }
-                      : { x: '-120%', opacity: 0 }
+                      ? { x: '230%', opacity: [0, 0.72, 0] }
+                      : { x: '-130%', opacity: 0 }
                   }
-                  transition={{ duration: 0.92, ease: VYORA_EASE }}
-                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/22 to-transparent"
+                  transition={
+                    glowReady
+                      ? { duration: 0.92, ease: VYORA_EASE, opacity: { duration: 0.92, times: [0, 0.32, 1], ease: 'easeOut' } }
+                      : { duration: 0 }
+                  }
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/25 to-transparent"
                 />
               )}
               {/* Gold Stroke-Drawn Monogram Crest */}
