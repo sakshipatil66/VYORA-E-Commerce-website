@@ -1,8 +1,14 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, ArrowRight, Sparkles } from 'lucide-react';
 import { Product } from '../../types';
 import { ProductCard } from './ProductCard';
-import { CinematicTextReveal } from './CinematicMotion';
+import {
+  CinematicFocusReveal,
+  CinematicLightTrail,
+  CinematicTextReveal,
+  VYORA_EASE
+} from './CinematicMotion';
 
 interface ProductCarouselProps {
   eyebrow?: string;
@@ -29,6 +35,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   compactHeader = false,
   bgVariant = 'transparent'
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const touchResumeTimerRef = useRef<number | null>(null);
@@ -264,10 +271,10 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
       >
         <div className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}>
           {eyebrow && (
-            <div className="flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              <span>{eyebrow}</span>
-            </div>
+          <div className="flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
+            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 vyora-sparkle-twinkle" />
+            <span>{eyebrow}</span>
+          </div>
           )}
           <h2
             className={`font-serif font-bold text-neutral-900 leading-tight ${
@@ -277,9 +284,11 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
             <CinematicTextReveal text={title} stagger={0.038} />
           </h2>
           {subtitle && (
-            <p className="typo-body-sm text-neutral-600 font-light">
-              {subtitle}
-            </p>
+            <CinematicFocusReveal blurPx={4} y={6} delay={0.08} duration={0.48}>
+              <p className="typo-body-sm text-neutral-600 font-light">
+                {subtitle}
+              </p>
+            </CinematicFocusReveal>
           )}
         </div>
 
@@ -298,19 +307,29 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
         )}
       </div>
 
+      <CinematicLightTrail className="mb-5" delay={0.06} />
+
       {/* Smooth Horizontal Sliding Product Track */}
       <div className="relative">
         <div
           ref={trackRef}
           className="flex min-w-0 gap-4 sm:gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {products.map((prod) => (
-            <div
+          {products.map((prod, idx) => (
+            <motion.div
               key={prod.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.975 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 'some' }}
+              transition={{
+                duration: 0.52,
+                delay: Math.min(idx, 5) * 0.055,
+                ease: VYORA_EASE
+              }}
               className="w-[80%] sm:w-[46.5%] md:w-[31.5%] lg:w-[23.6%] shrink-0 snap-start"
             >
               <ProductCard product={prod} />
-            </div>
+            </motion.div>
           ))}
         </div>
         {totalSlides > 1 && (
@@ -319,7 +338,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
             className="mt-2 h-[1.5px] w-full rounded-full bg-[#E5D9CE]/75 overflow-hidden"
           >
             <div
-              className="h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] transition-transform duration-150 ease-out"
+              className="vyora-progress-glint h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] transition-transform duration-200 ease-out"
               style={{ transform: `scaleX(${Math.max(0.08, scrollProgress)})` }}
             />
           </div>

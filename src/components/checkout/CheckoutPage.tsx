@@ -20,7 +20,11 @@ import { useStore } from '../../context/StoreContext';
 import { Address } from '../../types';
 import { api } from '../../lib/api';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
-import { CinematicFocusReveal, CinematicLightTrail } from '../common/CinematicMotion';
+import {
+  CinematicFocusReveal,
+  CinematicLightTrail,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
 import {
   SELECTABLE_INDIAN_LOCATIONS,
   formatLocationLabel,
@@ -497,12 +501,20 @@ export const CheckoutPage: React.FC = () => {
       {/* Editorial Atelier Checkout Header */}
       <CinematicFocusReveal immediate blurPx={4} y={10}>
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-10 vyora-silk-sheen"
+            style={{
+              background:
+                'radial-gradient(ellipse 56% 52% at 18% 30%, rgba(212, 175, 55, 0.14) 0%, transparent 65%)'
+            }}
+          />
+          <div className="relative z-10">
             <span className="typo-eyebrow text-[#D4AF37]">
               Vyora Secure Checkout
             </span>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white mt-0.5">
-              Delivery &amp; Payment Concierge
+              <CinematicTextReveal text="Delivery & Payment Concierge" immediate stagger={0.04} />
             </h1>
             <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] font-medium text-rose-100/85">
               <span className="text-[#D4AF37] font-semibold">01 Delivery</span>

@@ -15,7 +15,13 @@ import { api, BrandStoryContent } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
-import { CinematicLightTrail, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
+import {
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -206,8 +212,22 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
     >
       <CinematicReveal variant="scale-in">
       <div className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#22050B] text-white shadow-[0_24px_60px_rgba(34,5,11,0.22)]">
-        {/* Flowing Three.js Banarasi Silk Shader Backdrop */}
+        {/* Flowing Three.js Banarasi Silk Shader Backdrop (fallback & subtle ambient layer) */}
         <SilkShaderBackdrop intensity={0.95} />
+        {/* Trimmed & right-cropped Banarasi silk studio film (opening AI lettering removed) */}
+        <div className="pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden="true">
+          <CinematicVideoBackground
+            src="/assets/videos/maison_story_silk.mp4"
+            poster="/assets/videos/maison_story_silk_poster.jpg"
+            lazy
+            preload="none"
+            objectPositionClass="object-[80%_center] md:object-right"
+            opacityClass="opacity-50"
+            exclusiveGroup="editorial-flow"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#22050B]/92 via-[#22050B]/74 to-[#22050B]/48" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#22050B]/88 via-transparent to-[#22050B]/55" />
+        </div>
 
         <div className="relative z-10 p-5 sm:p-8 lg:p-10 space-y-6">
           {/* Header + Replay 3D Entrance action */}
@@ -220,7 +240,10 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                 <span>{categories.length} Pavilions · {products.length} Curated Creations</span>
               </div>
               <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-white">
-                {cmsBrandStory?.title || 'An Immersive Journey Through Indian Craft'}
+                <CinematicTextReveal
+                  text={cmsBrandStory?.title || 'An Immersive Journey Through Indian Craft'}
+                  stagger={0.04}
+                />
               </h2>
               {cmsBrandStory?.introduction && (
                 <p className="text-xs sm:text-sm text-rose-100/80 font-light line-clamp-2">
@@ -301,7 +324,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                     alt={activeChapter.imageAlt}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
+                    className="w-full h-full object-cover object-center vyora-ken-burns-soft transition-transform duration-700 hover:scale-105"
                   />
                 </picture>
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
@@ -349,10 +372,13 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                     Live Catalog Highlights
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {featuredSampleProducts.map((item) => (
-                      <button
+                    {featuredSampleProducts.map((item, idx) => (
+                      <motion.button
                         key={item.id}
                         type="button"
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.38, delay: 0.08 + idx * 0.06, ease: VYORA_EASE }}
                         onClick={() => openProductDetail(item.id)}
                         className="group flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/8 hover:bg-white/15 hover:border-[#D4AF37]/50 p-2 text-left transition-colors cursor-pointer"
                       >
@@ -371,7 +397,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                             ₹{item.discountPrice.toLocaleString('en-IN')}
                           </p>
                         </div>
-                      </button>
+                      </motion.button>
                     ))}
                   </div>
                 </div>

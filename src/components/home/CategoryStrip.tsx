@@ -7,6 +7,7 @@ import {
   CinematicCurtainFrame,
   CinematicFocusReveal,
   CinematicLightTrail,
+  CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 
@@ -151,6 +152,7 @@ export const CategoryStrip: React.FC = () => {
       <CinematicLightTrail className="mb-5" />
 
       {/* Quick Spotlight Category & Seasonal Discovery Buttons */}
+      <CinematicReveal variant="slide-left" duration={0.48} delay={0.08}>
       <div className="flex items-center gap-2 overflow-x-auto pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { label: 'Women’s Fashion', cat: 'fashion' as CategoryId, sub: '__women__' },
@@ -166,7 +168,7 @@ export const CategoryStrip: React.FC = () => {
             key={btn.label}
             type="button"
             onClick={() => handleSelect(btn.cat, btn.sub)}
-            className="py-2 px-4 rounded-full bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white border border-[#DFD2C5] text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+            className="vyora-btn-press py-2 px-4 rounded-full bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white border border-[#DFD2C5] text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
           >
             {btn.label}
           </button>
@@ -174,18 +176,19 @@ export const CategoryStrip: React.FC = () => {
         <button
           type="button"
           onClick={() => openCategoryPage('all', null, { priceRange: 'under2k', sortBy: 'popular' })}
-          className="py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+          className="vyora-btn-press py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
         >
           Under ₹2,000 Finds
         </button>
         <button
           type="button"
           onClick={() => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })}
-          className="py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+          className="vyora-btn-press py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
         >
           30%+ Seasonal Privileges
         </button>
       </div>
+      </CinematicReveal>
 
       {/* Rich Portrait Image Category Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">

@@ -1,11 +1,13 @@
 import React from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Star, ShieldCheck, Quote, ArrowUpRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   CinematicDepthReveal,
   CinematicLightTrail,
   CinematicReveal,
-  CinematicTextReveal
+  CinematicTextReveal,
+  VYORA_EASE
 } from '../common/CinematicMotion';
 
 interface ReviewItem {
@@ -89,6 +91,7 @@ const REVIEWS: ReviewItem[] = [
 ];
 
 export const CustomerReviews: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
   const { openProductDetail } = useStore();
 
   return (
@@ -119,14 +122,36 @@ export const CustomerReviews: React.FC = () => {
           <article
             className="vyora-luxury-card h-full p-6 bg-white rounded-2xl border border-[#E8DDD3] hover:border-[#D4AF37]/60 shadow-2xs hover:shadow-lg flex flex-col justify-between relative"
           >
-            <Quote className="w-8 h-8 text-[#5B112B]/10 absolute top-5 right-5 pointer-events-none" />
+            <motion.div
+              aria-hidden="true"
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.72, rotate: -10 }}
+              whileInView={{ opacity: 1, scale: 1, rotate: 0 }}
+              viewport={{ once: true, amount: 'some' }}
+              transition={{ duration: 0.58, delay: (idx % 3) * 0.06 + 0.14, ease: VYORA_EASE }}
+              className="absolute top-5 right-5 pointer-events-none"
+            >
+              <Quote className="w-8 h-8 text-[#5B112B]/12" />
+            </motion.div>
 
             <div className="space-y-3.5">
               {/* Rating & Verified Mark */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-0.5">
                   {[...Array(review.rating)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
+                    <motion.span
+                      key={i}
+                      initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.4, rotate: -18 }}
+                      whileInView={{ opacity: 1, scale: 1, rotate: 0 }}
+                      viewport={{ once: true, amount: 'some' }}
+                      transition={{
+                        duration: 0.36,
+                        delay: (idx % 3) * 0.06 + i * 0.055 + 0.12,
+                        ease: VYORA_EASE
+                      }}
+                      className="inline-flex"
+                    >
+                      <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
+                    </motion.span>
                   ))}
                 </div>
                 <div className="flex items-center gap-1 text-[11px] text-emerald-800 font-medium">

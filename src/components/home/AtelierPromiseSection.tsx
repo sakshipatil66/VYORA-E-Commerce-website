@@ -78,7 +78,7 @@ export const AtelierPromiseSection: React.FC = () => {
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center"
+                className="w-full h-full object-cover object-center vyora-ken-burns-soft"
               />
             </picture>
           </CinematicParallax>
@@ -107,23 +107,27 @@ export const AtelierPromiseSection: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {CRAFT_CLUSTERS.map((cluster) => (
-              <div
+            {CRAFT_CLUSTERS.map((cluster, idx) => (
+              <CinematicReveal
                 key={cluster.region}
-                className="p-4 rounded-xl bg-white border border-[#E8DDD3] hover:border-[#D4AF37]/60 transition-colors flex items-start gap-3"
+                variant={idx % 2 === 0 ? 'slide-left' : 'slide-right'}
+                delay={(idx % 6) * 0.055}
+                duration={0.5}
               >
-                <div className="w-8 h-8 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
-                  <MapPin className="w-4 h-4" />
+                <div className="vyora-luxury-card h-full p-4 rounded-xl bg-white border border-[#E8DDD3] hover:border-[#D4AF37]/70 transition-colors flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-neutral-900">
+                      {cluster.region}
+                    </h3>
+                    <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">
+                      {cluster.craft}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-neutral-900">
-                    {cluster.region}
-                  </h3>
-                  <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">
-                    {cluster.craft}
-                  </p>
-                </div>
-              </div>
+              </CinematicReveal>
             ))}
           </div>
 

@@ -153,7 +153,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                       category={card.targetCategory}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                      className="w-full h-full object-cover object-top vyora-ken-burns-soft transition-transform duration-700 ease-out group-hover:scale-106"
                     />
                   </CinematicCurtainFrame>
                   {card.secondaryImage && (
@@ -169,7 +169,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                         category={card.targetCategory}
                         loading="lazy"
                         decoding="async"
-                        className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-108"
+                        className="w-full h-full object-cover object-top vyora-ken-burns-reverse transition-transform duration-700 ease-out group-hover:scale-108"
                       />
                     </CinematicCurtainFrame>
                   )}

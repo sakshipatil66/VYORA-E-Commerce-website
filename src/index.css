@@ -245,6 +245,81 @@
   animation: vyora-silk-drift 7s ease-in-out infinite;
 }
 
+@keyframes vyora-ken-burns-soft-anim {
+  0% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-1.4%, -0.9%, 0) scale(1.065);
+  }
+  100% {
+    transform: translate3d(0.8%, 0.4%, 0) scale(1.025);
+  }
+}
+
+.vyora-ken-burns-soft {
+  will-change: transform;
+  animation: vyora-ken-burns-soft-anim 16s ease-in-out infinite alternate;
+}
+
+@keyframes vyora-ken-burns-reverse-anim {
+  0% {
+    transform: translate3d(-0.6%, 0.5%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(1%, -0.8%, 0) scale(1.01);
+  }
+}
+
+.vyora-ken-burns-reverse {
+  will-change: transform;
+  animation: vyora-ken-burns-reverse-anim 18s ease-in-out infinite alternate;
+}
+
+@keyframes vyora-gold-breathe-anim {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.16), 0 0 0 1px rgba(212, 175, 55, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 22px 2px rgba(212, 175, 55, 0.28), 0 0 0 1px rgba(212, 175, 55, 0.6);
+  }
+}
+
+.vyora-gold-breathe {
+  animation: vyora-gold-breathe-anim 3.4s ease-in-out infinite;
+}
+
+@keyframes vyora-sparkle-twinkle-anim {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.22) rotate(10deg);
+    opacity: 1;
+  }
+}
+
+.vyora-sparkle-twinkle {
+  animation: vyora-sparkle-twinkle-anim 2.8s ease-in-out infinite;
+}
+
+@keyframes vyora-footer-aura-anim {
+  0%, 100% {
+    transform: translate3d(-3%, 0%, 0) scale(1.02);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(3%, -2%, 0) scale(1.08);
+    opacity: 0.85;
+  }
+}
+
+.vyora-footer-aura {
+  will-change: transform, opacity;
+  animation: vyora-footer-aura-anim 11s ease-in-out infinite;
+}
+
 @keyframes vyora-gold-sweep-anim {
   0% {
     transform: translate3d(-160%, 0, 0) skewX(-20deg);
@@ -470,6 +545,72 @@
   animation: vyora-diamond-flare-anim 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
 }
 
+/* Admin Login Page — Scoped Luxury Micro-Animations */
+@keyframes vyora-admin-ambient-anim {
+  0%, 100% {
+    transform: translate3d(-2%, -1.5%, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(2%, 1.5%, 0) scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+.vyora-admin-ambient {
+  will-change: transform, opacity;
+  animation: vyora-admin-ambient-anim 12s ease-in-out infinite;
+}
+
+.vyora-admin-field {
+  position: relative;
+}
+
+.vyora-admin-field::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, #D4AF37 30%, #F3D77D 50%, #D4AF37 70%, transparent 100%);
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  pointer-events: none;
+}
+
+.vyora-admin-field:focus-within::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+@keyframes vyora-admin-btn-load {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+.vyora-admin-loading-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(212, 175, 55, 0.28) 45%,
+    rgba(255, 240, 184, 0.55) 55%,
+    transparent 100%
+  );
+  animation: vyora-admin-btn-load 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vyora-silk-sheen,
   .vyora-crest-reveal,
@@ -477,13 +618,21 @@
   .vyora-skeleton::after,
   .vyora-heart-pop,
   .vyora-progress-glint::after,
-  .vyora-diamond-flare {
+  .vyora-diamond-flare,
+  .vyora-ken-burns-soft,
+  .vyora-ken-burns-reverse,
+  .vyora-gold-breathe,
+  .vyora-sparkle-twinkle,
+  .vyora-footer-aura,
+  .vyora-admin-ambient,
+  .vyora-admin-loading-bar::after {
     animation: none !important;
   }
   .vyora-gold-underline::after,
   .vyora-btn-press,
   .vyora-gold-cta-sheen::after,
-  .vyora-luxury-card {
+  .vyora-luxury-card,
+  .vyora-admin-field::after {
     transition: none !important;
   }
 }

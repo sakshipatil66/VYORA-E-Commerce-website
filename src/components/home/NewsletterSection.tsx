@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { Sparkles, ArrowRight, Check, Copy, LoaderCircle, AlertCircle } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
-import { CinematicLightTrail, CinematicZoomReveal } from '../common/CinematicMotion';
+import {
+  CinematicFocusReveal,
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  CinematicZoomReveal
+} from '../common/CinematicMotion';
 
 const NEWSLETTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -124,26 +130,36 @@ export const NewsletterSection: React.FC = () => {
       <div
         className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#EFE2D5] border border-[#D9C3AE] p-8 sm:p-12 lg:p-14 shadow-sm"
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-10 vyora-silk-sheen"
+          style={{
+            background:
+              'radial-gradient(ellipse 52% 46% at 15% 25%, rgba(212, 175, 55, 0.14) 0%, transparent 65%), radial-gradient(ellipse 48% 42% at 88% 75%, rgba(122, 20, 56, 0.08) 0%, transparent 65%)'
+          }}
+        />
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8860B]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#B8860B] vyora-sparkle-twinkle" />
               <span>New Patron Welcome Invitation</span>
               <span aria-hidden="true">·</span>
               <span>Code FIRST500</span>
             </div>
 
             <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
-              Claim ₹500 Off Your First Atelier Order
+              <CinematicTextReveal text="Claim ₹500 Off Your First Atelier Order" stagger={0.04} />
             </h2>
 
-            <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed max-w-xl">
-              Register once with your email to unlock instant ₹500 savings on orders of ₹2,000 or more across our handcrafted pavilions, plus private drop alerts.
-            </p>
+            <CinematicFocusReveal blurPx={4} y={6} delay={0.14}>
+              <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed max-w-xl">
+                Register once with your email to unlock instant ₹500 savings on orders of ₹2,000 or more across our handcrafted pavilions, plus private drop alerts.
+              </p>
+            </CinematicFocusReveal>
           </div>
 
-          <div className="lg:col-span-5">
+          <CinematicReveal variant="slide-right" delay={0.16} duration={0.58} className="lg:col-span-5">
             {joined ? (
               <div role="status" className="bg-white rounded-xl border border-[#D4AF37]/60 p-5 shadow-xs space-y-3">
                 <div className="flex items-center gap-2 text-emerald-800 text-xs font-semibold">
@@ -235,7 +251,7 @@ export const NewsletterSection: React.FC = () => {
                 </div>
               </form>
             )}
-          </div>
+          </CinematicReveal>
         </div>
       </div>
       </CinematicZoomReveal>

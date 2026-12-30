@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ShieldCheck,
   Truck,
@@ -19,7 +19,13 @@ import { useCmsContent } from '../../hooks/useCmsContent';
 import { api } from '../../lib/api';
 import { getWhatsAppConfig } from '../../lib/whatsapp';
 import { WhatsAppIcon } from './WhatsAppFloatButton';
-import { CinematicLightTrail } from './CinematicMotion';
+import {
+  CinematicAmbientDivider,
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from './CinematicMotion';
 
 const FOOTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -34,6 +40,7 @@ const POPULAR_PRODUCT_LINKS: { id: string; label: string }[] = [
 
 export const Footer: React.FC = () => {
   const cmsContent = useCmsContent();
+  const prefersReducedMotion = useReducedMotion();
   const {
     products,
     setActivePage,
@@ -145,19 +152,22 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="relative bg-[#1E040A] text-[#FAF6F2] border-t border-[#4A0E17] mt-14">
+    <footer className="relative overflow-hidden bg-[#1E040A] text-[#FAF6F2] border-t border-[#4A0E17] mt-14">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-16 vyora-footer-aura"
+        style={{
+          background:
+            'radial-gradient(ellipse 62% 48% at 18% 22%, rgba(122, 20, 56, 0.36) 0%, transparent 65%), radial-gradient(ellipse 56% 42% at 84% 78%, rgba(212, 175, 55, 0.12) 0%, transparent 62%)'
+        }}
+      />
       <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" />
       {/* Top 4 Luxury Assurance Pillars */}
-      <div className="border-b border-[#4A0E17]/80 bg-[#28060E]">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
-        >
+      <div className="relative z-10 border-b border-[#4A0E17]/80 bg-[#28060E]/90">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <CinematicReveal variant="fade-up" delay={0} duration={0.48}>
           <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
+            <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37] vyora-gold-breathe">
               <Award className="w-5 h-5" />
             </div>
             <div>
@@ -167,7 +177,9 @@ export const Footer: React.FC = () => {
               </p>
             </div>
           </div>
+          </CinematicReveal>
 
+          <CinematicReveal variant="fade-up" delay={0.07} duration={0.48}>
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
               <Truck className="w-5 h-5" />
@@ -179,7 +191,9 @@ export const Footer: React.FC = () => {
               </p>
             </div>
           </div>
+          </CinematicReveal>
 
+          <CinematicReveal variant="fade-up" delay={0.14} duration={0.48}>
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
               <RotateCcw className="w-5 h-5" />
@@ -191,7 +205,9 @@ export const Footer: React.FC = () => {
               </p>
             </div>
           </div>
+          </CinematicReveal>
 
+          <CinematicReveal variant="fade-up" delay={0.21} duration={0.48}>
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
               <ShieldCheck className="w-5 h-5" />
@@ -203,26 +219,31 @@ export const Footer: React.FC = () => {
               </p>
             </div>
           </div>
-        </motion.div>
+          </CinematicReveal>
+        </div>
       </div>
 
       {/* Luxury Newsletter & Private Dispatch Strip */}
-      <div className="border-b border-[#4A0E17]/70 bg-gradient-to-r from-[#24050C] via-[#340914] to-[#24050C]">
+      <div className="relative z-10 border-b border-[#4A0E17]/70 bg-gradient-to-r from-[#24050C]/90 via-[#340914]/90 to-[#24050C]/90">
+        <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.08} />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-1.5 max-w-xl">
+          <CinematicReveal variant="slide-left" duration={0.55} className="space-y-1.5 max-w-xl">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 vyora-sparkle-twinkle" />
               <span>VYORA Connoisseur Newsletter</span>
             </div>
             <h3 className="font-serif text-xl sm:text-2xl font-bold text-white">
-              {cmsContent?.footer.newsletterTitle || 'Join Our Private Dispatch & Unlock ₹500 Off (Code: FIRST500)'}
+              <CinematicTextReveal
+                text={cmsContent?.footer.newsletterTitle || 'Join Our Private Dispatch & Unlock ₹500 Off (Code: FIRST500)'}
+                stagger={0.025}
+              />
             </h3>
             <p className="text-xs text-rose-100/75 leading-relaxed">
               {cmsContent?.footer.newsletterDescription || 'Receive early invitations to seasonal Banarasi weaves, Polki jewellery drops, teak audio releases, and festive gifting privileges.'}
             </p>
-          </div>
+          </CinematicReveal>
 
-          <div className="w-full min-w-0 lg:w-[440px] space-y-2">
+          <CinematicReveal variant="slide-right" delay={0.12} duration={0.55} className="w-full min-w-0 lg:w-[440px] space-y-2">
             <form onSubmit={(e) => { void handleSubscribe(e); }} noValidate className="flex flex-col sm:flex-row gap-2.5">
               <input
                 type="email"
@@ -270,21 +291,21 @@ export const Footer: React.FC = () => {
                 {subscriptionNote.text}
               </p>
             )}
-          </div>
+          </CinematicReveal>
         </div>
       </div>
 
       {/* Main Multi-Column Footer */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16"
-      >
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
           {/* Column 1: Brand Identity, Pune Location & Social Channels (4 Cols) */}
-          <div className="lg:col-span-4 space-y-5">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.56, ease: VYORA_EASE }}
+            className="lg:col-span-4 space-y-5"
+          >
             <button
               type="button"
               onClick={() => handleNav('home')}
@@ -425,10 +446,16 @@ export const Footer: React.FC = () => {
                 Select any channel icon to copy VYORA’s handle.
               </p>
             </div>
-          </div>
+          </motion.div>
 
           {/* Column 2: Shop by Category (3 Cols) */}
-          <div className="lg:col-span-3 space-y-3">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.54, delay: 0.08, ease: VYORA_EASE }}
+            className="lg:col-span-3 space-y-3"
+          >
             <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Shop by Category
             </h5>
@@ -494,10 +521,16 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
             </ul>
-          </div>
+          </motion.div>
 
           {/* Column 3: Popular Products & Collections (3 Cols) */}
-          <div className="lg:col-span-3 space-y-3">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.54, delay: 0.16, ease: VYORA_EASE }}
+            className="lg:col-span-3 space-y-3"
+          >
             <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Popular & Collections
             </h5>
@@ -558,10 +591,16 @@ export const Footer: React.FC = () => {
                 );
               })}
             </ul>
-          </div>
+          </motion.div>
 
           {/* Column 4: Customer Support, Company & Legal Policies (2 Cols) */}
-          <div className="lg:col-span-2 space-y-3">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.54, delay: 0.24, ease: VYORA_EASE }}
+            className="lg:col-span-2 space-y-3"
+          >
             <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Support & Policies
             </h5>
@@ -656,11 +695,13 @@ export const Footer: React.FC = () => {
                 </li>
               )}
             </ul>
-          </div>
+          </motion.div>
         </div>
 
+        <CinematicAmbientDivider className="mt-12 mb-2" />
+
         {/* Bottom Copyright, Location & Payment Method Icons Bar */}
-        <div className="pt-10 mt-12 border-t border-[#4A0E17]/80 flex flex-col lg:flex-row items-center justify-between gap-5 text-xs text-rose-200/70">
+        <CinematicReveal variant="fade-in" duration={0.55} className="pt-8 flex flex-col lg:flex-row items-center justify-between gap-5 text-xs text-rose-200/70">
           <div className="text-center lg:text-left space-y-1">
             <p className="text-rose-100/90 font-medium">
               © {new Date().getFullYear()} VYORA — Modern Indian Marketplace · Pune, Maharashtra, India. All rights reserved.
@@ -728,8 +769,8 @@ export const Footer: React.FC = () => {
               COD
             </span>
           </div>
-        </div>
-      </motion.div>
+        </CinematicReveal>
+      </div>
     </footer>
   );
 };

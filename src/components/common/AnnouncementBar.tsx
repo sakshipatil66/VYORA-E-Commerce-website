@@ -1,18 +1,24 @@
 import React, { useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { X, Sparkles, MapPin } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { formatLocationLabel } from '../../data/locations';
+import { VYORA_EASE } from './CinematicMotion';
 
 export const AnnouncementBar: React.FC = () => {
   const [isVisible, setIsVisible] = useState(true);
+  const prefersReducedMotion = useReducedMotion();
   const { setActivePage, applyCoupon, selectedLocation, requestLocationPicker } = useStore();
 
   if (!isVisible) return null;
 
   return (
-    <aside
+    <motion.aside
       aria-label="Special promotions"
-      className="bg-[#380811] text-[#FAF6F2] text-[11px] sm:text-xs py-2 px-4 border-b border-[#D4AF37]/20 transition-all duration-200"
+      initial={prefersReducedMotion ? false : { opacity: 0, y: -10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, ease: VYORA_EASE }}
+      className="relative overflow-hidden bg-[#380811] text-[#FAF6F2] text-[11px] sm:text-xs py-2 px-4 border-b border-[#D4AF37]/20 transition-all duration-200"
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
         <div className="hidden lg:flex items-center gap-3 text-[11px] text-rose-200/85 shrink-0">
@@ -35,7 +41,7 @@ export const AnnouncementBar: React.FC = () => {
         </div>
 
         <div className="flex-1 min-w-0 flex items-center justify-center gap-2.5 text-center truncate">
-          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 vyora-sparkle-twinkle" />
           <span className="font-medium tracking-wide truncate">
             Complimentary Express Shipping Above ₹999 Across All 12 Departments
           </span>
@@ -70,6 +76,6 @@ export const AnnouncementBar: React.FC = () => {
           </button>
         </div>
       </div>
-    </aside>
+    </motion.aside>
   );
 };

@@ -51,11 +51,14 @@ const isUsableMediaUrl = (value?: string | null): boolean => {
   }
 };
 
+const DEMO_SEEDED_STORY_IDS = new Set(['story-vy-loom', 'story-vy-polki']);
+
 const VISUAL_STORY_KINDS = new Set(['editorial', 'featured-collections']);
 
 export const isRenderableStorySection = (section?: StorefrontStorySection | null): boolean => {
   if (!section || !section.active) return false;
   if (typeof section.id !== 'string' || !section.id.trim()) return false;
+  if (DEMO_SEEDED_STORY_IDS.has(section.id)) return false;
 
   const heading = typeof section.heading === 'string' ? section.heading.trim() : '';
   const description = typeof section.description === 'string' ? section.description.trim() : '';

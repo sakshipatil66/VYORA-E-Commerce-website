@@ -442,7 +442,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
             <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.18} />
           <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0 vyora-gold-breathe">
               <MapPin className="w-5 h-5" />
             </div>
             <div>

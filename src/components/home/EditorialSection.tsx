@@ -5,8 +5,10 @@ import {
   CinematicDepthReveal,
   CinematicLightTrail,
   CinematicMaskReveal,
-  CinematicParallax
+  CinematicParallax,
+  CinematicTextReveal
 } from '../common/CinematicMotion';
+import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
 import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
@@ -45,19 +47,29 @@ export const EditorialSection: React.FC = () => {
           <div className="lg:col-span-5 relative min-h-[380px] lg:min-h-[560px] bg-[#22050B] overflow-hidden">
             <CinematicMaskReveal direction="up" duration={0.86} className="w-full h-full">
               <CinematicParallax offset={22} className="w-full h-full">
-                <picture className="block w-full h-full">
-                  <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-                  <img
-                    src={editorialSilkLoom}
-                    alt="Master Indian craftsperson weaving silk brocade"
-                    width={896}
-                    height={1200}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    loading="lazy"
-                    className="w-full h-full object-cover object-center"
+                <div className="relative w-full h-full">
+                  <picture className="block w-full h-full">
+                    <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+                    <img
+                      src={editorialSilkLoom}
+                      alt="Master Indian craftsperson weaving silk brocade"
+                      width={896}
+                      height={1200}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      className="w-full h-full object-cover object-center vyora-ken-burns-soft"
+                    />
+                  </picture>
+                  <CinematicVideoBackground
+                    src="/assets/videos/maison_story_silk_editorial.mp4"
+                    poster={editorialSilkLoomWebp}
+                    lazy
+                    preload="none"
+                    objectPositionClass="object-center"
+                    exclusiveGroup="editorial-flow"
                   />
-                </picture>
+                </div>
               </CinematicParallax>
             </CinematicMaskReveal>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
@@ -75,7 +87,7 @@ export const EditorialSection: React.FC = () => {
                     decoding="async"
                     referrerPolicy="no-referrer"
                     loading="lazy"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover vyora-ken-burns-reverse"
                   />
                 </picture>
               </CinematicParallax>
@@ -102,7 +114,7 @@ export const EditorialSection: React.FC = () => {
               </div>
 
               <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-white leading-[1.12]">
-                Crafted Across India, Curated For Modern Connoisseurs
+                <CinematicTextReveal text="Crafted Across India, Curated For Modern Connoisseurs" stagger={0.045} />
               </h2>
 
               <CinematicLightTrail className="w-28" delay={0.18} />

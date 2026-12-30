@@ -667,7 +667,9 @@ export const ShopPage: React.FC = () => {
                     alt={item.name}
                     category={item.category}
                     label={item.brand}
-                    className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+                    className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 ${
+                      idx % 2 === 0 ? 'vyora-ken-burns-soft' : 'vyora-ken-burns-reverse'
+                    }`}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
                   <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white space-y-1">

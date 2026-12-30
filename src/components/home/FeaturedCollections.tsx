@@ -142,14 +142,22 @@ export const FeaturedCollections: React.FC = () => {
                   decoding="async"
                   referrerPolicy="no-referrer"
                   loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                  className={`absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105 ${
+                    idx % 2 === 0 ? 'vyora-ken-burns-soft' : 'vyora-ken-burns-reverse'
+                  }`}
                 />
               </picture>
             </CinematicCurtainFrame>
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/45 to-transparent" />
             <div className="absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/40 transition-colors duration-300 pointer-events-none" />
 
-            <div className="relative z-10 p-6 sm:p-8 max-w-2xl space-y-2">
+            <CinematicFocusReveal
+              blurPx={4}
+              y={10}
+              delay={idx * 0.08 + 0.14}
+              duration={0.58}
+              className="relative z-10 p-6 sm:p-8 max-w-2xl space-y-2"
+            >
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                 {world.eyebrow}
               </p>
@@ -165,7 +173,7 @@ export const FeaturedCollections: React.FC = () => {
                   <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </div>
-            </div>
+            </CinematicFocusReveal>
           </button>
         ))}
       </div>

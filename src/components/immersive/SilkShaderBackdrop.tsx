@@ -197,9 +197,9 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
     >
-      {/* Static fallback luxury silk gradient */}
+      {/* Animated fallback luxury silk gradient (respects prefers-reduced-motion via CSS) */}
       <div
-        className={`absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(122,20,56,0.55),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(212,175,55,0.18),transparent_55%),linear-gradient(135deg,#22050B_0%,#3D0A16_50%,#1C0308_100%)] transition-opacity duration-500 ${
+        className={`absolute -inset-6 vyora-silk-sheen bg-[radial-gradient(ellipse_at_top_left,rgba(122,20,56,0.58),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(212,175,55,0.22),transparent_55%),linear-gradient(135deg,#22050B_0%,#3D0A16_50%,#1C0308_100%)] transition-opacity duration-500 ${
           webglActive ? 'opacity-0' : 'opacity-100'
         }`}
       />

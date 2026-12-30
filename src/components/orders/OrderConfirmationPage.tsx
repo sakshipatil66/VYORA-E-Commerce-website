@@ -4,7 +4,12 @@ import { CheckCircle2, Truck, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
-import { CinematicLightTrail, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 
 export const OrderConfirmationPage: React.FC = () => {
   const { currentOrder, products, trackOrder, setActivePage, addToast } = useStore();
@@ -38,7 +43,7 @@ export const OrderConfirmationPage: React.FC = () => {
           initial={{ scale: 0.72, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ duration: 0.52, delay: 0.08, ease: VYORA_EASE }}
-          className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
+          className={`vyora-gold-breathe w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
             currentOrder.paymentStatus === 'Pending'
               ? 'bg-amber-100 text-amber-700'
               : 'bg-emerald-100 text-emerald-700'
@@ -59,11 +64,17 @@ export const OrderConfirmationPage: React.FC = () => {
                 : 'Order Placed'}
           </p>
           <h1 className="typo-h1 text-neutral-900">
-            {currentOrder.paymentStatus === 'Paid'
-              ? 'Order Confirmed Successfully!'
-              : currentOrder.paymentStatus === 'Pending'
-                ? 'Order Placed · Payment Pending'
-                : 'Your COD Order Is Confirmed'}
+            <CinematicTextReveal
+              immediate
+              stagger={0.04}
+              text={
+                currentOrder.paymentStatus === 'Paid'
+                  ? 'Order Confirmed Successfully!'
+                  : currentOrder.paymentStatus === 'Pending'
+                    ? 'Order Placed · Payment Pending'
+                    : 'Your COD Order Is Confirmed'
+              }
+            />
           </h1>
           <p className="typo-body-sm text-neutral-600 max-w-md mx-auto">
             {currentOrder.paymentStatus === 'Paid'

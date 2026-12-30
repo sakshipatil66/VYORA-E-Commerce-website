@@ -5,6 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import { api, HomeBanner } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { VYORA_EASE } from '../common/CinematicMotion';
+import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -78,11 +79,22 @@ interface Slide {
   image: string;
   webpImage?: string;
   imageAlt?: string;
+  videoSrc?: string;
+  mobileVideoSrc?: string;
   category: CategoryId;
   ctaText: string;
   secondaryCta: string;
   secondaryCategory: CategoryId;
+  objectPositionClass?: string;
+  kenBurnsScale?: [number, number, number];
+  kenBurnsX?: [string, string, string];
+  kenBurnsY?: [string, string, string];
 }
+
+const DEFAULT_OBJECT_POSITION_CLASS = 'object-center';
+const DEFAULT_KEN_BURNS_SCALE: [number, number, number] = [1.0, 1.048, 1.02];
+const DEFAULT_KEN_BURNS_X: [string, string, string] = ['0%', '-0.5%', '0.2%'];
+const DEFAULT_KEN_BURNS_Y: [string, string, string] = ['0%', '-0.3%', '0%'];
 
 const SLIDES: Slide[] = [
   {
@@ -94,10 +106,16 @@ const SLIDES: Slide[] = [
       'Pure Katan silk Banarasi sarees, hand-embroidered raw silk sherwanis, and gossamer organza lehengas woven by generational master looms.',
     image: heroRoyalCouture,
     webpImage: heroRoyalCoutureWebp,
+    videoSrc: '/assets/videos/hero_royal_couture.mp4',
+    mobileVideoSrc: '/assets/videos/hero_royal_couture_mobile.mp4',
     category: 'fashion',
     ctaText: 'Explore Couture & Sarees',
     secondaryCta: 'Shop All 12 Departments',
-    secondaryCategory: 'all'
+    secondaryCategory: 'all',
+    objectPositionClass: 'object-[76%_24%] md:object-[78%_28%]',
+    kenBurnsScale: [1.0, 1.042, 1.018],
+    kenBurnsX: ['0%', '-0.6%', '0.2%'],
+    kenBurnsY: ['0%', '-0.3%', '0.1%']
   },
   {
     id: 'slide-02',
@@ -111,7 +129,11 @@ const SLIDES: Slide[] = [
     category: 'jewellery',
     ctaText: 'Discover Fine Jewellery',
     secondaryCta: 'Bridal Potlis & Footwear',
-    secondaryCategory: 'footwear'
+    secondaryCategory: 'footwear',
+    objectPositionClass: 'object-[66%_52%] md:object-[64%_55%]',
+    kenBurnsScale: [1.0, 1.045, 1.02],
+    kenBurnsX: ['0%', '-0.5%', '0.2%'],
+    kenBurnsY: ['0%', '-0.3%', '0%']
   },
   {
     id: 'slide-03',
@@ -125,7 +147,11 @@ const SLIDES: Slide[] = [
     category: 'electronics',
     ctaText: 'Explore Electronics & Audio',
     secondaryCta: 'Leather Travel & Desk',
-    secondaryCategory: 'bags'
+    secondaryCategory: 'bags',
+    objectPositionClass: 'object-[52%_58%] md:object-[50%_58%]',
+    kenBurnsScale: [1.0, 1.048, 1.022],
+    kenBurnsX: ['0%', '-0.4%', '0.2%'],
+    kenBurnsY: ['0%', '-0.5%', '0%']
   },
   {
     id: 'slide-04',
@@ -139,7 +165,11 @@ const SLIDES: Slide[] = [
     category: 'beauty',
     ctaText: 'Shop Beauty & Perfumery',
     secondaryCta: 'Explore Gourmet Pantry',
-    secondaryCategory: 'essentials'
+    secondaryCategory: 'essentials',
+    objectPositionClass: 'object-[50%_46%]',
+    kenBurnsScale: [1.0, 1.05, 1.02],
+    kenBurnsX: ['0%', '-0.5%', '0.3%'],
+    kenBurnsY: ['0%', '-0.25%', '0.15%']
   },
   {
     id: 'slide-05',
@@ -153,7 +183,11 @@ const SLIDES: Slide[] = [
     category: 'home',
     ctaText: 'Shop Home & Living',
     secondaryCta: 'Royal Gift Hampers',
-    secondaryCategory: 'gifting'
+    secondaryCategory: 'gifting',
+    objectPositionClass: 'object-[36%_56%] md:object-[42%_52%]',
+    kenBurnsScale: [1.0, 1.05, 1.02],
+    kenBurnsX: ['0%', '0.6%', '-0.2%'],
+    kenBurnsY: ['0%', '-0.25%', '0.1%']
   }
 ];
 
@@ -168,8 +202,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [campaigns, setCampaigns] = useState<HomeBanner[]>([]);
   const [bannerLoadError, setBannerLoadError] = useState<string | null>(null);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isFocusWithin, setIsFocusWithin] = useState(false);
   const [isUserPaused, setIsUserPaused] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(
     typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
@@ -180,10 +212,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       : false
   );
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const ignoreHoverUntilLeaveRef = useRef(false);
-  const lastTouchTimeRef = useRef(0);
-  const pointerDownInsideRef = useRef(false);
-  const pointerResetTimerRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const currentRef = useRef(0);
@@ -199,14 +227,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   useEffect(() => {
     currentRef.current = current;
   }, [current]);
-
-  useEffect(() => {
-    return () => {
-      if (pointerResetTimerRef.current !== null) {
-        window.clearTimeout(pointerResetTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -252,8 +272,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
 
   const isAutoplayPaused =
     externalPaused ||
-    isHovered ||
-    isFocusWithin ||
     isUserPaused ||
     isTabHidden ||
     prefersReducedMotion;
@@ -297,12 +315,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       links.push(link);
     }
     slides.slice(1).forEach((s) => {
-      const src = s.webpImage || s.image;
-      if (src && typeof window !== 'undefined') {
+      if (typeof window === 'undefined') return;
+      const sources = [s.webpImage, s.image].filter((src): src is string => Boolean(src));
+      sources.forEach((src) => {
         const img = new window.Image();
         img.decoding = 'async';
         img.src = src;
-      }
+      });
     });
     return () => {
       links.forEach((l) => l.remove());
@@ -317,10 +336,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    lastTouchTimeRef.current = Date.now();
-    pointerDownInsideRef.current = true;
-    setIsHovered(false);
-    setIsFocusWithin(false);
     const touch = e.touches[0];
     if (!touch) return;
     touchStartXRef.current = touch.clientX;
@@ -333,7 +348,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
-    lastTouchTimeRef.current = Date.now();
     const startX = touchStartXRef.current;
     const startY = touchStartYRef.current;
     touchStartXRef.current = null;
@@ -344,8 +358,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-      setIsHovered(false);
-      setIsFocusWithin(false);
       setInteractionNonce((n) => n + 1);
       if (dx < 0) {
         goToSlide(currentRef.current + 1, 1);
@@ -382,10 +394,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
     setIsUserPaused((prev) => {
       const nextPaused = !prev;
       if (!nextPaused) {
-        // Explicit Resume should take effect immediately even while cursor/focus remains on the toggle button
-        ignoreHoverUntilLeaveRef.current = true;
-        setIsHovered(false);
-        setIsFocusWithin(false);
         setInteractionNonce((n) => n + 1);
       }
       return nextPaused;
@@ -399,55 +407,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       aria-label="Featured marketplace campaigns"
       tabIndex={0}
       onKeyDown={handleCarouselKeyDown}
-      onMouseEnter={() => {
-        if (Date.now() - lastTouchTimeRef.current < 800) {
-          return;
-        }
-        if (!ignoreHoverUntilLeaveRef.current) {
-          setIsHovered(true);
-        }
-      }}
-      onMouseLeave={() => {
-        ignoreHoverUntilLeaveRef.current = false;
-        setIsHovered(false);
-        pointerDownInsideRef.current = false;
-      }}
-      onPointerDown={() => {
-        pointerDownInsideRef.current = true;
-      }}
-      onPointerUp={() => {
-        if (pointerResetTimerRef.current !== null) {
-          window.clearTimeout(pointerResetTimerRef.current);
-        }
-        pointerResetTimerRef.current = window.setTimeout(() => {
-          pointerDownInsideRef.current = false;
-          pointerResetTimerRef.current = null;
-        }, 0);
-      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
-      onFocusCapture={(e) => {
-        const target = e.target as HTMLElement | null;
-        if (target?.closest('[data-hero-autoplay-toggle="true"]')) {
-          pointerDownInsideRef.current = false;
-          return;
-        }
-        if (pointerDownInsideRef.current) {
-          pointerDownInsideRef.current = false;
-          return;
-        }
-        const isKeyboardFocus =
-          typeof target?.matches === 'function' ? target.matches(':focus-visible') : true;
-        if (isKeyboardFocus) {
-          setIsFocusWithin(true);
-        }
-      }}
-      onBlurCapture={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setIsFocusWithin(false);
-        }
-      }}
       className="relative overflow-hidden touch-pan-y bg-[#22050B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
     >
       {/* Main Hero Canvas */}
@@ -468,9 +430,17 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
             const wipeFrom =
               slideDirection === 1 ? 'inset(0% 0% 0% 100%)' : 'inset(0% 100% 0% 0%)';
             const wipeInitial =
-              prefersReducedMotion || prevSlideIdx === null
+              prefersReducedMotion
                 ? false
-                : { clipPath: wipeFrom, opacity: 0.72 };
+                : prevSlideIdx === null
+                  ? { clipPath: 'inset(0% 0% 0% 0%)', opacity: 0.88 }
+                  : { clipPath: wipeFrom, opacity: 0.78 };
+
+            const kenBurnsScale = s.kenBurnsScale || fallbackSlide.kenBurnsScale || DEFAULT_KEN_BURNS_SCALE;
+            const kenBurnsDriftX = s.kenBurnsX || fallbackSlide.kenBurnsX || DEFAULT_KEN_BURNS_X;
+            const kenBurnsDriftY = s.kenBurnsY || fallbackSlide.kenBurnsY || DEFAULT_KEN_BURNS_Y;
+            const objectPosClass =
+              s.objectPositionClass || fallbackSlide.objectPositionClass || DEFAULT_OBJECT_POSITION_CLASS;
 
             return (
               <motion.div
@@ -494,7 +464,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 }
                 transition={{
                   clipPath: { duration: 0 },
-                  opacity: { duration: prefersReducedMotion ? 0.16 : 0.35, ease: WIPE_EASE }
+                  opacity: { duration: prefersReducedMotion ? 0.16 : 0.42, ease: WIPE_EASE }
                 }}
                 className={`absolute inset-0 ${
                   isActive ? 'z-[2]' : isPrevious ? 'z-[1]' : 'z-0 pointer-events-none'
@@ -515,19 +485,34 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                         ease: WIPE_EASE
                       }
                     }}
-                    className="w-full h-full will-change-[clip-path,opacity]"
+                    className="relative w-full h-full will-change-[clip-path,opacity]"
                   >
                     <motion.div
+                      key={`ken-burns-${s.id}-${slideIndex}`}
                       initial={
-                        prefersReducedMotion || prevSlideIdx === null
+                        prefersReducedMotion
                           ? false
-                          : { scale: 1.055 }
+                          : { scale: kenBurnsScale[0], x: kenBurnsDriftX[0], y: kenBurnsDriftY[0] }
                       }
-                      animate={{ scale: 1 }}
-                      transition={{
-                        duration: prefersReducedMotion ? 0 : 0.92,
-                        ease: VYORA_EASE
-                      }}
+                      animate={
+                        prefersReducedMotion
+                          ? { scale: 1, x: '0%', y: '0%' }
+                          : {
+                              scale: kenBurnsScale,
+                              x: kenBurnsDriftX,
+                              y: kenBurnsDriftY
+                            }
+                      }
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0 }
+                          : {
+                              duration: 7.5,
+                              repeat: Infinity,
+                              repeatType: 'reverse',
+                              ease: 'easeInOut'
+                            }
+                      }
                       className="w-full h-full will-change-transform"
                     >
                       <picture className="block w-full h-full">
@@ -547,10 +532,20 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                               prev[s.id] ? prev : { ...prev, [s.id]: true }
                             );
                           }}
-                          className="w-full h-full object-cover object-center"
+                          className={`w-full h-full object-cover ${objectPosClass}`}
                         />
                       </picture>
                     </motion.div>
+                    {!prefersReducedMotion && (
+                      <motion.div
+                        key={`hero-sheen-${s.id}-${slideIndex}`}
+                        aria-hidden="true"
+                        initial={{ x: '-120%', opacity: 0 }}
+                        animate={{ x: '220%', opacity: [0, 0.24, 0] }}
+                        transition={{ duration: 1.55, delay: 0.15, ease: VYORA_EASE }}
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/22 to-transparent"
+                      />
+                    )}
                   </motion.div>
                 )}
                 {!isActive && (
@@ -571,9 +566,20 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                           prev[s.id] ? prev : { ...prev, [s.id]: true }
                         );
                       }}
-                      className="w-full h-full object-cover object-center"
+                      className={`w-full h-full object-cover ${objectPosClass}`}
                     />
                   </picture>
+                )}
+                {s.videoSrc && (
+                  <CinematicVideoBackground
+                    src={s.videoSrc}
+                    mobileSrc={s.mobileVideoSrc}
+                    poster={webpSrc || imgSrc}
+                    active={isActive && !isUserPaused && !isTabHidden}
+                    lazy={false}
+                    preload="metadata"
+                    objectPositionClass="object-center md:object-right"
+                  />
                 )}
               </motion.div>
             );
@@ -649,13 +655,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                       animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
                       transition={{
                         clipPath: {
-                          duration: prefersReducedMotion ? 0 : 0.5,
-                          delay: prefersReducedMotion ? 0 : 0.1,
+                          duration: prefersReducedMotion ? 0 : 0.44,
+                          delay: prefersReducedMotion ? 0 : 0.08,
                           ease: WIPE_EASE
                         },
                         x: {
-                          duration: prefersReducedMotion ? 0 : 0.5,
-                          delay: prefersReducedMotion ? 0 : 0.1,
+                          duration: prefersReducedMotion ? 0 : 0.44,
+                          delay: prefersReducedMotion ? 0 : 0.08,
                           ease: VYORA_EASE
                         }
                       }}
@@ -676,13 +682,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                         animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
                         transition={{
                           clipPath: {
-                            duration: prefersReducedMotion ? 0 : 0.54,
-                            delay: prefersReducedMotion ? 0 : 0.28,
+                            duration: prefersReducedMotion ? 0 : 0.46,
+                            delay: prefersReducedMotion ? 0 : 0.18,
                             ease: WIPE_EASE
                           },
                           x: {
-                            duration: prefersReducedMotion ? 0 : 0.54,
-                            delay: prefersReducedMotion ? 0 : 0.28,
+                            duration: prefersReducedMotion ? 0 : 0.46,
+                            delay: prefersReducedMotion ? 0 : 0.18,
                             ease: VYORA_EASE
                           }
                         }}
@@ -699,8 +705,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                   initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0.35 }}
                   animate={{ scaleX: 1, opacity: 1 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.44,
-                    delay: prefersReducedMotion ? 0 : 0.44,
+                    duration: prefersReducedMotion ? 0 : 0.38,
+                    delay: prefersReducedMotion ? 0 : 0.32,
                     ease: VYORA_EASE
                   }}
                   className="w-20 h-[1.5px] origin-left bg-gradient-to-r from-[#FBE7A1] via-[#D4AF37] to-transparent"
@@ -711,8 +717,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.4,
-                    delay: prefersReducedMotion ? 0 : 0.58,
+                    duration: prefersReducedMotion ? 0 : 0.36,
+                    delay: prefersReducedMotion ? 0 : 0.4,
                     ease: VYORA_EASE
                   }}
                   className="typo-body text-rose-100/90 max-w-xl font-light"
@@ -723,11 +729,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 {/* Dual Functional CTAs with Delayed Fade-Up & Restrained Gold Hover Sheen */}
                 <div className="pt-2 flex flex-wrap items-center gap-3.5">
                   <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      duration: prefersReducedMotion ? 0 : 0.38,
-                      delay: prefersReducedMotion ? 0 : 0.72,
+                      duration: prefersReducedMotion ? 0 : 0.32,
+                      delay: prefersReducedMotion ? 0 : 0.5,
                       ease: VYORA_EASE
                     }}
                   >
@@ -741,11 +747,11 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     </button>
                   </motion.div>
                   <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      duration: prefersReducedMotion ? 0 : 0.38,
-                      delay: prefersReducedMotion ? 0 : 0.8,
+                      duration: prefersReducedMotion ? 0 : 0.32,
+                      delay: prefersReducedMotion ? 0 : 0.56,
                       ease: VYORA_EASE
                     }}
                   >

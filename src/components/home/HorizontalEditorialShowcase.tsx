@@ -244,10 +244,12 @@ export const HorizontalEditorialShowcase: React.FC = () => {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-7 space-y-1.5">
         <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5 vyora-sparkle-twinkle" />
           <span>Campaign Archive · Swipe to Explore</span>
         </div>
-        <h2 className="typo-h1 text-white">Six Worlds of Indian Luxury</h2>
+        <h2 className="typo-h1 text-white">
+          <CinematicTextReveal text="Six Worlds of Indian Luxury" stagger={0.05} />
+        </h2>
       </div>
 
       <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory px-4 sm:px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
