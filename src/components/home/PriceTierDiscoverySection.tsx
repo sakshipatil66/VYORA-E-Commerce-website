@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { ArrowRight, Sparkles, Tag } from 'lucide-react';
 import { useStore, ShopPricePreset } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicLightTrail,
   CinematicReveal,
@@ -56,6 +57,7 @@ const PRICE_TIERS: PriceTierDef[] = [
 
 export const PriceTierDiscoverySection: React.FC = () => {
   const { products, openCategoryPage } = useStore();
+  const prefersReducedMotion = useReducedMotion();
   const [activeTierId, setActiveTierId] = useState<PriceTierDef['id']>('under-1500');
 
   const tierStats = useMemo(() => {
@@ -73,17 +75,19 @@ export const PriceTierDiscoverySection: React.FC = () => {
   }, [products]);
 
   const activeTier = tierStats.find((t) => t.id === activeTierId) || tierStats[0];
-  const visibleItems = activeTier ? activeTier.items.slice(0, 8) : [];
+  const visibleItems = activeTier ? activeTier.items.slice(0, 10) : [];
 
   if (products.length === 0) return null;
 
   return (
     <section
       id="price-tier-discovery-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#EAE0D6]"
+      className="relative overflow-hidden scroll-mt-24 vyora-bg-silk py-10 sm:py-12 border-t border-[#E6D6C4]"
     >
+      <CinematicAtmosphere variant="champagne" intensity="subtle" />
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <CinematicReveal>
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-7">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
               <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -118,7 +122,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
         <div
           role="tablist"
           aria-label="Filter discoveries by price range"
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-7"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
         >
           {tierStats.map((tier) => {
             const isSelected = tier.id === activeTier.id;
@@ -171,31 +175,31 @@ export const PriceTierDiscoverySection: React.FC = () => {
             );
           })}
         </div>
-        <CinematicLightTrail className="mb-6" />
+        <CinematicLightTrail className="mb-5" />
       </CinematicReveal>
 
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTier.id}
-          initial={{ opacity: 0.72, y: 10 }}
+          initial={prefersReducedMotion ? false : { opacity: 0.72, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0.72, y: -6 }}
-          transition={{ duration: 0.28, ease: VYORA_EASE }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -6 }}
+          transition={{ duration: prefersReducedMotion ? 0.1 : 0.28, ease: VYORA_EASE }}
         >
           {visibleItems.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
               {visibleItems.map((prod) => (
-                <ProductCard key={prod.id} product={prod} />
+                <ProductCard key={prod.id} product={prod} compact />
               ))}
             </div>
           ) : (
-            <div className="rounded-2xl border border-dashed border-[#DFD2C6] bg-white p-10 text-center text-sm text-neutral-600">
+            <div className="rounded-2xl border border-dashed border-[#D9C3AE] bg-gradient-to-br from-[#FFFDFB] to-[#F6EDE3] p-8 text-center text-sm text-neutral-600">
               No creations currently fall in this price range. Explore our complete catalog to browse all items.
             </div>
           )}
 
           {activeTier.count > visibleItems.length && (
-            <div className="mt-7 flex justify-center">
+            <div className="mt-6 flex justify-center">
               <button
                 type="button"
                 onClick={() =>
@@ -213,6 +217,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
           )}
         </motion.div>
       </AnimatePresence>
+      </div>
     </section>
   );
 };

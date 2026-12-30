@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import { Tag, Sparkles, Copy, ArrowDown } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCarousel } from '../common/ProductCarousel';
+import { ProductImage } from '../common/ProductImage';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
@@ -16,13 +18,13 @@ import heroRoyalCouture from '../../assets/images/hero_royal_couture_17936946035
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 
 export const OffersPage: React.FC = () => {
-  const { coupons, categories, products, applyCoupon, addToast, openCategoryPage } = useStore();
+  const { coupons, categories, products, applyCoupon, addToast, openCategoryPage, openProductDetail } = useStore();
 
   const categoryLabelMap = new Map(categories.map((cat) => [cat.id, cat.label || cat.id]));
 
   const highPrivilegeDeals = useMemo(() => {
     return products
-      .filter((p) => p.discountPercent >= 25 || p.isFlashSale)
+      .filter((p) => p.isActive !== false && (p.discountPercent >= 25 || p.isFlashSale))
       .sort((a, b) => b.discountPercent - a.discountPercent || b.rating - a.rating)
       .slice(0, 12);
   }, [products]);
@@ -42,11 +44,12 @@ export const OffersPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12 sm:space-y-14">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 space-y-10 sm:space-y-12">
       {/* 1. Distinct Deep Garnet Campaign Diptych Hero */}
-      <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#23040A] via-[#4A0E17] to-[#65122F] text-white border border-[#D4AF37]/35 shadow-xl">
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          <div className="lg:col-span-7 p-7 sm:p-10 lg:p-12 flex flex-col justify-center space-y-4">
+      <section className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white border border-[#D4AF37]/35 shadow-xl">
+        <CinematicAtmosphere variant="wine" intensity="dramatic" />
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-10 flex flex-col justify-center space-y-3.5">
             <CinematicReveal immediate>
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5" />
@@ -110,8 +113,9 @@ export const OffersPage: React.FC = () => {
       </section>
 
       {/* 2. Active Coupons Grid */}
-      <section id="active-vouchers" className="scroll-mt-24 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      <section id="active-vouchers" className="relative overflow-hidden rounded-3xl vyora-bg-cream border border-[#E6D6C4] p-5 sm:p-8 scroll-mt-24 space-y-6">
+        <CinematicAtmosphere variant="champagne" intensity="subtle" />
+        <div className="relative z-10 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="typo-eyebrow text-[#7A1438]">Redeemable Folio</p>
             <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11]">
@@ -121,16 +125,39 @@ export const OffersPage: React.FC = () => {
         </div>
 
         {coupons.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#DFD2C6] bg-white p-10 text-center">
-            <p className="font-serif text-lg font-semibold text-neutral-800">
-              No active promotional codes right now
-            </p>
-            <p className="text-xs text-neutral-500 mt-1.5">
-              Check back soon for new seasonal privileges and curated offers.
-            </p>
+          <div className="rounded-2xl border border-[#DFD2C6] bg-gradient-to-br from-[#FFFDFB] to-[#F6EDE3] p-8 sm:p-10 text-center space-y-4">
+            <div className="space-y-1.5">
+              <p className="font-serif text-lg font-semibold text-neutral-800">
+                No active promotional codes right now
+              </p>
+              <p className="text-xs text-neutral-500">
+                Explore seasonal collector markdowns below while we prepare upcoming voucher privileges.
+              </p>
+            </div>
+            {highPrivilegeDeals.length > 0 && (
+              <div className="flex items-center justify-center gap-2.5 pt-1">
+                {highPrivilegeDeals.slice(0, 3).map((deal) => (
+                  <button
+                    key={deal.id}
+                    type="button"
+                    onClick={() => openProductDetail(deal.id)}
+                    aria-label={`View ${deal.name}`}
+                    title={deal.name}
+                    className="group w-14 h-14 rounded-lg overflow-hidden border border-[#E2D4C6] hover:border-[#D4AF37] bg-[#F5EDE4] transition-colors cursor-pointer"
+                  >
+                    <ProductImage
+                      src={deal.images?.[0]}
+                      alt={deal.name}
+                      category={deal.category}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
-          <CinematicStagger className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <CinematicStagger className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {coupons.map((coupon) => {
               const categoryNames = (coupon.applicableCategories || [])
                 .map((catId) => categoryLabelMap.get(catId) || catId);
@@ -141,7 +168,7 @@ export const OffersPage: React.FC = () => {
 
               return (
                 <CinematicStaggerItem key={coupon.code}>
-                  <div className="h-full p-6 bg-white rounded-2xl border-2 border-dashed border-[#BE185D]/30 relative flex flex-col justify-between hover:shadow-md transition-shadow bg-linear-to-br from-white to-[#FAF2EB]/45">
+                  <div className="h-full p-6 rounded-2xl border border-[#D9C3AE] border-l-4 border-l-[#7A1438] bg-gradient-to-br from-[#FFFDFB] via-[#FAF5EF] to-[#F4E9DF] shadow-2xs hover:shadow-md relative flex flex-col justify-between transition-all">
                     <div>
                       <div className="flex items-center justify-between mb-3">
                         <span className="font-mono text-base font-bold text-[#7A1438] bg-rose-50 px-3 py-1 rounded-md border border-rose-200">
@@ -212,22 +239,28 @@ export const OffersPage: React.FC = () => {
 
       {/* 3. Banking & Partner Privileges */}
       <CinematicReveal>
-        <div className="bg-[#FAF7F5] p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-5">
-          <h3 className="font-serif text-xl font-bold text-neutral-900">
-            Bank &amp; Payment Privileges
-          </h3>
+        <div className="bg-gradient-to-br from-[#FFFDF9] to-[#F5ECE2] p-6 sm:p-7 rounded-2xl border border-[#E5D7C9] space-y-4">
+          <div className="space-y-0.5">
+            <p className="typo-eyebrow text-[#7A1438]">Seamless Privileges</p>
+            <h3 className="font-serif text-xl font-bold text-[#2D0A11]">
+              Bank &amp; Payment Privileges
+            </h3>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div className="p-5 bg-white rounded-xl border border-[#EBE4DD]">
-              <p className="font-bold text-neutral-900">HDFC Bank Credit Cards</p>
-              <p className="text-neutral-600 mt-1 leading-relaxed">10% Instant Discount up to ₹1,500 on EMI transactions above ₹7,500.</p>
+            <div className="p-5 bg-[#FFFDFB] rounded-xl border border-[#E2D3C4] shadow-2xs space-y-1.5">
+              <span className="inline-block w-6 h-0.5 bg-[#D4AF37]" />
+              <p className="font-serif text-sm font-bold text-[#2D0A11]">HDFC Bank Credit Cards</p>
+              <p className="text-neutral-600 leading-relaxed">10% Instant Discount up to ₹1,500 on EMI transactions above ₹7,500.</p>
             </div>
-            <div className="p-5 bg-white rounded-xl border border-[#EBE4DD]">
-              <p className="font-bold text-neutral-900">ICICI Bank RuPay Cards</p>
-              <p className="text-neutral-600 mt-1 leading-relaxed">Flat ₹750 cashback on orders above ₹4,000 using UPI on RuPay credit.</p>
+            <div className="p-5 bg-[#FFFDFB] rounded-xl border border-[#E2D3C4] shadow-2xs space-y-1.5">
+              <span className="inline-block w-6 h-0.5 bg-[#7A1438]" />
+              <p className="font-serif text-sm font-bold text-[#2D0A11]">ICICI Bank RuPay Cards</p>
+              <p className="text-neutral-600 leading-relaxed">Flat ₹750 cashback on orders above ₹4,000 using UPI on RuPay credit.</p>
             </div>
-            <div className="p-5 bg-white rounded-xl border border-[#EBE4DD]">
-              <p className="font-bold text-neutral-900">Zero-Cost Doorstep COD</p>
-              <p className="text-neutral-600 mt-1 leading-relaxed">Free Cash on Delivery on all orders above ₹999 with zero processing fee.</p>
+            <div className="p-5 bg-[#FFFDFB] rounded-xl border border-[#E2D3C4] shadow-2xs space-y-1.5">
+              <span className="inline-block w-6 h-0.5 bg-[#D4AF37]" />
+              <p className="font-serif text-sm font-bold text-[#2D0A11]">Zero-Cost Doorstep COD</p>
+              <p className="text-neutral-600 leading-relaxed">Free Cash on Delivery on all orders above ₹999 with zero processing fee.</p>
             </div>
           </div>
         </div>

@@ -96,12 +96,12 @@ export const CollectionFanCarousel: React.FC = () => {
       aria-label="Interactive 3D collection showcase"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="relative overflow-x-clip py-14 sm:py-20 bg-gradient-to-b from-[#FAF7F5] via-[#F4EAE0]/75 to-[#FAF7F5] border-y border-[#EAE0D6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+      className="relative overflow-x-clip py-11 sm:py-14 bg-gradient-to-b from-[#FAF7F5] via-[#F4EAE0]/75 to-[#FAF7F5] border-y border-[#EAE0D6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Heading + Controls */}
         <CinematicReveal>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 sm:mb-12">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-9">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
                 <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />

@@ -1,0 +1,409 @@
+import React from 'react';
+import { ArrowRight, Sparkles } from 'lucide-react';
+import { Product } from '../../types';
+import { ProductImage } from '../common/ProductImage';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
+import {
+  CinematicCurtainFrame,
+  CinematicLightTrail,
+  CinematicParallax,
+  CinematicReveal,
+  CinematicTextReveal
+} from '../common/CinematicMotion';
+
+export type InterludeVariant = 'burgundy' | 'plum' | 'ivory' | 'champagne';
+export type InterludeLayout =
+  | 'split'
+  | 'editorial'
+  | 'spotlight'
+  | 'widescreen'
+  | 'triptych'
+  | 'showcase';
+
+interface CinematicInterludeBannerProps {
+  eyebrow: string;
+  title: string;
+  description: string;
+  ctaLabel: string;
+  onCta: () => void;
+  image: string;
+  webp?: string;
+  imageAlt: string;
+  variant?: InterludeVariant;
+  layout?: InterludeLayout;
+  reverse?: boolean;
+  products?: Product[];
+  onProductClick?: (productId: string) => void;
+}
+
+const VARIANT_CLASSES: Record<
+  InterludeVariant,
+  {
+    container: string;
+    eyebrow: string;
+    title: string;
+    body: string;
+    btn: string;
+    atmosphere: 'wine' | 'plum' | 'champagne' | 'ivory';
+    thumbCard: string;
+    thumbName: string;
+    thumbPrice: string;
+    isDark: boolean;
+  }
+> = {
+  burgundy: {
+    container: 'vyora-bg-wine text-white border-[#D4AF37]/35',
+    eyebrow: 'text-[#F3D77D]',
+    title: 'text-white',
+    body: 'text-rose-100/84',
+    btn: 'bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#22050B]',
+    atmosphere: 'wine',
+    thumbCard: 'bg-white/10 border-white/18 hover:border-[#D4AF37]/70 hover:bg-white/16',
+    thumbName: 'text-white',
+    thumbPrice: 'text-[#F3D77D]',
+    isDark: true
+  },
+  plum: {
+    container: 'vyora-bg-plum text-white border-[#D4AF37]/32',
+    eyebrow: 'text-[#E8C96A]',
+    title: 'text-white',
+    body: 'text-rose-100/82',
+    btn: 'bg-[#D4AF37] hover:bg-[#FAF7F5] text-[#1E0714]',
+    atmosphere: 'plum',
+    thumbCard: 'bg-white/10 border-white/18 hover:border-[#D4AF37]/70 hover:bg-white/16',
+    thumbName: 'text-white',
+    thumbPrice: 'text-[#E8C96A]',
+    isDark: true
+  },
+  ivory: {
+    container: 'vyora-bg-cream text-[#1C1917] border-[#DFCFC0]',
+    eyebrow: 'text-[#7A1438]',
+    title: 'text-[#2D0A11]',
+    body: 'text-[#5C4E46]',
+    btn: 'bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5]',
+    atmosphere: 'ivory',
+    thumbCard: 'bg-[#FFFDFB] border-[#E5D9CE] hover:border-[#D4AF37]',
+    thumbName: 'text-[#1C1917]',
+    thumbPrice: 'text-[#7A1438]',
+    isDark: false
+  },
+  champagne: {
+    container: 'vyora-bg-silk text-[#1C1917] border-[#D9C3A8]',
+    eyebrow: 'text-[#7A1438]',
+    title: 'text-[#2D0A11]',
+    body: 'text-[#5A4B42]',
+    btn: 'bg-[#4A0E17] hover:bg-[#2E0710] text-[#FAF7F5]',
+    atmosphere: 'champagne',
+    thumbCard: 'bg-white/92 border-[#E2D2C0] hover:border-[#7A1438]/55',
+    thumbName: 'text-[#1C1917]',
+    thumbPrice: 'text-[#4A0E17]',
+    isDark: false
+  }
+};
+
+export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> = ({
+  eyebrow,
+  title,
+  description,
+  ctaLabel,
+  onCta,
+  image,
+  webp,
+  imageAlt,
+  variant = 'burgundy',
+  layout = 'split',
+  reverse = false,
+  products = [],
+  onProductClick
+}) => {
+  const styles = VARIANT_CLASSES[variant];
+  const validProducts = products.filter((p) => p.isActive !== false && p.primaryImage).slice(0, 3);
+
+  const renderProductStrip = (maxWidthClass = 'max-w-lg') =>
+    validProducts.length > 0 && onProductClick ? (
+      <div className={`grid grid-cols-3 gap-2 ${maxWidthClass}`}>
+        {validProducts.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onProductClick(item.id)}
+            className={`group flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 rounded-lg border p-1.5 text-left transition-colors cursor-pointer ${styles.thumbCard}`}
+          >
+            <ProductImage
+              src={item.primaryImage}
+              alt={item.name}
+              category={item.category}
+              compact
+              loading="lazy"
+              decoding="async"
+              className="w-full sm:w-10 h-14 sm:h-11 rounded-md object-cover object-top shrink-0"
+            />
+            <div className="min-w-0 w-full flex-1 text-center sm:text-left">
+              <p className={`text-[10px] sm:text-[11px] font-semibold truncate ${styles.thumbName}`}>
+                {item.name}
+              </p>
+              <p className={`text-[10px] font-mono tabular-nums font-bold ${styles.thumbPrice}`}>
+                ₹{item.discountPrice.toLocaleString('en-IN')}
+              </p>
+            </div>
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+  const renderHeading = (sizeClass = 'text-xl sm:text-2xl lg:text-[1.85rem]') => (
+    <div className="space-y-1.5 max-w-xl">
+      <p className={`inline-flex items-center gap-1.5 typo-eyebrow ${styles.eyebrow}`}>
+        <Sparkles className="w-3.5 h-3.5 shrink-0 vyora-sparkle-twinkle" />
+        <span>{eyebrow}</span>
+      </p>
+      <h2 className={`font-serif ${sizeClass} font-bold leading-tight ${styles.title}`}>
+        <CinematicTextReveal text={title} stagger={0.04} />
+      </h2>
+      <p className={`text-xs sm:text-sm leading-relaxed font-light ${styles.body}`}>
+        {description}
+      </p>
+    </div>
+  );
+
+  const renderCta = () => (
+    <div>
+      <button
+        type="button"
+        onClick={onCta}
+        className={`vyora-btn-press vyora-gold-cta-sheen inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold shadow-sm cursor-pointer ${styles.btn}`}
+      >
+        <span>{ctaLabel}</span>
+        <ArrowRight className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
+  // Layout: Widescreen cinema band with parallax backdrop image and lower-third scrim
+  if (layout === 'widescreen') {
+    return (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+        <CinematicReveal variant="scale-in" duration={0.62}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[240px] sm:min-h-[265px] ${styles.container}`}>
+            <CinematicParallax offset={18} className="absolute inset-0 w-full h-full">
+              <picture className="block w-full h-full">
+                {webp && <source srcSet={webp} type="image/webp" />}
+                <img
+                  src={image}
+                  alt={imageAlt}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover object-center vyora-ken-burns-soft"
+                />
+              </picture>
+            </CinematicParallax>
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 ${
+                styles.isDark
+                  ? 'bg-gradient-to-r from-[#1A0308]/92 via-[#24060E]/68 to-transparent'
+                  : 'bg-gradient-to-r from-[#FDF8F2]/96 via-[#FDF8F2]/86 to-[#FDF8F2]/25'
+              }`}
+            />
+            <CinematicAtmosphere
+              variant={styles.atmosphere}
+              intensity="medium"
+              silk={false}
+              velvet={styles.isDark}
+              sunlight={!styles.isDark}
+              interactive
+            />
+            <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.08} />
+            <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+              <div className="space-y-3.5">
+                {renderHeading('text-2xl sm:text-3xl lg:text-[2.1rem]')}
+                {renderCta()}
+              </div>
+              {renderProductStrip('w-full lg:w-[420px] shrink-0')}
+            </div>
+          </div>
+        </CinematicReveal>
+      </section>
+    );
+  }
+
+  // Layout: Triptych — centered editorial header flanked by 3 tall catalog frames
+  if (layout === 'triptych') {
+    return (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+        <CinematicReveal variant="fade-up" duration={0.6}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-sm p-5 sm:p-7 ${styles.container}`}>
+            <CinematicAtmosphere
+              variant={styles.atmosphere}
+              intensity="medium"
+              silk={false}
+              liquidGold
+              glassRefraction={styles.isDark}
+              particles
+              interactive
+            />
+            <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.08} />
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div className={`lg:col-span-5 space-y-3.5 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}>
+                {renderHeading('text-2xl sm:text-3xl')}
+                {renderCta()}
+              </div>
+              <div className={`lg:col-span-7 grid grid-cols-3 gap-2.5 sm:gap-3 ${reverse ? 'lg:order-1' : 'lg:order-2'}`}>
+                {validProducts.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onProductClick?.(item.id)}
+                    className={`group relative overflow-hidden rounded-xl border p-1.5 text-left transition-all hover:-translate-y-0.5 cursor-pointer ${styles.thumbCard} ${
+                      idx === 1 ? 'sm:-translate-y-2' : ''
+                    }`}
+                  >
+                    <div className="vyora-card-glint relative aspect-[4/5] w-full rounded-lg overflow-hidden bg-black/5">
+                      <ProductImage
+                        src={item.primaryImage}
+                        alt={item.name}
+                        category={item.category}
+                        compact
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover object-top transition-transform duration-700 group-hover:scale-106"
+                      />
+                    </div>
+                    <p className={`mt-1.5 text-[10px] sm:text-[11px] font-semibold truncate px-0.5 ${styles.thumbName}`}>
+                      {item.name}
+                    </p>
+                    <p className={`text-[10px] font-mono tabular-nums font-bold px-0.5 ${styles.thumbPrice}`}>
+                      ₹{item.discountPrice.toLocaleString('en-IN')}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </CinematicReveal>
+      </section>
+    );
+  }
+
+  // Layout: Spotlight — centered dramatic film plaque with framed halo portrait
+  if (layout === 'spotlight') {
+    return (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+        <CinematicReveal variant="scale-in" duration={0.62}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-md p-6 sm:p-8 ${styles.container}`}>
+            <CinematicAtmosphere
+              variant={styles.atmosphere}
+              intensity="dramatic"
+              silk={false}
+              velvet={styles.isDark}
+              constellation
+              particles
+              interactive
+            />
+            <CinematicLightTrail className="absolute inset-x-0 bottom-0 z-10" delay={0.12} />
+            <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+              <div className="md:col-span-4 flex justify-center">
+                <CinematicCurtainFrame direction="up" duration={0.78} className="w-full max-w-[260px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border-2 border-[#D4AF37]/45 shadow-[0_0_36px_rgba(212,175,55,0.22)]">
+                  <picture className="block w-full h-full">
+                    {webp && <source srcSet={webp} type="image/webp" />}
+                    <img
+                      src={image}
+                      alt={imageAlt}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-center vyora-ken-burns-reverse"
+                    />
+                  </picture>
+                </CinematicCurtainFrame>
+              </div>
+              <div className="md:col-span-8 space-y-4">
+                {renderHeading('text-2xl sm:text-3xl')}
+                {renderProductStrip()}
+                {renderCta()}
+              </div>
+            </div>
+          </div>
+        </CinematicReveal>
+      </section>
+    );
+  }
+
+  // Layout: Editorial / Showcase / Split (distinct proportions & ornament)
+  const isShowcase = layout === 'showcase';
+  const isEditorial = layout === 'editorial';
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+      <CinematicReveal variant={isEditorial ? 'slide-left' : 'scale-in'} duration={0.58}>
+        <div
+          className={`relative overflow-hidden rounded-2xl border shadow-sm ${styles.container} ${
+            isShowcase ? 'border-[#D4AF37]/50 shadow-xl' : ''
+          }`}
+        >
+          <CinematicAtmosphere
+            variant={styles.atmosphere}
+            intensity={styles.isDark ? 'dramatic' : 'medium'}
+            silk={isShowcase}
+            liquidGold={isShowcase}
+            aurora={!styles.isDark}
+            toneOverride={!styles.isDark ? 'rose-aurora' : undefined}
+            particles={true}
+            interactive
+          />
+          <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.1} />
+
+          <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-stretch">
+            <div
+              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-5'} relative min-h-[195px] sm:min-h-[225px] md:min-h-[245px] overflow-hidden ${
+                reverse ? 'md:order-2' : 'md:order-1'
+              }`}
+            >
+              <CinematicCurtainFrame
+                direction={reverse ? 'right' : 'left'}
+                duration={0.72}
+                className="w-full h-full"
+              >
+                <picture className="block w-full h-full">
+                  {webp && <source srcSet={webp} type="image/webp" />}
+                  <img
+                    src={image}
+                    alt={imageAlt}
+                    loading="lazy"
+                    decoding="async"
+                    className={`w-full h-full object-cover object-center ${
+                      isEditorial ? 'vyora-ken-burns-reverse' : 'vyora-ken-burns-soft'
+                    }`}
+                  />
+                </picture>
+              </CinematicCurtainFrame>
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 ${
+                  styles.isDark
+                    ? 'bg-gradient-to-t md:bg-gradient-to-r from-black/38 via-transparent to-transparent'
+                    : 'bg-gradient-to-t from-black/14 via-transparent to-transparent'
+                }`}
+              />
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-2.5 rounded-xl border ${
+                  isShowcase ? 'border-[#D4AF37]/50' : 'border-[#D4AF37]/30'
+                }`}
+              />
+            </div>
+
+            <div
+              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-7'} p-5 sm:p-6 lg:p-8 flex flex-col justify-center gap-3.5 ${
+                reverse ? 'md:order-1' : 'md:order-2'
+              }`}
+            >
+              {renderHeading(isShowcase ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl lg:text-[1.85rem]')}
+              {renderProductStrip()}
+              {renderCta()}
+            </div>
+          </div>
+        </div>
+      </CinematicReveal>
+    </section>
+  );
+};

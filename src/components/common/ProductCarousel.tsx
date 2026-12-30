@@ -20,7 +20,9 @@ interface ProductCarouselProps {
   headerRightExtra?: React.ReactNode;
   stackedHeader?: boolean;
   compactHeader?: boolean;
-  bgVariant?: 'transparent' | 'ivory' | 'card';
+  bgVariant?: 'transparent' | 'ivory' | 'card' | 'dark';
+  density?: 'standard' | 'dense';
+  tone?: 'light' | 'dark';
 }
 
 export const ProductCarousel: React.FC<ProductCarouselProps> = ({
@@ -33,8 +35,12 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   headerRightExtra,
   stackedHeader = false,
   compactHeader = false,
-  bgVariant = 'transparent'
+  bgVariant = 'transparent',
+  density = 'standard',
+  tone = 'light'
 }) => {
+  const isDark = tone === 'dark' || bgVariant === 'dark';
+  const activeProducts = (products || []).filter((p) => p.isActive !== false);
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -83,7 +89,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   }, []);
 
   // Reset scroll to start when product list identity changes (e.g., switching tabs)
-  const productSignature = products.map((p) => p.id).join('|');
+  const productSignature = activeProducts.map((p) => p.id).join('|');
   useEffect(() => {
     const el = trackRef.current;
     if (el) {
@@ -188,14 +194,22 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
     el.scrollTo({ left: targetLeft, behavior: 'smooth' });
   };
 
-  if (!products || products.length === 0) return null;
+  if (activeProducts.length === 0) return null;
 
   const wrapperClasses =
-    bgVariant === 'card'
-      ? 'bg-white rounded-2xl border border-[#EAE0D6] p-5 sm:p-7 shadow-2xs'
-      : bgVariant === 'ivory'
-      ? 'bg-[#F6EFE9]/75 rounded-2xl border border-[#EAE0D6] p-5 sm:p-7'
-      : '';
+    bgVariant === 'dark'
+      ? 'vyora-bg-wine rounded-2xl border border-[#D4AF37]/30 p-5 sm:p-6 shadow-md text-white'
+      : bgVariant === 'card'
+        ? 'bg-[#FFFDFB] rounded-2xl border border-[#EAE0D6] p-4 sm:p-6 shadow-2xs'
+        : bgVariant === 'ivory'
+          ? 'bg-[#F6EFE9]/80 rounded-2xl border border-[#EAE0D6] p-4 sm:p-6'
+          : '';
+  const arrowClasses = isDark
+    ? 'border-[#D4AF37]/40 bg-white/10 hover:bg-[#D4AF37] text-white hover:text-[#22050B]'
+    : 'border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white';
+  const ctaClasses = isDark
+    ? 'bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#22050B]'
+    : 'bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5]';
   const carouselActions = (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <div className="flex items-center gap-1.5">
@@ -204,7 +218,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           onClick={() => scrollBySlide(-1)}
           disabled={!canScrollPrev}
           aria-label={`Previous slide in ${title}`}
-          className="vyora-btn-press w-9 h-9 rounded-full border border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-2xs cursor-pointer"
+          className={`vyora-btn-press w-8 h-8 sm:w-9 sm:h-9 rounded-full border disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-2xs cursor-pointer ${arrowClasses}`}
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -213,7 +227,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           onClick={() => scrollBySlide(1)}
           disabled={!canScrollNext}
           aria-label={`Next slide in ${title}`}
-          className="vyora-btn-press w-9 h-9 rounded-full border border-[#DFD2C5] bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-2xs cursor-pointer"
+          className={`vyora-btn-press w-8 h-8 sm:w-9 sm:h-9 rounded-full border disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-2xs cursor-pointer ${arrowClasses}`}
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -223,10 +237,10 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
         <button
           type="button"
           onClick={onViewAll}
-          className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-[#FAF7F5] typo-btn-sm shadow-2xs cursor-pointer whitespace-nowrap"
+          className={`vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full typo-btn-sm shadow-2xs cursor-pointer whitespace-nowrap ${ctaClasses}`}
         >
           <span>{viewAllLabel}</span>
-          <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+          <ArrowRight className={`w-3.5 h-3.5 ${isDark ? 'text-[#7A1438]' : 'text-[#D4AF37]'}`} />
         </button>
       )}
     </div>
@@ -263,21 +277,21 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
     >
       {/* Carousel Header */}
       <div
-        className={`mb-6 min-w-0 ${
+        className={`mb-4 sm:mb-5 min-w-0 ${
           stackedHeader
-            ? 'flex flex-col gap-4'
+            ? 'flex flex-col gap-3.5'
             : 'flex flex-col lg:flex-row lg:items-end justify-between gap-4'
         }`}
       >
         <div className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}>
           {eyebrow && (
-          <div className="flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
+          <div className={`flex items-center gap-1.5 typo-eyebrow ${isDark ? 'text-[#E5CE94]' : 'text-[#7A1438]'}`}>
             <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 vyora-sparkle-twinkle" />
             <span>{eyebrow}</span>
           </div>
           )}
           <h2
-            className={`font-serif font-bold text-neutral-900 leading-tight ${
+            className={`font-serif font-bold leading-tight ${isDark ? 'text-white' : 'text-neutral-900'} ${
               compactHeader ? 'text-xl sm:text-2xl' : 'typo-h2'
             }`}
           >
@@ -285,7 +299,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           </h2>
           {subtitle && (
             <CinematicFocusReveal blurPx={4} y={6} delay={0.08} duration={0.48}>
-              <p className="typo-body-sm text-neutral-600 font-light">
+              <p className={`typo-body-sm font-light ${isDark ? 'text-rose-100/80' : 'text-neutral-600'}`}>
                 {subtitle}
               </p>
             </CinematicFocusReveal>
@@ -313,22 +327,28 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
       <div className="relative">
         <div
           ref={trackRef}
-          className="flex min-w-0 gap-4 sm:gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`flex min-w-0 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            density === 'dense' ? 'gap-3 sm:gap-3.5' : 'gap-4 sm:gap-5'
+          }`}
         >
-          {products.map((prod, idx) => (
+          {activeProducts.map((prod, idx) => (
             <motion.div
               key={prod.id}
               initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.975 }}
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={{ once: true, amount: 'some' }}
               transition={{
-                duration: 0.52,
-                delay: Math.min(idx, 5) * 0.055,
+                duration: 0.48,
+                delay: Math.min(idx, 5) * 0.045,
                 ease: VYORA_EASE
               }}
-              className="w-[80%] sm:w-[46.5%] md:w-[31.5%] lg:w-[23.6%] shrink-0 snap-start"
+              className={
+                density === 'dense'
+                  ? 'w-[46.5%] sm:w-[31.2%] md:w-[23.4%] xl:w-[19%] shrink-0 snap-start'
+                  : 'w-[47.5%] sm:w-[46.5%] md:w-[31.5%] lg:w-[23.6%] shrink-0 snap-start'
+              }
             >
-              <ProductCard product={prod} />
+              <ProductCard product={prod} compact={density === 'dense'} />
             </motion.div>
           ))}
         </div>
@@ -377,15 +397,15 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
             })}
           </div>
 
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-neutral-500 font-mono tabular-nums">
+          <div className={`flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums ${isDark ? 'text-rose-100/75' : 'text-neutral-500'}`}>
             <span>
-              Slide {activeSlide + 1} / {totalSlides} · {products.length} items
+              Slide {activeSlide + 1} / {totalSlides} · {activeProducts.length} items
             </span>
             {onViewAll && (
               <button
                 type="button"
                 onClick={onViewAll}
-                className="font-sans font-semibold text-[#7A1438] hover:underline cursor-pointer whitespace-nowrap"
+                className={`font-sans font-semibold hover:underline cursor-pointer whitespace-nowrap ${isDark ? 'text-[#E5CE94]' : 'text-[#7A1438]'}`}
               >
                 {viewAllLabel} →
               </button>

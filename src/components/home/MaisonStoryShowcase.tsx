@@ -16,6 +16,7 @@ import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
 import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicLightTrail,
   CinematicReveal,
@@ -208,12 +209,12 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
   return (
     <section
       aria-label="VYORA Maison Storytelling Showcase"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11"
     >
       <CinematicReveal variant="scale-in">
       <div className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#22050B] text-white shadow-[0_24px_60px_rgba(34,5,11,0.22)]">
         {/* Flowing Three.js Banarasi Silk Shader Backdrop (fallback & subtle ambient layer) */}
-        <SilkShaderBackdrop intensity={0.95} />
+        <SilkShaderBackdrop intensity={1.15} />
         {/* Trimmed & right-cropped Banarasi silk studio film (opening AI lettering removed) */}
         <div className="pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden="true">
           <CinematicVideoBackground
@@ -222,16 +223,25 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
             lazy
             preload="none"
             objectPositionClass="object-[80%_center] md:object-right"
-            opacityClass="opacity-50"
+            opacityClass="opacity-62"
             exclusiveGroup="editorial-flow"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#22050B]/92 via-[#22050B]/74 to-[#22050B]/48" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#22050B]/88 via-transparent to-[#22050B]/55" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#22050B]/80 via-[#22050B]/58 to-[#22050B]/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#22050B]/76 via-transparent to-[#22050B]/38" />
         </div>
+        <CinematicAtmosphere
+          variant="wine"
+          intensity="dramatic"
+          silk={false}
+          velvet={true}
+          constellation={true}
+          interactive={true}
+          className="z-[2]"
+        />
 
-        <div className="relative z-10 p-5 sm:p-8 lg:p-10 space-y-6">
+        <div className="relative z-10 p-5 sm:p-7 lg:p-8 space-y-5">
           {/* Header + Replay 3D Entrance action */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/15 pb-5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/15 pb-4">
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                 <Compass className="w-3.5 h-3.5 shrink-0" />
@@ -315,7 +325,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                 initial={prefersReducedMotion ? false : { scale: 1.04 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: prefersReducedMotion ? 0 : 0.6, ease: VYORA_EASE }}
-                className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[260px] sm:min-h-[340px] bg-[#160307]"
+                className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[230px] sm:min-h-[290px] lg:min-h-[310px] bg-[#160307]"
               >
                 <picture className="block w-full h-full">
                   <source srcSet={activeChapter.webp} type="image/webp" />
@@ -328,7 +338,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                   />
                 </picture>
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-4 right-4 flex flex-wrap gap-2">
+                <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5">
                   {activeChapter.highlights.map((hl) => (
                     <button
                       key={hl.label}
@@ -344,7 +354,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               </motion.div>
 
               {/* Right Story Copy & Live Curated Pieces */}
-              <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-5">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 typo-eyebrow text-[#E4C986]">
                     <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />

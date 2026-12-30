@@ -105,8 +105,9 @@ export const SearchModal: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
             transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: VYORA_EASE }}
-            className="w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-2xl border border-[#EBE4DD] overflow-hidden flex flex-col max-h-[85dvh]"
+            className="relative w-full max-w-2xl bg-[#FAF7F5] rounded-2xl shadow-[0_28px_80px_rgba(24,4,9,0.38)] border border-[#D4AF37]/35 overflow-hidden flex flex-col max-h-[85dvh]"
           >
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
         {/* Search Input Bar */}
         <form onSubmit={handleFormSubmit} className="p-3.5 sm:p-4 bg-white border-b border-[#EBE4DD] flex items-center gap-2 sm:gap-3">
           <Search className="w-5 h-5 text-[#7A1438] shrink-0" />

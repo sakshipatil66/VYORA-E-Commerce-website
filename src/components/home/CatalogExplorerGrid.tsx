@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { ArrowRight, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
@@ -23,11 +23,12 @@ const SORT_OPTIONS: { id: ExplorerSort; label: string }[] = [
   { id: 'price-desc', label: 'Price: High to Low' }
 ];
 
-const INITIAL_BATCH = 12;
-const LOAD_STEP = 12;
+const INITIAL_BATCH = 15;
+const LOAD_STEP = 15;
 
 export const CatalogExplorerGrid: React.FC = () => {
   const { products, categories, openCategoryPage } = useStore();
+  const prefersReducedMotion = useReducedMotion();
   const [selectedCat, setSelectedCat] = useState<CategoryId>('all');
   const [sortBy, setSortBy] = useState<ExplorerSort>('popular');
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH);
@@ -77,10 +78,10 @@ export const CatalogExplorerGrid: React.FC = () => {
   return (
     <section
       id="marketplace-explorer-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 border-t border-[#EAE0D6]"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
     >
       <CinematicReveal>
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
               <LayoutGrid className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -193,20 +194,20 @@ export const CatalogExplorerGrid: React.FC = () => {
       <AnimatePresence mode="wait">
         <motion.div
           key={`${selectedCat}-${sortBy}`}
-          initial={{ opacity: 0.78, y: 8 }}
+          initial={prefersReducedMotion ? false : { opacity: 0.78, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0.78, y: -6 }}
-          transition={{ duration: 0.24, ease: VYORA_EASE }}
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5"
+          exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.78, y: -6 }}
+          transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: VYORA_EASE }}
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
         >
           {displayedProducts.map((prod) => (
-            <ProductCard key={prod.id} product={prod} />
+            <ProductCard key={prod.id} product={prod} compact />
           ))}
         </motion.div>
       </AnimatePresence>
 
       {/* Pagination Footer */}
-      <div className="mt-10 flex flex-col items-center gap-3">
+      <div className="mt-8 flex flex-col items-center gap-3">
         <p className="text-xs text-neutral-500 font-mono tabular-nums">
           Showing {displayedProducts.length} of {activeProducts.length} creations
         </p>

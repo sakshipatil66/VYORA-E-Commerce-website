@@ -118,8 +118,9 @@ export const QuickViewModal: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
             transition={{ duration: reduceMotion ? 0 : 0.3, ease: VYORA_EASE }}
-            className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#EBE4DD] overflow-y-auto md:overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[90dvh]"
+            className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#D4AF37]/35 overflow-y-auto md:overflow-hidden shadow-[0_28px_80px_rgba(24,4,9,0.38)] flex flex-col md:flex-row max-h-[90dvh]"
           >
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
             {/* Close Button */}
             <button
               type="button"

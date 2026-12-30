@@ -45,14 +45,14 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
       resize2d();
       window.addEventListener('resize', resize2d);
 
-      const dustCount = Math.min(32, count);
+      const dustCount = Math.min(44, count);
       const dust = Array.from({ length: dustCount }, () => ({
         x: Math.random(),
         y: Math.random(),
-        r: 1.0 + Math.random() * 2.0,
-        vy: 0.00025 + Math.random() * 0.0005,
-        vx: (Math.random() - 0.5) * 0.00018,
-        alpha: 0.25 + Math.random() * 0.45,
+        r: 1.4 + Math.random() * 2.8,
+        vy: 0.00032 + Math.random() * 0.0006,
+        vx: (Math.random() - 0.5) * 0.00024,
+        alpha: 0.42 + Math.random() * 0.5,
         twinkle: Math.random() * Math.PI * 2
       }));
 
@@ -66,23 +66,23 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
         for (const p of dust) {
           p.y -= p.vy;
           p.x += p.vx;
-          p.twinkle += 0.032;
+          p.twinkle += 0.038;
           if (p.y < -0.04) {
             p.y = 1.04;
             p.x = Math.random();
           }
           if (p.x < -0.04) p.x = 1.04;
           if (p.x > 1.04) p.x = -0.04;
-          const a = Math.max(0.06, p.alpha * (0.65 + 0.35 * Math.sin(p.twinkle)));
+          const a = Math.max(0.14, p.alpha * (0.68 + 0.32 * Math.sin(p.twinkle)));
           const px = p.x * w;
           const py = p.y * h;
-          const grad = ctx.createRadialGradient(px, py, 0, px, py, p.r * 3.4);
-          grad.addColorStop(0, `rgba(255, 240, 194, ${a})`);
-          grad.addColorStop(0.5, `rgba(212, 175, 55, ${a * 0.45})`);
+          const grad = ctx.createRadialGradient(px, py, 0, px, py, p.r * 4.4);
+          grad.addColorStop(0, `rgba(255, 246, 206, ${a})`);
+          grad.addColorStop(0.45, `rgba(224, 184, 68, ${a * 0.62})`);
           grad.addColorStop(1, 'rgba(212, 175, 55, 0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.arc(px, py, p.r * 3.4, 0, Math.PI * 2);
+          ctx.arc(px, py, p.r * 4.4, 0, Math.PI * 2);
           ctx.fill();
         }
       };
@@ -144,10 +144,10 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
     texture.colorSpace = THREE.SRGBColorSpace;
 
     const material = new THREE.PointsMaterial({
-      size: 0.16,
+      size: 0.26,
       map: texture,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.86,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });

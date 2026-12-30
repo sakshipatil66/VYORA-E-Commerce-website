@@ -19,6 +19,7 @@ import { useCmsContent } from '../../hooks/useCmsContent';
 import { api } from '../../lib/api';
 import { getWhatsAppConfig } from '../../lib/whatsapp';
 import { WhatsAppIcon } from './WhatsAppFloatButton';
+import { CinematicAtmosphere } from './CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
   CinematicLightTrail,
@@ -152,18 +153,19 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="relative overflow-hidden bg-[#1E040A] text-[#FAF6F2] border-t border-[#4A0E17] mt-14">
+    <footer className="relative overflow-hidden vyora-bg-wine text-[#FAF6F2] border-t border-[#D4AF37]/30 mt-10">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -inset-16 vyora-footer-aura"
         style={{
           background:
-            'radial-gradient(ellipse 62% 48% at 18% 22%, rgba(122, 20, 56, 0.36) 0%, transparent 65%), radial-gradient(ellipse 56% 42% at 84% 78%, rgba(212, 175, 55, 0.12) 0%, transparent 62%)'
+            'radial-gradient(ellipse 68% 54% at 18% 20%, rgba(168, 34, 78, 0.5) 0%, transparent 66%), radial-gradient(ellipse 60% 48% at 84% 80%, rgba(226, 186, 74, 0.24) 0%, transparent 62%)'
         }}
       />
+      <CinematicAtmosphere preset="footer" />
       <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" />
       {/* Top 4 Luxury Assurance Pillars */}
-      <div className="relative z-10 border-b border-[#4A0E17]/80 bg-[#28060E]/90">
+      <div className="relative z-10 border-b border-[#D4AF37]/15 bg-[#1D040A]/45 backdrop-blur-[1px]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <CinematicReveal variant="fade-up" delay={0} duration={0.48}>
           <div className="flex items-start gap-3.5">
@@ -224,7 +226,7 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Luxury Newsletter & Private Dispatch Strip */}
-      <div className="relative z-10 border-b border-[#4A0E17]/70 bg-gradient-to-r from-[#24050C]/90 via-[#340914]/90 to-[#24050C]/90">
+      <div className="relative z-10 border-b border-[#D4AF37]/15 bg-gradient-to-r from-[#21040B]/48 via-[#440B1C]/44 to-[#21040B]/48">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.08} />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <CinematicReveal variant="slide-left" duration={0.55} className="space-y-1.5 max-w-xl">
@@ -296,7 +298,7 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Main Multi-Column Footer */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-11 lg:py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
           {/* Column 1: Brand Identity, Pune Location & Social Channels (4 Cols) */}
           <motion.div
@@ -698,7 +700,18 @@ export const Footer: React.FC = () => {
           </motion.div>
         </div>
 
-        <CinematicAmbientDivider className="mt-12 mb-2" />
+        {/* Cinematic Closing Scene Crest */}
+        <CinematicReveal variant="fade-up" duration={0.65} className="mt-12 text-center space-y-2.5">
+          <div className="inline-flex flex-col items-center gap-1.5">
+            <span className="text-[10px] uppercase tracking-[0.34em] text-[#E5CE94]/80 font-semibold">
+              Crafted Across India · Curated in Pune
+            </span>
+            <span className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[0.22em] pl-[0.22em] bg-gradient-to-r from-[#E5CE94] via-[#FBE7A1] to-[#C9A24B] bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(212,175,55,0.28)]">
+              VYORA
+            </span>
+          </div>
+          <CinematicAmbientDivider className="pt-2" />
+        </CinematicReveal>
 
         {/* Bottom Copyright, Location & Payment Method Icons Bar */}
         <CinematicReveal variant="fade-in" duration={0.55} className="pt-8 flex flex-col lg:flex-row items-center justify-between gap-5 text-xs text-rose-200/70">

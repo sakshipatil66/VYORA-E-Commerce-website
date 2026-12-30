@@ -144,12 +144,12 @@ const DesktopHorizontalShowcase: React.FC<{
     <section
       ref={sectionRef}
       aria-label="VYORA horizontal campaign showcase"
-      style={{ height: `${Math.max(190, Math.round(maxShift / 10) + 120)}vh` }}
+      style={{ height: `${Math.max(165, Math.round(maxShift / 11) + 108)}vh` }}
       className="relative bg-[#1D0409] text-white border-y border-[#D4AF37]/25 overflow-x-clip"
     >
-      <div className="sticky top-0 h-screen max-h-[820px] pt-28 lg:pt-32 pb-6 flex flex-col justify-center overflow-hidden">
+      <div className="sticky top-0 h-screen max-h-[820px] pt-20 lg:pt-24 pb-4 flex flex-col justify-center overflow-hidden">
         {/* Top Heading Row */}
-        <div className="w-full max-w-7xl mx-auto px-8 pb-5 xl:pb-7 flex items-end justify-between gap-6">
+        <div className="w-full max-w-7xl mx-auto px-8 pb-4 xl:pb-5 flex items-end justify-between gap-6">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5" />
@@ -187,7 +187,7 @@ const DesktopHorizontalShowcase: React.FC<{
               key={plate.id}
               type="button"
               onClick={() => onOpenCategory(plate.category)}
-              className="vyora-luxury-card group relative shrink-0 w-[380px] xl:w-[420px] h-[440px] max-h-[58vh] xl:h-[490px] xl:max-h-[60vh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 hover:border-[#D4AF37] bg-[#2C0710] text-left cursor-pointer"
+              className="vyora-luxury-card group relative shrink-0 w-[360px] xl:w-[400px] h-[390px] max-h-[54vh] xl:h-[430px] xl:max-h-[56vh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 hover:border-[#D4AF37] bg-[#2C0710] text-left cursor-pointer"
             >
               <picture className="block w-full h-full">
                 <source srcSet={plate.webp} type="image/webp" />
@@ -201,7 +201,7 @@ const DesktopHorizontalShowcase: React.FC<{
               </picture>
               <div className="absolute inset-0 bg-gradient-to-t from-[#140206]/95 via-[#140206]/32 to-transparent" />
               <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/45 transition-colors duration-300" />
-              <div className="absolute inset-x-0 bottom-0 p-7 space-y-2">
+              <div className="absolute inset-x-0 bottom-0 p-6 space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                   {plate.chapter} · {plate.region}
                 </p>
@@ -240,9 +240,9 @@ export const HorizontalEditorialShowcase: React.FC = () => {
   return (
     <section
       aria-label="VYORA editorial campaign showcase"
-      className="bg-[#1D0409] text-white py-14 sm:py-16 border-y border-[#D4AF37]/25 overflow-x-clip"
+      className="bg-[#1D0409] text-white py-10 sm:py-12 border-y border-[#D4AF37]/25 overflow-x-clip"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-7 space-y-1.5">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-5 space-y-1.5">
         <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
           <Sparkles className="w-3.5 h-3.5 vyora-sparkle-twinkle" />
           <span>Campaign Archive · Swipe to Explore</span>
@@ -258,7 +258,7 @@ export const HorizontalEditorialShowcase: React.FC = () => {
             key={plate.id}
             type="button"
             onClick={() => openCategoryPage(plate.category, null)}
-            className="group relative snap-start shrink-0 w-[82vw] max-w-[340px] aspect-4/5 rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#2C0710] text-left cursor-pointer"
+            className="group relative snap-start shrink-0 w-[78vw] max-w-[310px] h-[360px] sm:h-[395px] rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#2C0710] text-left cursor-pointer"
           >
             <picture className="block w-full h-full">
               <source srcSet={plate.webp} type="image/webp" />
@@ -271,7 +271,7 @@ export const HorizontalEditorialShowcase: React.FC = () => {
               />
             </picture>
             <div className="absolute inset-0 bg-gradient-to-t from-[#160307]/95 via-[#160307]/35 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-5 space-y-1.5">
+            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                 {plate.chapter} · {plate.region}
               </p>

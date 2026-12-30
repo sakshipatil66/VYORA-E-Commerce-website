@@ -3,6 +3,7 @@ import { Heart, Sparkles, ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 import { ProductCarousel } from '../common/ProductCarousel';
+import { ProductImage } from '../common/ProductImage';
 import { getCuratedShowcaseTier } from '../../data/categories';
 import {
   CinematicAmbientDivider,
@@ -12,11 +13,9 @@ import {
   CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
-import heroAcoustic from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
-import heroAcousticWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
 
 export const WishlistPage: React.FC = () => {
-  const { wishlist, products, openCategoryPage } = useStore();
+  const { wishlist, products, openCategoryPage, openProductDetail } = useStore();
 
   const wishlistedProducts = useMemo(
     () => products.filter((p) => wishlist.includes(p.id)),
@@ -30,7 +29,7 @@ export const WishlistPage: React.FC = () => {
 
   const suggestedEdit = useMemo(() => {
     return products
-      .filter((p) => !wishlist.includes(p.id) && p.inStock)
+      .filter((p) => p.isActive !== false && !wishlist.includes(p.id) && p.inStock)
       .sort(
         (a, b) =>
           getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
@@ -40,12 +39,25 @@ export const WishlistPage: React.FC = () => {
       .slice(0, 12);
   }, [products, wishlist]);
 
+  const mosaicProducts = useMemo(() => {
+    const chosen = [...wishlistedProducts];
+    const seen = new Set(chosen.map((item) => item.id));
+    for (const candidate of suggestedEdit) {
+      if (chosen.length >= 4) break;
+      if (candidate.isActive !== false && !seen.has(candidate.id) && candidate.images?.[0]) {
+        chosen.push(candidate);
+        seen.add(candidate.id);
+      }
+    }
+    return chosen.slice(0, 4);
+  }, [wishlistedProducts, suggestedEdit]);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-9">
       {/* Distinct Compact Editorial Vault Hero */}
       <section className="relative rounded-2xl overflow-hidden border border-[#E4D6C8] bg-gradient-to-br from-[#FFFDF9] via-[#FAF3EA] to-[#F3E7DA] grid grid-cols-1 md:grid-cols-12 items-center shadow-xs">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
-        <div className="md:col-span-8 p-6 sm:p-9 space-y-3">
+        <div className="md:col-span-8 p-6 sm:p-8 space-y-3">
           <CinematicReveal immediate>
             <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
@@ -85,16 +97,26 @@ export const WishlistPage: React.FC = () => {
         </div>
 
         <div className="md:col-span-4 p-4 sm:p-5">
-          <CinematicMaskReveal className="relative rounded-xl overflow-hidden aspect-[16/10] md:aspect-[4/3] border border-[#DCCBB8] shadow-xs">
-            <picture className="block w-full h-full">
-              <source srcSet={heroAcousticWebp} type="image/webp" />
-              <img
-                src={heroAcoustic}
-                alt="Curated lifestyle vault"
-                className="w-full h-full object-cover"
-              />
-            </picture>
-            <div className="pointer-events-none absolute inset-2 rounded-lg border border-[#D4AF37]/30" />
+          <CinematicMaskReveal className="relative rounded-xl overflow-hidden border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
+            <div className="grid grid-cols-2 gap-1.5">
+              {mosaicProducts.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openProductDetail(item.id)}
+                  className="group relative aspect-square rounded-lg overflow-hidden bg-[#F5EDE4] cursor-pointer"
+                  aria-label={`View ${item.name}`}
+                >
+                  <ProductImage
+                    src={item.images?.[0]}
+                    alt={item.name}
+                    category={item.category}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="pointer-events-none absolute inset-1.5 rounded-lg border border-[#D4AF37]/25" />
           </CinematicMaskReveal>
         </div>
       </section>
@@ -102,14 +124,36 @@ export const WishlistPage: React.FC = () => {
       {/* Grid or Empty State */}
       {wishlistedProducts.length === 0 ? (
         <CinematicReveal immediate>
-          <div className="bg-white p-10 sm:p-14 rounded-2xl border border-[#EBE4DD] text-center space-y-4 max-w-lg mx-auto shadow-2xs">
-            <div className="w-16 h-16 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center mx-auto">
-              <Heart className="w-8 h-8" />
+          <div className="bg-[#FFFDFB] p-8 sm:p-11 rounded-2xl border border-[#E5D9CE] text-center space-y-5 max-w-xl mx-auto shadow-2xs">
+            <div className="w-14 h-14 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center mx-auto border border-[#E5D7C9]">
+              <Heart className="w-7 h-7" />
             </div>
-            <h2 className="typo-h3 text-neutral-900">Your vault is currently empty</h2>
-            <p className="typo-caption text-neutral-500 leading-relaxed">
-              Save handcrafted sarees, polki jewels, acoustic pieces, and brass accents to revisit anytime.
-            </p>
+            <div className="space-y-1.5">
+              <h2 className="typo-h3 text-neutral-900">Your vault is currently empty</h2>
+              <p className="typo-caption text-neutral-500 leading-relaxed max-w-md mx-auto">
+                Save handcrafted sarees, polki jewels, acoustic pieces, and brass accents to revisit anytime.
+              </p>
+            </div>
+            {suggestedEdit.length > 0 && (
+              <div className="flex items-center justify-center gap-2.5 pt-1">
+                {suggestedEdit.slice(0, 3).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openProductDetail(item.id)}
+                    className="group w-14 h-14 rounded-lg overflow-hidden border border-[#E5D7C9] bg-[#F5EDE4] hover:border-[#D4AF37] transition-colors cursor-pointer"
+                    title={item.name}
+                  >
+                    <ProductImage
+                      src={item.images?.[0]}
+                      alt={item.name}
+                      category={item.category}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => openCategoryPage('all', null)}
@@ -120,17 +164,18 @@ export const WishlistPage: React.FC = () => {
           </div>
         </CinematicReveal>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
           {wishlistedProducts.map((prod, idx) => (
             <CinematicDepthReveal
               key={prod.id}
               tiltAxis="y"
               direction={idx % 2 === 0 ? 'left' : 'right'}
-              delay={Math.min(idx % 4, 3) * 0.05}
-              duration={0.56}
+              delay={Math.min(idx % 5, 4) * 0.04}
+              duration={0.5}
               immediate
+              className="h-full"
             >
-              <ProductCard product={prod} />
+              <ProductCard product={prod} compact />
             </CinematicDepthReveal>
           ))}
         </div>
@@ -148,6 +193,7 @@ export const WishlistPage: React.FC = () => {
             onViewAll={() => openCategoryPage('all', null, { sortBy: 'rating-desc' })}
             viewAllLabel="Browse All Creations"
             bgVariant="ivory"
+            density="dense"
           />
         </CinematicReveal>
       )}

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, HelpCircle, ArrowRight } from 'lucide-react';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import { useStore } from '../../context/StoreContext';
+import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicMaskReveal,
@@ -48,7 +49,7 @@ const FAQS: FAQItem[] = [
 ];
 
 export const FAQPage: React.FC = () => {
-  const { setActivePage, openCategoryPage } = useStore();
+  const { setActivePage, openCategoryPage, products, categories } = useStore();
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const prefersReducedMotion = useReducedMotion();
@@ -65,14 +66,34 @@ export const FAQPage: React.FC = () => {
     return faqItems.filter((item) => item.category === selectedCategory);
   }, [faqItems, selectedCategory]);
 
+  const departmentPreviews = useMemo(() => {
+    const seen = new Set<string>();
+    const results: Array<{ id: string; label: string; image: string; title: string }> = [];
+    for (const cat of categories) {
+      if (cat.id === 'all' || seen.has(cat.id)) continue;
+      const sample = products.find((p) => p.isActive !== false && p.category === cat.id && p.inStock && p.images?.[0]);
+      if (sample) {
+        seen.add(cat.id);
+        results.push({
+          id: cat.id,
+          label: cat.label || cat.id,
+          image: sample.images[0],
+          title: sample.name
+        });
+      }
+      if (results.length >= 6) break;
+    }
+    return results;
+  }, [categories, products]);
+
   const toggle = (idx: number) => {
     setOpenIdx(openIdx === idx ? null : idx);
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 space-y-8">
       {/* 1. Distinct Calm Sunlit Ivory Split Editorial Header */}
-      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-6 sm:p-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-6 sm:p-9 grid grid-cols-1 md:grid-cols-12 gap-7 items-center">
         <div className="md:col-span-7 space-y-3.5">
           <CinematicReveal immediate>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
@@ -191,6 +212,51 @@ export const FAQPage: React.FC = () => {
       </CinematicReveal>
 
       <CinematicAmbientDivider />
+
+      {departmentPreviews.length > 0 && (
+        <CinematicReveal>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="typo-eyebrow text-[#7A1438]">Visual Directory</p>
+                <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#2D0A11]">
+                  Explore by Department
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCategoryPage('all', null)}
+                className="vyora-gold-underline pb-0.5 text-xs font-semibold text-[#5B112B] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>View All</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {departmentPreviews.map((dept) => (
+                <button
+                  key={dept.id}
+                  type="button"
+                  onClick={() => openCategoryPage(dept.id, null)}
+                  className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-sm transition-all cursor-pointer"
+                >
+                  <div className="aspect-square w-full overflow-hidden bg-[#F5EDE4]">
+                    <ProductImage
+                      src={dept.image}
+                      alt={dept.title}
+                      category={dept.id}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </div>
+                  <p className="px-2.5 py-2 text-[11px] font-semibold text-[#2D0A11] truncate group-hover:text-[#7A1438] transition-colors">
+                    {dept.label}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </section>
+        </CinematicReveal>
+      )}
 
       {/* 4. Concierge & Policy Quick-Links */}
       <CinematicReveal>

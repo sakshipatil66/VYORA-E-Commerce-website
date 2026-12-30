@@ -6,6 +6,7 @@ import { api, HomeBanner } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { VYORA_EASE } from '../common/CinematicMotion';
 import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -413,7 +414,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       className="relative overflow-hidden touch-pan-y bg-[#22050B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
     >
       {/* Main Hero Canvas */}
-      <div className="relative min-h-[520px] sm:min-h-[590px] lg:min-h-[650px] flex items-center">
+      <div className="relative min-h-[480px] sm:min-h-[540px] lg:min-h-[590px] xl:min-h-[615px] flex items-center">
         {/* Persistently Mounted Background Slides: Steady During Text Reveal, Smooth Wipe + Fade + Subtle Zoom Only on Slide Change */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: bgDepthY }}
@@ -589,12 +590,18 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#1E040A]/84 via-transparent to-transparent" />
           {/* Restrained cinema vignette edges */}
           <div className="pointer-events-none absolute inset-0 z-[3] shadow-[inset_0_0_120px_rgba(18,2,5,0.42)]" />
+          {/* Subtle drifting champagne spotlight & diagonal beam over dark scrim */}
+          <CinematicAtmosphere
+            preset="hero"
+            particles={false}
+            className="z-[4] mix-blend-screen opacity-75"
+          />
         </motion.div>
 
-        {/* Subtle Three.js Golden Atmospheric Particles */}
+        {/* Visible Three.js / 2D Golden Atmospheric Particles */}
         <HeroParticlesErrorBoundary>
           <Suspense fallback={null}>
-            <GoldenParticlesLayer className="z-[4]" count={38} />
+            <GoldenParticlesLayer className="z-[5]" count={48} />
           </Suspense>
         </HeroParticlesErrorBoundary>
 

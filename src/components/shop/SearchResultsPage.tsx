@@ -62,7 +62,7 @@ export const SearchResultsPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<
     'relevance' | 'popular' | 'newest' | 'rating-desc' | 'discount-desc' | 'price-asc' | 'price-desc'
   >('relevance');
-  const [visibleCount, setVisibleCount] = useState(16);
+  const [visibleCount, setVisibleCount] = useState(20);
   const activeQuery = refineInput.trim();
 
   useEffect(() => {
@@ -80,8 +80,9 @@ export const SearchResultsPage: React.FC = () => {
 
   // Core catalog search across name, category, brand, keywords, and product ID
   const rawMatchedProducts = useMemo(() => {
-    if (!activeQuery) return products;
-    return searchProducts(products, activeQuery);
+    const active = products.filter((p) => p.isActive !== false);
+    if (!activeQuery) return active;
+    return searchProducts(active, activeQuery);
   }, [products, activeQuery]);
 
   // Count per category within search results
@@ -347,9 +348,9 @@ export const SearchResultsPage: React.FC = () => {
             </div>
 
             {/* Secondary Filter & Sort Controls (Brand, Price, Color, Size, Rating, Discount, In Stock, Sort) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#26060D]/70 rounded-xl p-3 border border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFFDFB]/90 rounded-xl p-3 border border-[#E2D3C3] shadow-2xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7A1438]">
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Filters:</span>
                 </span>
@@ -363,7 +364,7 @@ export const SearchResultsPage: React.FC = () => {
                       setBrandFilter(e.target.value);
                       setVisibleCount(16);
                     }}
-                    className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
                     <option value="all">All Brands ({matchedBrands.length})</option>
                     {matchedBrands.map(([brand, cnt]) => (
@@ -372,7 +373,7 @@ export const SearchResultsPage: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                 </div>
 
                 {/* Price Filter */}
@@ -384,7 +385,7 @@ export const SearchResultsPage: React.FC = () => {
                       setPriceFilter(e.target.value as PriceFilterId);
                       setVisibleCount(16);
                     }}
-                    className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
                     <option value="all">All Prices</option>
                     <option value="under2k">Under ₹2,000</option>
@@ -392,7 +393,7 @@ export const SearchResultsPage: React.FC = () => {
                     <option value="5k-15k">₹5,000 – ₹15,000</option>
                     <option value="above15k">Above ₹15,000</option>
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                 </div>
 
                 {/* Color Filter */}
@@ -405,7 +406,7 @@ export const SearchResultsPage: React.FC = () => {
                         setColorFilter(e.target.value);
                         setVisibleCount(16);
                       }}
-                      className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                      className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                     >
                       <option value="all">All Colors ({matchedColors.length})</option>
                       {matchedColors.map((col) => (
@@ -414,7 +415,7 @@ export const SearchResultsPage: React.FC = () => {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                   </div>
                 )}
 
@@ -428,7 +429,7 @@ export const SearchResultsPage: React.FC = () => {
                         setSizeFilter(e.target.value);
                         setVisibleCount(16);
                       }}
-                      className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                      className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                     >
                       <option value="all">All Sizes ({matchedSizes.length})</option>
                       {matchedSizes.map((sz) => (
@@ -437,7 +438,7 @@ export const SearchResultsPage: React.FC = () => {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                   </div>
                 )}
 
@@ -450,14 +451,14 @@ export const SearchResultsPage: React.FC = () => {
                       setMinRating(Number(e.target.value));
                       setVisibleCount(16);
                     }}
-                    className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
                     <option value={0}>Any Rating</option>
                     <option value={4.8}>4.8★ & above</option>
                     <option value={4.5}>4.5★ & above</option>
                     <option value={4.0}>4.0★ & above</option>
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                 </div>
 
                 {/* Discount Filter */}
@@ -469,7 +470,7 @@ export const SearchResultsPage: React.FC = () => {
                       setMinDiscount(Number(e.target.value));
                       setVisibleCount(16);
                     }}
-                    className="appearance-none bg-[#380811] border border-white/20 text-white text-xs rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
                     <option value={0}>Any Discount</option>
                     <option value={10}>10%+ Off</option>
@@ -477,11 +478,11 @@ export const SearchResultsPage: React.FC = () => {
                     <option value={30}>30%+ Off</option>
                     <option value={40}>40%+ Off</option>
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2 top-2 pointer-events-none" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                 </div>
 
                 {/* In-Stock Toggle */}
-                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#380811] border border-white/20 text-xs text-white cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF7F5] border border-[#DCCBB8] text-xs font-medium text-[#2D0A11] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={inStockOnly}
@@ -489,7 +490,7 @@ export const SearchResultsPage: React.FC = () => {
                       setInStockOnly(e.target.checked);
                       setVisibleCount(16);
                     }}
-                    className="accent-[#D4AF37]"
+                    className="accent-[#7A1438]"
                   />
                   <span>In Stock</span>
                 </label>
@@ -498,9 +499,9 @@ export const SearchResultsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={resetSubFilters}
-                    className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#4A0E17] hover:text-white border border-[#DCCBB8] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    <RotateCcw className="w-3 h-3 text-[#D4AF37]" />
+                    <RotateCcw className="w-3 h-3" />
                     <span>Reset Filters</span>
                   </button>
                 )}
@@ -508,13 +509,13 @@ export const SearchResultsPage: React.FC = () => {
 
               {/* Sort Selector */}
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs text-rose-200/80">Sort by:</span>
+                <span className="text-xs text-[#6B584E]">Sort by:</span>
                 <div className="relative">
                   <select
                     aria-label="Sort search results"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                    className="appearance-none bg-[#380811] border border-white/25 text-white text-xs rounded-lg py-1.5 pl-3 pr-8 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-semibold rounded-lg py-1.5 pl-3 pr-8 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
                     <option value="relevance">Relevance</option>
                     <option value="popular">Popularity</option>
@@ -524,7 +525,7 @@ export const SearchResultsPage: React.FC = () => {
                     <option value="price-asc">Price: Low to High</option>
                     <option value="price-desc">Price: High to Low</option>
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-rose-200 absolute right-2.5 top-2 pointer-events-none" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2.5 top-2 pointer-events-none" />
                 </div>
               </div>
             </div>
@@ -621,9 +622,9 @@ export const SearchResultsPage: React.FC = () => {
                   Collector’s Favorites to Explore
                 </h3>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                 {fallbackShowcase.map((item) => (
-                  <ProductCard key={item.id} product={item} />
+                  <ProductCard key={item.id} product={item} compact />
                 ))}
               </div>
             </CinematicReveal>
@@ -631,15 +632,16 @@ export const SearchResultsPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
             {displayedProducts.slice(0, visibleCount).map((prod, idx) => (
               <motion.div
                 key={prod.id}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: Math.min(idx % 4, 3) * 0.035, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.28, delay: Math.min(idx % 5, 4) * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full"
               >
-                <ProductCard product={prod} />
+                <ProductCard product={prod} compact />
               </motion.div>
             ))}
           </div>

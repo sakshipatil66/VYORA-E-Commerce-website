@@ -95,8 +95,8 @@ export const CustomerReviews: React.FC = () => {
   const { openProductDetail } = useStore();
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
-      <CinematicReveal variant="fade-in" className="text-center max-w-2xl mx-auto mb-12">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-11 sm:py-14">
+      <CinematicReveal variant="fade-in" className="text-center max-w-2xl mx-auto mb-9">
         <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
           Patron Voices · 4.92 / 5.0 Average Rating
         </p>

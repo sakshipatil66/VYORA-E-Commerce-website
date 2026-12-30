@@ -78,7 +78,7 @@ export const ShopPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  const pageSize = 12;
+  const pageSize = 16;
   const [visibleCount, setVisibleCount] = useState<number>(pageSize);
 
   // Reset or apply preset whenever user navigates between categories or homepage "View All" presets
@@ -102,11 +102,11 @@ export const ShopPage: React.FC = () => {
 
   // Strictly scope pool to selected category (never show unrelated products!)
   const categoryPool = useMemo(() => {
-    if (selectedCategory === 'all') return products;
-    if (selectedSubCategory === '__women__') return products.filter(isWomensProduct);
-    if (selectedSubCategory === '__men__') return products.filter(isMensProduct);
-    const inCat = products.filter((p) => p.category === selectedCategory);
-    return inCat;
+    const active = products.filter((p) => p.isActive !== false);
+    if (selectedCategory === 'all') return active;
+    if (selectedSubCategory === '__women__') return active.filter(isWomensProduct);
+    if (selectedSubCategory === '__men__') return active.filter(isMensProduct);
+    return active.filter((p) => p.category === selectedCategory);
   }, [products, selectedCategory, selectedSubCategory]);
 
   // Multi-slide Carousel 1 within active category: Trending & Best Sellers
@@ -427,13 +427,13 @@ export const ShopPage: React.FC = () => {
       <section className="relative rounded-2xl overflow-hidden bg-[#24050B] border border-[#D4AF37]/30 shadow-lg">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Typography & Department Dossier (7 cols) */}
-          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-11 flex flex-col justify-between gap-6 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
+          <div className="lg:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between gap-5 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>{activeMeta.eyebrow}</span>
               </div>
-              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-white leading-[1.08] tracking-tight">
+              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.6rem] font-bold text-white leading-[1.08] tracking-tight">
                 <CinematicTextReveal key={pageTitle} text={pageTitle} immediate stagger={0.04} />
               </h1>
               <p className="typo-body-sm text-rose-100/85 font-light max-w-xl leading-relaxed">
@@ -485,7 +485,7 @@ export const ShopPage: React.FC = () => {
           </div>
 
           {/* Right Framed Editorial Photography with Subtle Ken Burns Motion (5 cols) */}
-          <div className="lg:col-span-5 relative min-h-[210px] sm:min-h-[260px] lg:min-h-[320px] bg-[#160307] overflow-hidden">
+          <div className="lg:col-span-5 relative min-h-[190px] sm:min-h-[240px] lg:min-h-[290px] bg-[#160307] overflow-hidden">
             <CinematicKenBurnsFrame duration={20} maxScale={1.07} className="w-full h-full">
               <img
                 src={activeMeta.bannerImage}
@@ -708,6 +708,7 @@ export const ShopPage: React.FC = () => {
             viewAllLabel={`View All ${categoryPool.length}`}
             compactHeader
             bgVariant="card"
+            density="dense"
           />
 
           <ProductCarousel
@@ -719,6 +720,7 @@ export const ShopPage: React.FC = () => {
             viewAllLabel="Browse Full Grid"
             compactHeader
             bgVariant="ivory"
+            density="dense"
           />
         </div>
       )}
@@ -1123,15 +1125,16 @@ export const ShopPage: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {visibleSlice.map((prod, idx) => (
                   <motion.div
                     key={prod.id}
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.32, delay: Math.min(idx % 6, 5) * 0.035, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.3, delay: Math.min(idx % 8, 5) * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full"
                   >
-                    <ProductCard product={prod} />
+                    <ProductCard product={prod} compact />
                   </motion.div>
                 ))}
               </div>

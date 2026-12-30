@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, Award, MapPin, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { ProductImage } from '../common/ProductImage';
 import {
   CinematicDepthReveal,
   CinematicLightTrail,
@@ -12,12 +13,12 @@ import aboutArtisanHands from '../../assets/images/about_artisan_hands_179369463
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
 const CRAFT_CLUSTERS = [
-  { region: 'Varanasi, Uttar Pradesh', craft: 'Katan silk brocades & antique kadhua zari' },
-  { region: 'Jaipur, Rajasthan', craft: 'Uncut Polki jewellery & Sanganer block prints' },
-  { region: 'Moradabad, Uttar Pradesh', craft: 'Hand-hammered solid peetal homeware & urlis' },
-  { region: 'Kannauj, Uttar Pradesh', craft: 'Copper-distilled Damask rose & aged oudh attars' },
-  { region: 'Chanderi, Madhya Pradesh', craft: 'Gossamer silk-cotton weaves & festive kurtas' },
-  { region: 'Jodhpur, Rajasthan', craft: 'Vegetable-tanned leather duffles & mojaris' }
+  { region: 'Varanasi, Uttar Pradesh', craft: 'Katan silk brocades & antique kadhua zari', category: 'fashion' },
+  { region: 'Jaipur, Rajasthan', craft: 'Uncut Polki jewellery & Sanganer block prints', category: 'jewellery' },
+  { region: 'Moradabad, Uttar Pradesh', craft: 'Hand-hammered solid peetal homeware & urlis', category: 'home' },
+  { region: 'Kannauj, Uttar Pradesh', craft: 'Copper-distilled Damask rose & aged oudh attars', category: 'beauty' },
+  { region: 'Chanderi, Madhya Pradesh', craft: 'Gossamer silk-cotton weaves & festive kurtas', category: 'fashion' },
+  { region: 'Jodhpur, Rajasthan', craft: 'Vegetable-tanned leather duffles & mojaris', category: 'footwear' }
 ];
 
 const ASSURANCE_LINKS = [
@@ -52,21 +53,23 @@ const ASSURANCE_LINKS = [
 ];
 
 export const AtelierPromiseSection: React.FC = () => {
-  const { setActivePage, openCategoryPage } = useStore();
+  const { setActivePage, openCategoryPage, products } = useStore();
 
   const go = (page: string) => {
     setActivePage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const usedClusterProductIds = new Set<string>();
+
   return (
     <section
       id="craft-clusters-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-10"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-11 sm:py-14 space-y-8"
     >
       {/* Top Editorial Split: Regional Craft Clusters + Parallax Image */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <CinematicReveal variant="slide-left" className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#E5D9CE] min-h-[280px] sm:min-h-[340px] bg-[#22050B] shadow-md">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+        <CinematicReveal variant="slide-left" className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#E5D9CE] min-h-[260px] sm:min-h-[320px] bg-[#22050B] shadow-md">
           <CinematicParallax offset={18} className="w-full h-full">
             <picture className="block w-full h-full">
               <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
@@ -93,8 +96,8 @@ export const AtelierPromiseSection: React.FC = () => {
           </div>
         </CinematicReveal>
 
-        <CinematicReveal variant="fade-up" className="lg:col-span-7 flex flex-col justify-between gap-6">
-          <div className="space-y-2">
+        <CinematicReveal variant="fade-up" className="lg:col-span-7 flex flex-col justify-between gap-5">
+          <div className="space-y-1.5">
             <p className="typo-eyebrow text-[#7A1438]">
               Provenance &amp; Heritage Map
             </p>
@@ -106,29 +109,65 @@ export const AtelierPromiseSection: React.FC = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {CRAFT_CLUSTERS.map((cluster, idx) => (
-              <CinematicReveal
-                key={cluster.region}
-                variant={idx % 2 === 0 ? 'slide-left' : 'slide-right'}
-                delay={(idx % 6) * 0.055}
-                duration={0.5}
-              >
-                <div className="vyora-luxury-card h-full p-4 rounded-xl bg-white border border-[#E8DDD3] hover:border-[#D4AF37]/70 transition-colors flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
-                    <MapPin className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-neutral-900">
-                      {cluster.region}
-                    </h3>
-                    <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">
-                      {cluster.craft}
-                    </p>
-                  </div>
-                </div>
-              </CinematicReveal>
-            ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {CRAFT_CLUSTERS.map((cluster, idx) => {
+              const matchedProduct =
+                products.find(
+                  (p) =>
+                    p.isActive !== false &&
+                    p.category === cluster.category &&
+                    !usedClusterProductIds.has(p.id) &&
+                    p.images?.[0]
+                ) ||
+                products.find(
+                  (p) =>
+                    p.isActive !== false &&
+                    !usedClusterProductIds.has(p.id) &&
+                    p.images?.[0]
+                );
+              if (matchedProduct) {
+                usedClusterProductIds.add(matchedProduct.id);
+              }
+              return (
+                <CinematicReveal
+                  key={cluster.region}
+                  variant={idx % 2 === 0 ? 'slide-left' : 'slide-right'}
+                  delay={(idx % 6) * 0.05}
+                  duration={0.48}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openCategoryPage(cluster.category, null)}
+                    className="group vyora-luxury-card w-full h-full text-left p-3.5 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37]/80 transition-colors flex items-center gap-3 cursor-pointer"
+                  >
+                    {matchedProduct ? (
+                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#E5D7C9] bg-[#F5EDE4] shrink-0">
+                        <ProductImage
+                          src={matchedProduct.images[0]}
+                          alt={`${cluster.region} - ${matchedProduct.name}`}
+                          category={matchedProduct.category}
+                          compact
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center shrink-0">
+                        <MapPin className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-xs sm:text-sm font-semibold text-neutral-900 group-hover:text-[#5B112B] transition-colors inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-[#B8922E] shrink-0" />
+                        <span className="truncate">{cluster.region}</span>
+                      </h3>
+                      <p className="text-[11px] sm:text-xs text-neutral-600 mt-0.5 leading-snug line-clamp-2">
+                        {cluster.craft}
+                      </p>
+                    </div>
+                  </button>
+                </CinematicReveal>
+              );
+            })}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">

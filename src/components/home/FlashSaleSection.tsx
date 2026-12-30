@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { Timer, ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicDepthReveal,
   CinematicLightTrail,
@@ -38,12 +39,15 @@ export const FlashSaleSection: React.FC = () => {
   }, []);
 
   const flashProducts = products
-    .filter((p) => p.isFlashSale || p.discountPercent >= 38)
-    .slice(0, 4);
+    .filter((p) => p.isActive !== false && (p.isFlashSale || p.discountPercent >= 38))
+    .slice(0, 10);
+
+  if (flashProducts.length === 0) return null;
 
   return (
-    <section className="bg-[#F5EDE4] border-y border-[#E5D7C9] py-14 sm:py-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-9 sm:py-11">
+      <CinematicAtmosphere variant="champagne" intensity="medium" particles={true} />
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header & Tabular Countdown */}
         <CinematicReveal variant="slide-left" className="mb-4">
         <div
@@ -104,25 +108,26 @@ export const FlashSaleSection: React.FC = () => {
           </div>
         </div>
         </CinematicReveal>
-        <CinematicLightTrail className="mb-9" />
+        <CinematicLightTrail className="mb-6" />
 
         {/* Product Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
           {flashProducts.map((prod, idx) => (
             <CinematicDepthReveal
               key={prod.id}
               tiltAxis="y"
               direction={idx % 2 === 0 ? 'left' : 'right'}
-              delay={idx * 0.06}
-              duration={0.62}
+              delay={Math.min(idx % 5, 4) * 0.05}
+              duration={0.55}
+              className="h-full"
             >
-              <ProductCard product={prod} />
+              <ProductCard product={prod} compact />
             </CinematicDepthReveal>
           ))}
         </div>
 
         {/* View All Deals & Offers CTAs */}
-        <CinematicReveal variant="fade-up" delay={0.14} className="mt-10 flex flex-wrap items-center justify-center gap-3">
+        <CinematicReveal variant="fade-up" delay={0.14} className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })}

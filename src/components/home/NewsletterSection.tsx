@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Sparkles, ArrowRight, Check, Copy, LoaderCircle, AlertCircle } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
+import { ProductImage } from '../common/ProductImage';
 import {
   CinematicFocusReveal,
   CinematicLightTrail,
@@ -14,9 +15,11 @@ const NEWSLETTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export const NewsletterSection: React.FC = () => {
   const {
+    products,
     applyCoupon,
     addToast,
     setActivePage,
+    openProductDetail,
     appliedCoupon,
     coupons,
     isCouponsLoading,
@@ -30,6 +33,17 @@ export const NewsletterSection: React.FC = () => {
   const [feedback, setFeedback] = useState<{ text: string; tone: 'error' | 'info' } | null>(null);
   const [couponCode, setCouponCode] = useState<string | null>('FIRST500');
   const [copied, setCopied] = useState(false);
+
+  const previewItems = useMemo(() => {
+    const active = products.filter((p) => p.isActive !== false && p.primaryImage);
+    const cats = ['fashion', 'jewellery', 'beauty', 'home'];
+    const picked: typeof active = [];
+    for (const cat of cats) {
+      const match = active.find((p) => p.category === cat && !picked.some((x) => x.id === p.id));
+      if (match) picked.push(match);
+    }
+    return picked.length >= 4 ? picked : active.slice(0, 4);
+  }, [products]);
 
   const nowMs = Date.now();
   const activeCouponCount = coupons.filter((coupon) => {
@@ -124,11 +138,11 @@ export const NewsletterSection: React.FC = () => {
   return (
     <section
       aria-label="First-order welcome privilege"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 sm:pb-20"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12 sm:pb-16"
     >
       <CinematicZoomReveal direction="in" duration={0.72}>
       <div
-        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#EFE2D5] border border-[#D9C3AE] p-8 sm:p-12 lg:p-14 shadow-sm"
+        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#F1E4DA] border border-[#D9C3AE] p-6 sm:p-9 lg:p-11 shadow-sm"
       >
         <div
           aria-hidden="true"
@@ -139,27 +153,25 @@ export const NewsletterSection: React.FC = () => {
           }}
         />
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-3">
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+          <div className="lg:col-span-5 space-y-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#B8860B] vyora-sparkle-twinkle" />
-              <span>New Patron Welcome Invitation</span>
-              <span aria-hidden="true">·</span>
-              <span>Code FIRST500</span>
+              <span>New Patron Invitation · FIRST500</span>
             </div>
 
-            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
+            <h2 className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-[#2D0A11] leading-tight">
               <CinematicTextReveal text="Claim ₹500 Off Your First Atelier Order" stagger={0.04} />
             </h2>
 
             <CinematicFocusReveal blurPx={4} y={6} delay={0.14}>
-              <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed max-w-xl">
+              <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed">
                 Register once with your email to unlock instant ₹500 savings on orders of ₹2,000 or more across our handcrafted pavilions, plus private drop alerts.
               </p>
             </CinematicFocusReveal>
           </div>
 
-          <CinematicReveal variant="slide-right" delay={0.16} duration={0.58} className="lg:col-span-5">
+          <CinematicReveal variant="slide-right" delay={0.16} duration={0.58} className="lg:col-span-4">
             {joined ? (
               <div role="status" className="bg-white rounded-xl border border-[#D4AF37]/60 p-5 shadow-xs space-y-3">
                 <div className="flex items-center gap-2 text-emerald-800 text-xs font-semibold">
@@ -193,7 +205,7 @@ export const NewsletterSection: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={(e) => { void handleSubmit(e); }} noValidate className="space-y-2.5">
-                <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5">
                   <input
                     type="email"
                     value={email}
@@ -237,7 +249,7 @@ export const NewsletterSection: React.FC = () => {
                   </p>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-[#7A665A]">
-                  <span>Use code FIRST500 on orders ₹2,000+.</span>
+                  <span>Valid on orders ₹2,000+.</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -252,6 +264,28 @@ export const NewsletterSection: React.FC = () => {
               </form>
             )}
           </CinematicReveal>
+
+          {previewItems.length > 0 && (
+            <div className="hidden lg:grid lg:col-span-3 grid-cols-2 gap-2">
+              {previewItems.slice(0, 4).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={`View ${item.name}`}
+                  onClick={() => openProductDetail(item.id)}
+                  className="group aspect-square rounded-xl overflow-hidden border border-[#D9C3AE] bg-white shadow-2xs cursor-pointer"
+                >
+                  <ProductImage
+                    src={item.primaryImage}
+                    alt={item.name}
+                    category={item.category}
+                    compact
+                    className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-108"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       </CinematicZoomReveal>

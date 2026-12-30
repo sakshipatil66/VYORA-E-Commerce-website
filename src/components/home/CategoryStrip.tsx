@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicCurtainFrame,
   CinematicFocusReveal,
@@ -111,7 +112,7 @@ export const CategoryStrip: React.FC = () => {
 
   const categoryCards = categories.map((category) => {
     const fallback = CATEGORIES.find((item) => item.id === category.id);
-    const productCount = products.filter((product) => product.category === category.id).length;
+    const productCount = products.filter((product) => product.isActive !== false && product.category === category.id).length;
     return {
       id: category.id,
       name: category.label,
@@ -126,7 +127,9 @@ export const CategoryStrip: React.FC = () => {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+    <section className="relative overflow-hidden vyora-bg-cream border-b border-[#E6D6C4] py-10 sm:py-12">
+      <CinematicAtmosphere variant="ivory" intensity="subtle" />
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Editorial Section Header */}
       <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
         <div>
@@ -153,7 +156,7 @@ export const CategoryStrip: React.FC = () => {
 
       {/* Quick Spotlight Category & Seasonal Discovery Buttons */}
       <CinematicReveal variant="slide-left" duration={0.48} delay={0.08}>
-      <div className="flex items-center gap-2 overflow-x-auto pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-center gap-2 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { label: 'Women’s Fashion', cat: 'fashion' as CategoryId, sub: '__women__' },
           { label: 'Men’s Fashion', cat: 'fashion' as CategoryId, sub: '__men__' },
@@ -239,6 +242,7 @@ export const CategoryStrip: React.FC = () => {
             </div>
           </button>
         ))}
+      </div>
       </div>
     </section>
   );

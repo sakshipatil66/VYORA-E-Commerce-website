@@ -8,9 +8,14 @@ import { CinematicTiltSurface } from './CinematicMotion';
 interface ProductCardProps {
   product: Product;
   priority?: boolean;
+  compact?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  priority = false,
+  compact = false
+}) => {
   const {
     openProductDetail,
     addToCart,
@@ -143,8 +148,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       }}
     >
       <article className="vyora-luxury-card group relative flex flex-col h-full bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/80 overflow-hidden cursor-pointer shadow-2xs">
-      {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade */}
-      <div className="relative aspect-4/5 w-full bg-[#F5EFEA] overflow-hidden">
+      {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade & Gold Glint */}
+      <div className="vyora-card-glint relative aspect-4/5 w-full bg-[#F5EFEA] overflow-hidden">
         {/* Primary Angle */}
         <ProductImage
           src={baseImage}
@@ -191,25 +196,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
         {/* Single Subtle Craft Tag (Top Left) */}
         {primaryTag && (
-          <div className="absolute top-3 left-3 z-10">
-            <span className="inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] text-[10px] font-medium tracking-wider uppercase px-2.5 py-1 rounded-sm border border-[#D4AF37]/30">
+          <div className={`absolute z-10 ${compact ? 'top-2 left-2' : 'top-3 left-3'}`}>
+            <span className={`inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] font-medium tracking-wider uppercase rounded-sm border border-[#D4AF37]/30 ${compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[10px] px-2.5 py-1'}`}>
               {primaryTag}
             </span>
           </div>
         )}
 
         {/* Top-Right Action Stack */}
-        <div className="absolute top-3 right-3 flex flex-col gap-1.5 z-10">
+        <div className={`absolute flex flex-col gap-1 z-10 ${compact ? 'top-2 right-2' : 'top-3 right-3 sm:gap-1.5'}`}>
           <button
             type="button"
             onClick={handleWishlistToggle}
             aria-pressed={isWishlisted}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-xs cursor-pointer"
+            className={`rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-xs cursor-pointer ${compact ? 'w-7 h-7' : 'w-8 h-8'}`}
           >
             <Heart
               key={heartPopKey}
-              className={`w-4 h-4 transition-colors ${
+              className={`transition-colors ${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} ${
                 isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : 'text-neutral-600'
               } ${heartPopKey > 0 && isWishlisted ? 'vyora-heart-pop' : ''}`}
             />
@@ -220,52 +225,54 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             onClick={handleQuickView}
             title="Quick View"
             aria-label={`Quick view ${product.name}`}
-            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-95 transition-all shadow-xs opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0 duration-200 cursor-pointer"
+            className={`rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-95 transition-all shadow-xs opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0 duration-200 cursor-pointer ${compact ? 'w-7 h-7' : 'w-8 h-8'}`}
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
 
-          <button
-            type="button"
-            onClick={handleCompareToggle}
-            aria-pressed={isCompared}
-            title={isCompared ? 'Remove from comparison' : 'Compare creation'}
-            aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
-            className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xs duration-300 cursor-pointer ${
-              isCompared
-                ? 'bg-[#5B112B] text-white opacity-100 translate-x-0'
-                : 'bg-white/92 text-neutral-600 hover:text-[#7A1438] opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0'
-            }`}
-          >
-            <Scale className="w-3.5 h-3.5" />
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              onClick={handleCompareToggle}
+              aria-pressed={isCompared}
+              title={isCompared ? 'Remove from comparison' : 'Compare creation'}
+              aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
+              className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xs duration-300 cursor-pointer ${
+                isCompared
+                  ? 'bg-[#5B112B] text-white opacity-100 translate-x-0'
+                  : 'bg-white/92 text-neutral-600 hover:text-[#7A1438] opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0'
+              }`}
+            >
+              <Scale className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Slide-Up Quick Add Bar */}
-        <div className="absolute inset-x-2.5 bottom-2.5 opacity-95 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-all duration-300 ease-out z-10">
+        <div className={`absolute inset-x-2 bottom-2 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-all duration-300 ease-out z-10 ${compact ? 'hidden sm:block' : 'opacity-95'}`}>
           <button
             type="button"
             disabled={isOutOfStock}
             onClick={handleQuickAdd}
-              className={`vyora-btn-press vyora-gold-cta-sheen w-full py-2.5 px-3 typo-btn-sm rounded-lg flex items-center justify-center gap-1.5 shadow-lg ${
-                isOutOfStock
-                  ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
-                  : isAddedAnim
-                    ? 'bg-emerald-700 text-white cursor-pointer'
-                    : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs cursor-pointer'
-              }`}
+            className={`vyora-btn-press vyora-gold-cta-sheen w-full ${compact ? 'py-2 px-2.5 text-[11px]' : 'py-2.5 px-3 typo-btn-sm'} rounded-lg flex items-center justify-center gap-1.5 shadow-lg ${
+              isOutOfStock
+                ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
+                : isAddedAnim
+                  ? 'bg-emerald-700 text-white cursor-pointer'
+                  : 'bg-[#380811]/95 hover:bg-[#5B112B] text-[#FAF7F5] border border-[#D4AF37]/30 backdrop-blur-xs cursor-pointer'
+            }`}
           >
             {isOutOfStock ? (
               <span>Out of Stock</span>
             ) : isAddedAnim ? (
               <>
                 <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Added to Bag</span>
+                <span>Added</span>
               </>
             ) : (
               <>
                 <ShoppingBag className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Quick Add to Bag</span>
+                <span>{compact ? 'Add to Bag' : 'Quick Add to Bag'}</span>
               </>
             )}
           </button>
@@ -273,12 +280,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       </div>
 
       {/* Clean Product Metadata Module */}
-      <div className="p-4 flex flex-col flex-1 justify-between gap-2">
+      <div className={`flex flex-col flex-1 justify-between ${compact ? 'p-2.5 sm:p-3 gap-1.5' : 'p-4 gap-2'}`}>
         <div>
           {/* Unboxed Brand · Subcategory */}
-          <div className="flex items-center gap-1.5 text-[11px] text-[#8C7567] uppercase tracking-wider font-medium truncate">
+          <div className={`flex items-center gap-1 text-[#8C7567] uppercase tracking-wider font-medium truncate ${compact ? 'text-[10px]' : 'text-[11px] gap-1.5'}`}>
             <span className="truncate">{product.brand}</span>
-            {product.subCategory && (
+            {!compact && product.subCategory && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="truncate">{product.subCategory}</span>
@@ -287,7 +294,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           </div>
 
           {/* Product Name */}
-          <h3 className="text-[15px] font-semibold text-neutral-900 group-hover:text-[#7A1438] transition-colors line-clamp-1 mt-1">
+          <h3 className={`font-semibold text-neutral-900 group-hover:text-[#7A1438] transition-colors mt-0.5 ${compact ? 'text-xs sm:text-[13px] leading-snug line-clamp-2 min-h-[2.1em]' : 'text-[15px] line-clamp-1 mt-1'}`}>
             <button
               type="button"
               onClick={(e) => {
@@ -301,12 +308,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           </h3>
 
           {/* Craft Tagline */}
-          <p className="text-xs text-neutral-500 line-clamp-1 mt-0.5">
-            {product.tagline}
-          </p>
+          {!compact && (
+            <p className="text-xs text-neutral-500 line-clamp-1 mt-0.5">
+              {product.tagline}
+            </p>
+          )}
 
           {/* Interactive Color Variant Swatches */}
-          {product.colors && product.colors.length > 1 && (
+          {!compact && product.colors && product.colors.length > 1 && (
             <div className="flex items-center gap-1.5 mt-2.5">
               {product.colors.slice(0, 4).map((c) => (
                 <button
@@ -332,28 +341,32 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         </div>
 
         {/* Aligned Tabular Price & Rating Baseline */}
-        <div className="pt-2.5 border-t border-[#F3ECE7] flex items-baseline justify-between gap-2 mt-auto">
-          <div className="flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-[15px] sm:text-base font-bold text-[#4A0E17]">
+        <div className={`border-t border-[#F3ECE7] flex items-baseline justify-between gap-1.5 mt-auto ${compact ? 'pt-2' : 'pt-2.5 gap-2'}`}>
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 tabular-nums min-w-0">
+            <span className={`font-bold text-[#4A0E17] ${compact ? 'text-[13px] sm:text-sm' : 'text-[15px] sm:text-base'}`}>
               ₹{product.discountPrice.toLocaleString('en-IN')}
             </span>
             {product.originalPrice > product.discountPrice && (
               <>
-                <span className="text-xs text-neutral-400 line-through">
+                <span className={`text-neutral-400 line-through ${compact ? 'text-[10px]' : 'text-xs'}`}>
                   ₹{product.originalPrice.toLocaleString('en-IN')}
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-700">
-                  {product.discountPercent}% off
-                </span>
+                {product.discountPercent > 0 && (
+                  <span className={`font-semibold text-emerald-700 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
+                    {product.discountPercent}% off
+                  </span>
+                )}
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-1 text-[11px] text-neutral-700 font-medium tabular-nums shrink-0">
-            <Star className="w-3 h-3 fill-[#D4AF37] text-[#D4AF37]" />
-            <span>{product.rating}</span>
-            <span className="text-neutral-400">({product.reviewCount})</span>
-          </div>
+          {product.rating > 0 && product.reviewCount > 0 && (
+            <div className={`flex items-center gap-0.5 text-neutral-700 font-medium tabular-nums shrink-0 ${compact ? 'text-[10px]' : 'text-[11px] gap-1'}`}>
+              <Star className={`fill-[#D4AF37] text-[#D4AF37] ${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'}`} />
+              <span>{product.rating}</span>
+              {!compact && <span className="text-neutral-400">({product.reviewCount})</span>}
+            </div>
+          )}
         </div>
         </div>
       </article>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   Truck,
   RotateCcw,
@@ -192,6 +192,7 @@ const POLICY_TABS: { id: PolicyType; label: string; icon: React.ReactNode }[] = 
 
 export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType }) => {
   const { setActivePage, openCategoryPage, selectedLocation, requestLocationPicker } = useStore();
+  const prefersReducedMotion = useReducedMotion();
   const cmsContent = useCmsContent();
   const savedPolicy = cmsContent?.policies[policyType];
   const staticDocument = POLICY_DOCUMENTS[policyType] || POLICY_DOCUMENTS.shipping;
@@ -247,7 +248,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-6">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-medium">
         <button
@@ -308,7 +309,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
 
       {/* Hero Header Card */}
       <CinematicReveal immediate variant="scale-in">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-10 border border-[#D4AF37]/30 shadow-md space-y-4">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md space-y-4">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
           <span className="inline-flex items-center gap-1.5">
@@ -353,11 +354,11 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
         role="tabpanel"
         aria-labelledby={`policy-tab-${policyType}`}
         tabIndex={0}
-        initial={{ opacity: 0.72, y: 10 }}
+        initial={prefersReducedMotion ? false : { opacity: 0.72, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0.72, y: -6 }}
-        transition={{ duration: 0.28, ease: VYORA_EASE }}
-        className="bg-white rounded-2xl border border-[#EBE4DD] p-6 sm:p-10 shadow-2xs divide-y divide-[#F1E8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -6 }}
+        transition={{ duration: prefersReducedMotion ? 0.1 : 0.28, ease: VYORA_EASE }}
+        className="bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] p-6 sm:p-8 shadow-2xs divide-y divide-[#F1E8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
       >
         {doc.sections.map((sec, idx) => (
           <div key={sec.heading} className={idx === 0 ? 'pb-6 space-y-3' : 'py-6 space-y-3'}>
@@ -377,7 +378,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       <CinematicAmbientDivider />
 
       {/* Helpful Footer CTA */}
-      <div className="rounded-2xl bg-[#F6EFE9] border border-[#E5D9CE] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-gradient-to-r from-[#FFFDFB] to-[#F6EDE3] border border-[#DFC9B4] border-l-4 border-l-[#7A1438] p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h3 className="font-serif text-base sm:text-lg font-bold text-neutral-900">
             Have a question for our Pune Concierge Desk?

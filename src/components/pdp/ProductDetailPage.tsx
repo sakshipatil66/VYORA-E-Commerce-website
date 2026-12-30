@@ -21,6 +21,7 @@ import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import { ProductMedia3DViewer } from './ProductMedia3DViewer';
 import {
   CinematicAmbientDivider,
@@ -335,9 +336,16 @@ export const ProductDetailPage: React.FC = () => {
   const catShortLabel = resolveCategoryMeta(product.category, categories).shortLabel;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 md:pb-8">
+    <div className="relative">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[440px] sm:h-[520px] overflow-hidden vyora-bg-cream border-b border-[#E8D9C8]/70"
+      >
+        <CinematicAtmosphere variant="ivory" intensity="subtle" />
+      </div>
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-20 md:pb-10">
       {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-6 font-medium">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-5 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
           Home
         </button>
@@ -374,7 +382,7 @@ export const ProductDetailPage: React.FC = () => {
 
           {/* Artisan & Heritage Story Module */}
           <CinematicDepthReveal tiltAxis="x" delay={0.08}>
-            <div className="bg-[#FAF7F5] p-6 rounded-xl border border-[#EBE4DD] space-y-3 mt-6">
+            <div className="bg-[#FFFDFB] p-5 sm:p-6 rounded-2xl border border-[#E5D9CE] shadow-2xs space-y-3 mt-5">
               <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-[#7A1438]">
                 <span className="flex items-center gap-2">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -697,7 +705,7 @@ export const ProductDetailPage: React.FC = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-14 p-6 bg-white rounded-2xl border border-[#EBE4DD] shadow-xs"
+          className="mt-12 p-5 sm:p-6 bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] shadow-xs"
         >
           <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438] mb-1">
             <Sparkles className="w-4 h-4" />
@@ -766,7 +774,7 @@ export const ProductDetailPage: React.FC = () => {
       )}
 
       {/* Atelier Provenance & Craft Story Editorial Split */}
-      <section className="mt-16 pt-10 space-y-10">
+      <section className="mt-12 pt-8 space-y-8">
         <CinematicAmbientDivider />
         <CinematicEditorialSplit
           media={
@@ -1133,6 +1141,8 @@ export const ProductDetailPage: React.FC = () => {
               onViewAll={() => openCategoryPage(product.category, null)}
               viewAllLabel={`View All ${catShortLabel}`}
               compactHeader
+              density="dense"
+              bgVariant="ivory"
             />
           </CinematicReveal>
         )}
@@ -1146,6 +1156,8 @@ export const ProductDetailPage: React.FC = () => {
               title="Recently Viewed Masterpieces"
               products={recentlyViewedProducts}
               compactHeader
+              density="dense"
+              bgVariant="card"
             />
           </CinematicReveal>
         )}
@@ -1189,6 +1201,7 @@ export const ProductDetailPage: React.FC = () => {
             </button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

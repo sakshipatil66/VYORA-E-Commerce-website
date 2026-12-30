@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { VYORA_EASE } from '../common/CinematicMotion';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 
 export type VyoraIntroVariant = 'public' | 'admin';
 
@@ -77,15 +78,16 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
           transition={{ duration: prefersReducedMotion ? 0.16 : 0.44, ease: VYORA_EASE }}
           className="pointer-events-none fixed inset-0 z-[85] overflow-hidden bg-gradient-to-b from-[#170308] via-[#2A060F] to-[#120205]"
         >
-          {/* Ambient silk-burgundy and antique-gold aura */}
+          {/* Ambient silk-burgundy and antique-gold aura + atmospheric film layer */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -inset-12 vyora-silk-sheen"
             style={{
               background:
-                'radial-gradient(ellipse 68% 54% at 32% 36%, rgba(122, 20, 56, 0.56) 0%, transparent 66%), radial-gradient(ellipse 60% 52% at 70% 64%, rgba(212, 175, 55, 0.18) 0%, transparent 65%)'
+                'radial-gradient(ellipse 68% 54% at 32% 36%, rgba(152, 28, 72, 0.62) 0%, transparent 66%), radial-gradient(ellipse 60% 52% at 70% 64%, rgba(226, 186, 74, 0.24) 0%, transparent 65%)'
             }}
           />
+          <CinematicAtmosphere variant="wine" intensity="dramatic" />
 
           {/* Subtle golden radial bloom that swells once strokes complete */}
           <motion.div

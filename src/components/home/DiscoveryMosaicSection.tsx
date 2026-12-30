@@ -102,7 +102,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
   return (
     <section
       id="occasion-discovery-section"
-      className="scroll-mt-24 bg-[#F6EFE9]/75 border-y border-[#EAE0D6] py-14 sm:py-16"
+      className="scroll-mt-24 bg-[#F6EFE9]/75 border-y border-[#EAE0D6] py-10 sm:py-12"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
@@ -129,7 +129,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
           </button>
         </CinematicFocusReveal>
-        <CinematicLightTrail className="mb-8" />
+        <CinematicLightTrail className="mb-6" />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {cards.map((card, idx) => (
@@ -137,10 +137,10 @@ export const DiscoveryMosaicSection: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openCategoryPage(card.targetCategory, card.subCategory ?? null)}
-                className="vyora-luxury-card group relative w-full h-full flex flex-col text-left rounded-2xl bg-white border border-[#E5D9CE] hover:border-[#D4AF37] overflow-hidden shadow-2xs cursor-pointer hover:-translate-y-1"
+                className="vyora-luxury-card group relative w-full h-full flex flex-col text-left rounded-2xl bg-[#FFFDFB] border border-[#E5D9CE] hover:border-[#D4AF37] overflow-hidden shadow-2xs cursor-pointer hover:-translate-y-1"
               >
                 {/* Dual-Frame Real Product Photography Collage */}
-                <div className="grid grid-cols-12 gap-0.5 bg-[#EAE0D6] aspect-16/10 w-full overflow-hidden">
+                <div className="grid grid-cols-12 gap-0.5 bg-[#EAE0D6] aspect-[16/9] w-full overflow-hidden">
                   <CinematicCurtainFrame
                     direction="left"
                     delay={(idx % 3) * 0.08}
@@ -176,7 +176,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                 </div>
 
                 {/* Editorial Card Copy */}
-                <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                <div className="p-4 flex-1 flex flex-col justify-between gap-2.5">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 text-[11px] font-medium text-[#7A1438]">
                       <span>{card.eyebrow}</span>

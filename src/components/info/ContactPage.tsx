@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { Mail, MapPin, Clock, Send, CheckCircle2, Truck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Mail, MapPin, Clock, Send, CheckCircle2, Truck, ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { formatLocationLabel } from '../../data/locations';
 import { api } from '../../lib/api';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import { getWhatsAppConfig } from '../../lib/whatsapp';
 import { WhatsAppIcon } from '../common/WhatsAppFloatButton';
+import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
@@ -17,8 +18,39 @@ import heroAyurveda from '../../assets/images/hero_ayurveda_atelier_179369629758
 import heroAyurvedaWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
 
 export const ContactPage: React.FC = () => {
-  const { addToast, selectedLocation, requestLocationPicker, currentUser, setIsAuthModalOpen, setAuthReturnPage } = useStore();
+  const {
+    addToast,
+    selectedLocation,
+    requestLocationPicker,
+    currentUser,
+    setIsAuthModalOpen,
+    setAuthReturnPage,
+    products,
+    openProductDetail,
+    openCategoryPage
+  } = useStore();
   const cmsContent = useCmsContent();
+
+  const atelierPicks = useMemo(() => {
+    const picks: typeof products = [];
+    const seenCats = new Set<string>();
+    const preferred = ['fashion', 'jewellery', 'home', 'beauty'];
+    for (const cat of preferred) {
+      const match = products.find((p) => p.isActive !== false && p.category === cat && p.inStock && p.images?.[0]);
+      if (match) {
+        picks.push(match);
+        seenCats.add(cat);
+      }
+    }
+    for (const p of products) {
+      if (picks.length >= 4) break;
+      if (p.isActive !== false && p.inStock && p.images?.[0] && !seenCats.has(p.category)) {
+        picks.push(p);
+        seenCats.add(p.category);
+      }
+    }
+    return picks.slice(0, 4);
+  }, [products]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('Product / Order Assistance');
@@ -89,9 +121,9 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-9">
       {/* Distinct Editorial Concierge Split Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-6 sm:p-10">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-6 sm:p-8">
         <div className="lg:col-span-7 space-y-3.5">
           <CinematicReveal immediate>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
@@ -379,6 +411,60 @@ export const ContactPage: React.FC = () => {
           )}
         </CinematicReveal>
       </div>
+
+      {atelierPicks.length > 0 && (
+        <CinematicReveal className="space-y-5">
+          <CinematicAmbientDivider />
+          <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] p-6 sm:p-8 space-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="typo-eyebrow text-[#7A1438]">While You Connect</p>
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#2D0A11] mt-0.5">
+                  Featured Atelier Picks
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCategoryPage('all', null)}
+                className="vyora-gold-underline pb-0.5 text-xs font-semibold text-[#5B112B] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>Browse All Creations</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {atelierPicks.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openProductDetail(item.id)}
+                  className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#F5EDE4]">
+                    <ProductImage
+                      src={item.images?.[0]}
+                      alt={item.name}
+                      category={item.category}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="p-3 space-y-0.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7A1438] truncate">
+                      {item.brand}
+                    </p>
+                    <p className="font-serif text-xs sm:text-sm font-bold text-[#2D0A11] line-clamp-1 group-hover:text-[#5B112B] transition-colors">
+                      {item.name}
+                    </p>
+                    <p className="font-mono text-xs font-semibold text-neutral-700 tabular-nums pt-0.5">
+                      ₹{item.discountPrice.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        </CinematicReveal>
+      )}
     </div>
   );
 };

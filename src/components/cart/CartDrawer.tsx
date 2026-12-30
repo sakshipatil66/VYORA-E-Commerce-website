@@ -111,8 +111,9 @@ export const CartDrawer: React.FC = () => {
               animate={{ x: 0, opacity: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { x: '100%' }}
               transition={{ duration: reduceMotion ? 0 : 0.32, ease: VYORA_EASE }}
-              className="w-screen max-w-md bg-[#FAF7F5] shadow-2xl flex flex-col border-l border-[#EBE4DD]"
+              className="relative w-screen max-w-md bg-[#FAF7F5] shadow-[0_24px_80px_rgba(24,4,9,0.36)] flex flex-col border-l border-[#D4AF37]/35"
             >
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-20 w-[2px] bg-gradient-to-b from-transparent via-[#D4AF37]/75 to-transparent" />
           
           {/* Header */}
           <div className="relative p-4 sm:p-5 bg-white border-b border-[#EBE4DD] flex items-center justify-between">

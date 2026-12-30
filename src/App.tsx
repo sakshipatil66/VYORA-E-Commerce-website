@@ -34,6 +34,21 @@ import { CatalogExplorerGrid } from './components/home/CatalogExplorerGrid';
 import { AtelierPromiseSection } from './components/home/AtelierPromiseSection';
 import { CollectionFanCarousel } from './components/home/CollectionFanCarousel';
 import { HorizontalEditorialShowcase } from './components/home/HorizontalEditorialShowcase';
+import { CinematicInterludeBanner } from './components/home/CinematicInterludeBanner';
+import { CinematicCategoryStories } from './components/home/CinematicCategoryStories';
+import { DenseProductGridSection } from './components/home/MarketplaceDiscoverySections';
+import { CinematicAtmosphere } from './components/common/CinematicAtmosphere';
+import { CinematicSceneTransition } from './components/common/CinematicSceneTransition';
+import heroRoyalCouture from './assets/images/hero_royal_couture_1793694603599.jpg';
+import heroRoyalCoutureWebp from './assets/images/hero_royal_couture_1793694603599.webp';
+import heroPolkiJewels from './assets/images/hero_polki_jewels_1793694605573.jpg';
+import heroPolkiJewelsWebp from './assets/images/hero_polki_jewels_1793694605573.webp';
+import heroAcousticTech from './assets/images/hero_acoustic_tech_1793696284624.jpg';
+import heroAcousticTechWebp from './assets/images/hero_acoustic_tech_1793696284624.webp';
+import heroAyurvedaAtelier from './assets/images/hero_ayurveda_atelier_1793696297589.jpg';
+import heroAyurvedaAtelierWebp from './assets/images/hero_ayurveda_atelier_1793696297589.webp';
+import heroBrassLiving from './assets/images/hero_brass_living_1793694607275.jpg';
+import heroBrassLivingWebp from './assets/images/hero_brass_living_1793694607275.webp';
 import {
   CinematicReveal,
   CinematicDepthReveal,
@@ -272,6 +287,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
     coupons,
     setActivePage,
     openCategoryPage,
+    openProductDetail,
     recentlyViewedIds,
     wishlist,
     orders,
@@ -293,63 +309,129 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
     setPromoBannerFeedback(null);
   }, [cart.length]);
 
-  // 1. Trending Products (Multi-slide carousel)
-  const trendingShowcase = useMemo(() => {
-    if (activeTab === 'all') {
-      const trending = products.filter((p) => p.isTrending);
-      const pool = trending.length >= 12 ? trending : products;
-      return [...pool]
-        .sort(
-          (a, b) =>
-            getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
-            (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
-            b.reviewCount - a.reviewCount
-        )
-        .slice(0, 16);
-    }
-    if (activeTab === 'lifestyle') {
-      return products.filter((p) =>
-        ['home', 'footwear', 'bags', 'gifting', 'fitness'].includes(p.category)
-      );
-    }
-    return products.filter((p) => p.category === activeTab);
-  }, [products, activeTab]);
+  const activeCatalog = useMemo(
+    () => products.filter((p) => p.isActive !== false),
+    [products]
+  );
 
-  // 2. Best Sellers (Multi-slide carousel)
-  const bestSellersShowcase = useMemo(() => {
-    return [...products]
+  // Low-duplication cross-section priority allocator (strictly active catalog records)
+  const curatedSlices = useMemo(() => {
+    const usedIds = new Set<string>();
+    const claim = (candidates: Product[], limit: number) => {
+      const fresh = candidates.filter((p) => !usedIds.has(p.id));
+      const picked = [...fresh, ...candidates.filter((p) => usedIds.has(p.id))].slice(0, limit);
+      picked.forEach((p) => usedIds.add(p.id));
+      return picked;
+    };
+
+    const trendingCandidates = [...activeCatalog]
+      .filter((p) => p.isTrending)
+      .sort(
+        (a, b) =>
+          getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+          b.reviewCount - a.reviewCount
+      );
+    const trendingAll = claim(
+      trendingCandidates.length >= 10 ? trendingCandidates : activeCatalog,
+      15
+    );
+
+    const bestSellerCandidates = [...activeCatalog]
       .filter((p) => p.isBestseller)
       .sort(
         (a, b) =>
           getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
           b.reviewCount - a.reviewCount ||
           b.rating - a.rating
-      )
-      .slice(0, 16);
-  }, [products]);
+      );
+    const bestSellers = claim(bestSellerCandidates, 15);
 
-  // 3. New Arrivals (Multi-slide carousel)
-  const newArrivalsShowcase = useMemo(() => {
-    return products.filter((p) => p.isNewArrival).slice(0, 16);
-  }, [products]);
+    const newArrivalCandidates = [...activeCatalog].filter((p) => p.isNewArrival);
+    const newArrivals = claim(newArrivalCandidates, 15);
 
-  // 4. Featured Products (Multi-slide carousel)
-  const featuredProductsShowcase = useMemo(() => {
-    return products.filter((p) => p.featured).slice(0, 16);
-  }, [products]);
+    const featuredCandidates = [...activeCatalog].filter((p) => p.featured);
+    const featured = claim(featuredCandidates, 15);
+
+    return { trendingAll, bestSellers, newArrivals, featured };
+  }, [activeCatalog]);
+
+  // 1. Trending Products (strictly active, filtered by department tab)
+  const trendingShowcase = useMemo(() => {
+    if (activeTab === 'all') {
+      return curatedSlices.trendingAll;
+    }
+    if (activeTab === 'lifestyle') {
+      return activeCatalog.filter((p) =>
+        ['home', 'footwear', 'bags', 'gifting', 'fitness'].includes(p.category)
+      );
+    }
+    return activeCatalog.filter((p) => p.category === activeTab);
+  }, [activeCatalog, activeTab, curatedSlices.trendingAll]);
+
+  // 2. Featured Picks / Acclaimed (bestseller-tagged active catalog records — no sales count field exists)
+  const bestSellersShowcase = curatedSlices.bestSellers;
+
+  // 3. New Arrivals (new-arrival-tagged active catalog records — no createdAt field exists)
+  const newArrivalsShowcase = curatedSlices.newArrivals;
+
+  // 4. Featured Products
+  const featuredProductsShowcase = curatedSlices.featured;
+
+  // Price-filtered discovery edits (strictly genuine catalog discountPrice values)
+  const under999Products = useMemo(
+    () =>
+      activeCatalog
+        .filter((p) => p.discountPrice <= 999)
+        .sort((a, b) => a.discountPrice - b.discountPrice),
+    [activeCatalog]
+  );
+
+  const premiumPicksProducts = useMemo(
+    () =>
+      activeCatalog
+        .filter((p) => p.discountPrice >= 7500)
+        .sort((a, b) => b.discountPrice - a.discountPrice),
+    [activeCatalog]
+  );
+
+  // Strictly category-scoped marketplace department collections
+  const departmentPools = useMemo(
+    () => ({
+      fashion: activeCatalog.filter((p) => p.category === 'fashion'),
+      jewellery: activeCatalog.filter((p) => p.category === 'jewellery'),
+      beauty: activeCatalog.filter((p) => p.category === 'beauty'),
+      bagsAndFootwear: activeCatalog.filter(
+        (p) => p.category === 'bags' || p.category === 'footwear'
+      ),
+      bagsOnly: activeCatalog.filter((p) => p.category === 'bags'),
+      electronics: activeCatalog.filter((p) => p.category === 'electronics'),
+      home: activeCatalog.filter((p) => p.category === 'home'),
+      toysAndStationery: activeCatalog.filter(
+        (p) => p.category === 'toys' || p.category === 'stationery'
+      ),
+      fitnessAndEssentials: activeCatalog.filter(
+        (p) => p.category === 'fitness' || p.category === 'essentials'
+      ),
+      gifting: activeCatalog.filter((p) => p.category === 'gifting')
+    }),
+    [activeCatalog]
+  );
 
   // 5. Recommended Products (Multi-slide carousel across diverse categories)
   const recommendations = useMemo(
-    () => rankCatalogRecommendations(products, {
-      recentlyViewedIds,
-      wishlistIds: wishlist,
-      orders: currentUser ? orders : []
-    }),
-    [products, recentlyViewedIds, wishlist, orders, currentUser]
+    () =>
+      rankCatalogRecommendations(activeCatalog, {
+        recentlyViewedIds,
+        wishlistIds: wishlist,
+        orders: currentUser ? orders : []
+      }),
+    [activeCatalog, recentlyViewedIds, wishlist, orders, currentUser]
   );
   const recommendedProductsShowcase = recommendations.products;
 
-  const recentProducts = products.filter((p) => recentlyViewedIds.includes(p.id)).slice(0, 8);
+  const recentProducts = activeCatalog
+    .filter((p) => recentlyViewedIds.includes(p.id))
+    .slice(0, 10);
   const resolvedPavilionCategory =
     categories.find((cat) => cat.id === activePavilionId) || categories[0];
   const activePavilionIndex = resolvedPavilionCategory
@@ -483,11 +565,13 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </CinematicReveal>
       </section>
 
-      {/* 5. Multi-Slide Carousel 1: Trending Products */}
+      {/* 5. Multi-Slide Carousel 1: Trending Now (Dense 2→3→5) */}
       <section
         id="trending-products-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-8 sm:py-10"
       >
+        <CinematicAtmosphere preset="trending" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -498,9 +582,10 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           >
             <ProductCarousel
               eyebrow="Patron Favorites · Trending Across India"
-              title="Trending Products"
+              title="Trending Now"
               stackedHeader
-              subtitle="Smoothly slide across multi-category creations trending right now — hover any card to view its secondary angle."
+              density="dense"
+              subtitle="Slide across trending creations from our active catalogue — hover any card to view its alternate angle."
               products={trendingShowcase}
               onViewAll={() => navigateToCategory(currentTabConfig.targetCat, { sortBy: 'popular', collectionFilter: 'trending' })}
               viewAllLabel={
@@ -524,7 +609,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
                         className={`relative vyora-btn-press py-1.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
                           isSelected
                             ? 'text-[#FAF7F5] shadow-2xs'
-                            : 'bg-[#F2EAE2] text-[#4A3E39] hover:bg-[#E7DBD0]'
+                            : 'bg-white/90 text-[#4A3E39] border border-[#E5D7C9] hover:bg-[#EFE4D8]'
                         }`}
                       >
                         {isSelected && (
@@ -544,25 +629,54 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             />
           </motion.div>
         </AnimatePresence>
+        </div>
       </section>
 
-      {/* 6. Multi-Slide Carousel 2: Best Sellers */}
+      {/* 6. Featured Picks (curated bestseller-tagged items — no live unit-sales column in catalogue) */}
       <section
         id="best-sellers-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-silk border-y border-[#E6D6C4] py-8 sm:py-10"
       >
-        <CinematicDepthReveal tiltAxis="x">
-          <ProductCarousel
-            eyebrow="Most Acclaimed · Highest Patron Reviews"
-            title="Best Sellers"
-            subtitle="Our highest-rated sarees, Polki chokers, Kumkumadi elixirs, teak speakers, and handcrafted juttis."
-            products={bestSellersShowcase}
-            onViewAll={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
-            viewAllLabel="View All Best Sellers"
-            bgVariant="card"
-          />
-        </CinematicDepthReveal>
+        <CinematicAtmosphere
+          variant="champagne"
+          intensity="subtle"
+          silk={false}
+          volumetric={false}
+          particles={false}
+          liquidGold={true}
+          interactive={true}
+        />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <CinematicDepthReveal tiltAxis="x">
+            <ProductCarousel
+              eyebrow="Featured Picks · Acclaimed Catalogue Editions"
+              title="Best Sellers & Featured Picks"
+              subtitle="Distinct top-reviewed selections tagged as patron favorites across fashion, jewellery, beauty, electronics, and living."
+              products={bestSellersShowcase}
+              onViewAll={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
+              viewAllLabel="View All Featured Picks"
+              bgVariant="card"
+              density="dense"
+            />
+          </CinematicDepthReveal>
+        </div>
       </section>
+
+      {/* 6a. Film Interlude 1: Discover Your Style (Split / Burgundy) */}
+      <CinematicInterludeBanner
+        eyebrow="Act I · Style Atelier"
+        title="Discover Your Style"
+        description="Handloom Katan sarees, raw-silk sherwanis, and festive silhouettes traced straight to master weaving clusters across India."
+        ctaLabel="Explore Fashion & Couture"
+        onCta={() => navigateToCategory('fashion')}
+        image={heroRoyalCouture}
+        webp={heroRoyalCoutureWebp}
+        imageAlt="VYORA Indian couture editorial portrait"
+        variant="burgundy"
+        layout="split"
+        products={departmentPools.fashion}
+        onProductClick={openProductDetail}
+      />
 
       {/* 6b. Curated Occasion & Mood Visual Lookbook Mosaic */}
       <DiscoveryMosaicSection />
@@ -570,32 +684,288 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 7. Asymmetric Multi-Category Featured Collections Lookbook */}
       <FeaturedCollections />
 
-      {/* 7a. Interactive 3D Fanned Collection Deck (Real Catalogue Imagery) */}
+      {/* 7a. 11 Distinct Cinematic Department Stories */}
+      <CinematicCategoryStories />
+
+      {/* 7b. Interactive 3D Fanned Collection Deck (Real Catalogue Imagery) */}
       <CollectionFanCarousel />
 
-      {/* 7b. Accessible Luxury — Shop by Value & Price Edit (Real Catalogue Pricing) */}
+      {/* 7b. Value Shopping — Under ₹999 (12 genuine catalog items; Under ₹499 omitted because lowest active price is ₹549) */}
+      {under999Products.length > 0 && (
+        <DenseProductGridSection
+          id="under-999-section"
+          eyebrow="Value Shopping · Real Catalogue Prices"
+          title="Value Shopping — Under ₹999"
+          subtitle="Genuine finds priced between ₹549 and ₹999 across Ayurveda, stationery, artisanal toys, and gourmet essentials."
+          products={under999Products}
+          surface="cream"
+          initialCount={10}
+          loadStep={10}
+          viewAllLabel="Shop Under ₹2,000"
+          onViewAll={() => navigateToCategory('all', { priceRange: 'under2k', sortBy: 'price-asc' })}
+        />
+      )}
+
+      {/* 7d. Film Interlude 2: The Everyday Edit (Editorial / Ivory) */}
+      <CinematicInterludeBanner
+        eyebrow="Act II · Effortless Daily Craft"
+        title="The Everyday Edit"
+        description="Breathable weaves, practical leather carry, and small-batch pantry staples elevated for daily Indian living."
+        ctaLabel="Explore Everyday Finds"
+        onCta={() => navigateToCategory('essentials')}
+        image={departmentPools.fitnessAndEssentials[0]?.primaryImage || heroBrassLiving}
+        imageAlt="Everyday curated essentials and artisanal staples"
+        variant="ivory"
+        layout="editorial"
+        products={departmentPools.fitnessAndEssentials}
+        onProductClick={openProductDetail}
+      />
+
+      {/* 7e. Film Interlude 3: Little Luxuries (Spotlight / Plum) */}
+      <CinematicInterludeBanner
+        eyebrow="Act III · Apothecary & Rituals"
+        title="Little Luxuries"
+        description="Cold-pressed saffron elixirs, copper-distilled rose mists, and small-batch scents crafted to turn daily rituals luminous."
+        ctaLabel="Shop Beauty & Perfumery"
+        onCta={() => navigateToCategory('beauty')}
+        image={heroAyurvedaAtelier}
+        webp={heroAyurvedaAtelierWebp}
+        imageAlt="VYORA Ayurvedic elixirs and fragrance apothecary"
+        variant="plum"
+        layout="spotlight"
+        reverse
+        products={departmentPools.beauty}
+        onProductClick={openProductDetail}
+      />
+
+      {/* 7d. Accessible Luxury — Shop by Value & Price Edit (Interactive Tiers) */}
       <PriceTierDiscoverySection />
 
-      {/* 8. Multi-Slide Carousel 3: Featured Products */}
+      {/* 8. Multi-Slide Carousel 3: Featured Products (Dense) */}
       <section
         id="featured-products-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-rose border-y border-[#E6D2D4] py-8 sm:py-10"
       >
-        <CinematicZoomReveal direction="out">
-          <ProductCarousel
-            eyebrow="Curator’s Spotlight · Signature Editions"
-            title="Featured Products"
-            subtitle="Handpicked flagship creations showcasing authentic craftsmanship across fashion, jewellery, tech, and home."
-            products={featuredProductsShowcase}
-            onViewAll={() => navigateToCategory('all', { sortBy: 'featured', collectionFilter: 'featured' })}
-            viewAllLabel="View All Featured"
-            bgVariant="ivory"
-          />
-        </CinematicZoomReveal>
+        <CinematicAtmosphere preset="beauty" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <CinematicZoomReveal direction="out">
+            <ProductCarousel
+              eyebrow="Curator’s Spotlight · Signature Editions"
+              title="Featured Products"
+              subtitle="Handpicked flagship creations showcasing authentic craftsmanship across every department."
+              products={featuredProductsShowcase}
+              onViewAll={() => navigateToCategory('all', { sortBy: 'featured', collectionFilter: 'featured' })}
+              viewAllLabel="View All Featured"
+              bgVariant="card"
+              density="dense"
+            />
+          </CinematicZoomReveal>
+        </div>
       </section>
 
-      {/* 9. Curator's Seasonal Vault (Limited Drops) */}
+      {/* 9. Curator's Seasonal Vault (Flash Deals — Dense 2→5 Grid) */}
       <FlashSaleSection />
+
+      <CinematicSceneTransition tone="ivory-to-wine" chapterLabel="The Heirloom Archive" />
+
+      {/* 9b. Premium Picks (₹7,500+ Heirloom Edit — Dark Wine Cinematic Showcase) */}
+      {premiumPicksProducts.length > 0 && (
+        <section
+          id="premium-picks-section"
+          className="relative scroll-mt-24 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-9 sm:py-11 text-white"
+        >
+          <CinematicAtmosphere
+            variant="wine"
+            intensity="dramatic"
+            silk={false}
+            volumetric={false}
+            velvet={true}
+            liquidGold={true}
+            particles={true}
+            interactive={true}
+          />
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <ProductCarousel
+              eyebrow="Heirloom Archive · ₹7,500 & Above"
+              title="Premium Picks"
+              subtitle="Flagship Katan silk sarees, sculpted teak acoustics, fine Polki sets, and collector editions."
+              products={premiumPicksProducts}
+              onViewAll={() => navigateToCategory('all', { sortBy: 'price-desc' })}
+              viewAllLabel="Shop Heirloom Range"
+              tone="dark"
+              density="dense"
+            />
+          </div>
+        </section>
+      )}
+
+      <CinematicSceneTransition tone="wine-to-ivory" />
+
+      {/* 9c. Department-Scoped Meesho-Style Discovery Sections */}
+      <DenseProductGridSection
+        id="fashion-discovery-section"
+        eyebrow="Fashion & Lifestyle Discovery"
+        title="Couture, Sarees & Festive Wardrobe"
+        subtitle="Explore our complete 19-piece fashion department with compact shopping cards and instant filtering."
+        products={departmentPools.fashion}
+        surface="ivory"
+        initialCount={10}
+        loadStep={10}
+        viewAllLabel="Shop All Fashion"
+        onViewAll={() => navigateToCategory('fashion')}
+        tabLayoutId="vyora-home-fashion-tab"
+        tabs={[
+          { id: 'all', label: 'All Fashion', predicate: () => true },
+          { id: 'sarees', label: 'Sarees & Drapes', predicate: (p) => /saree|lehenga|dupatta/i.test(`${p.name} ${p.subCategory}`) },
+          { id: 'mens', label: 'Men’s Edit', predicate: (p) => /sherwani|kurta|nehru|men/i.test(`${p.name} ${p.subCategory}`) }
+        ]}
+      />
+
+      {/* Film Interlude 4: Modern Living (Widescreen Parallax / Ivory) */}
+      <CinematicInterludeBanner
+        eyebrow="Act IV · Sanctuary Interiors"
+        title="Modern Living"
+        description="Hand-hammered Moradabad brass urlis, mulmul dohars, and warm artisan lighting curated for serene Indian homes."
+        ctaLabel="Explore Home & Living"
+        onCta={() => navigateToCategory('home')}
+        image={heroBrassLiving}
+        webp={heroBrassLivingWebp}
+        imageAlt="Curated brass urli and textured Indian home living sanctuary"
+        variant="ivory"
+        layout="widescreen"
+        products={departmentPools.home}
+        onProductClick={openProductDetail}
+      />
+
+      <DenseProductGridSection
+        id="bags-accessories-section"
+        eyebrow="Bags & Artisan Footwear"
+        title="Bags and Accessories"
+        subtitle="Jodhpur hand-sewn leather duffles, zari potlis, and embroidered mojaris."
+        products={departmentPools.bagsAndFootwear}
+        surface="silk"
+        initialCount={10}
+        loadStep={8}
+        viewAllLabel="Shop Bags & Footwear"
+        onViewAll={() => navigateToCategory('bags')}
+        tabLayoutId="vyora-home-bags-tab"
+        tabs={[
+          { id: 'bags', label: 'Bags & Luggage', predicate: (p) => p.category === 'bags' },
+          { id: 'footwear', label: 'Artisan Footwear', predicate: (p) => p.category === 'footwear' },
+          { id: 'all', label: 'All Combined', predicate: () => true }
+        ]}
+      />
+
+      {/* Film Interlude 6: The Premium Collection (Showcase / Burgundy) */}
+      <CinematicInterludeBanner
+        eyebrow="Act VI · Flagship Editions"
+        title="The Premium Collection"
+        description="Warm teakwood acoustics, heirloom Katan silk, and collector-grade masterpieces priced ₹7,500 and above."
+        ctaLabel="Explore Premium Picks"
+        onCta={() => navigateToCategory('all', { sortBy: 'price-desc' })}
+        image={heroAcousticTech}
+        webp={heroAcousticTechWebp}
+        imageAlt="Teakwood Bluetooth speaker and flagship VYORA collection"
+        variant="burgundy"
+        layout="showcase"
+        products={premiumPicksProducts.slice(0, 3)}
+        onProductClick={openProductDetail}
+      />
+
+      <CinematicSceneTransition tone="cream-to-plum" chapterLabel="Design Engineering" />
+
+      <section
+        id="electronics-discovery-section"
+        className="relative scroll-mt-24 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-8 sm:py-10 text-white"
+      >
+        <CinematicAtmosphere preset="electronics" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <ProductCarousel
+            eyebrow="Audio, Wearables & Desk Tech"
+            title="Electronics and Gadgets"
+            subtitle="Explore all 9 curated electronics and acoustic engineering pieces."
+            products={departmentPools.electronics}
+            onViewAll={() => navigateToCategory('electronics')}
+            viewAllLabel="View All Electronics"
+            tone="dark"
+            density="dense"
+          />
+        </div>
+      </section>
+
+      <section
+        id="home-living-section"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-8 sm:py-10"
+      >
+        <CinematicAtmosphere preset="home" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <ProductCarousel
+            eyebrow="Moradabad Brass & Handloom Linens"
+            title="Home and Living"
+            subtitle="Handcrafted brassware, accent lamps, and serene textiles for every room."
+            products={departmentPools.home}
+            onViewAll={() => navigateToCategory('home')}
+            viewAllLabel="View All Home & Living"
+            bgVariant="card"
+            density="dense"
+          />
+        </div>
+      </section>
+
+      {/* Film Interlude 5: Gifts Worth Giving (Triptych / Champagne) */}
+      <CinematicInterludeBanner
+        eyebrow="Act V · Heirloom Keepsakes & Shagun"
+        title="Gifts Worth Giving"
+        description="Polki accents, brass keepsake trunks, and artisanal hampers thoughtfully composed for weddings, festivals, and milestones."
+        ctaLabel="Explore Royal Gifting"
+        onCta={() => navigateToCategory('gifting')}
+        image={heroPolkiJewels}
+        webp={heroPolkiJewelsWebp}
+        imageAlt="Uncut Polki jewellery and emerald festive gifting edit"
+        variant="champagne"
+        layout="triptych"
+        reverse
+        products={departmentPools.gifting}
+        onProductClick={openProductDetail}
+      />
+
+      <DenseProductGridSection
+        id="toys-stationery-section"
+        eyebrow="Crafted Play & Paper Goods"
+        title="Toys and Stationery"
+        subtitle="Channapatna wooden heirlooms, Sheesham chess sets, and hand-bound khadi journals."
+        products={departmentPools.toysAndStationery}
+        surface="rose"
+        initialCount={10}
+        loadStep={8}
+        viewAllLabel="Shop Toys"
+        onViewAll={() => navigateToCategory('toys')}
+        tabLayoutId="vyora-home-toys-tab"
+        tabs={[
+          { id: 'all', label: 'All Combined', predicate: () => true },
+          { id: 'toys', label: 'Toys & Games', predicate: (p) => p.category === 'toys' },
+          { id: 'stationery', label: 'Books & Stationery', predicate: (p) => p.category === 'stationery' }
+        ]}
+      />
+
+      <DenseProductGridSection
+        id="fitness-essentials-section"
+        eyebrow="Mindful Living & Gourmet Pantry"
+        title="Fitness and Essentials"
+        subtitle="Organic cork yoga equipment, A2 wellness staples, and Kashmir Mongra saffron."
+        products={departmentPools.fitnessAndEssentials}
+        surface="cream"
+        initialCount={10}
+        loadStep={8}
+        viewAllLabel="Shop Fitness"
+        onViewAll={() => navigateToCategory('fitness')}
+        tabLayoutId="vyora-home-fitness-tab"
+        tabs={[
+          { id: 'all', label: 'All Combined', predicate: () => true },
+          { id: 'fitness', label: 'Sports & Fitness', predicate: (p) => p.category === 'fitness' },
+          { id: 'essentials', label: 'Gourmet Pantry', predicate: (p) => p.category === 'essentials' }
+        ]}
+      />
 
       {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-6 border-t border-[#EAE0D6]">
@@ -716,9 +1086,10 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 11. Regal Festive Privilege Promotional Banner */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <CinematicZoomReveal direction="in" duration={0.72}>
-          <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#2D070F] via-[#5B112B] to-[#7A1438] text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8">
-            <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
-          <div className="space-y-3 text-center lg:text-left max-w-2xl">
+          <div className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8">
+            <CinematicAtmosphere preset="gifting" variant="wine" intensity="dramatic" />
+            <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.14} />
+          <div className="relative z-10 space-y-3 text-center lg:text-left max-w-2xl">
             <div className="inline-flex items-center gap-2 text-[#D4AF37] font-semibold text-[11px] uppercase tracking-[0.22em]">
               <Gift className="w-3.5 h-3.5" />
               <span>Grand Season Privilege · Dispatching from Pune, Maharashtra, India</span>
@@ -731,7 +1102,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             </p>
           </div>
 
-          <div className="flex flex-col items-center lg:items-end gap-2.5 shrink-0">
+          <div className="relative z-10 flex flex-col items-center lg:items-end gap-2.5 shrink-0">
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
@@ -784,35 +1155,39 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
       <section
         id="new-arrivals-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
+        className="scroll-mt-24 vyora-bg-silk border-y border-[#E4D5C5] py-8 sm:py-10"
       >
-        <CinematicReveal variant="slide-right" duration={0.62}>
-          <ProductCarousel
-            eyebrow="Freshly Curated · New Season Releases"
-            title="New Arrivals"
-            subtitle="Newly inducted handloom drapes, silver filigree, smart wearables, and artisan home accents."
-            products={newArrivalsShowcase}
-            onViewAll={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
-            viewAllLabel="View All New Arrivals"
-            bgVariant="card"
-          />
-        </CinematicReveal>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <CinematicReveal variant="slide-right" duration={0.62}>
+            <ProductCarousel
+              eyebrow="Freshly Curated · New Arrival Tags"
+              title="New Arrivals"
+              subtitle="Newly tagged handloom drapes, silver filigree, smart wearables, and artisan home accents."
+              products={newArrivalsShowcase}
+              onViewAll={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
+              viewAllLabel="View All New Arrivals"
+              bgVariant="card"
+              density="dense"
+            />
+          </CinematicReveal>
+        </div>
       </section>
 
-      {/* 14. Multi-Slide Carousel 5: Recommended Products */}
+      {/* 14. Multi-Slide Carousel 5: You May Also Like / Recommended Products */}
       <section
         id="recommended-products-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
+        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10"
       >
         <CinematicDepthReveal tiltAxis="y" direction="left">
           <ProductCarousel
-            eyebrow={recommendations.personalized ? "Personalized Picks" : "Curated Picks"}
-            title="Recommended Products"
-            subtitle={recommendations.personalized ? "Ranked from your recent browsing, wishlist and purchase categories." : "A considered selection from current catalogue ratings, reviews and featured status."}
+            eyebrow={recommendations.personalized ? 'Personalized Picks' : 'Curated Discovery'}
+            title="You May Also Like"
+            subtitle={recommendations.personalized ? 'Ranked from your recent browsing, wishlist and purchase categories.' : 'A considered selection from current catalogue ratings, reviews and featured status.'}
             products={recommendedProductsShowcase}
             onViewAll={() => navigateToCategory('all', { sortBy: 'rating-desc' })}
             viewAllLabel="Explore All Recommendations"
             bgVariant="ivory"
+            density="dense"
           />
         </CinematicDepthReveal>
       </section>
@@ -833,56 +1208,22 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 16. Verified Multi-Category Patron Testimonials */}
       <CustomerReviews />
 
-      {/* 17. Recently Viewed Creations Carousel / Starter Trail */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-[#EAE0D6]">
-        <CinematicReveal variant="scale-in" duration={0.6}>
-          {recentProducts.length > 0 ? (
+      {/* 17. Recently Viewed Products — shown ONLY when real browsing history exists */}
+      {recentProducts.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-t border-[#EAE0D6]">
+          <CinematicReveal variant="scale-in" duration={0.55}>
             <ProductCarousel
               eyebrow="Your Personal Trail"
-              title="Recently Viewed Creations"
+              title="Recently Viewed Products"
               products={recentProducts}
               onViewAll={() => navigateToCategory('all')}
               viewAllLabel="Continue Exploring"
               compactHeader
+              density="dense"
             />
-          ) : (
-            <div className="rounded-2xl border border-[#E5D7C9] bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3.5 max-w-xl">
-                <div className="w-10 h-10 rounded-full bg-[#4A0E17]/10 text-[#7A1438] flex items-center justify-center shrink-0 mt-0.5">
-                  <Eye className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
-                    Your Personal Trail
-                  </p>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900 mt-0.5">
-                    Recently Viewed Creations
-                  </h2>
-                  <p className="text-xs sm:text-sm text-neutral-600 mt-1">
-                    Open any creation card to build your private shortlist here across sessions.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => navigateToCategory('all', { sortBy: 'newest', collectionFilter: 'new' })}
-                  className="py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Explore New Arrivals
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToCategory('all', { sortBy: 'popular', collectionFilter: 'bestsellers' })}
-                  className="py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Browse Best Sellers
-                </button>
-              </div>
-            </div>
-          )}
-        </CinematicReveal>
-      </section>
+          </CinematicReveal>
+        </section>
+      )}
 
       {/* 18. Dedicated Homepage Newsletter & Welcome Voucher */}
       <NewsletterSection />

@@ -5,6 +5,8 @@ import { api, BrandStoryContent } from '../../lib/api';
 import { useCmsContentState } from '../../hooks/useCmsContent';
 import { getCuratedShowcaseTier } from '../../data/categories';
 import { ProductCarousel } from '../common/ProductCarousel';
+import { ProductImage } from '../common/ProductImage';
+import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
@@ -21,10 +23,10 @@ import editorialSilkLoom from '../../assets/images/editorial_silk_loom_179369460
 import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 
 const MAKER_CLUSTERS = [
-  { region: 'Varanasi, UP', craft: 'Katan silk, brocade & antique dabka', note: 'Generational pit-loom weavers' },
-  { region: 'Jaipur, Rajasthan', craft: 'Kundan polki jewelry & Bagru block prints', note: 'Royal meenakari & hand-setting' },
-  { region: 'Kannauj, UP', craft: 'Steam-distilled Damask rose attars', note: 'Copper deg-bhapka perfumery' },
-  { region: 'Chanderi, MP', craft: 'Gossamer cotton-silk anarkalis', note: 'Hand-spun sheer zari weaves' }
+  { region: 'Varanasi, UP', craft: 'Katan silk, brocade & antique dabka', note: 'Generational pit-loom weavers', category: 'fashion' },
+  { region: 'Jaipur, Rajasthan', craft: 'Kundan polki jewelry & Bagru block prints', note: 'Royal meenakari & hand-setting', category: 'jewellery' },
+  { region: 'Kannauj, UP', craft: 'Steam-distilled Damask rose attars', note: 'Copper deg-bhapka perfumery', category: 'beauty' },
+  { region: 'Chanderi, MP', craft: 'Gossamer cotton-silk anarkalis', note: 'Hand-spun sheer zari weaves', category: 'fashion' }
 ];
 
 export const AboutPage: React.FC = () => {
@@ -69,11 +71,26 @@ export const AboutPage: React.FC = () => {
   const categoryCount = useMemo(() => new Set(products.map((p) => p.category)).size, [products]);
   const brandCount = useMemo(() => new Set(products.map((p) => p.brand)).size, [products]);
 
+  const clusterProducts = useMemo(() => {
+    const usedIds = new Set<string>();
+    return MAKER_CLUSTERS.map((cluster) => {
+      const match =
+        products.find(
+          (p) => p.isActive !== false && p.category === cluster.category && !usedIds.has(p.id) && p.images?.[0]
+        ) ||
+        products.find((p) => p.isActive !== false && !usedIds.has(p.id) && p.images?.[0]) ||
+        null;
+      if (match) usedIds.add(match.id);
+      return match;
+    });
+  }, [products]);
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-14 sm:space-y-16">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-11 sm:space-y-12">
       {/* 1. Distinct Editorial Monograph Split Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        <div className="lg:col-span-6 space-y-5">
+      <section className="relative overflow-hidden rounded-3xl vyora-bg-silk border border-[#E6D6C4] p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <CinematicAtmosphere variant="champagne" intensity="subtle" />
+        <div className="relative z-10 lg:col-span-6 space-y-5">
           <CinematicReveal immediate>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
@@ -139,7 +156,7 @@ export const AboutPage: React.FC = () => {
           </CinematicReveal>
         </div>
 
-        <div className="lg:col-span-6">
+        <div className="relative z-10 lg:col-span-6">
           <CinematicMaskReveal className="relative rounded-2xl overflow-hidden aspect-[4/3] sm:aspect-[5/4] bg-[#2D0A11] border border-[#DFD1C2] shadow-lg">
             <CinematicKenBurnsFrame duration={22} maxScale={1.06} className="w-full h-full">
               <picture className="block w-full h-full">
@@ -249,7 +266,7 @@ export const AboutPage: React.FC = () => {
 
       {/* 2. Secondary Full-Bleed Silk Loom Parallax Editorial Banner */}
       <CinematicReveal variant="scale-in">
-        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[21/9] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
+        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[2/1] lg:max-h-[380px] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
           <CinematicParallax offset={22} className="w-full h-full">
             <picture className="block w-full h-full">
               <source srcSet={editorialSilkLoomWebp} type="image/webp" />
@@ -262,8 +279,9 @@ export const AboutPage: React.FC = () => {
               />
             </picture>
           </CinematicParallax>
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/90 via-[#2D070F]/60 to-transparent flex items-center p-6 sm:p-12">
-            <div className="max-w-lg text-white space-y-2.5">
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/84 via-[#2D070F]/54 to-transparent flex items-center p-6 sm:p-12">
+            <CinematicAtmosphere variant="wine" intensity="medium" silk={false} />
+            <div className="relative z-10 max-w-lg text-white space-y-2.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                 Loom to Living Room
               </p>
@@ -335,18 +353,48 @@ export const AboutPage: React.FC = () => {
             </div>
           </div>
           <CinematicStagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {MAKER_CLUSTERS.map((cluster, idx) => (
-              <CinematicStaggerItem key={cluster.region}>
-                <div className="h-full p-5 rounded-xl bg-white border border-[#EBE4DD] space-y-1.5">
-                  <span className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[#B8922E]">
-                    0{idx + 1}
-                  </span>
-                  <h3 className="font-serif text-base font-bold text-[#2D0A11]">{cluster.region}</h3>
-                  <p className="text-xs text-neutral-700 leading-relaxed">{cluster.craft}</p>
-                  <p className="text-[11px] text-neutral-500 pt-1">{cluster.note}</p>
-                </div>
-              </CinematicStaggerItem>
-            ))}
+            {MAKER_CLUSTERS.map((cluster, idx) => {
+              const preview = clusterProducts[idx];
+              return (
+                <CinematicStaggerItem key={cluster.region}>
+                  <button
+                    type="button"
+                    onClick={() => openCategoryPage(cluster.category, null)}
+                    className="group w-full h-full text-left p-4 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37] transition-all space-y-2 shadow-2xs hover:shadow-sm cursor-pointer flex flex-col"
+                  >
+                    {preview && (
+                      <div className="relative aspect-[16/10] w-full rounded-lg overflow-hidden bg-[#F5EDE4] border border-[#EDE2D7]">
+                        <ProductImage
+                          src={preview.images?.[0]}
+                          alt={`${cluster.region} craft preview`}
+                          category={preview.category}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <span className="absolute top-2 left-2 rounded-full bg-[#2D0A11]/80 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.16em] text-[#D4AF37]">
+                          0{idx + 1}
+                        </span>
+                      </div>
+                    )}
+                    <div className="space-y-1 flex-1">
+                      {!preview && (
+                        <span className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[#B8922E]">
+                          0{idx + 1}
+                        </span>
+                      )}
+                      <h3 className="font-serif text-base font-bold text-[#2D0A11] group-hover:text-[#7A1438] transition-colors">
+                        {cluster.region}
+                      </h3>
+                      <p className="text-xs text-neutral-700 leading-relaxed">{cluster.craft}</p>
+                      <p className="text-[11px] text-neutral-500 pt-0.5">{cluster.note}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7A1438] pt-1">
+                      <span>Explore craft</span>
+                      <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </button>
+                </CinematicStaggerItem>
+              );
+            })}
           </CinematicStagger>
         </section>
       </CinematicReveal>
