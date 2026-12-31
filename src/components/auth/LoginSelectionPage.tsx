@@ -135,7 +135,7 @@ export const LoginSelectionPage: React.FC = () => {
                     height={900}
                     decoding="sync"
                     fetchPriority="high"
-                    className="w-full h-full object-cover object-center"
+                    className="w-full h-full object-cover object-[76%_24%]"
                   />
                 </picture>
               </CinematicKenBurnsFrame>

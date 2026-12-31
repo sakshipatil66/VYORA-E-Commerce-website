@@ -575,7 +575,11 @@ export const ShopPage: React.FC = () => {
                           alt={pageTitle}
                           decoding="async"
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover object-[84%_top] opacity-95"
+                          className={`w-full h-full object-cover ${
+                            activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
+                              ? 'object-[78%_18%]'
+                              : 'object-center'
+                          } opacity-95`}
                         />
                       </picture>
                     ) : (
@@ -584,7 +588,11 @@ export const ShopPage: React.FC = () => {
                         alt={pageTitle}
                         decoding="async"
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover object-[84%_top] opacity-95"
+                        className={`w-full h-full object-cover ${
+                          activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
+                            ? 'object-[78%_18%]'
+                            : 'object-center'
+                        } opacity-95`}
                       />
                     )}
                   </CinematicDollyFrame>
