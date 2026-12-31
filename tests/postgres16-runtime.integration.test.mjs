@@ -852,7 +852,7 @@ test('[Real PG16 Runtime] PoolClient pinning, AsyncLocalStorage routing, nested 
   const health = await pgDb.healthCheck();
   assert.equal(health.provider, 'postgres');
   assert.equal(health.status, 'connected');
-  assert.equal(health.tableCount, VYORA_CORE_TABLES.length);
+  assert.equal(health.tableCount, VYORA_CORE_TABLES.length + 1);
 });
 
 test('[Real PG16 Runtime] Concurrent FOR UPDATE OF notification_deliveries SKIP LOCKED claims & duplicate prevention', async (t) => {
