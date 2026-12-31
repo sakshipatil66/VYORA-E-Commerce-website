@@ -290,18 +290,20 @@ export const AboutPage: React.FC = () => {
       {/* 2. Secondary Full-Bleed Silk Loom Film & Parallax Editorial Banner */}
       <CinematicReveal variant="scale-in">
         <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[2/1] lg:max-h-[320px] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
-          <CinematicParallax offset={46} className="w-full h-full">
-            <picture className="block w-full h-full">
-              <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-              <img
-                src={editorialSilkLoom}
-                alt="Traditional Indian silk loom weaving heritage"
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover"
-              />
-            </picture>
-          </CinematicParallax>
+          <div className="absolute inset-0">
+            <CinematicParallax offset={46} className="w-full h-full">
+              <picture className="block w-full h-full">
+                <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+                <img
+                  src={editorialSilkLoom}
+                  alt="Traditional Indian silk loom weaving heritage"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover object-[50%_24%]"
+                />
+              </picture>
+            </CinematicParallax>
+          </div>
           <CinematicVideoBackground
             src={VYORA_VIDEO_ASSETS.maisonSilk.desktop}
             poster={editorialSilkLoomWebp}

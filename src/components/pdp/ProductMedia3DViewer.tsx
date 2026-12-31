@@ -903,7 +903,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           handleScrubEnd();
           if (zoomed) setZoomed(false);
         }}
-        className={`relative aspect-4/5 w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
+        className={`relative aspect-4/5 max-h-[min(680px,78vh)] w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
           mode === 'angles'
             ? 'cursor-ew-resize touch-pan-y select-none [&_img]:pointer-events-none [&_img]:select-none'
             : mode === 'studio' && zoomed
@@ -1025,7 +1025,9 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   alt={displayAlt}
                   category={category}
                   label={brand}
-                  className={`w-full h-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`w-full h-full object-cover ${
+                    category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
+                  } transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-104'
                   }`}
                   style={

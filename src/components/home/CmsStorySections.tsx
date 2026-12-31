@@ -156,7 +156,7 @@ export const CmsStorySections: React.FC = () => {
                 direction={idx % 2 === 0 ? 'left' : 'right'}
                 zoomFrom={1.11}
                 shiftY={20}
-                className={`h-48 w-full sm:h-60 lg:h-full lg:min-h-[250px] ${idx % 2 === 1 ? 'lg:order-2' : ''}`}
+                className={`h-48 w-full sm:h-60 lg:h-full lg:min-h-[250px] lg:max-h-[380px] ${idx % 2 === 1 ? 'lg:order-2' : ''}`}
               >
                 <CinematicKenBurnsFrame
                   direction={idx % 3 === 0 ? 'pan-right' : idx % 3 === 1 ? 'pan-left' : 'drift-up'}
@@ -169,7 +169,7 @@ export const CmsStorySections: React.FC = () => {
                     loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover object-[50%_20%]"
                   />
                 </CinematicKenBurnsFrame>
               </CinematicScrollAperture>

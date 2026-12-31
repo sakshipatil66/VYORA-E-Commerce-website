@@ -845,7 +845,9 @@ export const ProductDetailPage: React.FC = () => {
                 alt={`${product.name} — craft detail`}
                 category={product.category}
                 label={product.brand}
-                className="w-full h-full object-cover object-top"
+                className={`w-full h-full object-cover ${
+                  product.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
+                }`}
               />
               <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/30" />
             </CinematicScrollAperture>

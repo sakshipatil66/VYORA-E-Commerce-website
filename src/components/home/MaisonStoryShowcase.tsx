@@ -321,35 +321,37 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
               {/* Left Visual Portrait with continuous scroll-linked aperture crop */}
-              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 aspect-[16/10] lg:aspect-auto lg:min-h-[300px] bg-[#160307]">
-                <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
-                  <CinematicKenBurnsFrame
-                    direction={
-                      activeChapter.id === 'heritage'
-                        ? 'drift-up'
-                        : activeChapter.id === 'bridal'
-                          ? 'pan-right'
-                          : activeChapter.id === 'lookbook'
-                            ? 'pull-right'
-                            : activeChapter.id === 'journal'
-                              ? 'pan-left'
-                              : 'drift-down'
-                    }
-                    duration={22}
-                    className="w-full h-full"
-                  >
-                    <picture className="block w-full h-full">
-                      <source srcSet={activeChapter.webp} type="image/webp" />
-                      <img
-                        src={activeChapter.image}
-                        alt={activeChapter.imageAlt}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
-                      />
-                    </picture>
-                  </CinematicKenBurnsFrame>
-                </CinematicScrollAperture>
+              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 aspect-[16/10] lg:aspect-auto lg:min-h-[300px] lg:max-h-[380px] bg-[#160307]">
+                <div className="absolute inset-0">
+                  <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
+                    <CinematicKenBurnsFrame
+                      direction={
+                        activeChapter.id === 'heritage'
+                          ? 'drift-up'
+                          : activeChapter.id === 'bridal'
+                            ? 'pan-right'
+                            : activeChapter.id === 'lookbook'
+                              ? 'pull-right'
+                              : activeChapter.id === 'journal'
+                                ? 'pan-left'
+                                : 'drift-down'
+                      }
+                      duration={22}
+                      className="w-full h-full"
+                    >
+                      <picture className="block w-full h-full">
+                        <source srcSet={activeChapter.webp} type="image/webp" />
+                        <img
+                          src={activeChapter.image}
+                          alt={activeChapter.imageAlt}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover object-[50%_20%] transition-transform duration-700 hover:scale-105"
+                        />
+                      </picture>
+                    </CinematicKenBurnsFrame>
+                  </CinematicScrollAperture>
+                </div>
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
                 <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5">
                   {activeChapter.highlights.map((hl) => (

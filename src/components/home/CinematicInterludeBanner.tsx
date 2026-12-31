@@ -156,7 +156,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               loading="lazy"
               decoding="async"
               className={`w-full sm:w-10 h-14 sm:h-11 rounded-md object-cover ${
-                item.category === 'fashion' ? 'object-top' : 'object-center'
+                item.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
               } shrink-0`}
             />
             <div className="min-w-0 w-full flex-1 text-center sm:text-left">
@@ -312,7 +312,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                         loading="lazy"
                         decoding="async"
                         className={`w-full h-full object-cover ${
-                          item.category === 'fashion' ? 'object-top' : 'object-center'
+                          item.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
                         } transition-transform duration-700 group-hover:scale-106`}
                       />
                     </div>
@@ -402,32 +402,34 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
 
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-stretch">
             <div
-              className={`${isShowcase ? 'md:col-span-6 min-h-[210px] sm:min-h-[250px] md:min-h-[290px]' : 'md:col-span-5 min-h-[200px] sm:min-h-[230px] md:min-h-[255px]'} relative overflow-hidden ${
+              className={`${isShowcase ? 'md:col-span-6 h-[215px] sm:h-[250px] md:h-auto md:min-h-[265px] md:max-h-[340px]' : 'md:col-span-5 h-[205px] sm:h-[235px] md:h-auto md:min-h-[245px] md:max-h-[320px]'} relative overflow-hidden ${
                 reverse ? 'md:order-2' : 'md:order-1'
               }`}
             >
-              <CinematicCurtainFrame
-                direction={reverse ? 'right' : 'left'}
-                duration={0.72}
-                className="w-full h-full"
-              >
-                <CinematicKenBurnsFrame
-                  direction={isEditorial ? 'pan-left' : isShowcase ? 'drift-down' : reverse ? 'pull-right' : 'push-left'}
-                  duration={isShowcase ? 16 : isEditorial ? 18 : 15}
+              <div className="absolute inset-0">
+                <CinematicCurtainFrame
+                  direction={reverse ? 'right' : 'left'}
+                  duration={0.72}
                   className="w-full h-full"
                 >
-                  <picture className="block w-full h-full">
-                    {webp && <source srcSet={webp} type="image/webp" />}
-                    <img
-                      src={image}
-                      alt={imageAlt}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover object-center"
-                    />
-                  </picture>
-                </CinematicKenBurnsFrame>
-              </CinematicCurtainFrame>
+                  <CinematicKenBurnsFrame
+                    direction={isEditorial ? 'pan-left' : isShowcase ? 'drift-down' : reverse ? 'pull-right' : 'push-left'}
+                    duration={isShowcase ? 16 : isEditorial ? 18 : 15}
+                    className="w-full h-full"
+                  >
+                    <picture className="block w-full h-full">
+                      {webp && <source srcSet={webp} type="image/webp" />}
+                      <img
+                        src={image}
+                        alt={imageAlt}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover object-center"
+                      />
+                    </picture>
+                  </CinematicKenBurnsFrame>
+                </CinematicCurtainFrame>
+              </div>
               {videoSrc && (
                 <CinematicVideoBackground
                   src={videoSrc}

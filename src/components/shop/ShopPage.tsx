@@ -41,7 +41,6 @@ import {
 import {
   HERO_BANNER_PATHS,
   resolveCategoryMeta,
-  WOMENS_FASHION_SUBCATEGORIES,
   isMensProduct,
   isWomensProduct,
   getCuratedShowcaseTier
@@ -103,6 +102,7 @@ export const ShopPage: React.FC = () => {
 
   const [priceRange, setPriceRange] = useState<ShopPricePreset>('all');
   const [collectionFilter, setCollectionFilter] = useState<ShopCollectionPreset>('all');
+  const [genderSubFilter, setGenderSubFilter] = useState<string | null>(null);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
@@ -119,6 +119,7 @@ export const ShopPage: React.FC = () => {
   useEffect(() => {
     setPriceRange(shopPreset?.priceRange ?? 'all');
     setCollectionFilter(shopPreset?.collectionFilter ?? 'all');
+    setGenderSubFilter(null);
     setSelectedBrands([]);
     setSelectedColors([]);
     setSelectedSizes([]);
@@ -132,7 +133,7 @@ export const ShopPage: React.FC = () => {
   // Reset visibleCount when facets change
   useEffect(() => {
     setVisibleCount(pageSize);
-  }, [priceRange, collectionFilter, selectedBrands, selectedColors, selectedSizes, minRating, minDiscount, inStockOnly, sortBy]);
+  }, [priceRange, collectionFilter, genderSubFilter, selectedBrands, selectedColors, selectedSizes, minRating, minDiscount, inStockOnly, sortBy]);
 
   // Allow Escape to close the mobile filter panel cleanly
   useEffect(() => {
@@ -160,6 +161,14 @@ export const ShopPage: React.FC = () => {
     return active.filter((p) => p.category === selectedCategory);
   }, [products, selectedCategory, selectedSubCategory]);
 
+  const activeFashionCounts = useMemo(() => {
+    const active = products.filter((p) => p.isActive !== false);
+    return {
+      women: active.filter(isWomensProduct).length,
+      men: active.filter(isMensProduct).length
+    };
+  }, [products]);
+
   // Multi-slide Carousel 1 within active category: Trending & Best Sellers
   const categoryTrendingSlidePool = useMemo(() => {
     return [...categoryPool].sort(
@@ -186,18 +195,20 @@ export const ShopPage: React.FC = () => {
     );
   }, [categoryPool, selectedCategory]);
 
-  // Available subcategories within active category
+  // Available subcategories within active category or Men's/Women's edit (active items only)
   const availableSubCategories = useMemo(() => {
     const base =
-      selectedCategory === 'all' || selectedSubCategory?.startsWith('__')
+      selectedCategory === 'all'
         ? []
-        : products.filter((p) => p.category === selectedCategory);
+        : selectedSubCategory?.startsWith('__')
+          ? categoryPool
+          : products.filter((p) => p.isActive !== false && p.category === selectedCategory);
     const subs = new Set<string>();
     base.forEach((p) => {
       if (p.subCategory) subs.add(p.subCategory);
     });
     return Array.from(subs);
-  }, [products, selectedCategory, selectedSubCategory]);
+  }, [products, categoryPool, selectedCategory, selectedSubCategory]);
 
   // Dynamic facets derived strictly from the active category pool
   const availableBrands = useMemo(() => {
@@ -234,9 +245,12 @@ export const ShopPage: React.FC = () => {
   const filteredProducts = useMemo(() => {
     return categoryPool
       .filter((p) => {
-        if (selectedSubCategory && !selectedSubCategory.startsWith('__')) {
+        const activeSubChoice = selectedSubCategory?.startsWith('__')
+          ? genderSubFilter
+          : selectedSubCategory;
+        if (activeSubChoice) {
           const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (normalize(p.subCategory) !== normalize(selectedSubCategory)) return false;
+          if (normalize(p.subCategory) !== normalize(activeSubChoice)) return false;
         }
 
         if (collectionFilter === 'bestsellers' && !p.isBestseller) return false;
@@ -302,6 +316,7 @@ export const ShopPage: React.FC = () => {
     categoryPool,
     selectedCategory,
     selectedSubCategory,
+    genderSubFilter,
     collectionFilter,
     priceRange,
     selectedBrands,
@@ -334,6 +349,7 @@ export const ShopPage: React.FC = () => {
   const resetFilters = () => {
     setPriceRange('all');
     setCollectionFilter('all');
+    setGenderSubFilter(null);
     setSelectedBrands([]);
     setSelectedColors([]);
     setSelectedSizes([]);
@@ -364,7 +380,9 @@ export const ShopPage: React.FC = () => {
     (minRating > 0 ? 1 : 0) +
     (minDiscount > 0 ? 1 : 0) +
     (inStockOnly ? 1 : 0) +
-    (selectedSubCategory !== null && !selectedSubCategory.startsWith('__') ? 1 : 0);
+    (selectedSubCategory?.startsWith('__')
+      ? genderSubFilter !== null ? 1 : 0
+      : selectedSubCategory !== null ? 1 : 0);
 
   const hasActiveFilters = activeFilterCount > 0;
 
@@ -404,6 +422,31 @@ export const ShopPage: React.FC = () => {
     return { avgRating, brands, minPrice };
   }, [categoryPool]);
 
+  const sectionDisplayLabel = isWomenView
+    ? "Women's Collection"
+    : isMenView
+    ? "Men's Collection"
+    : activeMeta.shortLabel;
+
+  const getEditorialFocalClass = (item: { category: string; subCategory?: string }) => {
+    if (item.category !== 'fashion') return 'object-center';
+    const sub = (item.subCategory || '').toLowerCase();
+    if (sub.includes('accessories') || sub.includes('trousers') || sub.includes('watch')) {
+      return 'object-center';
+    }
+    return 'object-[50%_18%]';
+  };
+
+  const menHeroProduct = useMemo(() => {
+    if (!isMenView) return null;
+    return (
+      categoryPool.find((p) => p.category === 'fashion' && p.featured && p.primaryImage) ||
+      categoryPool.find((p) => p.category === 'fashion' && p.primaryImage) ||
+      categoryPool.find((p) => p.primaryImage) ||
+      null
+    );
+  }, [isMenView, categoryPool]);
+
   const curatorsTrio = useMemo(() => {
     if (categoryPool.length < 3) return [];
     const sorted = [...categoryPool].sort(
@@ -416,11 +459,12 @@ export const ShopPage: React.FC = () => {
         b.reviewCount - a.reviewCount
     );
     const picked: typeof sorted = [];
-    const seenCats = new Set<string>();
+    const seenKeys = new Set<string>();
     for (const item of sorted) {
-      if (selectedCategory === 'all' && seenCats.has(item.category)) continue;
+      const diversityKey = selectedCategory === 'all' ? item.category : (item.subCategory || item.brand || item.id);
+      if (seenKeys.has(diversityKey)) continue;
       picked.push(item);
-      seenCats.add(item.category);
+      seenKeys.add(diversityKey);
       if (picked.length === 3) break;
     }
     if (picked.length < 3) {
@@ -431,6 +475,18 @@ export const ShopPage: React.FC = () => {
     }
     return picked;
   }, [categoryPool, selectedCategory]);
+
+  // Prioritize non-trio items at the front of Slide Rail 01 to avoid repeating the same 3 cards immediately below Curator's Trio
+  const railOneProducts = useMemo(() => {
+    if (curatorsTrio.length === 0 || categoryTrendingSlidePool.length <= curatorsTrio.length) {
+      return categoryTrendingSlidePool;
+    }
+    const trioIds = new Set(curatorsTrio.map((item) => item.id));
+    return [
+      ...categoryTrendingSlidePool.filter((item) => !trioIds.has(item.id)),
+      ...categoryTrendingSlidePool.filter((item) => trioIds.has(item.id))
+    ];
+  }, [categoryTrendingSlidePool, curatorsTrio]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
@@ -558,44 +614,44 @@ export const ShopPage: React.FC = () => {
             </div>
           </CinematicChapterParallax>
 
-          {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion) or Photographic Dolly Motion */}
-          <div className="lg:col-span-5 relative min-h-[185px] sm:min-h-[225px] lg:min-h-[265px] bg-[#160307] overflow-hidden">
+          {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion/Women) or Real Catalog/Banner Photo */}
+          <div className="lg:col-span-5 relative h-[210px] sm:h-[245px] lg:h-auto lg:min-h-[265px] lg:max-h-[340px] bg-[#160307] overflow-hidden">
             {(() => {
-              const localBanner = LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
-              const useCoutureVideo = selectedCategory === 'all' || selectedCategory === 'fashion';
-              const posterSrc = localBanner ? localBanner.webp : activeMeta.bannerImage;
+              const localBanner = isMenView ? undefined : LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
+              const useCoutureVideo = selectedCategory === 'all' || (selectedCategory === 'fashion' && !isMenView);
+              const heroImgSrc = menHeroProduct?.primaryImage || activeMeta.bannerImage;
+              const posterSrc = localBanner ? localBanner.webp : heroImgSrc;
+              const heroFocalClass = menHeroProduct
+                ? getEditorialFocalClass(menHeroProduct)
+                : activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
+                  ? 'object-[78%_18%]'
+                  : 'object-center';
               return (
                 <>
-                  <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
-                    {localBanner ? (
-                      <picture className="block w-full h-full">
-                        <source srcSet={localBanner.webp} type="image/webp" />
+                  <div className="absolute inset-0">
+                    <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
+                      {localBanner ? (
+                        <picture className="block w-full h-full">
+                          <source srcSet={localBanner.webp} type="image/webp" />
+                          <img
+                            src={localBanner.jpg}
+                            alt={pageTitle}
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className={`w-full h-full object-cover ${heroFocalClass} opacity-95`}
+                          />
+                        </picture>
+                      ) : (
                         <img
-                          src={localBanner.jpg}
-                          alt={pageTitle}
+                          src={heroImgSrc}
+                          alt={menHeroProduct ? `${pageTitle} — ${menHeroProduct.name}` : pageTitle}
                           decoding="async"
                           referrerPolicy="no-referrer"
-                          className={`w-full h-full object-cover ${
-                            activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
-                              ? 'object-[78%_18%]'
-                              : 'object-center'
-                          } opacity-95`}
+                          className={`w-full h-full object-cover ${heroFocalClass} opacity-95`}
                         />
-                      </picture>
-                    ) : (
-                      <img
-                        src={activeMeta.bannerImage}
-                        alt={pageTitle}
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className={`w-full h-full object-cover ${
-                          activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
-                            ? 'object-[78%_18%]'
-                            : 'object-center'
-                        } opacity-95`}
-                      />
-                    )}
-                  </CinematicDollyFrame>
+                      )}
+                    </CinematicDollyFrame>
+                  </div>
                   {useCoutureVideo && (
                     <CinematicVideoBackground
                       src={VYORA_VIDEO_ASSETS.royalCouture.desktop}
@@ -694,49 +750,73 @@ export const ShopPage: React.FC = () => {
           })}
         </div>
 
-        {/* Subcategory Pills for Selected Category */}
+        {/* Subcategory Pills for Selected Category (including Men's & Women's Edits) */}
         {selectedCategory !== 'all' && availableSubCategories.length > 0 && (
           <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <span className="text-neutral-400 font-semibold uppercase text-[10px] tracking-wider shrink-0">
               Subcategories:
             </span>
             <button
-              onClick={() => setSelectedSubCategory(null)}
+              onClick={() => {
+                if (selectedSubCategory?.startsWith('__')) {
+                  setGenderSubFilter(null);
+                } else {
+                  setSelectedSubCategory(null);
+                }
+              }}
               className={`py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer ${
-                selectedSubCategory === null
+                (selectedSubCategory?.startsWith('__') ? genderSubFilter === null : selectedSubCategory === null)
                   ? 'bg-neutral-900 text-white font-semibold'
                   : 'bg-[#F3ECE7] text-neutral-700 hover:bg-[#E8DCD2]'
               }`}
             >
-              All {activeMeta.shortLabel}
+              All {sectionDisplayLabel}
             </button>
-            {selectedCategory === 'fashion' && (
-              <button
-                onClick={() =>
-                  setSelectedSubCategory(selectedSubCategory === '__women__' ? null : '__women__')
-                }
-                className={`py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer ${
-                  selectedSubCategory === '__women__'
-                    ? 'bg-[#7A1438] text-white font-semibold'
-                    : 'bg-[#F3ECE7] text-neutral-700 hover:bg-[#E8DCD2]'
-                }`}
-              >
-                All Women’s Wear ({WOMENS_FASHION_SUBCATEGORIES.length} Edits)
-              </button>
+            {selectedCategory === 'fashion' && !selectedSubCategory?.startsWith('__') && (
+              <>
+                <button
+                  onClick={() => {
+                    setGenderSubFilter(null);
+                    setSelectedSubCategory('__women__');
+                  }}
+                  className="py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer bg-[#F3ECE7] text-neutral-700 hover:bg-[#E8DCD2]"
+                >
+                  Women’s Edit ({activeFashionCounts.women})
+                </button>
+                <button
+                  onClick={() => {
+                    setGenderSubFilter(null);
+                    setSelectedSubCategory('__men__');
+                  }}
+                  className="py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer bg-[#F3ECE7] text-neutral-700 hover:bg-[#E8DCD2]"
+                >
+                  Men’s Edit ({activeFashionCounts.men})
+                </button>
+              </>
             )}
-            {availableSubCategories.map((sub) => (
-              <button
-                key={sub}
-                onClick={() => setSelectedSubCategory(selectedSubCategory === sub ? null : sub)}
-                className={`py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer ${
-                  selectedSubCategory === sub
-                    ? 'bg-[#7A1438] text-white font-semibold'
-                    : 'bg-[#F3ECE7] text-neutral-700 hover:bg-[#E8DCD2]'
-                }`}
-              >
-                {sub}
-              </button>
-            ))}
+            {availableSubCategories.map((sub) => {
+              const isGenderMode = Boolean(selectedSubCategory?.startsWith('__'));
+              const isSelected = isGenderMode ? genderSubFilter === sub : selectedSubCategory === sub;
+              return (
+                <button
+                  key={sub}
+                  onClick={() => {
+                    if (isGenderMode) {
+                      setGenderSubFilter(isSelected ? null : sub);
+                    } else {
+                      setSelectedSubCategory(isSelected ? null : sub);
+                    }
+                  }}
+                  className={`py-1 px-3 rounded-full text-xs transition-colors shrink-0 cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#7A1438] text-white font-semibold'
+                      : 'bg-[#F3ECE7] text-neutral-700 hover:bg-[#E8DCD2]'
+                  }`}
+                >
+                  {sub}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -773,7 +853,7 @@ export const ShopPage: React.FC = () => {
               <div>
                 <p className="typo-eyebrow text-[#7A1438]">Atelier Lookbook</p>
                 <h2 className="font-serif text-xl sm:text-2xl font-bold text-neutral-900">
-                  Signature Trio in {activeMeta.shortLabel}
+                  Signature Trio in {sectionDisplayLabel}
                 </h2>
               </div>
               <button
@@ -791,28 +871,28 @@ export const ShopPage: React.FC = () => {
                   type="button"
                   onClick={() => openProductDetail(item.id)}
                   className={`group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs ${
-                    idx === 0 ? 'md:col-span-6 aspect-[16/10] md:aspect-auto md:min-h-[245px]' : 'md:col-span-3 aspect-[4/3] sm:aspect-[4/5] md:aspect-auto md:min-h-[245px]'
+                    idx === 0
+                      ? 'md:col-span-6 h-[230px] sm:h-[260px] md:h-[285px] lg:h-[315px]'
+                      : 'md:col-span-3 h-[215px] sm:h-[240px] md:h-[285px] lg:h-[315px]'
                   }`}
                 >
                   <CinematicKenBurnsFrame
                     direction={idx === 0 ? 'pan-right' : idx === 1 ? 'drift-up' : 'pan-left'}
                     duration={15 + idx * 2}
-                    className="w-full h-full"
+                    className="absolute inset-0 w-full h-full"
                   >
                     <ProductImage
                       src={item.primaryImage}
                       alt={item.name}
                       category={item.category}
                       label={item.brand}
-                      className={`w-full h-full object-cover ${
-                        item.category === 'fashion' ? 'object-top' : 'object-center'
-                      } transition-transform duration-700 ease-out group-hover:scale-105`}
+                      className={`w-full h-full object-cover ${getEditorialFocalClass(item)} transition-transform duration-700 ease-out group-hover:scale-105`}
                     />
                   </CinematicKenBurnsFrame>
                   <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
                   <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white space-y-1">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-                      {item.brand} · {item.subCategory || activeMeta.shortLabel}
+                      {item.brand} · {item.subCategory || sectionDisplayLabel}
                     </p>
                     <h3 className={`font-serif font-bold leading-snug line-clamp-1 ${idx === 0 ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'}`}>
                       {item.name}
@@ -838,10 +918,10 @@ export const ShopPage: React.FC = () => {
       {categoryPool.length >= 5 && !hasActiveFilters && (
         <div className="space-y-4 sm:space-y-5">
           <ProductCarousel
-            eyebrow={`${activeMeta.shortLabel} · Slide Rail 01`}
-            title={`Trending & Best Sellers in ${activeMeta.shortLabel}`}
+            eyebrow={`${sectionDisplayLabel} · Slide Rail 01`}
+            title={`Trending & Best Sellers in ${sectionDisplayLabel}`}
             subtitle="Slide horizontally through patron-acclaimed creations belonging strictly to this department."
-            products={categoryTrendingSlidePool}
+            products={railOneProducts}
             onViewAll={scrollToFullCatalog}
             viewAllLabel={`View All ${categoryPool.length}`}
             compactHeader
@@ -850,8 +930,8 @@ export const ShopPage: React.FC = () => {
           />
 
           <ProductCarousel
-            eyebrow={`${activeMeta.shortLabel} · Slide Rail 02`}
-            title={`New Arrivals & Featured in ${activeMeta.shortLabel}`}
+            eyebrow={`${sectionDisplayLabel} · Slide Rail 02`}
+            title={`New Arrivals & Featured in ${sectionDisplayLabel}`}
             subtitle="Fresh atelier releases and connoisseur editions curated for this category."
             products={categoryNewAndFeaturedPool}
             onViewAll={scrollToFullCatalog}
@@ -1190,12 +1270,18 @@ export const ShopPage: React.FC = () => {
                   <X className="w-3 h-3" />
                 </button>
               )}
-              {selectedSubCategory && !selectedSubCategory.startsWith('__') && (
+              {((selectedSubCategory && !selectedSubCategory.startsWith('__')) || genderSubFilter) && (
                 <button
-                  onClick={() => setSelectedSubCategory(null)}
+                  onClick={() => {
+                    if (selectedSubCategory?.startsWith('__')) {
+                      setGenderSubFilter(null);
+                    } else {
+                      setSelectedSubCategory(null);
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
                 >
-                  <span>Subcategory: {selectedSubCategory}</span>
+                  <span>Subcategory: {selectedSubCategory?.startsWith('__') ? genderSubFilter : selectedSubCategory}</span>
                   <X className="w-3 h-3" />
                 </button>
               )}
@@ -1289,7 +1375,7 @@ export const ShopPage: React.FC = () => {
             <>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={`${selectedCategory}-${selectedSubCategory || ''}-${collectionFilter}-${priceRange}-${sortBy}-${minRating}-${minDiscount}-${inStockOnly ? 1 : 0}-${selectedBrands.join(',')}-${selectedColors.join(',')}-${selectedSizes.join(',')}`}
+                  key={`${selectedCategory}-${selectedSubCategory || ''}-${genderSubFilter || ''}-${collectionFilter}-${priceRange}-${sortBy}-${minRating}-${minDiscount}-${inStockOnly ? 1 : 0}-${selectedBrands.join(',')}-${selectedColors.join(',')}-${selectedSizes.join(',')}`}
                   initial={prefersReducedMotion ? false : { opacity: 0.72, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -4 }}

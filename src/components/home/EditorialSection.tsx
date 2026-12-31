@@ -50,7 +50,7 @@ export const EditorialSection: React.FC = () => {
 
   const pinnedMedia = (
     <div className="relative w-full h-full min-h-[240px] sm:min-h-[280px] lg:min-h-[340px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
-      <CinematicKenBurnsFrame direction="drift-up" duration={17} className="w-full h-full">
+      <CinematicKenBurnsFrame direction="drift-up" duration={17} className="absolute inset-0 w-full h-full">
         <picture className="block w-full h-full">
           <source srcSet={editorialSilkLoomWebp} type="image/webp" />
           <img
@@ -61,7 +61,7 @@ export const EditorialSection: React.FC = () => {
             decoding="async"
             referrerPolicy="no-referrer"
             loading="lazy"
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-[50%_22%]"
           />
         </picture>
       </CinematicKenBurnsFrame>

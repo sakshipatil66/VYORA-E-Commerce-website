@@ -131,46 +131,54 @@ export const OffersPage: React.FC = () => {
           </CinematicChapterParallax>
 
           {/* Right Paired Editorial Diptych */}
-          <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 min-h-[185px] sm:min-h-[225px]">
-            <CinematicScrollAperture direction="left" zoomFrom={1.18} shiftY={28} shiftX={-12} className="rounded-l-lg">
-              <CinematicKenBurnsFrame direction="drift-up" duration={14} maxScale={1.06} className="relative w-full h-full">
-                <picture className="block w-full h-full">
-                  <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
-                  <img
-                    src={heroPolkiJewels}
-                    alt="Festive polki jewellery privileges"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-center"
-                  />
-                </picture>
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
-              </CinematicKenBurnsFrame>
-            </CinematicScrollAperture>
-            <CinematicScrollAperture direction="right" zoomFrom={1.18} shiftY={-28} shiftX={12} className="rounded-r-lg">
-              <CinematicKenBurnsFrame direction="pan-left" duration={17} maxScale={1.06} className="relative w-full h-full">
-                <picture className="block w-full h-full">
-                  <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
-                  <img
-                    src={heroRoyalCouture}
-                    alt="Royal couture festive edit"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-[78%_18%]"
-                  />
-                </picture>
-                <CinematicVideoBackground
-                  src={VYORA_VIDEO_ASSETS.maisonSilk.editorial}
-                  poster={heroRoyalCoutureWebp}
-                  lazy={false}
-                  preload="metadata"
-                  objectPositionClass="object-center"
-                  opacityClass="opacity-92"
-                  exclusiveGroup="editorial-flow"
-                />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
-              </CinematicKenBurnsFrame>
-            </CinematicScrollAperture>
+          <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 h-[195px] sm:h-[225px] lg:h-auto lg:min-h-[245px] lg:max-h-[330px]">
+            <div className="relative h-full overflow-hidden rounded-l-lg">
+              <div className="absolute inset-0">
+                <CinematicScrollAperture direction="left" zoomFrom={1.18} shiftY={28} shiftX={-12} className="w-full h-full">
+                  <CinematicKenBurnsFrame direction="drift-up" duration={14} maxScale={1.06} className="relative w-full h-full">
+                    <picture className="block w-full h-full">
+                      <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
+                      <img
+                        src={heroPolkiJewels}
+                        alt="Festive polki jewellery privileges"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center"
+                      />
+                    </picture>
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
+                  </CinematicKenBurnsFrame>
+                </CinematicScrollAperture>
+              </div>
+            </div>
+            <div className="relative h-full overflow-hidden rounded-r-lg">
+              <div className="absolute inset-0">
+                <CinematicScrollAperture direction="right" zoomFrom={1.18} shiftY={-28} shiftX={12} className="w-full h-full">
+                  <CinematicKenBurnsFrame direction="pan-left" duration={17} maxScale={1.06} className="relative w-full h-full">
+                    <picture className="block w-full h-full">
+                      <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
+                      <img
+                        src={heroRoyalCouture}
+                        alt="Royal couture festive edit"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-[78%_18%]"
+                      />
+                    </picture>
+                    <CinematicVideoBackground
+                      src={VYORA_VIDEO_ASSETS.maisonSilk.editorial}
+                      poster={heroRoyalCoutureWebp}
+                      lazy={false}
+                      preload="metadata"
+                      objectPositionClass="object-center"
+                      opacityClass="opacity-92"
+                      exclusiveGroup="editorial-flow"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
+                  </CinematicKenBurnsFrame>
+                </CinematicScrollAperture>
+              </div>
+            </div>
           </div>
         </div>
       </section>
