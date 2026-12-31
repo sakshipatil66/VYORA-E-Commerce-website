@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { openConfiguredDatabase } from '../src/db/connect';
+import { createReadOnlyDbGuard } from '../src/db/read-only-guard';
 import { ensurePostgresSchema } from '../src/db/schema-postgres';
 import { ensureSqliteSchema } from '../src/db/schema-sqlite';
 
@@ -45,11 +46,17 @@ async function main() {
   const argName = parseFlag(args, '--name=') || 'Store Administrator';
   const passwordEnvName = parseFlag(args, '--password-env=') || 'ADMIN_INITIAL_PASSWORD';
   const demoteOthers = args.includes('--demote-others');
+  const confirm = args.includes('--confirm');
+  const confirmDemoteOthers = args.includes('--confirm-demote-others');
+  const explicitDryRun = args.includes('--dry-run');
   const confirmBaseline = args.includes('--confirm-baseline');
 
   const { db, dialect, targetDescription, readEnv } = openConfiguredDatabase({
-    allowBaselineSqlite: confirmBaseline
+    allowBaselineSqlite: confirmBaseline,
+    readOnly: explicitDryRun
   });
+
+  const dryRun = explicitDryRun || (dialect === 'postgres' && !confirm);
 
   const email = (argEmail || readEnv('ADMIN_EMAIL')).trim().toLowerCase();
   if (!email || !email.includes('@')) {
@@ -60,10 +67,76 @@ async function main() {
   const password = readEnv(passwordEnvName) || readEnv('ADMIN_PASSWORD');
   const projectRoot = resolve(import.meta.dirname, '..');
   const backupDir = resolve(projectRoot, 'data', 'backups');
-  mkdirSync(backupDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 
   try {
+    if (dryRun) {
+      const { db: readOnlyDb, getStats } = createReadOnlyDbGuard(db);
+      const existingAdmins = await readOnlyDb.all<AdminCandidateRow>(
+        "SELECT id, name, email, role, staff_role, is_active, created_at FROM users WHERE lower(trim(role)) IN ('admin', 'super_admin', 'super-admin', 'superadmin', 'staff') ORDER BY created_at ASC"
+      );
+      const targetRow = await readOnlyDb.get<{ id: string; role: string; staff_role: string | null; is_active: number | null }>(
+        'SELECT id, role, staff_role, is_active FROM users WHERE LOWER(email) = LOWER(?)',
+        email
+      );
+      const extraAdmins = existingAdmins.filter((a) => a.email.trim().toLowerCase() !== email);
+      const extraAdminImpact: Array<{
+        id: string;
+        email: string;
+        orders: number;
+        sessions: number;
+        auditLogs: number;
+        inventoryLogs: number;
+        loyaltyEntries: number;
+        publications: number;
+      }> = [];
+      for (const admin of extraAdmins) {
+        const countOf = async (sql: string) =>
+          Number((await readOnlyDb.get<{ count: number | string }>(sql, admin.id))?.count ?? 0);
+        extraAdminImpact.push({
+          id: admin.id,
+          email: admin.email,
+          orders: await countOf('SELECT COUNT(*) AS count FROM orders WHERE user_id = ?'),
+          sessions: await countOf('SELECT COUNT(*) AS count FROM sessions WHERE user_id = ?'),
+          auditLogs: await countOf('SELECT COUNT(*) AS count FROM audit_logs WHERE actor_id = ?'),
+          inventoryLogs: await countOf('SELECT COUNT(*) AS count FROM inventory_logs WHERE admin_id = ?'),
+          loyaltyEntries: await countOf('SELECT COUNT(*) AS count FROM loyalty_ledger WHERE actor_id = ?'),
+          publications: await countOf('SELECT COUNT(*) AS count FROM cms_publication_history WHERE actor_id = ?')
+        });
+      }
+      const wouldDeleteSessions = demoteOthers
+        ? extraAdminImpact.reduce((sum, item) => sum + item.sessions, 0)
+        : 0;
+      console.info(JSON.stringify({
+        ok: true,
+        mode: 'dry-run',
+        dialect,
+        targetDescription,
+        ensuredAdminEmail: email,
+        wouldCreateAdmin: !targetRow,
+        wouldUpdateAdmin: Boolean(targetRow),
+        targetPasswordProvided: Boolean(password),
+        demoteOthersRequested: demoteOthers,
+        wouldDemoteOtherAdmins: demoteOthers ? extraAdminImpact.length : 0,
+        wouldDeleteSessions,
+        confirmRequired: dialect === 'postgres' ? '--confirm' : undefined,
+        ...(demoteOthers && dialect === 'postgres'
+          ? { demoteConfirmRequired: '--confirm-demote-others' }
+          : {}),
+        extraAdminsChecked: extraAdminImpact,
+        existingAdminCount: existingAdmins.length,
+        readOnlyStats: getStats()
+      }, null, 2));
+      return;
+    }
+
+    if (dialect === 'postgres' && demoteOthers && !confirmDemoteOthers) {
+      throw new Error(
+        'Refusing to disable existing PostgreSQL admins or delete their sessions without explicit --confirm-demote-others flag.'
+      );
+    }
+
+    mkdirSync(backupDir, { recursive: true });
     if (dialect === 'postgres') {
       await ensurePostgresSchema(db);
     } else {

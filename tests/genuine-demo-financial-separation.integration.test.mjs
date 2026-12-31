@@ -188,7 +188,7 @@ const initIsolatedDb = (dbPath, adminEmail, adminPassword) => {
     ADMIN_EMAIL: adminEmail,
     ADMIN_INITIAL_PASSWORD: adminPassword
   };
-  const initRes = runCliScript('scripts/db-init.ts', { env: cliEnv });
+  const initRes = runCliScript('scripts/db-init.ts', { args: ['--confirm'], env: cliEnv });
   assert.equal(initRes.status, 0, `db-init failed: ${initRes.stderr}`);
   const ensureRes = runCliScript('scripts/ensure-single-admin.ts', {
     args: [`--email=${adminEmail}`, '--name=Super Admin'],

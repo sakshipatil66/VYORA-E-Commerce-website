@@ -529,7 +529,7 @@ test('Isolated demo initialization, Super Admin setup token bootstrap, 25-module
 
   try {
     // 1. db:init + initial db:seed:demo (before Super Admin exists)
-    const initRes = runCliScript('scripts/db-init.ts', { env: cliEnv });
+    const initRes = runCliScript('scripts/db-init.ts', { args: ['--confirm'], env: cliEnv });
     assert.equal(initRes.status, 0, `db-init failed:\n${initRes.stderr}\n${initRes.stdout}`);
 
     const seedRes1 = runCliScript('scripts/seed-demo.ts', { env: cliEnv });
@@ -1034,7 +1034,7 @@ test('Single-admin enforcement, idempotent --no-staff seeding, dynamic KPI & set
 
   let createdBackupPath = '';
   try {
-    assert.equal(runCliScript('scripts/db-init.ts', { env: cliEnv }).status, 0);
+    assert.equal(runCliScript('scripts/db-init.ts', { args: ['--confirm'], env: cliEnv }).status, 0);
 
     // Seed an initial extra/legacy admin before enforcing single-admin
     const preDb = new DatabaseSync(dbPath);
@@ -1261,7 +1261,7 @@ test('Safe SQLite-to-PostgreSQL migration preserves all 33 tables in FK order wi
       DATABASE_PATH: srcDbPath,
       DEMO_CUSTOMER_PASSWORD: 'CustomerDemo!Pass#2026'
     };
-    assert.equal(runCliScript('scripts/db-init.ts', { env: cliEnv }).status, 0);
+    assert.equal(runCliScript('scripts/db-init.ts', { args: ['--confirm'], env: cliEnv }).status, 0);
     assert.equal(runCliScript('scripts/seed-demo.ts', { args: ['--no-staff'], env: cliEnv }).status, 0);
 
     const migScript = `
@@ -1362,7 +1362,7 @@ test('Additive --merge-missing seeder preserves live admin/customers/orders/CMS/
   };
 
   try {
-    assert.equal(runCliScript('scripts/db-init.ts', { env: cliEnv }).status, 0);
+    assert.equal(runCliScript('scripts/db-init.ts', { args: ['--confirm'], env: cliEnv }).status, 0);
 
     // Seed an existing live Super Admin, live colliding-email customer, live order, live banner, and live CMS content
     const preDb = new DatabaseSync(dbPath);

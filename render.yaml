@@ -15,6 +15,14 @@ services:
         sync: false
       - key: DATABASE_SSL_MODE
         value: require
+      # Optional: DATABASE_POOL_MAX defaults to 5 (clamped to range 1-20) when unset.
+      # Notification worker safe defaults (when unset):
+      #   NOTIFICATION_WORKER_ENABLED=false
+      #   NOTIFICATION_WORKER_START_DELAY_MS=10000 (max 300000 ms)
+      # Optional dashboard-managed email provider config (not declared here to avoid overwriting Render values):
+      #   EMAIL_PROVIDER (auto|brevo|resend|smtp), BREVO_API_KEY, BREVO_FROM,
+      #   RESEND_API_KEY, RESEND_FROM, or SMTP_* (SMTP_HOST, SMTP_PORT, SMTP_SECURE,
+      #   SMTP_USER, SMTP_PASSWORD, SMTP_FROM, SMTP_HELO_NAME, SMTP_CONNECT_TIMEOUT_MS).
       - key: SESSION_COOKIE_SAMESITE
         value: lax
       - key: VYORA_DEMO_MODE

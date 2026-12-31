@@ -18,6 +18,8 @@
     "db:seed:demo": "tsx scripts/seed-demo.ts",
     "db:verify": "tsx scripts/verify-demo-db.ts",
     "db:admin:ensure": "tsx scripts/ensure-single-admin.ts",
+    "db:cleanup-expired-sessions": "tsx scripts/cleanup-expired-sessions.ts",
+    "db:backfill-staff-role": "tsx scripts/backfill-staff-role.ts",
     "db:migrate:sqlite-to-pg": "tsx scripts/migrate-sqlite-to-postgres.ts",
     "test:returns": "node --test tests/returns-refunds.integration.test.mjs",
     "test:security": "node --test tests/security-hardening.integration.test.mjs",

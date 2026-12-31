@@ -12,7 +12,10 @@ import { AsyncResource } from 'node:async_hooks';
 import type { DbClient, DbExecutor } from './src/db/types';
 import { createPostgresAdapter } from './src/db/postgres-adapter';
 import { createSqliteAdapter } from './src/db/sqlite-adapter';
-import { ensurePostgresSchema } from './src/db/schema-postgres';
+import {
+  ensurePostgresSchema,
+  verifyPostgresMigrationsAndSchema
+} from './src/db/schema-postgres';
 import { ensureSqliteSchema } from './src/db/schema-sqlite';
 import { seedCatalogDefaults } from './src/db/seed-catalog';
 import { seedDemoDatabase } from './scripts/seed-demo';
@@ -384,6 +387,15 @@ const configuredAdminEmail = environmentValue('ADMIN_EMAIL').toLowerCase();
 const configuredAdminSetupToken = environmentValue('ADMIN_SETUP_TOKEN');
 
 const initializeDatabase = async (): Promise<void> => {
+  if (isPostgres && isProductionEnv) {
+    await verifyPostgresMigrationsAndSchema(database, { throwOnFailure: true });
+    usesLegacyCmsSettingsSchema = false;
+    console.info(
+      '[startup] Production PostgreSQL connectivity, schema, and migration checksums verified (read-only).'
+    );
+    return;
+  }
+
   if (isPostgres) {
     await ensurePostgresSchema(database);
     usesLegacyCmsSettingsSchema = false;
@@ -2765,7 +2777,29 @@ const setChannelCooldown = (channel: 'email' | 'whatsapp', cooldownMs: number | 
   channelCooldownUntil[channel] = Math.max(channelCooldownUntil[channel], Date.now() + clamped);
 };
 
+const DEFAULT_NOTIFICATION_WORKER_START_DELAY_MS = 10_000;
+const MAX_NOTIFICATION_WORKER_START_DELAY_MS = 300_000;
+
+const parseBooleanEnvFlag = (raw: string | undefined): boolean => {
+  const normalized = String(raw || '').trim().toLowerCase();
+  return normalized === 'true' || normalized === '1';
+};
+
+const isNotificationWorkerEnabled = (): boolean =>
+  parseBooleanEnvFlag(environmentValue('NOTIFICATION_WORKER_ENABLED'));
+
+const getNotificationWorkerStartDelayMs = (): number => {
+  const raw = environmentValue('NOTIFICATION_WORKER_START_DELAY_MS').trim();
+  if (!raw) return DEFAULT_NOTIFICATION_WORKER_START_DELAY_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+    return DEFAULT_NOTIFICATION_WORKER_START_DELAY_MS;
+  }
+  return Math.min(MAX_NOTIFICATION_WORKER_START_DELAY_MS, parsed);
+};
+
 let notificationWorkerStopping = false;
+let notificationStartDelayTimer: ReturnType<typeof setTimeout> | null = null;
 let notificationRetryTimer: ReturnType<typeof setInterval> | null = null;
 let notificationCycleInFlight: Promise<void> | null = null;
 const inFlightNotificationDeliveries = new Set<Promise<void>>();
@@ -3400,10 +3434,13 @@ const processClaimedNotificationDelivery = async (row: NotificationDeliveryRow) 
 };
 
 const notificationAsyncContext = new AsyncResource('vyora.notification');
-const scheduleNotificationDelivery = (deliveryId: string) => {
+const scheduleNotificationDelivery = (deliveryId: string, options?: { manual?: boolean }) => {
+  const manual = options?.manual === true;
   if (notificationWorkerStopping) return;
+  if (!manual && !isNotificationWorkerEnabled()) return;
   setImmediate(() => {
     if (notificationWorkerStopping) return;
+    if (!manual && !isNotificationWorkerEnabled()) return;
     notificationAsyncContext.runInAsyncScope(() => {
       const work = trackNotificationWork(
         (async () => {
@@ -3421,18 +3458,21 @@ const scheduleNotificationDelivery = (deliveryId: string) => {
 };
 
 const runNotificationRetryCycle = async () => {
-  if (notificationWorkerStopping || notificationCycleInFlight) {
-    return notificationCycleInFlight ?? undefined;
+  if (!isNotificationWorkerEnabled() || notificationWorkerStopping) {
+    return undefined;
+  }
+  if (notificationCycleInFlight) {
+    return notificationCycleInFlight;
   }
   const cycle = trackNotificationWork(
     (async () => {
       try {
         await recoverStaleNotificationLeases();
         for (const channel of ['email', 'whatsapp'] as const) {
-          if (notificationWorkerStopping) break;
+          if (!isNotificationWorkerEnabled() || notificationWorkerStopping) break;
           if (Date.now() < channelCooldownUntil[channel]) continue;
           for (let processed = 0; processed < 10; processed += 1) {
-            if (notificationWorkerStopping || Date.now() < channelCooldownUntil[channel]) break;
+            if (!isNotificationWorkerEnabled() || notificationWorkerStopping || Date.now() < channelCooldownUntil[channel]) break;
             const claimed = await claimNextNotificationDelivery(channel);
             if (!claimed) break;
             await processClaimedNotificationDelivery(claimed);
@@ -3450,30 +3490,57 @@ const runNotificationRetryCycle = async () => {
 };
 
 const startNotificationRetryWorker = () => {
-  if (notificationRetryTimer) return;
+  if (!isNotificationWorkerEnabled()) {
+    console.log('[notifications] Background retry worker disabled (NOTIFICATION_WORKER_ENABLED=false)');
+    return;
+  }
+  if (notificationWorkerStopping || notificationStartDelayTimer || notificationRetryTimer) return;
+  const startDelayMs = getNotificationWorkerStartDelayMs();
   const pollOverride = testDatabaseMode ? Number(environmentValue('VYORA_TEST_NOTIFICATION_POLL_MS')) : NaN;
   const pollMs = Number.isFinite(pollOverride) && pollOverride >= 25 && pollOverride <= 60_000 ? pollOverride : 15_000;
-  setImmediate(() => {
+  console.log(`[notifications] Background retry worker enabled (startDelayMs=${startDelayMs}, pollMs=${pollMs})`);
+  notificationStartDelayTimer = setTimeout(() => {
+    notificationStartDelayTimer = null;
+    if (notificationWorkerStopping || !isNotificationWorkerEnabled() || notificationRetryTimer) return;
     void runNotificationRetryCycle();
-  });
-  notificationRetryTimer = setInterval(() => {
-    void runNotificationRetryCycle();
-  }, pollMs);
-  notificationRetryTimer.unref();
+    notificationRetryTimer = setInterval(() => {
+      if (notificationWorkerStopping || !isNotificationWorkerEnabled()) return;
+      void runNotificationRetryCycle();
+    }, pollMs);
+    notificationRetryTimer.unref();
+  }, startDelayMs);
+  notificationStartDelayTimer.unref();
 };
+
+const NOTIFICATION_WORKER_DRAIN_TIMEOUT_MS = 4_000;
+const SHUTDOWN_FORCE_EXIT_TIMEOUT_MS = NOTIFICATION_WORKER_DRAIN_TIMEOUT_MS + 2_000;
 
 const stopNotificationRetryWorker = async () => {
   notificationWorkerStopping = true;
+  if (notificationStartDelayTimer) {
+    clearTimeout(notificationStartDelayTimer);
+    notificationStartDelayTimer = null;
+  }
   if (notificationRetryTimer) {
     clearInterval(notificationRetryTimer);
     notificationRetryTimer = null;
   }
   const active = [...inFlightNotificationDeliveries];
   if (active.length > 0) {
-    await Promise.race([
-      Promise.allSettled(active),
-      new Promise<void>((resolve) => setTimeout(resolve, 4_000))
-    ]);
+    let drainTimer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      await Promise.race([
+        Promise.allSettled(active),
+        new Promise<void>((resolve) => {
+          drainTimer = setTimeout(resolve, NOTIFICATION_WORKER_DRAIN_TIMEOUT_MS);
+          drainTimer.unref();
+        })
+      ]);
+    } finally {
+      if (drainTimer) {
+        clearTimeout(drainTimer);
+      }
+    }
   }
 };
 
@@ -3902,7 +3969,7 @@ app.post('/api/admin/notification-deliveries/:deliveryId/retry', ...authenticate
     }
   });
 
-  scheduleNotificationDelivery(deliveryId);
+  scheduleNotificationDelivery(deliveryId, { manual: true });
   res.status(202).json({ queued: true });
 }));
 
@@ -13326,6 +13393,12 @@ app.use((error: ApiError, _req: Request, res: Response, _next: NextFunction) => 
 
 const bootstrapRenderDemoAndAdmin = async (): Promise<void> => {
   if (testDatabaseMode) return;
+  if (isProductionEnv && (isPostgres || !demoModeEnabled)) {
+    console.info(
+      '[startup] Automatic admin bootstrap and demo seeding are disabled in production. Use db:admin:ensure, make-admin.mjs, or first-run Super Admin setup.'
+    );
+    return;
+  }
 
   const initialAdminPassword = environmentValue('ADMIN_INITIAL_PASSWORD') || environmentValue('ADMIN_PASSWORD');
   if (configuredAdminEmail && initialAdminPassword) {
@@ -13335,6 +13408,12 @@ const bootstrapRenderDemoAndAdmin = async (): Promise<void> => {
         `SELECT id FROM users WHERE ${eqNoCase('email')}`,
         configuredAdminEmail
       );
+      if (existingUser && isProductionEnv) {
+        console.info(
+          `[startup] Refusing to modify existing user ${configuredAdminEmail} during automatic production admin bootstrap. Use db:admin:ensure, make-admin.mjs, or first-run Super Admin setup.`
+        );
+        return;
+      }
       const nowIso = new Date().toISOString();
       const permissionsJson = JSON.stringify(rolePermissionDefaults.super_admin);
       const hash = await passwordHash(initialAdminPassword);
@@ -13412,7 +13491,7 @@ async function startServer(): Promise<void> {
       shuttingDown = true;
       const forceExitTimer = setTimeout(() => {
         process.exit(0);
-      }, 1500);
+      }, SHUTDOWN_FORCE_EXIT_TIMEOUT_MS);
       forceExitTimer.unref();
 
       const closeHttp = httpServer
@@ -13500,7 +13579,9 @@ async function startServer(): Promise<void> {
       }
     }
 
-    await database.run('DELETE FROM sessions WHERE expires_at <= ?', Date.now());
+    if (!isProductionEnv) {
+      await database.run('DELETE FROM sessions WHERE expires_at <= ?', Date.now());
+    }
     if (shuttingDown) return;
 
     const listenWithRetry = (attempt = 0): Promise<void> =>

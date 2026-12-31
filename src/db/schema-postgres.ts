@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createReadOnlyDbGuard } from './read-only-guard.ts';
 import type { DbClient } from './types';
 
 export const VYORA_CORE_TABLES = [
@@ -69,6 +70,30 @@ export interface PostgresSchemaVerificationResult {
   presentTables: string[];
   missingTables: VyoraCoreTableName[];
   missingIndexes: string[];
+}
+
+export interface PostgresMigrationMismatch {
+  version: string;
+  expectedChecksum: string;
+  recordedChecksum: string;
+}
+
+export interface PostgresMigrationAndSchemaVerificationResult
+  extends PostgresSchemaVerificationResult {
+  connectivityOk: boolean;
+  migrationsTablePresent: boolean;
+  migrationsValid: boolean;
+  expectedMigrations: string[];
+  appliedMigrations: string[];
+  missingMigrations: string[];
+  mismatchedMigrations: PostgresMigrationMismatch[];
+  unknownAppliedMigrations: string[];
+  readOnlyStats: {
+    readOnlyEnforced: true;
+    readQueriesExecuted: number;
+    blockedWriteAttempts: number;
+  };
+  issues: string[];
 }
 
 const UTC_SQLITE_TEXT_DEFAULT =
@@ -761,6 +786,164 @@ export const verifyPostgresSchema = async (
     missingTables,
     missingIndexes
   };
+};
+
+export interface VerifyPostgresMigrationsOptions {
+  /** Throw an error if validation fails. */
+  throwOnFailure?: boolean;
+  /**
+   * Explicitly allow unknown extra migration versions in public.schema_migrations
+   * (for example, when intentionally running against a newer forward-compatible schema).
+   * Defaults to false so unknown applied migrations fail validation.
+   */
+  allowUnknownMigrations?: boolean;
+}
+
+export const verifyPostgresMigrationsAndSchema = async (
+  db: DbClient,
+  options: VerifyPostgresMigrationsOptions = {}
+): Promise<PostgresMigrationAndSchemaVerificationResult> => {
+  if (db.dialect !== 'postgres') {
+    throw new Error(
+      `verifyPostgresMigrationsAndSchema requires a PostgreSQL DbClient (received "${db.dialect}").`
+    );
+  }
+
+  const { db: readOnlyDb, getStats } = createReadOnlyDbGuard(db);
+  const expectedMigrations = POSTGRES_SCHEMA_MIGRATIONS.map((m) => m.version);
+  const expectedVersionSet = new Set(expectedMigrations);
+  const issues: string[] = [];
+
+  let connectivityOk = false;
+  try {
+    const ping = await readOnlyDb.get<{ ok: number | string }>('SELECT 1 AS ok');
+    connectivityOk = Number(ping?.ok) === 1;
+    if (!connectivityOk) {
+      issues.push('PostgreSQL connectivity validation (SELECT 1) did not return 1.');
+    }
+  } catch (error) {
+    issues.push(
+      `PostgreSQL connectivity validation (SELECT 1) failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+
+  let migrationsTablePresent = false;
+  const appliedMigrations: string[] = [];
+  const missingMigrations: string[] = [];
+  const mismatchedMigrations: PostgresMigrationMismatch[] = [];
+  const unknownAppliedMigrations: string[] = [];
+  let schemaResult: PostgresSchemaVerificationResult = {
+    valid: false,
+    presentTables: [],
+    missingTables: [...VYORA_CORE_TABLES],
+    missingIndexes: [...VYORA_EXPECTED_INDEXES]
+  };
+
+  if (connectivityOk) {
+    const tableCheck = await readOnlyDb.get<{ found: number | string }>(
+      `SELECT 1 AS found
+       FROM information_schema.tables
+       WHERE table_schema = 'public'
+         AND table_type = 'BASE TABLE'
+         AND table_name = 'schema_migrations'
+       LIMIT 1`
+    );
+    migrationsTablePresent = Number(tableCheck?.found) === 1;
+
+    if (!migrationsTablePresent) {
+      missingMigrations.push(...expectedMigrations);
+      issues.push(
+        `Missing public.schema_migrations table; cannot verify required migrations [${expectedMigrations.join(', ')}].`
+      );
+    } else {
+      const migrationRows = await readOnlyDb.all<{
+        version: string;
+        checksum: string;
+      }>(
+        `SELECT version, checksum
+         FROM public.schema_migrations
+         ORDER BY version ASC`
+      );
+      const recordedByVersion = new Map<string, string>();
+      for (const row of migrationRows) {
+        const version = String(row.version ?? '').trim();
+        const checksum = String(row.checksum ?? '').trim();
+        if (!version) continue;
+        appliedMigrations.push(version);
+        recordedByVersion.set(version, checksum);
+        if (!expectedVersionSet.has(version)) {
+          unknownAppliedMigrations.push(version);
+        }
+      }
+
+      for (const migration of POSTGRES_SCHEMA_MIGRATIONS) {
+        const expectedChecksum = computeMigrationChecksum(migration);
+        const recordedChecksum = recordedByVersion.get(migration.version);
+        if (recordedChecksum === undefined) {
+          missingMigrations.push(migration.version);
+          issues.push(`Missing required migration "${migration.version}" in public.schema_migrations.`);
+        } else if (recordedChecksum !== expectedChecksum) {
+          mismatchedMigrations.push({
+            version: migration.version,
+            expectedChecksum,
+            recordedChecksum
+          });
+          issues.push(
+            `Checksum mismatch for migration "${migration.version}": database has "${recordedChecksum}", expected "${expectedChecksum}".`
+          );
+        }
+      }
+      if (unknownAppliedMigrations.length > 0 && !options.allowUnknownMigrations) {
+        issues.push(
+          `Unknown applied migration(s) in public.schema_migrations: [${unknownAppliedMigrations.join(', ')}]. Pass allowUnknownMigrations: true only if intentionally running against a newer forward-compatible schema.`
+        );
+      }
+    }
+
+    schemaResult = await verifyPostgresSchema(readOnlyDb);
+    if (schemaResult.missingTables.length > 0) {
+      issues.push(
+        `Missing required core table(s): [${schemaResult.missingTables.join(', ')}].`
+      );
+    }
+    if (schemaResult.missingIndexes.length > 0) {
+      issues.push(
+        `Missing required index(es): [${schemaResult.missingIndexes.join(', ')}].`
+      );
+    }
+  }
+
+  const migrationsValid =
+    connectivityOk &&
+    migrationsTablePresent &&
+    missingMigrations.length === 0 &&
+    mismatchedMigrations.length === 0 &&
+    (options.allowUnknownMigrations === true || unknownAppliedMigrations.length === 0);
+
+  const result: PostgresMigrationAndSchemaVerificationResult = {
+    valid: connectivityOk && migrationsValid && schemaResult.valid,
+    connectivityOk,
+    migrationsTablePresent,
+    migrationsValid,
+    expectedMigrations,
+    appliedMigrations,
+    missingMigrations,
+    mismatchedMigrations,
+    unknownAppliedMigrations,
+    presentTables: schemaResult.presentTables,
+    missingTables: schemaResult.missingTables,
+    missingIndexes: schemaResult.missingIndexes,
+    readOnlyStats: getStats(),
+    issues
+  };
+
+  if (options.throwOnFailure && !result.valid) {
+    throw new Error(
+      `PostgreSQL read-only schema and migration validation failed: ${result.issues.join(' | ')}`
+    );
+  }
+
+  return result;
 };
 
 export const ensurePostgresSchema = async (

@@ -355,6 +355,8 @@ test('server integration: Brevo delivers customer order_confirmed and admin_new_
         NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${qaPreload}`].filter(Boolean).join(' '),
         NODE_ENV: 'test',
         VYORA_TEST_MODE: '1',
+        NOTIFICATION_WORKER_ENABLED: 'true',
+        NOTIFICATION_WORKER_START_DELAY_MS: '0',
         VYORA_TEST_NOTIFICATION_POLL_MS: '50',
         VYORA_TEST_NOTIFICATION_RETRY_BASE_MS: '50',
         EMAIL_PROVIDER: 'brevo',

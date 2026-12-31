@@ -15,7 +15,9 @@ Brevo HTTPS API (port `443`, compatible with Render Free where outbound SMTP por
 - Free-tier notes: 300 emails/day (no rollover), mandatory verified sender/domain in Brevo (*Senders, Domains & Dedicated IPs*), free-tier "Sent with Brevo" badge, and free `@gmail.com` senders lack custom SPF/DKIM alignment so inbox filtering may be stricter than a verified custom domain. If Brevo returns HTTP `401`/`403` for an unrecognised IP, authorize the server IP or disable IP restriction in Brevo *Security → Authorised IPs*.
 
 SMTP fallback supports:
-- `SMTP_HOST`, `SMTP_PORT` (defaults to `465` implicit TLS; ports `587` and `2525` enforce mandatory `STARTTLS` regardless of `SMTP_SECURE=true|false`), `SMTP_SECURE` (`true` for implicit TLS on `465` or custom TLS ports; `starttls` for custom STARTTLS ports; unencrypted ports/modes such as `25` are rejected), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (bare `email@domain` or `"Display Name <email@domain>"`), and optional `SMTP_HELO_NAME` (defaults to the `SMTP_FROM` sender domain).
+- `SMTP_HOST`, `SMTP_PORT` (defaults to `465` implicit TLS; ports `587` and `2525` enforce mandatory `STARTTLS` regardless of `SMTP_SECURE=true|false`), `SMTP_SECURE` (`true` for implicit TLS on `465` or custom TLS ports; `starttls` for custom STARTTLS ports; unencrypted ports/modes such as `25` are rejected), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (bare `email@domain` or `"Display Name <email@domain>"`), optional `SMTP_HELO_NAME` (defaults to the `SMTP_FROM` sender domain), and optional `SMTP_CONNECT_TIMEOUT_MS`.
+
+PostgreSQL connection pool sizing uses optional `DATABASE_POOL_MAX` (default `5`, clamped to range `1–20`).
 
 Delivery status tracking, provider connectivity verification, and manual test sends are managed in **Admin Dashboard → Smart Alerts → Channel Settings** (`GET /api/admin/notification-settings`, `POST /api/admin/notification-test`, `GET /api/admin/notification-deliveries`, and `POST /api/admin/notification-deliveries/:deliveryId/retry`). Unconfigured providers fail transparently with `not_configured` and never report simulated success in production.
 
@@ -23,7 +25,7 @@ Delivery status tracking, provider connectivity verification, and manual test se
 
 **Active setup (no Meta Developer setup required):**
 - **Storefront Click-to-Chat (`wa.me`)**: Configured at build time via `VITE_WHATSAPP_BUSINESS_NUMBER` (international digits, e.g. `919876543210` without hardcoding). The floating WhatsApp button (`WhatsAppFloatButton.tsx`), footer link (`Footer.tsx`), and Contact page (`ContactPage.tsx`) open direct `wa.me` chat with VYORA concierge. When unset, storefront buttons open a safe fallback dialog pointing customers to the Contact page.
-- **Automatic order & lifecycle notifications** are sent via **Resend Email** only. Automatic **WhatsApp Cloud API** notifications are **disabled by default** (`whatsappEnabled: false`), and new automatic WhatsApp Cloud API delivery jobs are not queued or dispatched unless explicitly enabled on the server.
+- **Automatic order & lifecycle notifications** are sent via **Resend Email** only. Automated **WhatsApp Cloud API** outbound delivery **defaults to disabled** (`whatsappEnabled: false`), and new automatic WhatsApp Cloud API delivery jobs are not queued or dispatched unless explicitly enabled on the server. Storefront Click-to-Chat (`wa.me`) operates independently of automated outbound WhatsApp delivery.
 - No Meta Developer account, Business verification, access tokens, webhooks, or WhatsApp template approvals are required for normal operation.
 
 **Legacy / inactive Cloud API reference (retained non-destructively for DB & test compatibility):**

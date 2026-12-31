@@ -1,7 +1,9 @@
 import { openConfiguredDatabase } from '../src/db/connect';
+import { createReadOnlyDbGuard } from '../src/db/read-only-guard';
 import {
   VYORA_CORE_TABLES,
-  verifyPostgresSchema
+  type PostgresMigrationAndSchemaVerificationResult,
+  verifyPostgresMigrationsAndSchema
 } from '../src/db/schema-postgres';
 import { verifySqliteSchema } from '../src/db/schema-sqlite';
 
@@ -65,19 +67,27 @@ async function main() {
     readOnly: true,
     allowBaselineSqlite: true
   });
+  const { db: readOnlyDb, getStats } = createReadOnlyDbGuard(db);
   try {
-    const health = await db.healthCheck();
+    const health = await readOnlyDb.healthCheck();
     if (health.status !== 'connected') {
       throw new Error(`Database unavailable on ${targetDescription}`);
     }
 
-    const schemaResult =
+    const pgResult: PostgresMigrationAndSchemaVerificationResult | null =
       dialect === 'postgres'
-        ? await verifyPostgresSchema(db)
-        : await verifySqliteSchema(db);
+        ? await verifyPostgresMigrationsAndSchema(db)
+        : null;
+    const schemaResult =
+      pgResult ?? (await verifySqliteSchema(readOnlyDb));
 
-    const integrity = schemaResult.valid
-      ? await checkRelationalIntegrity(dialect, db)
+    const canCheckIntegrity =
+      pgResult !== null
+        ? pgResult.missingTables.length === 0 && pgResult.connectivityOk
+        : schemaResult.valid;
+
+    const integrity = canCheckIntegrity
+      ? await checkRelationalIntegrity(dialect, readOnlyDb)
       : { valid: false, issues: ['Skipped FK checks because schema is incomplete.'] };
 
     const report = {
@@ -86,11 +96,34 @@ async function main() {
       status: health.status,
       tableCount: health.tableCount,
       expectedCoreTables: VYORA_CORE_TABLES.length,
-      schemaValid: schemaResult.valid,
+      schemaValid:
+        pgResult !== null
+          ? pgResult.missingTables.length === 0 && pgResult.missingIndexes.length === 0
+          : schemaResult.valid,
       missingTables: schemaResult.missingTables,
       missingIndexes: 'missingIndexes' in schemaResult ? schemaResult.missingIndexes : [],
+      ...(pgResult !== null
+        ? {
+            connectivityOk: pgResult.connectivityOk,
+            migrationsTablePresent: pgResult.migrationsTablePresent,
+            migrationsValid: pgResult.migrationsValid,
+            expectedMigrations: pgResult.expectedMigrations,
+            appliedMigrations: pgResult.appliedMigrations,
+            missingMigrations: pgResult.missingMigrations,
+            mismatchedMigrations: pgResult.mismatchedMigrations,
+            unknownAppliedMigrations: pgResult.unknownAppliedMigrations,
+            validationIssues: pgResult.issues
+          }
+        : {}),
       integrityValid: integrity.valid,
-      integrityIssues: integrity.issues
+      integrityIssues: integrity.issues,
+      readOnlyStats: pgResult !== null
+        ? {
+            readOnlyEnforced: true as const,
+            readQueriesExecuted: pgResult.readOnlyStats.readQueriesExecuted + getStats().readQueriesExecuted,
+            blockedWriteAttempts: pgResult.readOnlyStats.blockedWriteAttempts + getStats().blockedWriteAttempts
+          }
+        : getStats()
     };
 
     console.info(JSON.stringify(report, null, 2));

@@ -17,7 +17,7 @@
   - `runSerializedNotificationWrite` executes PostgreSQL notification mutations inside real `database.transaction(...)` blocks without suppressing errors, and manual retry (`POST /api/admin/notification-deliveries/:deliveryId/retry`) updates `notification_deliveries` and inserts `audit_logs` atomically in one transaction before scheduling dispatch post-commit.
   - Password reset (`POST /api/auth/reset-password`) enforces durable per-token failed-attempt tracking (`failed_attempts`, `locked_at`, 5-attempt lockout) atomically in both SQLite and PostgreSQL.
 - **Production fail-closed startup & health reporting:**
-  - When `NODE_ENV=production` and `DATABASE_URL` is absent, startup requires an explicit non-ephemeral `DATABASE_PATH` (refusing `/tmp/vyora` fallback unless `VYORA_DEMO_MODE=1`, and refusing conflicting `VYORA_DEMO_MODE=1` + `RAZORPAY_MODE=live`).
+  - When `NODE_ENV=production` and `DATABASE_URL` is absent, startup requires an explicit non-ephemeral `DATABASE_PATH` (refusing `/tmp/vyora` fallback unconditionally regardless of `VYORA_DEMO_MODE`, and refusing conflicting `VYORA_DEMO_MODE=1` + `RAZORPAY_MODE=live`).
   - `/api/health` queries the active database and reports `provider`, connection status, table count, `databasePathConfigured` / configuration signals, and `demoMode` without exposing credentials or file paths.
 - **SQLite-to-PostgreSQL migration & QA tooling:** `scripts/db-init.ts`, `scripts/db-health.ts`, `scripts/seed-demo.ts` (`--merge-missing`, `--dry-run`, `--no-staff`), `scripts/verify-demo-db.ts`, and `scripts/migrate-sqlite-to-postgres.ts` (online SQLite backup, integrity/FK checks, FK-ordered batched upserts, and row-count reconciliation).
 
