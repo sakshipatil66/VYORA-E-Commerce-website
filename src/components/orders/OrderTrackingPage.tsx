@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   CheckCircle2,
   Clock,
@@ -19,8 +19,11 @@ import { OrderStatus } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
+  CinematicDepthReveal,
+  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
+  CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
 import {
@@ -30,6 +33,7 @@ import {
 } from './ReturnRequestModal';
 
 export const OrderTrackingPage: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
   const {
     currentOrder,
     orders,
@@ -141,15 +145,16 @@ export const OrderTrackingPage: React.FC = () => {
       </nav>
 
       {/* Main Tracking Card */}
-      <CinematicReveal immediate variant="scale-in">
+      <CinematicDepthReveal immediate tiltAxis="x">
       <div className="relative overflow-hidden bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-6 shadow-xs space-y-6">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.1} />
         {/* Header Strip */}
+        <CinematicFocusReveal immediate blurPx={4} y={6} delay={0.08}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="typo-h2 break-all text-neutral-900">
-                Tracking Order #{order.id}
+                <CinematicTextReveal text={`Tracking Order #${order.id}`} immediate stagger={0.04} />
               </h1>
               <span
                 className={`typo-badge px-2 py-0.5 rounded border ${
@@ -186,6 +191,7 @@ export const OrderTrackingPage: React.FC = () => {
             </button>
           )}
         </div>
+        </CinematicFocusReveal>
 
         {/* Multi-Step Timeline or Cancelled Notice */}
         {isCancelled ? (
@@ -217,11 +223,11 @@ export const OrderTrackingPage: React.FC = () => {
               className="hidden lg:block absolute top-9 left-[7.15%] right-[7.15%] h-[2px] bg-[#EFE6DD] rounded-full overflow-hidden"
             >
               <motion.div
-                initial={{ scaleX: 0 }}
+                initial={prefersReducedMotion ? false : { scaleX: 0 }}
                 animate={{
                   scaleX: Math.max(0, Math.min(1, statusProgressIndex / Math.max(1, steps.length - 1)))
                 }}
-                transition={{ duration: 0.9, delay: 0.15, ease: VYORA_EASE }}
+                transition={{ duration: prefersReducedMotion ? 0.08 : 0.9, delay: prefersReducedMotion ? 0 : 0.15, ease: VYORA_EASE }}
                 className="h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-emerald-600"
               />
             </div>
@@ -234,9 +240,9 @@ export const OrderTrackingPage: React.FC = () => {
                 return (
                   <motion.div
                     key={step.label}
-                    initial={{ opacity: 0, x: -16, y: 12 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: -16, y: 12 }}
                     animate={{ opacity: 1, x: 0, y: 0 }}
-                    transition={{ duration: 0.38, delay: idx * 0.055, ease: VYORA_EASE }}
+                    transition={{ duration: prefersReducedMotion ? 0.08 : 0.38, delay: prefersReducedMotion ? 0 : idx * 0.055, ease: VYORA_EASE }}
                     className="flex flex-col items-center text-center relative group"
                   >
                     <div
@@ -294,8 +300,15 @@ export const OrderTrackingPage: React.FC = () => {
               {shipmentHistory
                 .slice()
                 .reverse()
-                .map((ev) => (
-                  <div key={ev.id} className="typo-caption flex flex-wrap items-start justify-between gap-2">
+                .map((ev, evIdx) => (
+                  <motion.div
+                    key={ev.id}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: -14 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true, amount: 'some' }}
+                    transition={{ duration: prefersReducedMotion ? 0.08 : 0.34, delay: prefersReducedMotion ? 0 : Math.min(evIdx, 5) * 0.045, ease: VYORA_EASE }}
+                    className="typo-caption flex flex-wrap items-start justify-between gap-2"
+                  >
                     <div className="min-w-0">
                       <span className="font-semibold text-neutral-900">
                         {ev.shipmentStatus.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
@@ -311,7 +324,7 @@ export const OrderTrackingPage: React.FC = () => {
                         year: 'numeric'
                       })}
                     </span>
-                  </div>
+                  </motion.div>
                 ))}
             </div>
           </div>
@@ -533,7 +546,7 @@ export const OrderTrackingPage: React.FC = () => {
           </button>
         </div>
       </div>
-      </CinematicReveal>
+      </CinematicDepthReveal>
 
       {returnModalOpen && (
         <ReturnRequestModal

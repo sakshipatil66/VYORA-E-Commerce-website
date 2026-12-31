@@ -778,10 +778,10 @@ export const ProductDetailPage: React.FC = () => {
       <section className="mt-8 pt-6 space-y-6">
         <CinematicAmbientDivider />
         <CinematicParallaxSplit
-          mediaOffset={22}
-          contentOffset={-14}
+          mediaOffset={42}
+          contentOffset={-28}
           media={
-            <CinematicScrollAperture direction="center" zoomFrom={1.12} shiftY={18} className="rounded-2xl aspect-[4/3] bg-[#F3ECE7] border border-[#E6DAD0] shadow-md">
+            <CinematicScrollAperture direction="center" zoomFrom={1.2} shiftY={34} shiftX={14} className="rounded-2xl aspect-[4/3] bg-[#F3ECE7] border border-[#E6DAD0] shadow-md">
               <ProductImage
                 src={product.secondaryImage || product.primaryImage}
                 alt={`${product.name} — craft detail`}

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
@@ -17,6 +17,8 @@ import { CategoryId } from '../../types';
 import { ProductCard } from '../common/ProductCard';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
+  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal
@@ -233,7 +235,7 @@ export const SearchResultsPage: React.FC = () => {
       <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-6 sm:p-9 space-y-5">
         <CinematicLightTrail className="absolute inset-x-0 top-0" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-          <div className="space-y-2 min-w-0">
+          <CinematicChapterParallax offsetY={16} className="space-y-2 min-w-0">
             <p className="typo-eyebrow text-[#7A1438] flex flex-wrap items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E]" />
               <span>VYORA Archive Search · {products.length} Indexed Creations</span>
@@ -246,24 +248,26 @@ export const SearchResultsPage: React.FC = () => {
                 stagger={0.04}
               />
             </h1>
-            <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-2">
-              <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
-                {displayedProducts.length}{' '}
-                {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
-                {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
-              </span>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={requestLocationPicker}
-                className="inline-flex items-center gap-1.5 text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
-              >
-                <Truck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
-                <span>Delivering to {locationLabel} · Est. {estDate}</span>
-                <MapPin className="w-3 h-3 text-[#B8922E] shrink-0" />
-              </button>
-            </div>
-          </div>
+            <CinematicFocusReveal immediate blurPx={4} y={6} delay={0.12}>
+              <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-2">
+                <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
+                  {displayedProducts.length}{' '}
+                  {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
+                  {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
+                </span>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={requestLocationPicker}
+                  className="inline-flex items-center gap-1.5 text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
+                >
+                  <Truck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
+                  <span>Delivering to {locationLabel} · Est. {estDate}</span>
+                  <MapPin className="w-3 h-3 text-[#B8922E] shrink-0" />
+                </button>
+              </div>
+            </CinematicFocusReveal>
+          </CinematicChapterParallax>
 
           {/* Inline Refine Search Form */}
           <form onSubmit={handleRefineSubmit} className="w-full lg:w-[440px] flex items-center bg-white rounded-full p-1 border border-[#DCCBB8] shadow-xs min-w-0 focus-within:border-[#7A1438]">
@@ -636,22 +640,33 @@ export const SearchResultsPage: React.FC = () => {
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
-            {displayedProducts.slice(0, visibleCount).map((prod, idx) => (
-              <motion.div
-                key={prod.id}
-                initial={prefersReducedMotion ? false : { opacity: 0, x: idx % 2 === 0 ? -18 : 18, y: 18, scale: 0.965 }}
-                whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                viewport={{ once: true, amount: 'some' }}
-                transition={{
-                  duration: prefersReducedMotion ? 0.1 : 0.44,
-                  delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.045,
-                  ease: [0.22, 1, 0.36, 1]
-                }}
-                className="h-full"
-              >
-                <ProductCard product={prod} compact />
-              </motion.div>
-            ))}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {displayedProducts.slice(0, visibleCount).map((prod, idx) => (
+                <motion.div
+                  key={prod.id}
+                  layout={!prefersReducedMotion}
+                  initial={
+                    prefersReducedMotion
+                      ? false
+                      : { opacity: 0, y: 16, clipPath: 'inset(0% 0% 10% 0%)' }
+                  }
+                  animate={{ opacity: 1, y: 0, clipPath: 'inset(0% 0% 0% 0%)' }}
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, scale: 0.96, transition: { duration: 0.2 } }
+                  }
+                  transition={{
+                    duration: prefersReducedMotion ? 0.08 : 0.4,
+                    delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.035,
+                    ease: [0.22, 1, 0.36, 1]
+                  }}
+                  className="h-full"
+                >
+                  <ProductCard product={prod} compact />
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
 
           {/* Load More / View All Results Control */}

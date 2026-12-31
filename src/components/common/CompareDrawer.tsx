@@ -1,25 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Scale, X, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage } from './ProductImage';
 import { VYORA_EASE } from './CinematicMotion';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const CompareDrawer: React.FC = () => {
   const { compareList, toggleCompare, clearCompare, products, addToCart, openProductDetail } = useStore();
   const [isOpen, setIsOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  useAccessibleDialog({
+    isOpen: isOpen && compareList.length > 0,
+    containerRef: dialogRef,
+    onClose: () => setIsOpen(false)
+  });
 
   if (compareList.length === 0) return null;
 
@@ -48,6 +45,8 @@ export const CompareDrawer: React.FC = () => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             key="vyora-compare-backdrop"
             role="dialog"
             aria-modal="true"
@@ -59,7 +58,7 @@ export const CompareDrawer: React.FC = () => {
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsOpen(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs focus:outline-none"
           >
             <motion.div
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.98 }}

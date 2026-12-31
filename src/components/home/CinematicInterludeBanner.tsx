@@ -4,10 +4,13 @@ import { Product } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
+  CinematicChapterParallax,
   CinematicCurtainFrame,
+  CinematicDollyFrame,
+  CinematicKenBurnsFrame,
   CinematicLightTrail,
-  CinematicParallax,
   CinematicReveal,
+  CinematicSplitImageReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 
@@ -185,7 +188,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
           <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[240px] sm:min-h-[265px] ${styles.container}`}>
-            <CinematicParallax offset={18} className="absolute inset-0 w-full h-full">
+            <CinematicDollyFrame mode="out" panX={26} panY={22} tiltDeg={1.6} className="absolute inset-0 w-full h-full">
               <picture className="block w-full h-full">
                 {webp && <source srcSet={webp} type="image/webp" />}
                 <img
@@ -193,10 +196,10 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                   alt={imageAlt}
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-full object-cover object-center vyora-editorial-pan"
+                  className="w-full h-full object-cover object-center"
                 />
               </picture>
-            </CinematicParallax>
+            </CinematicDollyFrame>
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-0 ${
@@ -209,17 +212,15 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               preset={styles.isDark ? 'fashion' : 'home'}
               variant={styles.atmosphere}
               intensity="medium"
-              volumetric={false}
               velvet={styles.isDark}
-              sunlight={!styles.isDark}
               interactive
             />
             <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.08} />
             <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-              <div className="space-y-3.5">
+              <CinematicChapterParallax offsetY={20} className="space-y-3.5">
                 {renderHeading('text-2xl sm:text-3xl lg:text-[2.1rem]')}
                 {renderCta()}
-              </div>
+              </CinematicChapterParallax>
               {renderProductStrip('w-full lg:w-[420px] shrink-0')}
             </div>
           </div>
@@ -238,9 +239,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               preset={styles.isDark ? 'jewellery' : 'home'}
               variant={styles.atmosphere}
               intensity="medium"
-              liquidGold
               glassRefraction={styles.isDark}
-              particles
               interactive
             />
             <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.08} />
@@ -296,16 +295,18 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               preset={styles.isDark ? 'fashion' : 'home'}
               variant={styles.atmosphere}
               intensity="dramatic"
-              volumetric={false}
               velvet={styles.isDark}
-              constellation
-              particles
               interactive
             />
             <CinematicLightTrail className="absolute inset-x-0 bottom-0 z-10" delay={0.12} />
             <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
               <div className="md:col-span-4 flex justify-center">
-                <CinematicCurtainFrame direction="up" duration={0.78} className="w-full max-w-[260px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border border-[#C9A24B]/45 shadow-md">
+                <CinematicSplitImageReveal
+                  orientation="vertical"
+                  tone={styles.isDark ? 'wine' : 'ivory'}
+                  duration={0.86}
+                  className="w-full max-w-[260px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border border-[#C9A24B]/45 shadow-md"
+                >
                   <picture className="block w-full h-full">
                     {webp && <source srcSet={webp} type="image/webp" />}
                     <img
@@ -313,10 +314,10 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                       alt={imageAlt}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover object-center vyora-editorial-pan-reverse"
+                      className="w-full h-full object-cover object-center"
                     />
                   </picture>
-                </CinematicCurtainFrame>
+                </CinematicSplitImageReveal>
               </div>
               <div className="md:col-span-8 space-y-4">
                 {renderHeading('text-2xl sm:text-3xl')}
@@ -347,12 +348,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
             variant={styles.atmosphere}
             intensity={styles.isDark ? 'dramatic' : 'medium'}
             silk={isShowcase}
-            volumetric={isShowcase}
-            liquidGold={isShowcase}
             velvet={styles.isDark}
-            aurora={!styles.isDark}
-            toneOverride={!styles.isDark ? 'rose-aurora' : undefined}
-            particles={isShowcase || styles.isDark}
             interactive
           />
           <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.1} />
@@ -368,18 +364,22 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                 duration={0.72}
                 className="w-full h-full"
               >
-                <picture className="block w-full h-full">
-                  {webp && <source srcSet={webp} type="image/webp" />}
-                  <img
-                    src={image}
-                    alt={imageAlt}
-                    loading="lazy"
-                    decoding="async"
-                    className={`w-full h-full object-cover object-center ${
-                      isEditorial ? 'vyora-editorial-pan-reverse' : 'vyora-editorial-pan'
-                    }`}
-                  />
-                </picture>
+                <CinematicKenBurnsFrame
+                  direction={isEditorial ? 'pan-left' : isShowcase ? 'drift-down' : reverse ? 'pull-right' : 'push-left'}
+                  duration={isShowcase ? 16 : isEditorial ? 18 : 15}
+                  className="w-full h-full"
+                >
+                  <picture className="block w-full h-full">
+                    {webp && <source srcSet={webp} type="image/webp" />}
+                    <img
+                      src={image}
+                      alt={imageAlt}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </picture>
+                </CinematicKenBurnsFrame>
               </CinematicCurtainFrame>
               <div
                 aria-hidden="true"
@@ -402,9 +402,11 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                 reverse ? 'md:order-1' : 'md:order-2'
               }`}
             >
-              {renderHeading(isShowcase ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl lg:text-[1.85rem]')}
-              {renderProductStrip()}
-              {renderCta()}
+              <CinematicChapterParallax offsetY={18} className="flex flex-col gap-3.5">
+                {renderHeading(isShowcase ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl lg:text-[1.85rem]')}
+                {renderProductStrip()}
+                {renderCta()}
+              </CinematicChapterParallax>
             </div>
           </div>
         </div>

@@ -3,7 +3,7 @@ import { ArrowRight, Quote } from 'lucide-react';
 import { api, StorefrontStorySection } from '../../lib/api';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
-import { CinematicFocusReveal, CinematicScrollAperture } from '../common/CinematicMotion';
+import { CinematicFocusReveal, CinematicKenBurnsFrame, CinematicScrollAperture } from '../common/CinematicMotion';
 
 const PLACEHOLDER_EXACT_VALUES = new Set([
   'placeholder',
@@ -158,7 +158,13 @@ export const CmsStorySections: React.FC = () => {
                 shiftY={20}
                 className={`h-56 w-full sm:h-72 lg:h-full lg:min-h-[300px] ${idx % 2 === 1 ? 'lg:order-2' : ''}`}
               >
-                <img src={imageUrl} alt={imageAlt} loading="lazy" className={`h-full w-full object-cover ${idx % 2 === 0 ? 'vyora-editorial-pan' : 'vyora-editorial-pan-reverse'}`}/>
+                <CinematicKenBurnsFrame
+                  direction={idx % 3 === 0 ? 'pan-right' : idx % 3 === 1 ? 'pan-left' : 'drift-up'}
+                  duration={22}
+                  className="h-full w-full"
+                >
+                  <img src={imageUrl} alt={imageAlt} loading="lazy" className="h-full w-full object-cover" />
+                </CinematicKenBurnsFrame>
               </CinematicScrollAperture>
             )}
             <CinematicFocusReveal delay={0.1} className={`flex flex-col justify-center p-6 sm:p-9 lg:p-12 ${idx % 2 === 1 && hasValidImage ? 'lg:order-1' : ''}`}>

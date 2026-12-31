@@ -6,6 +6,14 @@ const HERO_BRASS_LIVING = '/assets/hero/hero_brass_living_1793694607275.jpg';
 const HERO_ACOUSTIC_TECH = '/assets/hero/hero_acoustic_tech_1793696284624.jpg';
 const HERO_AYURVEDA_ATELIER = '/assets/hero/hero_ayurveda_atelier_1793696297589.jpg';
 
+export const HERO_BANNER_PATHS = {
+  royalCouture: HERO_ROYAL_COUTURE,
+  polkiJewels: HERO_POLKI_JEWELS,
+  brassLiving: HERO_BRASS_LIVING,
+  acousticTech: HERO_ACOUSTIC_TECH,
+  ayurvedaAtelier: HERO_AYURVEDA_ATELIER
+} as const;
+
 export const WOMENS_FASHION_SUBCATEGORIES: string[] = [
   "Women's Ethnic Wear",
   'Sarees & Weaves',

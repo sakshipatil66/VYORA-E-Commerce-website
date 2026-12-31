@@ -6,12 +6,14 @@ import { ProductImage } from '../common/ProductImage';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
   CinematicKenBurnsFrame,
   CinematicReveal,
   CinematicScrollAperture,
   CinematicStagger,
   CinematicStaggerItem,
-  CinematicTextReveal
+  CinematicTextReveal,
+  CinematicTiltSurface
 } from '../common/CinematicMotion';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
 import heroPolkiJewelsWebp from '../../assets/images/hero_polki_jewels_1793694605573.webp';
@@ -50,7 +52,7 @@ export const OffersPage: React.FC = () => {
       <section className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white border border-[#D4AF37]/35 shadow-xl">
         <CinematicAtmosphere preset="fashion" variant="wine" intensity="dramatic" />
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-10 flex flex-col justify-center space-y-3.5">
+          <CinematicChapterParallax offsetY={20} className="lg:col-span-7 p-6 sm:p-9 lg:p-10 flex flex-col justify-center space-y-3.5">
             <CinematicReveal immediate>
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5" />
@@ -83,12 +85,12 @@ export const OffersPage: React.FC = () => {
                 </button>
               </div>
             </CinematicReveal>
-          </div>
+          </CinematicChapterParallax>
 
           {/* Right Paired Editorial Diptych */}
           <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 min-h-[210px] sm:min-h-[260px]">
-            <CinematicScrollAperture direction="left" zoomFrom={1.09} shiftY={14} className="rounded-l-lg">
-              <CinematicKenBurnsFrame duration={19} maxScale={1.06} className="relative w-full h-full">
+            <CinematicScrollAperture direction="left" zoomFrom={1.18} shiftY={28} shiftX={-12} className="rounded-l-lg">
+              <CinematicKenBurnsFrame direction="drift-up" duration={14} maxScale={1.06} className="relative w-full h-full">
                 <picture className="block w-full h-full">
                   <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
                   <img
@@ -100,8 +102,8 @@ export const OffersPage: React.FC = () => {
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
               </CinematicKenBurnsFrame>
             </CinematicScrollAperture>
-            <CinematicScrollAperture direction="right" zoomFrom={1.09} shiftY={-14} className="rounded-r-lg">
-              <CinematicKenBurnsFrame duration={23} maxScale={1.06} className="relative w-full h-full">
+            <CinematicScrollAperture direction="right" zoomFrom={1.18} shiftY={-28} shiftX={12} className="rounded-r-lg">
+              <CinematicKenBurnsFrame direction="pan-left" duration={17} maxScale={1.06} className="relative w-full h-full">
                 <picture className="block w-full h-full">
                   <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
                   <img
@@ -118,7 +120,7 @@ export const OffersPage: React.FC = () => {
       </section>
 
       {/* 2. Active Coupons Grid */}
-      <section id="active-vouchers" className="relative overflow-hidden rounded-3xl vyora-bg-cream border border-[#E6D6C4] p-5 sm:p-8 scroll-mt-24 space-y-6">
+      <section id="active-vouchers" className="relative overflow-hidden rounded-3xl vyora-bg-cream border border-[#E6D6C4] p-5 sm:p-8 scroll-mt-32 space-y-6">
         <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
         <div className="relative z-10 flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -173,6 +175,7 @@ export const OffersPage: React.FC = () => {
 
               return (
                 <CinematicStaggerItem key={coupon.code} direction={cIdx % 2 === 0 ? 'left' : 'right'}>
+                  <CinematicTiltSurface maxTilt={2.5} liftY={3} className="h-full rounded-2xl">
                   <div className="h-full p-6 rounded-2xl border border-[#D9C3AE] border-l-4 border-l-[#7A1438] bg-gradient-to-br from-[#FFFDFB] via-[#FAF5EF] to-[#F4E9DF] shadow-2xs hover:shadow-md relative flex flex-col justify-between transition-all">
                     <div>
                       <div className="flex items-center justify-between mb-3">
@@ -235,6 +238,7 @@ export const OffersPage: React.FC = () => {
                       </button>
                     </div>
                   </div>
+                  </CinematicTiltSurface>
                 </CinematicStaggerItem>
               );
             })}

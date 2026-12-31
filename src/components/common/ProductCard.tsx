@@ -159,11 +159,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}
           decoding="async"
-          className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
+          className={`w-full h-full object-cover object-top transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             canShowHoverSwap
               ? showHoverImage
-                ? 'opacity-0 scale-104'
-                : 'opacity-100 scale-100 group-active:scale-104'
+                ? 'opacity-0 scale-104 -translate-x-1.5'
+                : 'opacity-100 scale-100 translate-x-0 group-active:scale-104'
               : 'group-hover:scale-106 group-active:scale-104'
           }`}
         />
@@ -171,7 +171,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* Secondary Angle of the Exact Same Product (Revealed Smoothly on Desktop Hover) */}
         {canShowHoverSwap && hoverImage && (
           <div
-            className={`absolute inset-0 transition-opacity duration-500 ease-out pointer-events-none ${
+            className={`absolute inset-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none ${
               showHoverImage ? 'opacity-100' : 'opacity-0'
             }`}
           >
@@ -187,8 +187,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               loading={isHovered ? 'eager' : 'lazy'}
               decoding="async"
               onError={() => setHoverImgFailed(true)}
-              className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out ${
-                showHoverImage ? 'scale-105' : 'scale-100'
+              className={`w-full h-full object-cover object-top transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                showHoverImage ? 'scale-100 translate-x-0' : 'scale-106 translate-x-1.5'
               }`}
             />
           </div>

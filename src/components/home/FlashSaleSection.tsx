@@ -12,10 +12,8 @@ import {
   VYORA_EASE
 } from '../common/CinematicMotion';
 
-export const FlashSaleSection: React.FC = () => {
+const FlashSaleCountdown: React.FC = React.memo(() => {
   const prefersReducedMotion = useReducedMotion();
-  const { products, setActivePage, setSelectedCategory, openCategoryPage } = useStore();
-
   const [timeLeft, setTimeLeft] = useState({
     hours: 4,
     minutes: 42,
@@ -24,6 +22,7 @@ export const FlashSaleSection: React.FC = () => {
 
   useEffect(() => {
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       setTimeLeft((prev) => {
         if (prev.seconds > 0) {
           return { ...prev, seconds: prev.seconds - 1 };
@@ -38,6 +37,50 @@ export const FlashSaleSection: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  return (
+    <div className="flex items-center gap-3 bg-white px-4 py-3 rounded-xl border border-[#C9A24B]/45 shadow-2xs shrink-0 self-start md:self-auto">
+      <div className="flex items-center gap-1.5 text-xs text-neutral-600 font-medium">
+        <Timer className="w-4 h-4 text-[#7A1438]" />
+        <span>Window closes in</span>
+      </div>
+      <div className="flex items-center gap-1.5 font-mono tabular-nums text-xs font-bold text-[#380811]">
+        <motion.span
+          key={`h-${timeLeft.hours}`}
+          initial={prefersReducedMotion ? false : { y: -4, opacity: 0.5 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: VYORA_EASE }}
+          className="inline-block bg-[#FAF7F5] border border-[#E8DDD3] px-2.5 py-1 rounded-md"
+        >
+          {String(timeLeft.hours).padStart(2, '0')}h
+        </motion.span>
+        <span className="text-[#8C6D58]">:</span>
+        <motion.span
+          key={`m-${timeLeft.minutes}`}
+          initial={prefersReducedMotion ? false : { y: -4, opacity: 0.5 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: VYORA_EASE }}
+          className="inline-block bg-[#FAF7F5] border border-[#E8DDD3] px-2.5 py-1 rounded-md"
+        >
+          {String(timeLeft.minutes).padStart(2, '0')}m
+        </motion.span>
+        <span className="text-[#8C6D58]">:</span>
+        <motion.span
+          key={`s-${timeLeft.seconds}`}
+          initial={prefersReducedMotion ? false : { y: -4, opacity: 0.55 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: VYORA_EASE }}
+          className="inline-block bg-[#FAF7F5] border border-[#D4AF37]/45 px-2.5 py-1 rounded-md"
+        >
+          {String(timeLeft.seconds).padStart(2, '0')}s
+        </motion.span>
+      </div>
+    </div>
+  );
+});
+
+export const FlashSaleSection: React.FC = () => {
+  const { products, setActivePage, setSelectedCategory, openCategoryPage } = useStore();
+
   const flashProducts = products
     .filter((p) => p.isActive !== false && (p.isFlashSale || p.discountPercent >= 38))
     .slice(0, 10);
@@ -46,7 +89,7 @@ export const FlashSaleSection: React.FC = () => {
 
   return (
     <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-6 sm:py-8">
-      <CinematicAtmosphere preset="home" intensity="medium" particles={true} />
+      <CinematicAtmosphere preset="home" intensity="medium" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header & Tabular Countdown */}
         <CinematicReveal variant="slide-left" className="mb-4">
@@ -68,44 +111,8 @@ export const FlashSaleSection: React.FC = () => {
             </p>
           </div>
 
-          {/* Tabular Countdown Clock */}
-          <div className="flex items-center gap-3 bg-white px-4 py-3 rounded-xl border border-[#C9A24B]/45 shadow-2xs shrink-0 self-start md:self-auto">
-            <div className="flex items-center gap-1.5 text-xs text-neutral-600 font-medium">
-              <Timer className="w-4 h-4 text-[#7A1438]" />
-              <span>Window closes in</span>
-            </div>
-            <div className="flex items-center gap-1.5 font-mono tabular-nums text-xs font-bold text-[#380811]">
-              <motion.span
-                key={`h-${timeLeft.hours}`}
-                initial={prefersReducedMotion ? false : { y: -4, opacity: 0.5 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.24, ease: VYORA_EASE }}
-                className="inline-block bg-[#FAF7F5] border border-[#E8DDD3] px-2.5 py-1 rounded-md"
-              >
-                {String(timeLeft.hours).padStart(2, '0')}h
-              </motion.span>
-              <span className="text-[#8C6D58]">:</span>
-              <motion.span
-                key={`m-${timeLeft.minutes}`}
-                initial={prefersReducedMotion ? false : { y: -4, opacity: 0.5 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.24, ease: VYORA_EASE }}
-                className="inline-block bg-[#FAF7F5] border border-[#E8DDD3] px-2.5 py-1 rounded-md"
-              >
-                {String(timeLeft.minutes).padStart(2, '0')}m
-              </motion.span>
-              <span className="text-[#8C6D58]">:</span>
-              <motion.span
-                key={`s-${timeLeft.seconds}`}
-                initial={prefersReducedMotion ? false : { y: -4, opacity: 0.55 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.22, ease: VYORA_EASE }}
-                className="inline-block bg-[#FAF7F5] border border-[#D4AF37]/45 px-2.5 py-1 rounded-md"
-              >
-                {String(timeLeft.seconds).padStart(2, '0')}s
-              </motion.span>
-            </div>
-          </div>
+          {/* Isolated Tabular Countdown Clock */}
+          <FlashSaleCountdown />
         </div>
         </CinematicReveal>
         <CinematicLightTrail className="mb-4" />

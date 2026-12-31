@@ -23,6 +23,9 @@ export const CollectionFanCarousel: React.FC = () => {
   const [isInViewport, setIsInViewport] = useState(
     () => typeof IntersectionObserver === 'undefined'
   );
+  const [isTabActive, setIsTabActive] = useState(
+    () => typeof document === 'undefined' || !document.hidden
+  );
   const sectionRef = useRef<HTMLElement>(null);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -105,6 +108,12 @@ export const CollectionFanCarousel: React.FC = () => {
     );
     io.observe(node);
     return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => setIsTabActive(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
   useEffect(() => {
@@ -251,7 +260,9 @@ export const CollectionFanCarousel: React.FC = () => {
                   loading="lazy"
                   decoding="async"
                   className={`w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105 ${
-                    isCenter ? 'vyora-editorial-pan' : ''
+                    isCenter
+                      ? `vyora-editorial-pan ${!isInViewport || isPaused || !isTabActive ? 'vyora-drift-paused' : ''}`
+                      : ''
                   }`}
                 />
                 <div

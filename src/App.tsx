@@ -800,7 +800,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-2xs">
             <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.18} />
           <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0 vyora-float-gentle">
+            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
@@ -844,7 +844,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 5. Multi-Slide Carousel 1: Trending Now (Dense 2→3→5) */}
       <section
         id="trending-products-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
+        className="relative overflow-hidden scroll-mt-32 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
       >
         <CinematicAtmosphere preset="trending" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -911,15 +911,12 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 6. Featured Picks (curated bestseller-tagged items — no live unit-sales column in catalogue) */}
       <section
         id="best-sellers-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-silk border-y border-[#E6D6C4] py-6 sm:py-8"
+        className="relative overflow-hidden scroll-mt-32 vyora-bg-silk border-y border-[#E6D6C4] py-6 sm:py-8"
       >
         <CinematicAtmosphere
           preset="grid-minimal"
           variant="champagne"
           intensity="subtle"
-          sunlight={false}
-          spotlights={true}
-          liquidGold={true}
           interactive={true}
         />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1038,7 +1035,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 8. Multi-Slide Carousel 3: Featured Products (Dense) */}
       <section
         id="featured-products-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-rose border-y border-[#E6D2D4] py-6 sm:py-8"
+        className="relative overflow-hidden scroll-mt-32 vyora-bg-rose border-y border-[#E6D2D4] py-6 sm:py-8"
       >
         <CinematicAtmosphere preset="beauty" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1068,15 +1065,12 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {premiumPicksProducts.length > 0 && (
         <section
           id="premium-picks-section"
-          className="relative scroll-mt-24 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-7 sm:py-9 text-white"
+          className="relative scroll-mt-32 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-7 sm:py-9 text-white"
         >
           <CinematicAtmosphere
             preset="fashion"
             variant="wine"
             intensity="dramatic"
-            volumetric={false}
-            liquidGold={true}
-            particles={true}
             interactive={true}
           />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1179,7 +1173,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       <section
         id="electronics-discovery-section"
-        className="relative scroll-mt-24 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-6 sm:py-8 text-white"
+        className="relative scroll-mt-32 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-6 sm:py-8 text-white"
       >
         <CinematicAtmosphere preset="electronics" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1198,7 +1192,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       <section
         id="home-living-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
+        className="relative overflow-hidden scroll-mt-32 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
       >
         <CinematicAtmosphere preset="home" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1460,15 +1454,19 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         <EditorialSection />
       </LazySectionSlot>
 
+      <CinematicSceneTransition tone="ivory-to-wine" chapterLabel="Campaign Archive" />
+
       {/* 13a. Horizontal Editorial Campaign Showcase (desktop scroll-linked, mobile swipe) */}
       <LazySectionSlot label="horizontal editorial showcase" minHeight="min-h-[220px]">
         <HorizontalEditorialShowcase />
       </LazySectionSlot>
 
+      <CinematicSceneTransition tone="wine-to-ivory" chapterLabel="Freshly Curated" />
+
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
       <section
         id="new-arrivals-section"
-        className="scroll-mt-24 vyora-bg-silk border-y border-[#E4D5C5] py-6 sm:py-8"
+        className="scroll-mt-32 vyora-bg-silk border-y border-[#E4D5C5] py-6 sm:py-8"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <CinematicReveal variant="slide-right" duration={0.62}>
@@ -1489,7 +1487,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 14. Multi-Slide Carousel 5: You May Also Like / Recommended Products */}
       <section
         id="recommended-products-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
+        className="scroll-mt-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
       >
         <CinematicDepthReveal tiltAxis="y" direction="left">
           <ProductCarousel

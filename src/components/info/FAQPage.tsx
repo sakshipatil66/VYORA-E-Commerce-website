@@ -6,6 +6,7 @@ import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
   CinematicReveal,
   CinematicScrollAperture,
   CinematicTextReveal,
@@ -94,7 +95,7 @@ export const FAQPage: React.FC = () => {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* 1. Distinct Calm Sunlit Ivory Split Editorial Header */}
       <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-6 sm:p-9 grid grid-cols-1 md:grid-cols-12 gap-7 items-center">
-        <div className="md:col-span-7 space-y-3.5">
+        <CinematicChapterParallax offsetY={18} className="md:col-span-7 space-y-3.5">
           <CinematicReveal immediate>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
               <HelpCircle className="w-4 h-4 text-[#B8922E]" />
@@ -113,10 +114,10 @@ export const FAQPage: React.FC = () => {
               {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
             </p>
           </CinematicReveal>
-        </div>
+        </CinematicChapterParallax>
 
         <div className="md:col-span-5">
-          <CinematicScrollAperture direction="right" zoomFrom={1.1} shiftY={14} className="rounded-xl aspect-[16/10] border border-[#DFD1C2] shadow-sm">
+          <CinematicScrollAperture direction="right" zoomFrom={1.18} shiftY={28} shiftX={-14} className="rounded-xl aspect-[16/10] border border-[#DFD1C2] shadow-sm">
             <picture className="block w-full h-full">
               <source srcSet={heroBrassLivingWebp} type="image/webp" />
               <img

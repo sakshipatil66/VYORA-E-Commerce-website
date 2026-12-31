@@ -18,6 +18,7 @@ import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
 import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
+  CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicReveal,
   CinematicScrollAperture,
@@ -233,7 +234,6 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
         <CinematicAtmosphere
           preset="fashion"
           intensity="dramatic"
-          constellation={true}
           interactive={true}
           className="z-[2]"
         />
@@ -313,25 +313,41 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
           <AnimatePresence mode="wait">
             <motion.div
               key={activeChapter.id}
-              initial={prefersReducedMotion ? false : { opacity: 0.4, y: 8, filter: 'blur(3px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.25, y: -6, filter: 'blur(2px)' }}
-              transition={{ duration: prefersReducedMotion ? 0.12 : 0.32, ease: VYORA_EASE }}
+              initial={prefersReducedMotion ? false : { opacity: 0.35, y: 10, clipPath: 'inset(2% 0% 0% 0%)' }}
+              animate={{ opacity: 1, y: 0, clipPath: 'inset(0% 0% 0% 0%)' }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.15, y: -8, clipPath: 'inset(0% 0% 2% 0%)' }}
+              transition={{ duration: prefersReducedMotion ? 0.12 : 0.38, ease: VYORA_EASE }}
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
               {/* Left Visual Portrait with continuous scroll-linked aperture crop */}
               <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[230px] sm:min-h-[290px] lg:min-h-[310px] bg-[#160307]">
                 <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
-                  <picture className="block w-full h-full">
-                    <source srcSet={activeChapter.webp} type="image/webp" />
-                    <img
-                      src={activeChapter.image}
-                      alt={activeChapter.imageAlt}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover object-center vyora-ken-burns-soft transition-transform duration-700 hover:scale-105"
-                    />
-                  </picture>
+                  <CinematicKenBurnsFrame
+                    direction={
+                      activeChapter.id === 'heritage'
+                        ? 'drift-up'
+                        : activeChapter.id === 'bridal'
+                          ? 'pan-right'
+                          : activeChapter.id === 'lookbook'
+                            ? 'pull-right'
+                            : activeChapter.id === 'journal'
+                              ? 'pan-left'
+                              : 'drift-down'
+                    }
+                    duration={22}
+                    className="w-full h-full"
+                  >
+                    <picture className="block w-full h-full">
+                      <source srcSet={activeChapter.webp} type="image/webp" />
+                      <img
+                        src={activeChapter.image}
+                        alt={activeChapter.imageAlt}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105"
+                      />
+                    </picture>
+                  </CinematicKenBurnsFrame>
                 </CinematicScrollAperture>
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
                 <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5">

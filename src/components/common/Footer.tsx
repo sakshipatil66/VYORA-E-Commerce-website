@@ -22,6 +22,7 @@ import { WhatsAppIcon } from './WhatsAppFloatButton';
 import { CinematicAtmosphere } from './CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
@@ -785,14 +786,14 @@ export const Footer: React.FC = () => {
 
         {/* Cinematic Closing Scene Crest */}
         <CinematicReveal variant="fade-up" duration={0.65} className="mt-8 text-center space-y-2.5">
-          <div className="inline-flex flex-col items-center gap-1.5">
+          <CinematicChapterParallax offsetY={20} className="inline-flex flex-col items-center gap-1.5">
             <span className="text-[10px] uppercase tracking-[0.34em] text-[#E5CE94]/80 font-semibold">
               Crafted Across India · Curated in Pune
             </span>
             <span className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[0.22em] pl-[0.22em] text-[#E5CE94]">
               VYORA
             </span>
-          </div>
+          </CinematicChapterParallax>
           <CinematicAmbientDivider className="pt-2" />
         </CinematicReveal>
 

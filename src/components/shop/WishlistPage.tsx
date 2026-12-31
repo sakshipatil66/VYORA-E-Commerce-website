@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Heart, Sparkles, ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
@@ -7,15 +8,18 @@ import { ProductImage } from '../common/ProductImage';
 import { getCuratedShowcaseTier } from '../../data/categories';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
   CinematicDepthReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicScrollAperture,
-  CinematicTextReveal
+  CinematicTextReveal,
+  VYORA_EASE
 } from '../common/CinematicMotion';
 
 export const WishlistPage: React.FC = () => {
   const { wishlist, products, openCategoryPage, openProductDetail } = useStore();
+  const prefersReducedMotion = useReducedMotion();
 
   const wishlistedProducts = useMemo(
     () => products.filter((p) => wishlist.includes(p.id)),
@@ -57,7 +61,7 @@ export const WishlistPage: React.FC = () => {
       {/* Distinct Compact Editorial Vault Hero */}
       <section className="relative rounded-2xl overflow-hidden border border-[#E4D6C8] bg-gradient-to-br from-[#FFFDF9] via-[#FAF3EA] to-[#F3E7DA] grid grid-cols-1 md:grid-cols-12 items-center shadow-xs">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
-        <div className="md:col-span-8 p-6 sm:p-8 space-y-3">
+        <CinematicChapterParallax offsetY={18} className="md:col-span-8 p-6 sm:p-8 space-y-3">
           <CinematicReveal immediate>
             <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
@@ -94,10 +98,10 @@ export const WishlistPage: React.FC = () => {
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
-        </div>
+        </CinematicChapterParallax>
 
         <div className="md:col-span-4 p-4 sm:p-5">
-          <CinematicScrollAperture direction="center" zoomFrom={1.1} shiftY={14} className="rounded-xl border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
+          <CinematicScrollAperture direction="center" zoomFrom={1.18} shiftY={26} shiftX={14} className="rounded-xl border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
             <div className="grid grid-cols-2 gap-1.5">
               {mosaicProducts.map((item) => (
                 <button
@@ -165,19 +169,31 @@ export const WishlistPage: React.FC = () => {
         </CinematicReveal>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-          {wishlistedProducts.map((prod, idx) => (
-            <CinematicDepthReveal
-              key={prod.id}
-              tiltAxis="y"
-              direction={idx % 2 === 0 ? 'left' : 'right'}
-              delay={Math.min(idx % 5, 4) * 0.04}
-              duration={0.5}
-              immediate
-              className="h-full"
-            >
-              <ProductCard product={prod} compact />
-            </CinematicDepthReveal>
-          ))}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {wishlistedProducts.map((prod, idx) => (
+              <motion.div
+                key={prod.id}
+                layout={!prefersReducedMotion}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.94, y: 10, transition: { duration: 0.24, ease: VYORA_EASE } }
+                }
+                className="h-full"
+              >
+                <CinematicDepthReveal
+                  tiltAxis="y"
+                  direction={idx % 2 === 0 ? 'left' : 'right'}
+                  delay={Math.min(idx % 5, 4) * 0.04}
+                  duration={0.5}
+                  immediate
+                  className="h-full"
+                >
+                  <ProductCard product={prod} compact />
+                </CinematicDepthReveal>
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
       )}
 

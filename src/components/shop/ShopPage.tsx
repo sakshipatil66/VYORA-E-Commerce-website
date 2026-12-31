@@ -19,6 +19,8 @@ import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
+  CinematicDollyFrame,
   CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicReveal,
@@ -26,6 +28,7 @@ import {
   CinematicTextReveal
 } from '../common/CinematicMotion';
 import {
+  HERO_BANNER_PATHS,
   resolveCategoryMeta,
   WOMENS_FASHION_SUBCATEGORIES,
   isMensProduct,
@@ -33,6 +36,24 @@ import {
   getCuratedShowcaseTier
 } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
+import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
+import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
+import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
+import heroPolkiJewelsWebp from '../../assets/images/hero_polki_jewels_1793694605573.webp';
+import heroBrassLiving from '../../assets/images/hero_brass_living_1793694607275.jpg';
+import heroBrassLivingWebp from '../../assets/images/hero_brass_living_1793694607275.webp';
+import heroAcousticTech from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
+import heroAcousticTechWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
+import heroAyurvedaAtelier from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
+import heroAyurvedaAtelierWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
+
+const LOCAL_HERO_BANNER_SOURCES: Record<string, { webp: string; jpg: string }> = {
+  [HERO_BANNER_PATHS.royalCouture]: { webp: heroRoyalCoutureWebp, jpg: heroRoyalCouture },
+  [HERO_BANNER_PATHS.polkiJewels]: { webp: heroPolkiJewelsWebp, jpg: heroPolkiJewels },
+  [HERO_BANNER_PATHS.brassLiving]: { webp: heroBrassLivingWebp, jpg: heroBrassLiving },
+  [HERO_BANNER_PATHS.acousticTech]: { webp: heroAcousticTechWebp, jpg: heroAcousticTech },
+  [HERO_BANNER_PATHS.ayurvedaAtelier]: { webp: heroAyurvedaAtelierWebp, jpg: heroAyurvedaAtelier }
+};
 
 type SortOption = ShopSortOption;
 
@@ -429,7 +450,7 @@ export const ShopPage: React.FC = () => {
       <section className="relative rounded-2xl overflow-hidden bg-[#24050B] border border-[#D4AF37]/30 shadow-lg">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Typography & Department Dossier (7 cols) */}
-          <div className="lg:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between gap-5 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
+          <CinematicChapterParallax offsetY={16} className="lg:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between gap-5 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -484,20 +505,38 @@ export const ShopPage: React.FC = () => {
                 </button>
               </div>
             </div>
-          </div>
+          </CinematicChapterParallax>
 
-          {/* Right Framed Editorial Photography with Subtle Ken Burns Motion (5 cols) */}
+          {/* Right Framed Editorial Photography with Controlled Camera Dolly Motion (5 cols) */}
           <div className="lg:col-span-5 relative min-h-[190px] sm:min-h-[240px] lg:min-h-[290px] bg-[#160307] overflow-hidden">
-            <CinematicScrollAperture direction="right" zoomFrom={1.09} shiftY={16} className="w-full h-full">
-              <CinematicKenBurnsFrame duration={20} maxScale={1.07} className="w-full h-full">
-                <img
-                  src={activeMeta.bannerImage}
-                  alt={pageTitle}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-[84%_top] opacity-95"
-                />
-              </CinematicKenBurnsFrame>
-            </CinematicScrollAperture>
+            <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
+              {(() => {
+                const localBanner = LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
+                if (localBanner) {
+                  return (
+                    <picture className="block w-full h-full">
+                      <source srcSet={localBanner.webp} type="image/webp" />
+                      <img
+                        src={localBanner.jpg}
+                        alt={pageTitle}
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-[84%_top] opacity-95"
+                      />
+                    </picture>
+                  );
+                }
+                return (
+                  <img
+                    src={activeMeta.bannerImage}
+                    alt={pageTitle}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-[84%_top] opacity-95"
+                  />
+                );
+              })()}
+            </CinematicDollyFrame>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/75 via-transparent to-[#1B0308]/20 lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/65" />
             <div className="pointer-events-none absolute inset-3 sm:inset-4 rounded-xl border border-[#D4AF37]/30" />
             <button
@@ -666,15 +705,19 @@ export const ShopPage: React.FC = () => {
                     idx === 0 ? 'md:col-span-6 aspect-[16/11] md:aspect-auto md:min-h-[290px]' : 'md:col-span-3 aspect-[4/5] md:aspect-auto md:min-h-[290px]'
                   }`}
                 >
-                  <ProductImage
-                    src={item.primaryImage}
-                    alt={item.name}
-                    category={item.category}
-                    label={item.brand}
-                    className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 ${
-                      idx % 2 === 0 ? 'vyora-editorial-pan' : 'vyora-editorial-pan-reverse'
-                    }`}
-                  />
+                  <CinematicKenBurnsFrame
+                    direction={idx === 0 ? 'pan-right' : idx === 1 ? 'drift-up' : 'pan-left'}
+                    duration={15 + idx * 2}
+                    className="w-full h-full"
+                  >
+                    <ProductImage
+                      src={item.primaryImage}
+                      alt={item.name}
+                      category={item.category}
+                      label={item.brand}
+                      className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                  </CinematicKenBurnsFrame>
                   <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
                   <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white space-y-1">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
@@ -730,7 +773,7 @@ export const ShopPage: React.FC = () => {
       )}
 
       {/* 5. Main Layout: Faceted Filters Sidebar + Complete Category Product Grid */}
-      <div id="complete-category-catalog" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+      <div id="complete-category-catalog" className="scroll-mt-32 grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
         {/* Mobile Filter & Sort Bar */}
         <div className="lg:hidden flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-[#EBE4DD]">
           <button

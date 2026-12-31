@@ -15,6 +15,7 @@ import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import {
   CinematicAmbientDivider,
+  CinematicDepthReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
@@ -308,7 +309,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
       </div>
 
       {/* Hero Header Card */}
-      <CinematicReveal immediate variant="scale-in">
+      <CinematicDepthReveal immediate tiltAxis="x">
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md space-y-4">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
@@ -344,7 +345,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
           </button>
         </div>
       </div>
-      </CinematicReveal>
+      </CinematicDepthReveal>
 
       {/* Policy Sections */}
       <AnimatePresence mode="wait">

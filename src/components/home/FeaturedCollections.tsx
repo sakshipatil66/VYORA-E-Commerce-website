@@ -8,6 +8,7 @@ import {
   CinematicCurtainFrame,
   CinematicDepthReveal,
   CinematicFocusReveal,
+  CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicTextReveal
 } from '../common/CinematicMotion';
@@ -196,21 +197,33 @@ export const FeaturedCollections: React.FC = () => {
                 duration={0.86}
                 className="absolute inset-0 w-full h-full"
               >
-                <picture className="contents">
-                  <source srcSet={world.webpImage} type="image/webp" />
-                  <img
-                    src={world.image}
-                    alt={world.title}
-                    width={1376}
-                    height={768}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    loading="lazy"
-                    className={`absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105 ${
-                      idx % 2 === 0 ? 'vyora-ken-burns-soft' : 'vyora-ken-burns-reverse'
-                    }`}
-                  />
-                </picture>
+                <CinematicKenBurnsFrame
+                  direction={
+                    idx === 0
+                      ? 'drift-up'
+                      : idx === 1
+                        ? 'pan-left'
+                        : idx === 2
+                          ? 'pan-right'
+                          : 'pull-right'
+                  }
+                  duration={14 + idx * 2}
+                  className="absolute inset-0 w-full h-full"
+                >
+                  <picture className="contents">
+                    <source srcSet={world.webpImage} type="image/webp" />
+                    <img
+                      src={world.image}
+                      alt={world.title}
+                      width={1376}
+                      height={768}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                  </picture>
+                </CinematicKenBurnsFrame>
               </CinematicCurtainFrame>
               <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/42 to-[#1E040A]/10" />
               <div className="absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/40 transition-colors duration-300 pointer-events-none" />

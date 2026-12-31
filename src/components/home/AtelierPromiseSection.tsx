@@ -3,9 +3,11 @@ import { ArrowRight, Award, MapPin, RotateCcw, ShieldCheck, Truck } from 'lucide
 import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
 import {
+  CinematicChapterParallax,
   CinematicDepthReveal,
+  CinematicDollyFrame,
+  CinematicKenBurnsFrame,
   CinematicLightTrail,
-  CinematicParallax,
   CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
@@ -70,21 +72,23 @@ export const AtelierPromiseSection: React.FC = () => {
       {/* Top Editorial Split: Regional Craft Clusters + Parallax Image */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
         <CinematicReveal variant="slide-left" className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#E5D9CE] min-h-[260px] sm:min-h-[320px] bg-[#22050B] shadow-md">
-          <CinematicParallax offset={18} className="w-full h-full">
-            <picture className="block w-full h-full">
-              <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
-              <img
-                src={aboutArtisanHands}
-                alt="Master Indian artisan hands detailing handcrafted work"
-                width={1376}
-                height={768}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center vyora-ken-burns-soft"
-              />
-            </picture>
-          </CinematicParallax>
+          <CinematicDollyFrame mode="push-settle" panX={18} panY={20} tiltDeg={2.4} className="w-full h-full">
+            <CinematicKenBurnsFrame direction="pan-right" duration={17} className="w-full h-full">
+              <picture className="block w-full h-full">
+                <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+                <img
+                  src={aboutArtisanHands}
+                  alt="Master Indian artisan hands detailing handcrafted work"
+                  width={1376}
+                  height={768}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center"
+                />
+              </picture>
+            </CinematicKenBurnsFrame>
+          </CinematicDollyFrame>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E040A]/88 via-[#1E040A]/25 to-transparent" />
           <div className="absolute bottom-5 left-5 right-5 text-white space-y-1">
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
@@ -97,7 +101,7 @@ export const AtelierPromiseSection: React.FC = () => {
         </CinematicReveal>
 
         <CinematicReveal variant="fade-up" className="lg:col-span-7 flex flex-col justify-between gap-5">
-          <div className="space-y-1.5">
+          <CinematicChapterParallax offsetY={18} className="space-y-1.5">
             <p className="typo-eyebrow text-[#7A1438]">
               Provenance &amp; Heritage Map
             </p>
@@ -107,7 +111,7 @@ export const AtelierPromiseSection: React.FC = () => {
             <p className="typo-body-sm text-neutral-600 max-w-2xl">
               Explore authentic regional craft lineages behind our sarees, jewellery, brassware, fragrances, and handcrafted leather companions.
             </p>
-          </div>
+          </CinematicChapterParallax>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {CRAFT_CLUSTERS.map((cluster, idx) => {

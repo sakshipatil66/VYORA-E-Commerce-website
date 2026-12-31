@@ -140,6 +140,11 @@ const DesktopHorizontalShowcase: React.FC<{
     offset: ['start start', 'end end']
   });
   const x = useTransform(scrollYProgress, [0, 1], [0, -maxShift]);
+  const bgPanelX = useTransform(scrollYProgress, [0, 1], [0, -140]);
+  const titleX = useTransform(scrollYProgress, [0, 1], [0, -56]);
+  const plateImageX = useTransform(scrollYProgress, [0, 1], [-34, 34]);
+  const plateImageYUp = useTransform(scrollYProgress, [0, 1], [22, -22]);
+  const plateImageYDown = useTransform(scrollYProgress, [0, 1], [-22, 22]);
   const progressScale = useTransform(scrollYProgress, [0, 1], [0.06, 1]);
 
   useEffect(() => {
@@ -167,10 +172,21 @@ const DesktopHorizontalShowcase: React.FC<{
       style={{ height: `${Math.max(165, Math.round(maxShift / 11) + 108)}vh` }}
       className="relative bg-[#1D0409] text-white border-y border-[#D4AF37]/25 overflow-x-clip"
     >
-      <div className="sticky top-0 h-screen max-h-[820px] pt-20 lg:pt-24 pb-4 flex flex-col justify-center overflow-hidden">
+      <div className="sticky top-0 h-screen max-h-[820px] pt-20 lg:pt-32 pb-4 flex flex-col justify-center overflow-hidden">
+        {/* Synchronized Architectural Background Panel (matte wine & hairline bands, zero glow) */}
+        <motion.div
+          aria-hidden="true"
+          style={{ x: bgPanelX, willChange: 'transform' }}
+          className="pointer-events-none absolute inset-y-0 -left-16 right-[-120px] flex items-center opacity-[0.045] select-none"
+        >
+          <span className="font-serif text-[18rem] xl:text-[22rem] font-bold tracking-[0.14em] text-[#D4AF37] whitespace-nowrap leading-none">
+            VYORA · ATELIER
+          </span>
+        </motion.div>
+
         {/* Top Heading Row */}
-        <div className="w-full max-w-7xl mx-auto px-8 pb-4 xl:pb-5 flex items-end justify-between gap-6">
-          <div className="space-y-1.5 max-w-2xl">
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-8 pb-4 xl:pb-5 flex items-end justify-between gap-6">
+          <motion.div style={{ x: titleX, willChange: 'transform' }} className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Campaign Archive</span>
@@ -180,7 +196,7 @@ const DesktopHorizontalShowcase: React.FC<{
             <h2 className="typo-h1 text-white">
               <CinematicTextReveal text="Six Worlds of Indian Luxury" stagger={0.05} />
             </h2>
-          </div>
+          </motion.div>
 
           <div className="flex items-center gap-4 shrink-0">
             <div className="flex items-center gap-1.5">
@@ -222,9 +238,9 @@ const DesktopHorizontalShowcase: React.FC<{
         <motion.div
           ref={trackRef}
           style={{ x, willChange: 'transform' }}
-          className="flex items-stretch gap-7 pl-8 pr-16"
+          className="relative z-10 flex items-stretch gap-7 pl-8 pr-16"
         >
-          {PLATES.map((plate) => {
+          {PLATES.map((plate, idx) => {
             const stat = categoryStats.get(plate.category);
             return (
             <button
@@ -233,16 +249,26 @@ const DesktopHorizontalShowcase: React.FC<{
               onClick={() => onOpenCategory(plate.category)}
               className="vyora-luxury-card group relative shrink-0 w-[360px] xl:w-[400px] h-[390px] max-h-[54vh] xl:h-[430px] xl:max-h-[56vh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 hover:border-[#D4AF37] bg-[#2C0710] text-left cursor-pointer"
             >
-              <picture className="block w-full h-full">
-                <source srcSet={plate.webp} type="image/webp" />
-                <img
-                  src={plate.image}
-                  alt={plate.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-106"
-                />
-              </picture>
+              <motion.div
+                style={{
+                  x: plateImageX,
+                  y: idx % 2 === 0 ? plateImageYUp : plateImageYDown,
+                  scale: 1.22,
+                  willChange: 'transform'
+                }}
+                className="w-full h-full"
+              >
+                <picture className="block w-full h-full">
+                  <source srcSet={plate.webp} type="image/webp" />
+                  <img
+                    src={plate.image}
+                    alt={plate.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                  />
+                </picture>
+              </motion.div>
               <div className="absolute inset-0 bg-gradient-to-t from-[#140206]/95 via-[#140206]/32 to-transparent" />
               <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/45 transition-colors duration-300" />
               <div className="absolute inset-x-0 bottom-0 p-6 space-y-1.5">

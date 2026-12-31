@@ -1,10 +1,12 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { CheckCircle2, Truck, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import {
+  CinematicAmbientDivider,
+  CinematicDepthReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
@@ -12,6 +14,7 @@ import {
 } from '../common/CinematicMotion';
 
 export const OrderConfirmationPage: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
   const { currentOrder, products, trackOrder, setActivePage, addToast } = useStore();
 
   if (!currentOrder) {
@@ -35,14 +38,14 @@ export const OrderConfirmationPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-7 sm:py-9">
-      <CinematicReveal immediate variant="scale-in">
+      <CinematicDepthReveal immediate tiltAxis="x" duration={0.68}>
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-lg text-center space-y-6">
         
         {/* Success / Pending Icon */}
         <motion.div
-          initial={{ scale: 0.72, opacity: 0 }}
+          initial={prefersReducedMotion ? false : { scale: 0.72, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.52, delay: 0.08, ease: VYORA_EASE }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.52, delay: prefersReducedMotion ? 0 : 0.08, ease: VYORA_EASE }}
           className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
             currentOrder.paymentStatus === 'Pending'
               ? 'bg-amber-100 text-amber-700'
@@ -175,6 +178,8 @@ export const OrderConfirmationPage: React.FC = () => {
         </div>
         </CinematicReveal>
 
+        <CinematicAmbientDivider />
+
         {/* Delivery Address Details */}
         <CinematicReveal immediate variant="slide-left" delay={0.24}>
         <div className="text-left typo-body-sm bg-[#FAF7F5] p-4 rounded-xl border border-[#EBE4DD] space-y-1">
@@ -223,7 +228,7 @@ export const OrderConfirmationPage: React.FC = () => {
         </div>
         </CinematicReveal>
       </div>
-      </CinematicReveal>
+      </CinematicDepthReveal>
     </div>
   );
 };

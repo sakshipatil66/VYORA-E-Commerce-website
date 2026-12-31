@@ -83,9 +83,9 @@ interface Slide {
 }
 
 const DEFAULT_OBJECT_POSITION_CLASS = 'object-center';
-const DEFAULT_KEN_BURNS_SCALE: [number, number, number] = [1.0, 1.048, 1.02];
-const DEFAULT_KEN_BURNS_X: [string, string, string] = ['0%', '-0.5%', '0.2%'];
-const DEFAULT_KEN_BURNS_Y: [string, string, string] = ['0%', '-0.3%', '0%'];
+const DEFAULT_KEN_BURNS_SCALE: [number, number, number] = [1.06, 1.135, 1.09];
+const DEFAULT_KEN_BURNS_X: [string, string, string] = ['1.2%', '-2.2%', '0.4%'];
+const DEFAULT_KEN_BURNS_Y: [string, string, string] = ['0.8%', '-1.0%', '0%'];
 
 const SLIDES: Slide[] = [
   {
@@ -104,9 +104,9 @@ const SLIDES: Slide[] = [
     secondaryCta: 'Shop All 12 Departments',
     secondaryCategory: 'all',
     objectPositionClass: 'object-[76%_24%] md:object-[78%_28%]',
-    kenBurnsScale: [1.0, 1.042, 1.018],
-    kenBurnsX: ['0%', '-0.6%', '0.2%'],
-    kenBurnsY: ['0%', '-0.3%', '0.1%']
+    kenBurnsScale: [1.06, 1.135, 1.09],
+    kenBurnsX: ['0.8%', '-2.2%', '-0.4%'],
+    kenBurnsY: ['0.6%', '-1.0%', '0%']
   },
   {
     id: 'slide-02',
@@ -122,9 +122,9 @@ const SLIDES: Slide[] = [
     secondaryCta: 'Bridal Potlis & Footwear',
     secondaryCategory: 'footwear',
     objectPositionClass: 'object-[66%_52%] md:object-[64%_55%]',
-    kenBurnsScale: [1.0, 1.045, 1.02],
-    kenBurnsX: ['0%', '-0.5%', '0.2%'],
-    kenBurnsY: ['0%', '-0.3%', '0%']
+    kenBurnsScale: [1.14, 1.075, 1.11],
+    kenBurnsX: ['-1.8%', '1.6%', '0.2%'],
+    kenBurnsY: ['0.8%', '-1.2%', '-0.2%']
   },
   {
     id: 'slide-03',
@@ -140,9 +140,9 @@ const SLIDES: Slide[] = [
     secondaryCta: 'Leather Travel & Desk',
     secondaryCategory: 'bags',
     objectPositionClass: 'object-[52%_58%] md:object-[50%_58%]',
-    kenBurnsScale: [1.0, 1.048, 1.022],
-    kenBurnsX: ['0%', '-0.4%', '0.2%'],
-    kenBurnsY: ['0%', '-0.5%', '0%']
+    kenBurnsScale: [1.11, 1.14, 1.095],
+    kenBurnsX: ['-2.6%', '2.2%', '0.4%'],
+    kenBurnsY: ['-0.6%', '0.9%', '-0.2%']
   },
   {
     id: 'slide-04',
@@ -158,9 +158,9 @@ const SLIDES: Slide[] = [
     secondaryCta: 'Explore Gourmet Pantry',
     secondaryCategory: 'essentials',
     objectPositionClass: 'object-[50%_46%]',
-    kenBurnsScale: [1.0, 1.05, 1.02],
-    kenBurnsX: ['0%', '-0.5%', '0.3%'],
-    kenBurnsY: ['0%', '-0.25%', '0.15%']
+    kenBurnsScale: [1.08, 1.145, 1.11],
+    kenBurnsX: ['0.6%', '-1.4%', '0.8%'],
+    kenBurnsY: ['1.8%', '-1.8%', '-0.4%']
   },
   {
     id: 'slide-05',
@@ -176,9 +176,9 @@ const SLIDES: Slide[] = [
     secondaryCta: 'Royal Gift Hampers',
     secondaryCategory: 'gifting',
     objectPositionClass: 'object-[36%_56%] md:object-[42%_52%]',
-    kenBurnsScale: [1.0, 1.05, 1.02],
-    kenBurnsX: ['0%', '0.6%', '-0.2%'],
-    kenBurnsY: ['0%', '-0.25%', '0.1%']
+    kenBurnsScale: [1.14, 1.08, 1.12],
+    kenBurnsX: ['2.4%', '-2.0%', '-0.4%'],
+    kenBurnsY: ['-1.0%', '1.2%', '0.2%']
   }
 ];
 
@@ -212,8 +212,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
     target: heroSectionRef,
     offset: ['start start', 'end start']
   });
-  const bgDepthY = useTransform(heroScrollProgress, [0, 1], ['0%', '5%']);
-  const copyDepthY = useTransform(heroScrollProgress, [0, 1], ['0%', '-3.5%']);
+  const bgDepthY = useTransform(heroScrollProgress, [0, 1], ['0%', '11%']);
+  const copyDepthY = useTransform(heroScrollProgress, [0, 1], ['0%', '-7%']);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
 
   useEffect(() => {

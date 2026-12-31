@@ -4,7 +4,10 @@ import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
+  CinematicChapterParallax,
   CinematicDepthReveal,
+  CinematicDollyFrame,
+  CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicPinnedStoryFrame,
   CinematicTextReveal
@@ -43,19 +46,21 @@ export const EditorialSection: React.FC = () => {
 
   const pinnedMedia = (
     <div className="relative w-full h-full min-h-[260px] sm:min-h-[320px] lg:min-h-[410px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
-      <picture className="block w-full h-full">
-        <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-        <img
-          src={editorialSilkLoom}
-          alt="Master Indian craftsperson weaving silk brocade"
-          width={896}
-          height={1200}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          className="w-full h-full object-cover object-center vyora-editorial-pan"
-        />
-      </picture>
+      <CinematicKenBurnsFrame direction="drift-up" duration={17} className="w-full h-full">
+        <picture className="block w-full h-full">
+          <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+          <img
+            src={editorialSilkLoom}
+            alt="Master Indian craftsperson weaving silk brocade"
+            width={896}
+            height={1200}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            className="w-full h-full object-cover object-center"
+          />
+        </picture>
+      </CinematicKenBurnsFrame>
       <CinematicVideoBackground
         src="/assets/videos/maison_story_silk_editorial.mp4"
         poster={editorialSilkLoomWebp}
@@ -73,8 +78,8 @@ export const EditorialSection: React.FC = () => {
           Varanasi · Jaipur · Moradabad · Kannauj · Bengaluru
         </div>
 
-        <div className="hidden sm:block w-36 xl:w-40 shrink-0 rounded-xl overflow-hidden border-2 border-[#C9A24B]/60 shadow-2xl bg-[#22050B] vyora-float-gentle">
-          <div className="w-full h-22 xl:h-24 overflow-hidden">
+        <div className="hidden sm:block w-36 xl:w-40 shrink-0 rounded-xl overflow-hidden border-2 border-[#C9A24B]/60 shadow-2xl bg-[#22050B]">
+          <CinematicDollyFrame mode="in" panX={14} panY={14} tiltDeg={1.6} className="w-full h-22 xl:h-24">
             <picture className="block w-full h-full">
               <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
               <img
@@ -85,10 +90,10 @@ export const EditorialSection: React.FC = () => {
                 decoding="async"
                 referrerPolicy="no-referrer"
                 loading="lazy"
-                className="w-full h-full object-cover vyora-ken-burns-reverse"
+                className="w-full h-full object-cover"
               />
             </picture>
-          </div>
+          </CinematicDollyFrame>
           <div className="relative z-10 px-2.5 py-1.5 bg-[#22050B]/95 text-[10px] text-rose-100/90 leading-snug">
             <span className="text-[#D4AF37] font-semibold block">Zero Middlemen</span>
             Direct from 180+ ateliers
@@ -108,22 +113,24 @@ export const EditorialSection: React.FC = () => {
           contentClassName="p-5 sm:p-7 lg:p-9 lg:py-12 flex flex-col justify-between gap-6"
         >
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>The Maison Philosophy</span>
-                <span aria-hidden="true">·</span>
-                <span>Every Creation Tells A Story</span>
-              </div>
+              <CinematicChapterParallax offsetY={20} className="space-y-4">
+                <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>The Maison Philosophy</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Every Creation Tells A Story</span>
+                </div>
 
-              <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-white leading-[1.12]">
-                <CinematicTextReveal text="Crafted Across India, Curated For Modern Connoisseurs" stagger={0.045} />
-              </h2>
+                <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-white leading-[1.12]">
+                  <CinematicTextReveal text="Crafted Across India, Curated For Modern Connoisseurs" stagger={0.045} />
+                </h2>
 
-              <CinematicLightTrail className="w-28" delay={0.18} />
+                <CinematicLightTrail className="w-28" delay={0.18} />
 
-              <p className="text-sm sm:text-[15px] text-rose-100/85 leading-relaxed font-light">
-                VYORA brings together India’s finest master guilds and contemporary design studios under one roof—spanning Silk Mark Banarasi couture, Johari Bazaar fine jewellery, Kottakkal Ayurvedic elixirs, teakwood acoustic engineering, Jodhpur leather footwear, and solid Moradabad brassware.
-              </p>
+                <p className="text-sm sm:text-[15px] text-rose-100/85 leading-relaxed font-light">
+                  VYORA brings together India’s finest master guilds and contemporary design studios under one roof—spanning Silk Mark Banarasi couture, Johari Bazaar fine jewellery, Kottakkal Ayurvedic elixirs, teakwood acoustic engineering, Jodhpur leather footwear, and solid Moradabad brassware.
+                </p>
+              </CinematicChapterParallax>
 
               {/* 4 Quantitative Marketplace Counters */}
               <div className="pt-1 grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">

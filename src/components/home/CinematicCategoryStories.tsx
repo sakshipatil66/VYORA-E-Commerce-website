@@ -6,6 +6,7 @@ import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
 import { CinematicAtmosphere, AtmospherePreset } from '../common/CinematicAtmosphere';
 import {
+  CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
@@ -314,21 +315,33 @@ export const CinematicCategoryStories: React.FC = () => {
                       key={prod.id}
                       className={`relative overflow-hidden bg-black/10 ${story.imageFrameClass}`}
                     >
-                      <ProductImage
-                        src={prod.primaryImage}
-                        alt={prod.name}
-                        category={prod.category}
-                        compact
-                        loading="lazy"
-                        decoding="async"
-                        className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106 ${
-                          story.id === 'story-fashion'
-                            ? 'vyora-editorial-pan'
-                            : story.id === 'story-gifting'
-                              ? 'vyora-editorial-pan-reverse'
-                              : ''
-                        }`}
-                      />
+                      {story.id === 'story-fashion' || story.id === 'story-gifting' ? (
+                        <CinematicKenBurnsFrame
+                          direction={story.id === 'story-fashion' ? 'drift-up' : 'pan-left'}
+                          duration={story.id === 'story-fashion' ? 16 : 18}
+                          className="w-full h-full"
+                        >
+                          <ProductImage
+                            src={prod.primaryImage}
+                            alt={prod.name}
+                            category={prod.category}
+                            compact
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                          />
+                        </CinematicKenBurnsFrame>
+                      ) : (
+                        <ProductImage
+                          src={prod.primaryImage}
+                          alt={prod.name}
+                          category={prod.category}
+                          compact
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                        />
+                      )}
                     </div>
                   ))}
                 </div>

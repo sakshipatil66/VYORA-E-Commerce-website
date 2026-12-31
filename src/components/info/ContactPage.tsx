@@ -10,6 +10,7 @@ import { WhatsAppIcon } from '../common/WhatsAppFloatButton';
 import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
+  CinematicChapterParallax,
   CinematicKenBurnsFrame,
   CinematicReveal,
   CinematicScrollAperture,
@@ -127,7 +128,7 @@ export const ContactPage: React.FC = () => {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-7">
       {/* Distinct Editorial Concierge Split Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-6 sm:p-8">
-        <div className="lg:col-span-7 space-y-3.5">
+        <CinematicChapterParallax offsetY={18} className="lg:col-span-7 space-y-3.5">
           <CinematicReveal immediate>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               {cmsContent?.contact.eyebrow || 'Atelier Concierge'}
@@ -151,11 +152,11 @@ export const ContactPage: React.FC = () => {
               <span>Hours: {cmsContent?.contact.hours || 'Mon – Sun · 9:00 AM – 9:00 PM IST'}</span>
             </div>
           </CinematicReveal>
-        </div>
+        </CinematicChapterParallax>
 
         <div className="lg:col-span-5">
-          <CinematicScrollAperture direction="up" zoomFrom={1.11} shiftY={16} className="rounded-xl aspect-[16/10] border border-[#D4AF37]/35 shadow-md">
-            <CinematicKenBurnsFrame duration={21} maxScale={1.06} className="w-full h-full">
+          <CinematicScrollAperture direction="up" zoomFrom={1.18} shiftY={28} shiftX={14} className="rounded-xl aspect-[16/10] border border-[#D4AF37]/35 shadow-md">
+            <CinematicKenBurnsFrame direction="pan-right" duration={15} maxScale={1.06} className="w-full h-full">
               <picture className="block w-full h-full">
                 <source srcSet={heroAyurvedaWebp} type="image/webp" />
                 <img

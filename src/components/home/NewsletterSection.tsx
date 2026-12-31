@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, ArrowRight, Check, Copy, LoaderCircle, AlertCircle } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
@@ -33,6 +33,16 @@ export const NewsletterSection: React.FC = () => {
   const [feedback, setFeedback] = useState<{ text: string; tone: 'error' | 'info' } | null>(null);
   const [couponCode, setCouponCode] = useState<string | null>('FIRST500');
   const [copied, setCopied] = useState(false);
+  const copyResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+        copyResetTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const previewItems = useMemo(() => {
     const active = products.filter((p) => p.isActive !== false && p.primaryImage);
@@ -132,7 +142,13 @@ export const NewsletterSection: React.FC = () => {
     } else {
       addToast(`Code ${codeToUse} copied — valid on orders ₹2,000+.`, 'info');
     }
-    setTimeout(() => setCopied(false), 2000);
+    if (copyResetTimerRef.current !== null) {
+      window.clearTimeout(copyResetTimerRef.current);
+    }
+    copyResetTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyResetTimerRef.current = null;
+    }, 2000);
   };
 
   return (
@@ -146,7 +162,7 @@ export const NewsletterSection: React.FC = () => {
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none hidden lg:block absolute -right-8 -top-8 w-36 h-36 rounded-2xl border border-[#C9A24B]/25 rotate-12 vyora-float-gentle-alt"
+          className="pointer-events-none hidden lg:block absolute -right-8 -top-8 w-36 h-36 rounded-2xl border border-[#C9A24B]/25 rotate-12"
         />
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">

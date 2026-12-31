@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   MapPin,
   Award,
@@ -20,9 +20,16 @@ import {
   findLocationByCityOrState,
   formatEstimatedDate
 } from '../../data/locations';
-import { CinematicLightTrail, CinematicReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicDepthReveal,
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 
 export const UserProfilePage: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
   const {
     currentUser,
     logout,
@@ -187,7 +194,7 @@ export const UserProfilePage: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-serif text-2xl font-bold text-white leading-tight">
-                {currentUser.name}
+                <CinematicTextReveal text={currentUser.name} immediate stagger={0.04} />
               </h1>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#F3D77D] border border-[#D4AF37]/40">
                 {currentUser.clubTier} Member
@@ -290,10 +297,10 @@ export const UserProfilePage: React.FC = () => {
           role="tabpanel"
           aria-labelledby="profile-tab-profile"
           tabIndex={0}
-          initial={{ opacity: 0, x: 24 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -18 }}
-          transition={{ duration: 0.3, ease: VYORA_EASE }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, x: -18 }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.3, ease: VYORA_EASE }}
           className="grid grid-cols-1 md:grid-cols-3 gap-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
         >
           <button
@@ -348,10 +355,10 @@ export const UserProfilePage: React.FC = () => {
           role="tabpanel"
           aria-labelledby="profile-tab-addresses"
           tabIndex={0}
-          initial={{ opacity: 0, x: 24 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -18 }}
-          transition={{ duration: 0.3, ease: VYORA_EASE }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, x: -18 }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.3, ease: VYORA_EASE }}
           className="space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
         >
           <div className="flex items-center justify-between">
@@ -623,10 +630,10 @@ export const UserProfilePage: React.FC = () => {
             role="tabpanel"
             aria-labelledby="profile-tab-club"
             tabIndex={0}
-            initial={{ opacity: 0, x: 24 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -18 }}
-            transition={{ duration: 0.3, ease: VYORA_EASE }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, x: -18 }}
+            transition={{ duration: prefersReducedMotion ? 0.08 : 0.3, ease: VYORA_EASE }}
             className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
           >
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -669,6 +676,7 @@ export const UserProfilePage: React.FC = () => {
               </div>
             </div>
 
+            <CinematicDepthReveal immediate tiltAxis="x">
             <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono tabular-nums">
               <div>
                 <span className="text-neutral-500 font-sans block text-[10px]">
@@ -687,6 +695,7 @@ export const UserProfilePage: React.FC = () => {
                 <span className="font-semibold text-neutral-700">Never Expires</span>
               </div>
             </div>
+            </CinematicDepthReveal>
 
             {/* Real Points Tier Progression */}
             <div className="rounded-xl border border-[#E8DDD3] bg-[#FDFBF9] p-4 space-y-2.5">

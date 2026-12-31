@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapPin, Lock, LogIn } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { CinematicLightTrail, VYORA_EASE } from '../common/CinematicMotion';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -38,17 +39,13 @@ export const CartDrawer: React.FC = () => {
   const [couponError, setCouponError] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const reduceMotion = useReducedMotion();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!isCartDrawerOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsCartDrawerOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCartDrawerOpen, setIsCartDrawerOpen]);
+  useAccessibleDialog({
+    isOpen: isCartDrawerOpen,
+    containerRef: dialogRef,
+    onClose: () => setIsCartDrawerOpen(false)
+  });
 
   const freeDeliveryThreshold = 999;
   const neededForFreeDelivery = Math.max(0, freeDeliveryThreshold - cartSubtotal);
@@ -90,6 +87,8 @@ export const CartDrawer: React.FC = () => {
     <AnimatePresence>
       {isCartDrawerOpen && (
         <motion.div
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label="Shopping Bag"
@@ -97,7 +96,7 @@ export const CartDrawer: React.FC = () => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.24, ease: VYORA_EASE }}
-          className="fixed inset-0 z-50 overflow-hidden"
+          className="fixed inset-0 z-50 overflow-hidden focus:outline-none"
         >
           {/* Backdrop */}
           <div
@@ -111,7 +110,7 @@ export const CartDrawer: React.FC = () => {
               animate={{ x: 0, opacity: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { x: '100%' }}
               transition={{ duration: reduceMotion ? 0 : 0.32, ease: VYORA_EASE }}
-              className="relative w-screen max-w-md bg-[#FAF7F5] shadow-[0_24px_80px_rgba(24,4,9,0.36)] flex flex-col border-l border-[#D4AF37]/35"
+              className="relative w-[calc(100vw-1rem)] sm:w-[28rem] max-w-full bg-[#FAF7F5] shadow-[0_24px_80px_rgba(24,4,9,0.36)] flex flex-col border-l border-[#D4AF37]/35"
             >
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-20 w-[2px] bg-gradient-to-b from-transparent via-[#D4AF37]/75 to-transparent" />
           
@@ -234,6 +233,7 @@ export const CartDrawer: React.FC = () => {
                 {cart.map((item, idx) => (
                   <motion.div
                     key={item.id}
+                    layout={!reduceMotion}
                     initial={reduceMotion ? false : { opacity: 0, x: 22 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 24 }}

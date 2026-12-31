@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X, Star, ShoppingBag, ArrowRight, ShieldCheck, Minus, Plus } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from './ProductImage';
 import { VYORA_EASE } from './CinematicMotion';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const QuickViewModal: React.FC = () => {
   const {
@@ -18,6 +19,7 @@ export const QuickViewModal: React.FC = () => {
   const [activeImg, setActiveImg] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const reduceMotion = useReducedMotion();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (quickViewProduct) {
@@ -36,16 +38,11 @@ export const QuickViewModal: React.FC = () => {
     }
   }, [quickViewProduct?.id]);
 
-  useEffect(() => {
-    if (!quickViewProduct) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setQuickViewProduct(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [quickViewProduct, setQuickViewProduct]);
+  useAccessibleDialog({
+    isOpen: Boolean(quickViewProduct),
+    containerRef: dialogRef,
+    onClose: () => setQuickViewProduct(null)
+  });
 
   const currentSize = quickViewProduct
     ? selectedSize ||
@@ -100,6 +97,8 @@ export const QuickViewModal: React.FC = () => {
     <AnimatePresence>
       {quickViewProduct && (
         <motion.div
+          ref={dialogRef}
+          tabIndex={-1}
           key="vyora-quick-view-backdrop"
           role="dialog"
           aria-modal="true"
@@ -111,14 +110,14 @@ export const QuickViewModal: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setQuickViewProduct(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs focus:outline-none"
         >
           <motion.div
             initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 22, scale: 0.955, clipPath: 'inset(4% 2% 4% 2% round 16px)' }}
             animate={{ opacity: 1, y: 0, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)' }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97, clipPath: 'inset(2% 1% 2% 1% round 16px)' }}
             transition={{ duration: reduceMotion ? 0 : 0.36, ease: VYORA_EASE }}
-            className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#D4AF37]/35 overflow-y-auto md:overflow-hidden shadow-[0_28px_80px_rgba(24,4,9,0.38)] flex flex-col md:flex-row max-h-[90dvh]"
+            className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#D4AF37]/35 overflow-y-auto overflow-x-hidden md:overflow-hidden shadow-[0_28px_80px_rgba(24,4,9,0.38)] flex flex-col md:flex-row max-h-[90dvh]"
           >
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
             {/* Close Button */}
@@ -133,7 +132,7 @@ export const QuickViewModal: React.FC = () => {
 
             {/* Gallery Preview Left (5 cols) */}
             <div className="md:w-1/2 bg-[#FAF7F5] p-4 sm:p-6 flex flex-col justify-between gap-3">
-              <div className="relative aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white">
+              <div className="relative aspect-square md:aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={currentImg}
@@ -215,7 +214,12 @@ export const QuickViewModal: React.FC = () => {
         </div>
 
         {/* Content Right (5 cols) */}
-        <div className="md:w-1/2 p-4 sm:p-6 md:overflow-y-auto space-y-4 flex flex-col justify-between">
+        <motion.div
+          initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.34, delay: reduceMotion ? 0 : 0.06, ease: VYORA_EASE }}
+          className="md:w-1/2 p-4 sm:p-6 md:overflow-y-auto space-y-4 flex flex-col justify-between"
+        >
           <div className="space-y-3">
             <div>
               <p className="text-[11px] text-[#8C7A70] uppercase tracking-wider font-semibold">
@@ -344,7 +348,7 @@ export const QuickViewModal: React.FC = () => {
               <span>Complimentary Pan-India Delivery & 7-Day Returns</span>
             </div>
           </div>
-        </div>
+        </motion.div>
           </motion.div>
         </motion.div>
       )}

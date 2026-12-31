@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Phone, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { AdminSetupStatus, api } from '../../lib/api';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 type AuthModalMode = 'signin' | 'signup' | 'admin_setup' | 'forgot_password';
 
@@ -37,6 +38,7 @@ export const AuthModal: React.FC = () => {
   const [setupStatusError, setSetupStatusError] = useState('');
   const [setupStatusNonce, setSetupStatusNonce] = useState(0);
   const autoSelectedSetupRef = useRef(false);
+  const dialogRef = useRef<HTMLElement>(null);
   const isAdminPath =
     typeof window !== 'undefined' &&
     window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin';
@@ -99,9 +101,7 @@ export const AuthModal: React.FC = () => {
     };
   }, [isAuthModalOpen, isAdminContext, setupStatusNonce]);
 
-  if (!isAuthModalOpen) return null;
-
-  const resetFields = () => {
+  const resetFields = useCallback(() => {
     setIdentity('');
     setName('');
     setPhone('');
@@ -113,9 +113,9 @@ export const AuthModal: React.FC = () => {
     setSimulatedResetCode('');
     setResetNotice('');
     setError('');
-  };
+  }, []);
 
-  const closeAuthModal = () => {
+  const closeAuthModal = useCallback(() => {
     setIsAuthModalOpen(false);
     setMode('signin');
     resetFields();
@@ -130,7 +130,23 @@ export const AuthModal: React.FC = () => {
     if (!currentUser && activePage === 'login') {
       setActivePage('home');
     }
-  };
+  }, [
+    activePage,
+    currentUser,
+    isAdminContext,
+    resetFields,
+    setActivePage,
+    setAuthReturnPage,
+    setIsAuthModalOpen
+  ]);
+
+  useAccessibleDialog({
+    isOpen: isAuthModalOpen,
+    containerRef: dialogRef,
+    onClose: closeAuthModal
+  });
+
+  if (!isAuthModalOpen) return null;
 
   const switchMode = (nextMode: AuthModalMode) => {
     setMode(nextMode);
@@ -306,10 +322,12 @@ export const AuthModal: React.FC = () => {
       }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] shadow-2xl"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] shadow-2xl focus:outline-none"
       >
         <div className="relative bg-[#4A0E17] px-7 pb-7 pt-8 text-white">
           <button

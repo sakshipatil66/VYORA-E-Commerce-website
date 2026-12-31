@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Order, ReturnReason, ReturnRequest } from '../../types';
 import { VYORA_EASE } from '../common/CinematicMotion';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 interface ReturnRequestModalProps {
   order: Order;
@@ -219,6 +220,14 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useAccessibleDialog({
+    isOpen: true,
+    containerRef: dialogRef,
+    onClose,
+    disableEscape: submitting
+  });
 
   const estimatedRefund = useMemo(() => {
     const units: { productId: string; unitPaise: number; couponEligible: boolean }[] = [];
@@ -330,12 +339,15 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
       className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#1b0c0e]/55 p-3 backdrop-blur-sm sm:p-6"
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="return-request-title"
         initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: prefersReducedMotion ? 0.08 : 0.3, ease: VYORA_EASE }}
-        className="my-auto w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-white p-5 shadow-2xl sm:p-7"
+        className="my-auto w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-white p-5 shadow-2xl sm:p-7 focus:outline-none"
       >
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
           <div className="flex items-start justify-between gap-4 border-b border-[#F3ECE7] pb-4">
@@ -343,7 +355,7 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
               <p className="typo-eyebrow text-[#7A1438]">
                 {RETURN_WINDOW_DAYS}-Day Easy Returns
               </p>
-              <h2 className="typo-h2 mt-1 text-neutral-900 break-all">
+              <h2 id="return-request-title" className="typo-h2 mt-1 text-neutral-900 break-all">
                 Request Return · #{order.id}
               </h2>
               <p className="typo-caption mt-1 text-neutral-500">{eligibility.reason}</p>

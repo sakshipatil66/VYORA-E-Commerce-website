@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Download, Package, RefreshCw, RotateCcw, Truck, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
@@ -7,6 +7,7 @@ import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import { Order } from '../../types';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import {
+  CinematicAmbientDivider,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
@@ -19,6 +20,7 @@ import {
 } from './ReturnRequestModal';
 
 export const MyOrdersPage: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
   const {
     orders,
     returns,
@@ -177,7 +179,15 @@ export const MyOrdersPage: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="space-y-6">
+        <AnimatePresence mode="wait">
+        <motion.div
+          key={filter}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+          transition={{ duration: prefersReducedMotion ? 0.08 : 0.24, ease: VYORA_EASE }}
+          className="space-y-6"
+        >
           {filteredOrders.map((ord, ordIdx) => {
             const orderReturns = returns.filter((r) => r.orderId === ord.id);
             const eligibility = getOrderReturnEligibility(ord, returns);
@@ -190,10 +200,14 @@ export const MyOrdersPage: React.FC = () => {
             return (
               <motion.div
                 key={ord.id}
-                initial={{ opacity: 0, x: ordIdx % 2 === 0 ? -24 : 24, y: 10 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, x: ordIdx % 2 === 0 ? -24 : 24, y: 10 }}
                 whileInView={{ opacity: 1, x: 0, y: 0 }}
                 viewport={{ once: true, amount: 'some' }}
-                transition={{ duration: 0.46, delay: Math.min(ordIdx, 4) * 0.055, ease: VYORA_EASE }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.08 : 0.46,
+                  delay: prefersReducedMotion ? 0 : Math.min(ordIdx, 4) * 0.055,
+                  ease: VYORA_EASE
+                }}
                 className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs hover:shadow-xs transition-shadow"
               >
                 {/* Card Header Strip */}
@@ -358,11 +372,14 @@ export const MyOrdersPage: React.FC = () => {
               </motion.div>
             );
           })}
-        </div>
+        </motion.div>
+        </AnimatePresence>
       )}
 
       {rollbackRefunds.length > 0 && (
-        <div className="mt-8 rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/80 p-5 space-y-3">
+        <CinematicReveal className="mt-8 space-y-5">
+          <CinematicAmbientDivider />
+          <div className="rounded-xl border border-[#EBE4DD] bg-[#FAF7F5]/80 p-5 space-y-3">
           <div>
             <p className="typo-eyebrow text-[#7A1438]">Payment Protection</p>
             <h2 className="typo-h3 text-neutral-900 mt-0.5">Automatic Checkout Rollback Refunds</h2>
@@ -382,6 +399,7 @@ export const MyOrdersPage: React.FC = () => {
             ))}
           </div>
         </div>
+        </CinematicReveal>
       )}
 
       {returnTargetOrder && (

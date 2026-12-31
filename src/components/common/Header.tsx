@@ -754,10 +754,10 @@ export const Header: React.FC = () => {
       <AnimatePresence initial={false}>
         {mobileMenuOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -8 }}
+            initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78vh] overflow-y-auto shadow-xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#EADFD7]">

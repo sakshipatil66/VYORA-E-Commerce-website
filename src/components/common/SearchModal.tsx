@@ -6,6 +6,7 @@ import { CategoryId } from '../../types';
 import { ProductImage } from './ProductImage';
 import { VYORA_EASE } from './CinematicMotion';
 import { resolveCategoryMeta, searchProducts } from '../../data/categories';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const SearchModal: React.FC = () => {
   const {
@@ -20,20 +21,21 @@ export const SearchModal: React.FC = () => {
   } = useStore();
 
   const [term, setTerm] = useState(searchQuery || '');
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (isSearchModalOpen) {
-      setTerm(searchQuery || '');
-      setTimeout(() => inputRef.current?.focus(), 50);
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setIsSearchModalOpen(false);
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
-    }
-  }, [isSearchModalOpen, setIsSearchModalOpen, searchQuery]);
+    if (!isSearchModalOpen) return;
+    setTerm(searchQuery || '');
+  }, [isSearchModalOpen, searchQuery]);
+
+  useAccessibleDialog({
+    isOpen: isSearchModalOpen,
+    containerRef: dialogRef,
+    onClose: () => setIsSearchModalOpen(false),
+    initialFocusRef: inputRef
+  });
 
   const filtered = useMemo(() => {
     return searchProducts(products, term);
@@ -87,6 +89,8 @@ export const SearchModal: React.FC = () => {
     <AnimatePresence>
       {isSearchModalOpen && (
         <motion.div
+          ref={dialogRef}
+          tabIndex={-1}
           key="vyora-search-modal-backdrop"
           role="dialog"
           aria-modal="true"
@@ -98,7 +102,7 @@ export const SearchModal: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsSearchModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 px-3 sm:px-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-20 px-3 sm:px-4 bg-black/60 backdrop-blur-xs focus:outline-none"
         >
           <motion.div
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -12, scale: 0.985 }}

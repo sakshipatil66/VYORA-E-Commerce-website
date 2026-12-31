@@ -1,6 +1,5 @@
-import React from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { VYORA_EASE } from './CinematicMotion';
+import React, { useRef } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 
 export type SceneTransitionTone =
   | 'wine-to-ivory'
@@ -22,9 +21,60 @@ const GRADIENT_MAP: Record<SceneTransitionTone, string> = {
   'champagne-veil': 'linear-gradient(180deg, transparent 0%, rgba(201, 162, 75, 0.06) 50%, transparent 100%)'
 };
 
+const SceneTransitionMotion: React.FC<CinematicSceneTransitionProps> = ({
+  tone,
+  chapterLabel
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start end', 'end start']
+  });
+  const lineScale = useTransform(scrollYProgress, [0.08, 0.56], [0.08, 1]);
+  const labelY = useTransform(scrollYProgress, [0, 1], [12, -12]);
+  const isLightCenter = tone === 'champagne-veil';
+
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className="relative w-full h-12 sm:h-16 overflow-hidden flex items-center justify-center pointer-events-none select-none"
+      style={{ background: GRADIENT_MAP[tone] }}
+    >
+      <div className="relative z-10 w-full max-w-7xl px-4 sm:px-6 lg:px-8 flex items-center gap-3">
+        <motion.div
+          style={{ scaleX: lineScale, willChange: 'transform' }}
+          className="h-px flex-1 origin-right bg-gradient-to-r from-transparent via-[#D4AF37]/65 to-[#D4AF37]/85"
+        />
+
+        <motion.div style={{ y: labelY, willChange: 'transform' }}>
+          {chapterLabel ? (
+            <span
+              className={`block px-3 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] border whitespace-nowrap ${
+                isLightCenter
+                  ? 'bg-[#FAF7F5]/90 text-[#6B1A33] border-[#D4AF37]/50'
+                  : 'bg-[#1D040A]/75 text-[#F3D77D] border-[#D4AF37]/45 backdrop-blur-[2px]'
+              }`}
+            >
+              {chapterLabel}
+            </span>
+          ) : (
+            <span className="block h-1.5 w-1.5 rotate-45 bg-[#C9A24B] shrink-0" />
+          )}
+        </motion.div>
+
+        <motion.div
+          style={{ scaleX: lineScale, willChange: 'transform' }}
+          className="h-px flex-1 origin-left bg-gradient-to-l from-transparent via-[#D4AF37]/65 to-[#D4AF37]/85"
+        />
+      </div>
+    </div>
+  );
+};
+
 /**
  * Film-style tonal bridge between dark burgundy/plum scenes and warm ivory/cream scenes.
- * Zero layout bloat (40-56px tall), GPU-only animated champagne hairline divider.
+ * Scroll-linked champagne hairline and chapter plaque create continuity between adjacent bands.
  */
 export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> = ({
   tone,
@@ -33,6 +83,10 @@ export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> =
   const prefersReducedMotion = useReducedMotion();
   const isLightCenter = tone === 'champagne-veil';
 
+  if (!prefersReducedMotion) {
+    return <SceneTransitionMotion tone={tone} chapterLabel={chapterLabel} />;
+  }
+
   return (
     <div
       aria-hidden="true"
@@ -40,18 +94,7 @@ export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> =
       style={{ background: GRADIENT_MAP[tone] }}
     >
       <div className="relative z-10 w-full max-w-7xl px-4 sm:px-6 lg:px-8 flex items-center gap-3">
-        {prefersReducedMotion ? (
-          <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#D4AF37]/65 to-[#D4AF37]/80" />
-        ) : (
-          <motion.div
-            initial={{ scaleX: 0, opacity: 0.25 }}
-            whileInView={{ scaleX: 1, opacity: 1 }}
-            viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.78, ease: VYORA_EASE }}
-            className="h-px flex-1 origin-right bg-gradient-to-r from-transparent via-[#D4AF37]/65 to-[#D4AF37]/85"
-          />
-        )}
-
+        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#D4AF37]/65 to-[#D4AF37]/80" />
         {chapterLabel ? (
           <span
             className={`px-3 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] border whitespace-nowrap ${
@@ -65,18 +108,7 @@ export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> =
         ) : (
           <span className="h-1.5 w-1.5 rotate-45 bg-[#C9A24B] shrink-0" />
         )}
-
-        {prefersReducedMotion ? (
-          <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#D4AF37]/65 to-[#D4AF37]/80" />
-        ) : (
-          <motion.div
-            initial={{ scaleX: 0, opacity: 0.25 }}
-            whileInView={{ scaleX: 1, opacity: 1 }}
-            viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.78, ease: VYORA_EASE }}
-            className="h-px flex-1 origin-left bg-gradient-to-l from-transparent via-[#D4AF37]/65 to-[#D4AF37]/85"
-          />
-        )}
+        <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#D4AF37]/65 to-[#D4AF37]/80" />
       </div>
     </div>
   );

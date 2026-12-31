@@ -174,14 +174,13 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
   return (
     <section
       id={id}
-      className={`relative scroll-mt-24 overflow-hidden py-6 sm:py-8 ${styles.section}`}
+      className={`relative scroll-mt-32 overflow-hidden py-6 sm:py-8 ${styles.section}`}
     >
       {styles.atmosphere && (
         <CinematicAtmosphere
           preset={surface === 'wine' || surface === 'plum' ? 'fashion' : 'grid-minimal'}
           variant={styles.atmosphere}
           intensity={surface === 'wine' || surface === 'plum' ? 'medium' : 'subtle'}
-          particles={false}
         />
       )}
 

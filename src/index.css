@@ -250,95 +250,111 @@
 
 @keyframes vyora-ken-burns-soft-anim {
   0% {
-    transform: translate3d(0%, 0%, 0) scale(1);
+    transform: translate3d(1.6%, 1.1%, 0) scale(1.09);
   }
   50% {
-    transform: translate3d(-1.4%, -0.9%, 0) scale(1.065);
+    transform: translate3d(-2.9%, -1.8%, 0) scale(1.155);
   }
   100% {
-    transform: translate3d(0.8%, 0.4%, 0) scale(1.025);
+    transform: translate3d(1.4%, -0.6%, 0) scale(1.105);
   }
 }
 
 .vyora-ken-burns-soft {
   will-change: transform;
-  animation: vyora-ken-burns-soft-anim 16s ease-in-out infinite alternate;
+  animation: vyora-ken-burns-soft-anim 14s ease-in-out infinite alternate;
 }
 
 @keyframes vyora-ken-burns-reverse-anim {
   0% {
-    transform: translate3d(-0.6%, 0.5%, 0) scale(1.06);
+    transform: translate3d(-2.4%, 1.4%, 0) scale(1.155);
   }
   100% {
-    transform: translate3d(1%, -0.8%, 0) scale(1.01);
+    transform: translate3d(2.4%, -1.6%, 0) scale(1.09);
   }
 }
 
 .vyora-ken-burns-reverse {
   will-change: transform;
-  animation: vyora-ken-burns-reverse-anim 18s ease-in-out infinite alternate;
+  animation: vyora-ken-burns-reverse-anim 16s ease-in-out infinite alternate;
 }
 
 @keyframes vyora-editorial-pan-anim {
   0% {
-    transform: translate3d(-2.2%, -0.8%, 0) scale(1.06);
+    transform: translate3d(-3.6%, -0.9%, 0) scale(1.13);
   }
   50% {
-    transform: translate3d(2.0%, 0.6%, 0) scale(1.09);
+    transform: translate3d(3.4%, 0.7%, 0) scale(1.155);
   }
   100% {
-    transform: translate3d(-1.0%, 1.0%, 0) scale(1.05);
+    transform: translate3d(-1.4%, 1.2%, 0) scale(1.12);
   }
 }
 
 .vyora-editorial-pan {
   will-change: transform;
-  animation: vyora-editorial-pan-anim 20s ease-in-out infinite alternate;
+  animation: vyora-editorial-pan-anim 17s ease-in-out infinite alternate;
 }
 
 @keyframes vyora-editorial-pan-reverse-anim {
   0% {
-    transform: translate3d(2.2%, 0.6%, 0) scale(1.07);
+    transform: translate3d(3.6%, 0.9%, 0) scale(1.13);
   }
   50% {
-    transform: translate3d(-2.0%, -0.8%, 0) scale(1.095);
+    transform: translate3d(-3.4%, -0.9%, 0) scale(1.155);
   }
   100% {
-    transform: translate3d(1.0%, -0.4%, 0) scale(1.05);
+    transform: translate3d(1.4%, -1.1%, 0) scale(1.12);
   }
 }
 
 .vyora-editorial-pan-reverse {
   will-change: transform;
-  animation: vyora-editorial-pan-reverse-anim 22s ease-in-out infinite alternate;
+  animation: vyora-editorial-pan-reverse-anim 19s ease-in-out infinite alternate;
 }
 
-@keyframes vyora-float-gentle-anim {
-  0%, 100% {
-    transform: translate3d(0, 0px, 0) rotate(0deg);
+@keyframes vyora-editorial-drift-up-anim {
+  0% {
+    transform: translate3d(-0.9%, 3.2%, 0) scale(1.125);
   }
-  50% {
-    transform: translate3d(0, -7px, 0) rotate(1.2deg);
+  100% {
+    transform: translate3d(1.0%, -3.2%, 0) scale(1.15);
   }
 }
 
-.vyora-float-gentle {
+.vyora-editorial-drift-up {
   will-change: transform;
-  animation: vyora-float-gentle-anim 7.5s ease-in-out infinite;
+  animation: vyora-editorial-drift-up-anim 16s ease-in-out infinite alternate;
 }
 
-@keyframes vyora-float-gentle-alt-anim {
-  0%, 100% {
-    transform: translate3d(0, -4px, 0) rotate(-1deg);
+@keyframes vyora-editorial-drift-down-anim {
+  0% {
+    transform: translate3d(1.0%, -3.2%, 0) scale(1.145);
   }
-  50% {
-    transform: translate3d(0, 6px, 0) rotate(1.1deg);
+  100% {
+    transform: translate3d(-0.9%, 3.2%, 0) scale(1.115);
   }
 }
 
+.vyora-editorial-drift-down {
+  will-change: transform;
+  animation: vyora-editorial-drift-down-anim 18s ease-in-out infinite alternate;
+}
+
+.vyora-drift-paused,
+[data-vyora-motion="paused"] .vyora-ken-burns-soft,
+[data-vyora-motion="paused"] .vyora-ken-burns-reverse,
+[data-vyora-motion="paused"] .vyora-editorial-pan,
+[data-vyora-motion="paused"] .vyora-editorial-pan-reverse,
+[data-vyora-motion="paused"] .vyora-editorial-drift-up,
+[data-vyora-motion="paused"] .vyora-editorial-drift-down {
+  animation-play-state: paused !important;
+}
+
+/* Continuous idle float animations removed to prevent distracting ambient motion */
+.vyora-float-gentle,
 .vyora-float-gentle-alt {
-  will-change: transform;
-  animation: vyora-float-gentle-alt-anim 9s ease-in-out infinite;
+  /* Disabled */
 }
 
 .vyora-gold-breathe,
@@ -395,12 +411,12 @@
   transform: scale(0.98);
 }
 
-@keyframes vyora-skeleton-shimmer {
-  0% {
-    transform: translate3d(-100%, 0, 0);
+@keyframes vyora-skeleton-fade {
+  0%, 100% {
+    opacity: 0.72;
   }
-  100% {
-    transform: translate3d(100%, 0, 0);
+  50% {
+    opacity: 1;
   }
 }
 
@@ -408,19 +424,7 @@
   position: relative;
   overflow: hidden;
   background-color: #EFE6DD;
-}
-
-.vyora-skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.55) 50%,
-    transparent 100%
-  );
-  animation: vyora-skeleton-shimmer 1.6s ease-in-out infinite;
+  animation: vyora-skeleton-fade 1.8s ease-in-out infinite;
 }
 
 /* Luxury CTA & card sheen overlays disabled for clean editorial presentation */
@@ -498,41 +502,21 @@
   opacity: 1;
 }
 
-@keyframes vyora-admin-btn-load {
-  0% {
-    transform: translate3d(-100%, 0, 0);
-  }
-  100% {
-    transform: translate3d(220%, 0, 0);
-  }
-}
-
-.vyora-admin-loading-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.16) 50%,
-    transparent 100%
-  );
-  animation: vyora-admin-btn-load 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  pointer-events: none;
+/* Subtle non-sweeping loading indicator for admin submit button */
+.vyora-admin-loading-bar {
+  opacity: 0.86;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vyora-crest-reveal,
-  .vyora-skeleton::after,
+  .vyora-skeleton,
   .vyora-heart-pop,
   .vyora-ken-burns-soft,
   .vyora-ken-burns-reverse,
   .vyora-editorial-pan,
   .vyora-editorial-pan-reverse,
-  .vyora-float-gentle,
-  .vyora-float-gentle-alt,
-  .vyora-admin-loading-bar::after {
+  .vyora-editorial-drift-up,
+  .vyora-editorial-drift-down {
     animation: none !important;
     will-change: auto !important;
   }

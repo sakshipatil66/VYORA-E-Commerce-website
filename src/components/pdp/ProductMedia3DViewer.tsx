@@ -284,6 +284,12 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
   const dragStartX = useRef<number | null>(null);
   const activeIdx = Math.max(0, safeImages.indexOf(activeImage));
+  const prevIdxRef = useRef<number>(activeIdx);
+  const slideDir = activeIdx >= prevIdxRef.current ? 1 : -1;
+
+  useEffect(() => {
+    prevIdxRef.current = activeIdx;
+  }, [activeIdx]);
 
   // Reset zoom when switching images; reset mode if product loses 3D asset / multi-angle support
   useEffect(() => {
@@ -292,12 +298,13 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     setZoomed(false);
   }, [hasModel3D, hasMultipleAngles, mode, activeImage]);
 
-  // Multi-angle auto-cycle in 'angles' mode
+  // Multi-angle auto-cycle in 'angles' mode (paused when tab is hidden)
   useEffect(() => {
     if (mode !== 'angles' || !autoSpinAngles || !hasMultipleAngles || getPrefersReducedMotion()) {
       return;
     }
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       const next = (safeImages.indexOf(activeImage) + 1) % safeImages.length;
       onSelectImage(safeImages[next]);
     }, 1100);
@@ -935,34 +942,49 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
             )}
           </div>
         ) : (
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeImage}
-              initial={prefersReducedMotion ? false : { opacity: 0.72, scale: 1.015 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0.72, scale: 0.99 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
-              onClick={() => {
-                if (mode === 'studio') setZoomed((prev) => !prev);
-              }}
-              className="w-full h-full"
-            >
-              <ProductImage
-                src={activeImage}
-                alt={displayAlt}
-                category={category}
-                label={brand}
-                className={`w-full h-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-104'
-                }`}
-                style={
-                  mode === 'studio' && zoomed
-                    ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
-                    : undefined
+          <div style={hasMultipleAngles && !prefersReducedMotion ? { perspective: 1100 } : undefined} className="w-full h-full">
+            <AnimatePresence mode="wait" initial={false} custom={slideDir}>
+              <motion.div
+                key={activeImage}
+                custom={slideDir}
+                initial={
+                  prefersReducedMotion
+                    ? false
+                    : hasMultipleAngles
+                      ? { opacity: 0.65, x: slideDir * 36, rotateY: slideDir * 6.5, scale: 1.055 }
+                      : { opacity: 0.72, scale: 1.015 }
                 }
-              />
-            </motion.div>
-          </AnimatePresence>
+                animate={{ opacity: 1, x: 0, rotateY: 0, scale: 1 }}
+                exit={
+                  prefersReducedMotion
+                    ? undefined
+                    : hasMultipleAngles
+                      ? { opacity: 0.6, x: slideDir * -28, rotateY: slideDir * -4.5, scale: 0.96 }
+                      : { opacity: 0.72, scale: 0.99 }
+                }
+                transition={{ duration: prefersReducedMotion ? 0 : 0.44, ease: VYORA_EASE }}
+                onClick={() => {
+                  if (mode === 'studio') setZoomed((prev) => !prev);
+                }}
+                className="w-full h-full will-change-transform"
+              >
+                <ProductImage
+                  src={activeImage}
+                  alt={displayAlt}
+                  category={category}
+                  label={brand}
+                  className={`w-full h-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-104'
+                  }`}
+                  style={
+                    mode === 'studio' && zoomed
+                      ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
+                      : undefined
+                  }
+                />
+              </motion.div>
+            </AnimatePresence>
+          </div>
         )}
 
         {/* Product Badge */}

@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
+import {
+  CinematicDepthReveal,
+  CinematicKenBurnsFrame,
+  CinematicLightTrail,
+  CinematicReveal,
+  CinematicTextReveal,
+  VYORA_EASE
+} from '../common/CinematicMotion';
 import {
   ArrowRight,
   Award,
@@ -21,6 +29,7 @@ import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_17936
 
 export const LoginSelectionPage: React.FC = () => {
   const { setActivePage, setAuthReturnPage } = useStore();
+  const prefersReducedMotion = useReducedMotion();
   const [selectedPortal, setSelectedPortal] = useState<'selection' | 'customer'>('selection');
 
   if (selectedPortal === 'customer') {
@@ -100,26 +109,28 @@ export const LoginSelectionPage: React.FC = () => {
         <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
           {/* Left Editorial Showcase (7 Columns on Desktop) */}
           <motion.section
-            initial={{ opacity: 0, y: 16 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.62, ease: VYORA_EASE }}
             aria-label="VYORA Maison Showcase"
             className="lg:col-span-7 relative overflow-hidden rounded-2xl bg-[#22050B] border border-[#D4AF37]/30 shadow-[0_24px_60px_rgba(34,5,11,0.2)] flex flex-col justify-between min-h-[290px] sm:min-h-[380px] lg:min-h-[600px]"
           >
-            {/* Full-bleed Curated Photography */}
+            {/* Full-bleed Curated Photography with Paused Drift */}
             <div className="absolute inset-0">
-              <picture className="block w-full h-full">
-                <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
-                <img
-                  src={heroRoyalCouture}
-                  alt="VYORA Varanasi Banarasi silk couture and royal heritage craft"
-                  width={1600}
-                  height={900}
-                  decoding="sync"
-                  fetchPriority="high"
-                  className="w-full h-full object-cover object-center"
-                />
-              </picture>
+              <CinematicKenBurnsFrame direction="drift-up" duration={16} className="w-full h-full">
+                <picture className="block w-full h-full">
+                  <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
+                  <img
+                    src={heroRoyalCouture}
+                    alt="VYORA Varanasi Banarasi silk couture and royal heritage craft"
+                    width={1600}
+                    height={900}
+                    decoding="sync"
+                    fetchPriority="high"
+                    className="w-full h-full object-cover object-center"
+                  />
+                </picture>
+              </CinematicKenBurnsFrame>
               <div className="absolute inset-0 bg-gradient-to-r from-[#1E040A]/94 via-[#2A0710]/76 to-[#1E040A]/30" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#180308]/92 via-transparent to-[#1E040A]/45" />
             </div>
@@ -163,10 +174,14 @@ export const LoginSelectionPage: React.FC = () => {
                   id="login-selection-title"
                   className="font-serif text-2xl sm:text-4xl lg:text-[2.85rem] font-bold text-white tracking-tight leading-[1.1] text-balance"
                 >
-                  The Royal Opulence of Indian Craft, Curated for You
+                  <CinematicTextReveal
+                    text="The Royal Opulence of Indian Craft, Curated for You"
+                    immediate
+                    stagger={0.04}
+                  />
                 </h1>
 
-                <div className="w-16 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-transparent" />
+                <CinematicLightTrail className="w-24" />
 
                 <p className="text-xs sm:text-sm lg:text-[15px] text-rose-100/88 leading-relaxed font-light">
                   Enter the VYORA Maison to explore pure Katan Banarasi silks, hallmarked Polki heirlooms, Kannauj attars, and acoustic craft—or sign in to the store management console.
@@ -204,18 +219,13 @@ export const LoginSelectionPage: React.FC = () => {
           </motion.section>
 
           {/* Right Portal Selection Column (5 Columns on Desktop) */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-5 flex flex-col justify-between gap-5"
-          >
+          <CinematicReveal immediate variant="slide-right" delay={0.06} className="lg:col-span-5 flex flex-col justify-between gap-5">
             <div className="space-y-1.5 px-0.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
                 Select Access Portal
               </p>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] tracking-tight">
-                Welcome to VYORA
+                <CinematicTextReveal text="Welcome to VYORA" immediate stagger={0.05} />
               </h2>
               <p className="text-xs sm:text-sm text-[#5A473E] leading-relaxed">
                 Choose your portal below to continue with your registered customer or administrator account.
@@ -224,6 +234,7 @@ export const LoginSelectionPage: React.FC = () => {
 
             <div className="flex-1 flex flex-col justify-center gap-4">
               {/* Customer Login Card */}
+              <CinematicDepthReveal immediate tiltAxis="x" delay={0.1}>
               <section
                 aria-labelledby="customer-portal-heading"
                 className="group rounded-2xl border border-[#E5D8CC] bg-white p-5 sm:p-6 shadow-[0_12px_32px_rgba(45,10,17,0.06)] transition-all duration-300 hover:border-[#7A1438]/50 hover:shadow-[0_18px_40px_rgba(74,14,23,0.12)]"
@@ -278,8 +289,10 @@ export const LoginSelectionPage: React.FC = () => {
                   </button>
                 </div>
               </section>
+              </CinematicDepthReveal>
 
               {/* Admin Login Card */}
+              <CinematicDepthReveal immediate tiltAxis="x" delay={0.18}>
               <section
                 aria-labelledby="admin-portal-heading"
                 className="group rounded-2xl border border-[#D4AF37]/35 bg-gradient-to-br from-[#2B060D] via-[#380811] to-[#22050B] p-5 sm:p-6 text-white shadow-[0_16px_38px_rgba(34,5,11,0.18)] transition-all duration-300 hover:border-[#D4AF37]/65"
@@ -320,6 +333,7 @@ export const LoginSelectionPage: React.FC = () => {
                   </a>
                 </div>
               </section>
+              </CinematicDepthReveal>
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t border-[#E5D8CC] pt-3.5 text-[11px] text-[#6B5A50]">
@@ -329,7 +343,7 @@ export const LoginSelectionPage: React.FC = () => {
               </span>
               <span className="hidden sm:inline font-medium text-[#4A0E17]">vyora.maison</span>
             </div>
-          </motion.div>
+          </CinematicReveal>
         </div>
       </main>
 

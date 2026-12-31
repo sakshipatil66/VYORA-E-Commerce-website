@@ -45,23 +45,6 @@ export const detectWebGLCapabilities = (): WebGLCapabilitiesInfo => {
   }
 };
 
-export const createRadialGlowTexture = (): HTMLCanvasElement => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    gradient.addColorStop(0, 'rgba(255, 244, 212, 1)');
-    gradient.addColorStop(0.32, 'rgba(212, 175, 55, 0.72)');
-    gradient.addColorStop(0.7, 'rgba(212, 175, 55, 0.18)');
-    gradient.addColorStop(1, 'rgba(212, 175, 55, 0)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 64, 64);
-  }
-  return canvas;
-};
-
 export const getPrefersReducedMotion = (): boolean => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
