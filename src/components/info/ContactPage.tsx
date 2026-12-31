@@ -17,6 +17,10 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 import heroAyurveda from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
 import heroAyurvedaWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
 
@@ -125,27 +129,38 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-7">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
       {/* Distinct Editorial Concierge Split Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-6 sm:p-8">
-        <CinematicChapterParallax offsetY={18} className="lg:col-span-7 space-y-3.5">
-          <CinematicReveal immediate>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-              {cmsContent?.contact.eyebrow || 'Atelier Concierge'}
-            </p>
-          </CinematicReveal>
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white leading-[1.08]">
-            <CinematicTextReveal
-              text={cmsContent?.contact.title || 'We Are Here to Assist You'}
-              immediate
-              stagger={0.04}
-            />
-          </h1>
-          <CinematicReveal immediate delay={0.14}>
-            <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-xl font-light">
-              {cmsContent?.contact.description || 'From bespoke multi-category consultations to consignment dispatch updates from Pune, Maharashtra, India, our concierge team is at your service.'}
-            </p>
-          </CinematicReveal>
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-5 sm:p-6">
+        <CinematicChapterParallax offsetY={18} className="lg:col-span-7 space-y-3">
+          <CinematicCounterTrackHeading
+            shiftX={7}
+            shiftY={5}
+            className="space-y-2.5"
+            eyebrow={
+              <CinematicReveal immediate>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                  {cmsContent?.contact.eyebrow || 'Atelier Concierge'}
+                </p>
+              </CinematicReveal>
+            }
+            heading={
+              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-white leading-[1.1]">
+                <CinematicTextReveal
+                  text={cmsContent?.contact.title || 'We Are Here to Assist You'}
+                  immediate
+                  stagger={0.04}
+                />
+              </h1>
+            }
+            subtitle={
+              <CinematicMaskLine immediate delay={0.14} direction="up">
+                <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-xl font-light">
+                  {cmsContent?.contact.description || 'From bespoke multi-category consultations to consignment dispatch updates from Pune, Maharashtra, India, our concierge team is at your service.'}
+                </p>
+              </CinematicMaskLine>
+            }
+          />
           <CinematicReveal immediate delay={0.2}>
             <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] text-[#E6D5B8] border-t border-white/15">
               <span>Hub: {cmsContent?.contact.location || 'Pune, Maharashtra, India'}</span>
@@ -172,7 +187,7 @@ export const ContactPage: React.FC = () => {
 
       <CinematicAmbientDivider />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Contact Information (5 cols) */}
         <CinematicReveal variant="slide-left" className="lg:col-span-5 space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-6">
@@ -290,7 +305,7 @@ export const ContactPage: React.FC = () => {
         {/* Message Form (7 cols) */}
         <CinematicReveal variant="slide-right" delay={0.08} className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] shadow-2xs">
           {isSent ? (
-            <div className="text-center py-12 space-y-4">
+            <div className="text-center py-8 space-y-3.5">
               <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
@@ -450,7 +465,7 @@ export const ContactPage: React.FC = () => {
                     ease: VYORA_EASE
                   }}
                   onClick={() => openProductDetail(item.id)}
-                  className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col"
+                  className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-md transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer flex flex-col"
                 >
                   <div className="aspect-[4/3] w-full overflow-hidden bg-[#F5EDE4]">
                     <ProductImage

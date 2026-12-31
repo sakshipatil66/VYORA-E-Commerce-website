@@ -11,7 +11,7 @@ interface ProductCardProps {
   compact?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   product,
   priority = false,
   compact = false
@@ -74,9 +74,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const handleWishlistToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!isWishlisted) {
-      setHeartPopKey((k) => k + 1);
-    }
+    setHeartPopKey((k) => k + 1);
     toggleWishlist(product.id);
   };
 
@@ -152,6 +150,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="relative aspect-4/5 w-full bg-[#F5EFEA] overflow-hidden">
         {/* Primary Angle */}
         <ProductImage
+          key={baseImage}
           src={baseImage}
           alt={selectedColorName ? `${product.name} (${selectedColorName})` : product.name}
           category={product.category}
@@ -159,19 +158,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}
           decoding="async"
-          className={`w-full h-full object-cover object-top transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`w-full h-full object-cover object-top transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             canShowHoverSwap
               ? showHoverImage
                 ? 'opacity-0 scale-104 -translate-x-1.5'
-                : 'opacity-100 scale-100 translate-x-0 group-active:scale-104'
-              : 'group-hover:scale-106 group-active:scale-104'
+                : 'opacity-100 scale-100 translate-x-0 group-active:scale-103'
+              : 'group-hover:scale-105 group-active:scale-103'
           }`}
         />
 
-        {/* Secondary Angle of the Exact Same Product (Revealed Smoothly on Desktop Hover) */}
+        {/* Secondary Angle of the Exact Same Product (Directional Curtain Reveal on Desktop Hover) */}
         {canShowHoverSwap && hoverImage && (
           <div
-            className={`absolute inset-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none ${
+            style={{
+              clipPath: showHoverImage ? 'inset(0% 0% 0% 0%)' : 'inset(0% 0% 0% 100%)',
+              transition: 'clip-path 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+            }}
+            className={`absolute inset-0 pointer-events-none will-change-[clip-path,opacity] ${
               showHoverImage ? 'opacity-100' : 'opacity-0'
             }`}
           >
@@ -188,7 +191,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               decoding="async"
               onError={() => setHoverImgFailed(true)}
               className={`w-full h-full object-cover object-top transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                showHoverImage ? 'scale-100 translate-x-0' : 'scale-106 translate-x-1.5'
+                showHoverImage ? 'scale-100 translate-x-0' : 'scale-105 translate-x-2'
               }`}
             />
           </div>
@@ -203,6 +206,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
         )}
 
+        {/* Genuine Dual-Angle Indicator (shown only when a real alternate photo exists) */}
+        {canShowHoverSwap && (
+          <div
+            aria-hidden="true"
+            className={`hidden sm:flex items-center gap-1 absolute left-3 z-10 pointer-events-none transition-opacity duration-300 ${
+              compact ? 'bottom-12 opacity-0 group-hover:opacity-100' : 'bottom-14 opacity-70 group-hover:opacity-100'
+            }`}
+          >
+            <span
+              className={`h-1 w-4 origin-left rounded-full transition-[transform,background-color,opacity] duration-300 ${
+                showHoverImage ? 'scale-x-40 bg-white/60 opacity-75' : 'scale-x-100 bg-[#D4AF37] opacity-100'
+              }`}
+            />
+            <span
+              className={`h-1 w-4 origin-left rounded-full transition-[transform,background-color,opacity] duration-300 ${
+                showHoverImage ? 'scale-x-100 bg-[#D4AF37] opacity-100' : 'scale-x-40 bg-white/60 opacity-75'
+              }`}
+            />
+          </div>
+        )}
+
         {/* Top-Right Action Stack */}
         <div className={`absolute flex flex-col gap-1 z-10 ${compact ? 'top-2 right-2' : 'top-3 right-3 sm:gap-1.5'}`}>
           <button
@@ -210,13 +234,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             onClick={handleWishlistToggle}
             aria-pressed={isWishlisted}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className={`rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-95 transition-all shadow-xs cursor-pointer ${compact ? 'w-7 h-7' : 'w-8 h-8'}`}
+            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-92 transition-[transform,color,background-color] duration-200 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <Heart
               key={heartPopKey}
-              className={`transition-colors ${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} ${
+              className={`transition-colors duration-200 ${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} ${
                 isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : 'text-neutral-600'
-              } ${heartPopKey > 0 && isWishlisted ? 'vyora-heart-pop' : ''}`}
+              } ${heartPopKey > 0 ? (isWishlisted ? 'vyora-heart-pop' : 'vyora-heart-settle') : ''}`}
             />
           </button>
 
@@ -225,7 +249,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             onClick={handleQuickView}
             title="Quick View"
             aria-label={`Quick view ${product.name}`}
-            className={`rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-95 transition-all shadow-xs opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0 duration-200 cursor-pointer ${compact ? 'w-7 h-7' : 'w-8 h-8'}`}
+            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-92 transition-[transform,opacity,color] shadow-xs opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0 duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
@@ -237,7 +261,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               aria-pressed={isCompared}
               title={isCompared ? 'Remove from comparison' : 'Compare creation'}
               aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
-              className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xs duration-300 cursor-pointer ${
+              className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-92 transition-[transform,opacity,background-color,color] shadow-xs duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                 isCompared
                   ? 'bg-[#5B112B] text-white opacity-100 translate-x-0'
                   : 'bg-white/92 text-neutral-600 hover:text-[#7A1438] opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0'
@@ -249,12 +273,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Slide-Up Quick Add Bar */}
-        <div className={`absolute inset-x-2 bottom-2 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-all duration-300 ease-out z-10 ${compact ? 'hidden sm:block' : 'opacity-95'}`}>
+        <div className={`absolute inset-x-2 bottom-2 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-[opacity,transform] duration-300 ease-out z-10 ${compact ? 'hidden sm:block' : 'opacity-95'}`}>
           <button
             type="button"
             disabled={isOutOfStock}
             onClick={handleQuickAdd}
-            className={`vyora-btn-press w-full ${compact ? 'py-2 px-2.5 text-[11px]' : 'py-2.5 px-3 typo-btn-sm'} rounded-lg flex items-center justify-center gap-1.5 shadow-md ${
+            className={`vyora-btn-press w-full ${compact ? 'py-2 px-2.5 text-[11px]' : 'py-2.5 px-3 typo-btn-sm'} rounded-lg flex items-center justify-center gap-1.5 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] ${
               isOutOfStock
                 ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
                 : isAddedAnim
@@ -277,6 +301,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </button>
         </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-500 ease-out"
+        />
       </div>
 
       {/* Clean Product Metadata Module */}
@@ -325,7 +353,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   title={c.name}
                   aria-pressed={selectedColorName === c.name}
                   aria-label={`Select color ${c.name}`}
-                  className={`w-3.5 h-3.5 rounded-full border transition-all cursor-pointer ${
+                  className={`w-3.5 h-3.5 rounded-full border transition-[transform,box-shadow,border-color] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus-visible:ring-offset-1 ${
                     selectedColorName === c.name
                       ? 'ring-2 ring-[#7A1438] ring-offset-1 scale-110 border-white'
                       : 'border-black/20 hover:scale-110'
@@ -372,4 +400,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </article>
     </CinematicTiltSurface>
   );
-};
+});
+
+ProductCard.displayName = 'ProductCard';

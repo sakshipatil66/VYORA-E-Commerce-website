@@ -12,6 +12,14 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
+import {
+  CinematicVideoBackground,
+  VYORA_VIDEO_ASSETS
+} from '../common/CinematicVideoBackground';
 
 interface DepartmentStorySpec {
   id: string;
@@ -237,23 +245,34 @@ export const CinematicCategoryStories: React.FC = () => {
   return (
     <section
       id="department-stories-section"
-      className="relative scroll-mt-24 overflow-hidden vyora-bg-silk border-y border-[#E4D3C0] py-6 sm:py-8"
+      className="relative scroll-mt-24 overflow-hidden overflow-x-clip vyora-bg-silk border-y border-[#E4D3C0] py-5 sm:py-6"
     >
       <CinematicAtmosphere preset="grid-minimal" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <CinematicReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-3.5">
-          <div className="space-y-1 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Visual Stories by Department</span>
-            </p>
-            <h2 className="typo-h1 text-[#2D0A11]">
-              <CinematicTextReveal text="Eleven Distinct Moods, One Maison" stagger={0.045} />
-            </h2>
-            <p className="typo-body-sm text-[#5C4E46]">
-              Each pavilion carries its own lighting, tone, and editorial framing — powered exclusively by live marketplace photography.
-            </p>
-          </div>
+          <CinematicCounterTrackHeading
+            shiftX={8}
+            shiftY={6}
+            className="space-y-1 max-w-2xl"
+            eyebrow={
+              <p className="inline-flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Visual Stories by Department</span>
+              </p>
+            }
+            heading={
+              <h2 className="typo-h1 text-[#2D0A11]">
+                <CinematicTextReveal text="Eleven Distinct Moods, One Maison" stagger={0.045} />
+              </h2>
+            }
+            subtitle={
+              <CinematicMaskLine delay={0.12} direction="up">
+                <p className="typo-body-sm text-[#5C4E46]">
+                  Each pavilion carries its own lighting, tone, and editorial framing — powered exclusively by live marketplace photography.
+                </p>
+              </CinematicMaskLine>
+            }
+          />
           <button
             type="button"
             onClick={() => openCategoryPage('all', null)}
@@ -266,20 +285,35 @@ export const CinematicCategoryStories: React.FC = () => {
         <CinematicLightTrail className="mb-4" />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 sm:gap-4">
-          {stories.map((story, idx) => (
+          {stories.map((story, idx) => {
+            const entrance = prefersReducedMotion
+              ? false
+              : idx === 0
+                ? { opacity: 0, y: 22, scale: 0.985 }
+                : idx === 1
+                  ? { opacity: 0, x: -14, y: 10 }
+                  : idx === 2
+                    ? { opacity: 0, x: 14, y: 10 }
+                    : idx === 9
+                      ? { opacity: 0, x: -12, y: 10 }
+                      : idx === 10
+                        ? { opacity: 0, x: 12, y: 10 }
+                        : { opacity: 0, y: 14 + (idx % 2) * 4, scale: 0.988 };
+
+            return (
             <motion.button
               key={story.id}
               type="button"
               onClick={() => openCategoryPage(story.primaryCategory, null)}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
+              initial={entrance}
+              whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               viewport={{ once: true, amount: 'some' }}
               transition={{
-                duration: 0.48,
+                duration: 0.5,
                 delay: Math.min(idx % 4, 3) * 0.05,
                 ease: VYORA_EASE
               }}
-              className={`group relative overflow-hidden rounded-2xl border p-4 sm:p-5 text-left flex flex-col justify-between gap-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${story.cardClass} ${story.spanClass}`}
+              className={`group relative overflow-hidden rounded-2xl border p-4 sm:p-5 text-left flex flex-col justify-between gap-3.5 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${story.cardClass} ${story.spanClass}`}
             >
               {story.atmospherePreset && (
                 <CinematicAtmosphere
@@ -294,10 +328,8 @@ export const CinematicCategoryStories: React.FC = () => {
                   {story.mood}
                 </span>
                 <span
-                  className={`text-[10px] font-mono tabular-nums font-semibold px-2 py-0.5 rounded-full border ${
-                    story.dark
-                      ? 'bg-white/10 text-[#F3D77D] border-[#D4AF37]/30'
-                      : 'bg-white/85 text-[#5B112B] border-[#DFCFC0]'
+                  className={`text-[11px] font-mono tabular-nums font-medium ${
+                    story.dark ? 'text-[#F3D77D]/85' : 'text-[#5B112B]/80'
                   }`}
                 >
                   {story.count} items
@@ -342,6 +374,17 @@ export const CinematicCategoryStories: React.FC = () => {
                           className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
                         />
                       )}
+                      {story.id === 'story-fashion' && (
+                        <CinematicVideoBackground
+                          src={VYORA_VIDEO_ASSETS.maisonSilk.editorial}
+                          poster={prod.primaryImage}
+                          lazy
+                          preload="none"
+                          objectPositionClass="object-center"
+                          opacityClass="opacity-90"
+                          exclusiveGroup="editorial-flow"
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
@@ -360,7 +403,8 @@ export const CinematicCategoryStories: React.FC = () => {
                 </span>
               </div>
             </motion.button>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

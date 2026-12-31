@@ -21,6 +21,10 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 export type PolicyType = 'shipping' | 'returns' | 'privacy' | 'terms';
 
@@ -310,22 +314,34 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
 
       {/* Hero Header Card */}
       <CinematicDepthReveal immediate tiltAxis="x">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md space-y-4">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#26060D] via-[#4A0E17] to-[#65122F] text-white p-5 sm:p-6 border border-[#D4AF37]/30 shadow-md space-y-3">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-          <span className="inline-flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            {doc.eyebrow}
-          </span>
-          <span className="text-rose-200/80 font-mono">{doc.updatedAt}</span>
-        </div>
-
-        <h1 className="font-serif text-2xl sm:text-4xl font-bold text-white leading-tight">
-          <CinematicTextReveal key={policyType} text={doc.title} immediate stagger={0.04} />
-        </h1>
-        <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-3xl font-light">
-          {doc.summary}
-        </p>
+        <CinematicCounterTrackHeading
+          shiftX={6}
+          shiftY={4}
+          className="space-y-2"
+          eyebrow={
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                {doc.eyebrow}
+              </span>
+              <span className="text-rose-200/80 font-mono">{doc.updatedAt}</span>
+            </div>
+          }
+          heading={
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white leading-tight">
+              <CinematicTextReveal key={policyType} text={doc.title} immediate stagger={0.04} />
+            </h1>
+          }
+          subtitle={
+            <CinematicMaskLine key={policyType} immediate delay={0.12} direction="up">
+              <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed max-w-3xl font-light">
+                {doc.summary}
+              </p>
+            </CinematicMaskLine>
+          }
+        />
 
         {/* Active Pune / Selected Location Bar */}
         <div className="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">

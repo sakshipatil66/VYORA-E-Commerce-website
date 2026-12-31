@@ -1,14 +1,17 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { ChevronLeft, ChevronRight, ArrowRight, Sparkles } from 'lucide-react';
 import { Product } from '../../types';
 import { ProductCard } from './ProductCard';
 import {
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicTextReveal,
   VYORA_EASE
 } from './CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from './CinematicTypography';
 
 interface ProductCarouselProps {
   eyebrow?: string;
@@ -25,11 +28,21 @@ interface ProductCarouselProps {
   tone?: 'light' | 'dark';
 }
 
-export const ProductCarousel: React.FC<ProductCarouselProps> = ({
+interface ProductCarouselInnerProps extends ProductCarouselProps {
+  activeProducts: Product[];
+}
+
+export const ProductCarousel: React.FC<ProductCarouselProps> = (props) => {
+  const activeProducts = (props.products || []).filter((p) => p.isActive !== false);
+  if (activeProducts.length === 0) return null;
+  return <ProductCarouselInner {...props} activeProducts={activeProducts} />;
+};
+
+const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
   eyebrow,
   title,
   subtitle,
-  products,
+  activeProducts,
   onViewAll,
   viewAllLabel = 'View All',
   headerRightExtra,
@@ -40,17 +53,21 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
   tone = 'light'
 }) => {
   const isDark = tone === 'dark' || bgVariant === 'dark';
-  const activeProducts = (products || []).filter((p) => p.isActive !== false);
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const touchResumeTimerRef = useRef<number | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [totalSlides, setTotalSlides] = useState(1);
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
+  const { scrollXProgress } = useScroll({ container: trackRef });
+  const smoothScrollProgress = useSpring(scrollXProgress, {
+    stiffness: 240,
+    damping: 32,
+    mass: 0.4
+  });
   const [isInViewport, setIsInViewport] = useState(
     () => typeof IntersectionObserver === 'undefined'
   );
@@ -71,14 +88,12 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
 
     if (maxScroll <= 4 || computedSlides <= 1) {
       setActiveSlide(0);
-      setScrollProgress(0);
       setCanScrollPrev(false);
       setCanScrollNext(false);
       return;
     }
 
     const progress = Math.min(1, Math.max(0, scrollLeft / maxScroll));
-    setScrollProgress(progress);
     const currentIdx = Math.min(
       computedSlides - 1,
       Math.round(progress * (computedSlides - 1))
@@ -195,8 +210,6 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
     el.scrollTo({ left: targetLeft, behavior: 'smooth' });
   };
 
-  if (activeProducts.length === 0) return null;
-
   const wrapperClasses =
     bgVariant === 'dark'
       ? 'vyora-bg-wine rounded-2xl border border-[#D4AF37]/30 p-5 sm:p-6 shadow-md text-white'
@@ -284,28 +297,39 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
             : 'flex flex-col lg:flex-row lg:items-end justify-between gap-4'
         }`}
       >
-        <div className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}>
-          {eyebrow && (
-          <div className={`flex items-center gap-1.5 typo-eyebrow ${isDark ? 'text-[#E5CE94]' : 'text-[#7A1438]'}`}>
-            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-            <span>{eyebrow}</span>
-          </div>
-          )}
-          <h2
-            className={`font-serif font-bold leading-tight ${isDark ? 'text-white' : 'text-neutral-900'} ${
-              compactHeader ? 'text-xl sm:text-2xl' : 'typo-h2'
-            }`}
-          >
-            <CinematicTextReveal text={title} stagger={0.038} />
-          </h2>
-          {subtitle && (
-            <CinematicFocusReveal blurPx={4} y={6} delay={0.08} duration={0.48}>
-              <p className={`typo-body-sm font-light ${isDark ? 'text-rose-100/80' : 'text-neutral-600'}`}>
-                {subtitle}
-              </p>
-            </CinematicFocusReveal>
-          )}
-        </div>
+        <CinematicCounterTrackHeading
+          shiftX={6}
+          shiftY={4}
+          className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}
+          eyebrow={
+            eyebrow ? (
+              <div className={`flex items-center gap-1.5 typo-eyebrow ${isDark ? 'text-[#E5CE94]' : 'text-[#7A1438]'}`}>
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span>{eyebrow}</span>
+              </div>
+            ) : (
+              <span className="sr-only">{title}</span>
+            )
+          }
+          heading={
+            <h2
+              className={`font-serif font-bold leading-tight ${isDark ? 'text-white' : 'text-neutral-900'} ${
+                compactHeader ? 'text-xl sm:text-2xl' : 'typo-h2'
+              }`}
+            >
+              <CinematicTextReveal text={title} stagger={0.038} />
+            </h2>
+          }
+          subtitle={
+            subtitle ? (
+              <CinematicMaskLine delay={0.08} duration={0.46} direction="up">
+                <p className={`typo-body-sm font-light ${isDark ? 'text-rose-100/80' : 'text-neutral-600'}`}>
+                  {subtitle}
+                </p>
+              </CinematicMaskLine>
+            ) : undefined
+          }
+        />
 
         {stackedHeader ? (
           <div className="flex min-w-0 flex-col gap-3">
@@ -328,7 +352,21 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
       <div className="relative">
         <div
           ref={trackRef}
-          className={`flex min-w-0 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          tabIndex={totalSlides > 1 ? 0 : undefined}
+          role="region"
+          aria-roledescription="carousel"
+          aria-label={title}
+          onKeyDown={(e) => {
+            if (totalSlides <= 1) return;
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              scrollBySlide(1);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              scrollBySlide(-1);
+            }
+          }}
+          className={`flex min-w-0 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             density === 'dense' ? 'gap-3 sm:gap-3.5' : 'gap-4 sm:gap-5'
           }`}
         >
@@ -356,11 +394,15 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
         {totalSlides > 1 && (
           <div
             aria-hidden="true"
-            className="mt-2 h-[1.5px] w-full rounded-full bg-[#E5D9CE]/75 overflow-hidden"
+            className={`mt-2 h-[1.5px] w-full rounded-full overflow-hidden ${
+              isDark ? 'bg-white/20' : 'bg-[#E5D9CE]/75'
+            }`}
           >
-            <div
-              className="h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#C9A24B] to-[#7A1438] transition-transform duration-200 ease-out"
-              style={{ transform: `scaleX(${Math.max(0.08, scrollProgress)})` }}
+            <motion.div
+              className={`h-full w-full origin-left will-change-transform ${
+                isDark ? 'bg-[#C9A24B]' : 'bg-[#5B112B]'
+              }`}
+              style={{ scaleX: prefersReducedMotion ? (activeSlide + 1) / totalSlides : smoothScrollProgress }}
             />
           </div>
         )}
@@ -384,13 +426,17 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
                   aria-selected={isCurrent}
                   aria-label={`Go to slide ${idx + 1} of ${totalSlides}`}
                   onClick={() => scrollToSlideIndex(idx)}
-                  className="shrink-0 py-2 px-0.5 flex items-center cursor-pointer group/dot"
+                  className="shrink-0 py-2 px-0.5 flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer group/dot"
                 >
                   <span
-                    className={`block h-2 rounded-full transition-all duration-300 ${
+                    className={`block h-2 rounded-full transition-[width,background-color] duration-300 ${
                       isCurrent
-                        ? 'w-7 bg-[#5B112B]'
-                        : 'w-2 bg-[#D8C7B8] group-hover/dot:bg-[#8C6D58]'
+                        ? isDark
+                          ? 'w-7 bg-[#C9A24B]'
+                          : 'w-7 bg-[#5B112B]'
+                        : isDark
+                          ? 'w-2 bg-white/30 group-hover/dot:bg-[#E5CE94]/80'
+                          : 'w-2 bg-[#D8C7B8] group-hover/dot:bg-[#8C6D58]'
                     }`}
                   />
                 </button>

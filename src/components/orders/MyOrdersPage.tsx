@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Download, Package, RefreshCw, RotateCcw, Truck, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -13,11 +13,13 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 import {
   ReturnRequestModal,
   ReturnStatusTimelineCard,
   getOrderReturnEligibility
 } from './ReturnRequestModal';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const MyOrdersPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
@@ -41,6 +43,13 @@ export const MyOrdersPage: React.FC = () => {
   const [cancelTargetOrder, setCancelTargetOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelDetail, setCancelDetail] = useState('');
+  const cancelDialogRef = useRef<HTMLElement>(null);
+
+  useAccessibleDialog({
+    isOpen: Boolean(cancelTargetOrder),
+    containerRef: cancelDialogRef,
+    onClose: () => setCancelTargetOrder(null)
+  });
   const [cancellationRequests, setCancellationRequests] = useState<{ id: string; order_id: string; reason: string; status: string; admin_note: string; created_at: string }[]>([]);
   const [savingCancellation, setSavingCancellation] = useState(false);
 
@@ -106,14 +115,16 @@ export const MyOrdersPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
       {/* Header */}
       <CinematicReveal immediate>
-      <div className="border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="border-b border-[#EBE4DD] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3.5">
         <div>
-          <p className="typo-eyebrow text-[#7A1438]">
-            Patron Records
-          </p>
+          <CinematicMaskLine immediate delay={0.04} direction="left">
+            <p className="typo-eyebrow text-[#7A1438]">
+              Patron Records
+            </p>
+          </CinematicMaskLine>
           <h1 className="typo-h1 text-neutral-900 mt-1">
             <CinematicTextReveal text="My Orders & Consignments" immediate stagger={0.045} />
           </h1>
@@ -413,21 +424,28 @@ export const MyOrdersPage: React.FC = () => {
 
       {cancelTargetOrder && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#24151a]/55 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCancelTargetOrder(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl">
+          <section
+            ref={cancelDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-order-title"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl focus:outline-none"
+          >
             <div className="flex items-start justify-between gap-4">
               <div><p className="typo-eyebrow text-[#9A7555]">Order {cancelTargetOrder.id}</p><h2 id="cancel-order-title" className="typo-h3 mt-1 text-[#32101E]">Request cancellation</h2></div>
-              <button type="button" onClick={() => setCancelTargetOrder(null)} aria-label="Close" className="rounded-full p-2 text-neutral-500 hover:bg-[#F6F1EC] cursor-pointer"><X className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setCancelTargetOrder(null)} aria-label="Close" className="rounded-full p-2 text-neutral-500 hover:bg-[#F6F1EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <p className="typo-body-sm mt-3 text-neutral-600">Your order stays active until the store reviews this request. Approved paid orders may require a separate refund.</p>
             <label className="typo-caption mt-5 block font-semibold text-[#4e3438]">Reason
-              <select value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} className="typo-input mt-1.5 w-full rounded-xl border border-[#e8ddd5] bg-white px-3 py-2.5">
+              <select value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} className="typo-input mt-1.5 w-full rounded-xl border border-[#e8ddd5] bg-white px-3 py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]">
                 <option value="">Choose a reason</option><option>Ordered by mistake</option><option>Delivery is taking too long</option><option>Found another option</option><option>Need to change order details</option><option>Other</option>
               </select>
             </label>
             <label className="typo-caption mt-3 block font-semibold text-[#4e3438]">Additional details <span className="font-normal text-neutral-500">(optional)</span>
-              <textarea value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} maxLength={300} rows={3} className="typo-input mt-1.5 w-full resize-y rounded-xl border border-[#e8ddd5] px-3 py-2.5" placeholder="Add context for our team" />
+              <textarea value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} maxLength={300} rows={3} className="typo-input mt-1.5 w-full resize-y rounded-xl border border-[#e8ddd5] px-3 py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]" placeholder="Add context for our team" />
             </label>
-            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setCancelTargetOrder(null)} className="typo-btn-sm rounded-full px-4 py-2 text-neutral-600 hover:bg-[#F6F1EC] cursor-pointer">Keep order</button><button type="button" onClick={() => void submitCancellationRequest()} disabled={savingCancellation || !cancelReason} className="typo-btn-sm rounded-full bg-[#5B112B] px-4 py-2 text-white disabled:opacity-50 cursor-pointer">{savingCancellation ? 'Submitting…' : 'Send request'}</button></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setCancelTargetOrder(null)} className="typo-btn-sm rounded-full px-4 py-2 text-neutral-600 hover:bg-[#F6F1EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer">Keep order</button><button type="button" onClick={() => void submitCancellationRequest()} disabled={savingCancellation || !cancelReason} className="typo-btn-sm rounded-full bg-[#5B112B] px-4 py-2 text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer">{savingCancellation ? 'Submitting…' : 'Send request'}</button></div>
           </section>
         </div>
       )}

@@ -5,11 +5,15 @@ import { CategoryId, Product } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import {
   CinematicCurtainFrame,
-  CinematicFocusReveal,
   CinematicLightTrail,
+  CinematicReveal,
   CinematicScrollAperture,
   CinematicTextReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 interface OccasionCardSpec {
   id: string;
@@ -103,24 +107,35 @@ export const DiscoveryMosaicSection: React.FC = () => {
   return (
     <section
       id="occasion-discovery-section"
-      className="scroll-mt-24 bg-[#F6EFE9]/75 border-y border-[#EAE0D6] py-6 sm:py-8"
+      className="scroll-mt-24 bg-[#F6EFE9]/75 border-y border-[#EAE0D6] py-5 sm:py-6"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
-              <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Curated Lookbook Grid</span>
-              <span aria-hidden="true">·</span>
-              <span>Shop by Occasion</span>
-            </div>
-            <h2 className="typo-h1 text-neutral-900">
-              <CinematicTextReveal text="Visual Worlds Crafted for Every Moment" stagger={0.045} />
-            </h2>
-            <p className="typo-body-sm text-neutral-600">
-              Browse genuine catalogue photography paired by mood and occasion — click any world to open its filtered collection.
-            </p>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
+          <CinematicCounterTrackHeading
+            shiftX={8}
+            shiftY={6}
+            className="space-y-1.5 max-w-2xl"
+            eyebrow={
+              <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
+                <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Curated Lookbook Grid</span>
+                <span aria-hidden="true">·</span>
+                <span>Shop by Occasion</span>
+              </div>
+            }
+            heading={
+              <h2 className="typo-h1 text-neutral-900">
+                <CinematicTextReveal text="Visual Worlds Crafted for Every Moment" stagger={0.045} />
+              </h2>
+            }
+            subtitle={
+              <CinematicMaskLine delay={0.12} direction="up">
+                <p className="typo-body-sm text-neutral-600">
+                  Browse genuine catalogue photography paired by mood and occasion — click any world to open its filtered collection.
+                </p>
+              </CinematicMaskLine>
+            }
+          />
           <button
             type="button"
             onClick={() => openCategoryPage('all', null)}
@@ -129,17 +144,21 @@ export const DiscoveryMosaicSection: React.FC = () => {
             <span>View Complete Marketplace</span>
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
           </button>
-        </CinematicFocusReveal>
+        </div>
         <CinematicLightTrail className="mb-4" />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {cards.map((card, idx) => (
-            <CinematicFocusReveal key={card.id} delay={(idx % 3) * 0.07} blurPx={5} y={14} className="h-full">
+            <CinematicReveal key={card.id} delay={(idx % 3) * 0.06} className="h-full">
               <button
                 type="button"
                 onClick={() => openCategoryPage(card.targetCategory, card.subCategory ?? null)}
                 className="vyora-luxury-card group relative w-full h-full flex flex-col text-left rounded-2xl bg-[#FFFDFB] border border-[#E5D9CE] hover:border-[#D4AF37] overflow-hidden shadow-2xs cursor-pointer hover:-translate-y-1"
               >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"
+                />
                 {/* Dual-Frame Real Product Photography Collage */}
                 <CinematicScrollAperture direction={idx % 2 === 0 ? 'left' : 'right'} zoomFrom={1.08} shiftY={12} className="w-full">
                 <div className="grid grid-cols-12 gap-0.5 bg-[#EAE0D6] aspect-[16/9] w-full overflow-hidden">
@@ -171,7 +190,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                         category={card.targetCategory}
                         loading="lazy"
                         decoding="async"
-                        className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-108"
+                        className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-107 group-hover:-translate-x-1"
                       />
                     </CinematicCurtainFrame>
                   )}
@@ -202,7 +221,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                   </span>
                 </div>
               </button>
-            </CinematicFocusReveal>
+            </CinematicReveal>
           ))}
         </div>
       </div>

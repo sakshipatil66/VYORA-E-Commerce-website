@@ -78,7 +78,7 @@ export const CatalogExplorerGrid: React.FC = () => {
   return (
     <section
       id="marketplace-explorer-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 border-t border-[#EAE0D6]"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 border-t border-[#EAE0D6]"
     >
       <CinematicReveal>
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 mb-4">
@@ -87,7 +87,15 @@ export const CatalogExplorerGrid: React.FC = () => {
               <LayoutGrid className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Complete Discovery Feed</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{activeProducts.length} Live Creations</span>
+              <motion.span
+                key={activeProducts.length}
+                initial={prefersReducedMotion ? false : { opacity: 0.4, y: -2 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18, ease: VYORA_EASE }}
+                className="font-mono tabular-nums inline-block"
+              >
+                {activeProducts.length} Live Creations
+              </motion.span>
             </div>
             <h2 className="typo-h1 text-neutral-900">
               <CinematicTextReveal text="Products For You" stagger={0.05} />
@@ -98,7 +106,7 @@ export const CatalogExplorerGrid: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 self-start lg:self-auto">
-            <label className="inline-flex items-center gap-2 bg-white border border-[#DFD2C5] rounded-full px-3.5 py-2 text-xs text-neutral-700 shadow-2xs">
+            <label className="inline-flex items-center gap-2 bg-white border border-[#DFD2C5] rounded-full px-3.5 py-2 text-xs text-neutral-700 shadow-2xs focus-within:ring-2 focus-within:ring-[#C9A24B]">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
               <span className="sr-only">Sort products</span>
               <select
@@ -121,7 +129,7 @@ export const CatalogExplorerGrid: React.FC = () => {
             <button
               type="button"
               onClick={() => openCategoryPage(selectedCat, null, { sortBy: sortBy === 'discount-desc' ? 'discount-desc' : sortBy })}
-              className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn-sm whitespace-nowrap cursor-pointer"
+              className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
             >
               <span>Open Full Shop</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -140,7 +148,7 @@ export const CatalogExplorerGrid: React.FC = () => {
             role="tab"
             aria-selected={selectedCat === 'all'}
             onClick={() => handleCategoryChange('all')}
-            className={`relative vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+            className={`relative vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] ${
               selectedCat === 'all'
                 ? 'text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
                 : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
@@ -168,7 +176,7 @@ export const CatalogExplorerGrid: React.FC = () => {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleCategoryChange(cat.id)}
-                className={`relative vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                className={`relative vyora-btn-press px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] ${
                   isSelected
                     ? 'text-[#FAF7F5] border-[#4A0E17] shadow-2xs'
                     : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
@@ -194,6 +202,8 @@ export const CatalogExplorerGrid: React.FC = () => {
       <AnimatePresence mode="wait">
         <motion.div
           key={`${selectedCat}-${sortBy}`}
+          role="tabpanel"
+          aria-label={`Filtered creations for ${selectedCat === 'all' ? 'all categories' : resolveCategoryMeta(selectedCat, categories).label}`}
           initial={prefersReducedMotion ? false : { opacity: 0.78, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.78, y: -6 }}

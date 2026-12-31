@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Product } from '../../types';
 import { ProductCard } from '../common/ProductCard';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
@@ -10,6 +10,10 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 export type DiscoverySurface = 'ivory' | 'cream' | 'rose' | 'silk' | 'wine' | 'plum';
 
@@ -131,8 +135,8 @@ const SURFACE_CLASSES: Record<
 };
 
 /**
- * Reusable high-density Meesho-style shopping discovery grid wrapped in
- * distinct luxury VYORA section atmospheres (2-col mobile, 3-col tablet, 4-5 col desktop).
+ * Reusable luxury editorial discovery grid wrapped in distinct VYORA section
+ * atmospheres (2-col mobile, 3-col tablet, 4-5 col desktop).
  * Strictly filters out inactive products and never renders an empty section.
  */
 export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = ({
@@ -186,23 +190,33 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <CinematicReveal>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-3.5">
-            <div className="space-y-1 max-w-2xl">
-              <div className={`flex items-center gap-1.5 typo-eyebrow ${styles.eyebrow}`}>
-                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                <span>{eyebrow}</span>
-                <span aria-hidden="true" className="opacity-45">·</span>
-                <span className="font-mono tabular-nums">{filteredProducts.length} items</span>
-              </div>
-              <h2 className={`font-serif text-2xl sm:text-3xl font-bold leading-tight ${styles.title}`}>
-                <CinematicTextReveal text={title} stagger={0.04} />
-              </h2>
-              {subtitle && (
-                <p className={`typo-body-sm font-light ${styles.subtitle}`}>
-                  {subtitle}
-                </p>
-              )}
-            </div>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5 mb-3.5">
+            <CinematicCounterTrackHeading
+              shiftX={7}
+              shiftY={5}
+              className="space-y-1.5 max-w-2xl"
+              eyebrow={
+                <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 typo-eyebrow ${styles.eyebrow}`}>
+                  <span>{eyebrow}</span>
+                  <span aria-hidden="true" className="opacity-45">·</span>
+                  <span className="font-mono tabular-nums">{filteredProducts.length} items</span>
+                </div>
+              }
+              heading={
+                <h2 className={`font-serif text-2xl sm:text-3xl font-bold leading-tight ${styles.title}`}>
+                  <CinematicTextReveal text={title} stagger={0.04} />
+                </h2>
+              }
+              subtitle={
+                subtitle ? (
+                  <CinematicMaskLine delay={0.1} direction="up">
+                    <p className={`typo-body-sm font-light ${styles.subtitle}`}>
+                      {subtitle}
+                    </p>
+                  </CinematicMaskLine>
+                ) : undefined
+              }
+            />
 
             {onViewAll && viewAllLabel && (
               <button

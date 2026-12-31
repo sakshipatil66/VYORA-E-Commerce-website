@@ -12,6 +12,7 @@ import {
   CinematicChapterParallax,
   CinematicKenBurnsFrame,
   CinematicParallax,
+  CinematicParallaxSplit,
   CinematicReveal,
   CinematicScrollAperture,
   CinematicSplitImageReveal,
@@ -19,6 +20,15 @@ import {
   CinematicStaggerItem,
   CinematicTextReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicLetterReveal,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
+import {
+  CinematicVideoBackground,
+  VYORA_VIDEO_ASSETS
+} from '../common/CinematicVideoBackground';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
@@ -59,8 +69,10 @@ export const AboutPage: React.FC = () => {
 
   useEffect(() => loadBrandStory(), [loadBrandStory]);
 
+  const activeProducts = useMemo(() => products.filter((p) => p.isActive !== false), [products]);
+
   const flagshipProducts = useMemo(() => {
-    return [...products]
+    return [...activeProducts]
       .sort(
         (a, b) =>
           getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
@@ -68,10 +80,10 @@ export const AboutPage: React.FC = () => {
           b.rating - a.rating
       )
       .slice(0, 12);
-  }, [products]);
+  }, [activeProducts]);
 
-  const categoryCount = useMemo(() => new Set(products.map((p) => p.category)).size, [products]);
-  const brandCount = useMemo(() => new Set(products.map((p) => p.brand)).size, [products]);
+  const categoryCount = useMemo(() => new Set(activeProducts.map((p) => p.category)).size, [activeProducts]);
+  const brandCount = useMemo(() => new Set(activeProducts.map((p) => p.brand)).size, [activeProducts]);
 
   const clusterProducts = useMemo(() => {
     const usedIds = new Set<string>();
@@ -88,36 +100,45 @@ export const AboutPage: React.FC = () => {
   }, [products]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-9">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6 sm:space-y-7">
       {/* 1. Distinct Editorial Monograph Split Hero */}
-      <section className="relative overflow-hidden rounded-3xl vyora-bg-silk border border-[#E6D6C4] p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+      <section className="relative overflow-hidden rounded-3xl vyora-bg-silk border border-[#E6D6C4] p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
         <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
-        <CinematicChapterParallax offsetY={20} className="relative z-10 lg:col-span-6 space-y-5">
-          <CinematicReveal immediate>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
-              <span>{cmsContent?.about.eyebrow || 'The Maison & The Mission'}</span>
-            </div>
-          </CinematicReveal>
-
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#2D0A11] leading-[1.08] tracking-tight">
-            <CinematicTextReveal
-              text={cmsContent?.about.title || brandStory?.title || 'Crafting Contemporary Indian Luxury from Ancient Loom Roots'}
-              immediate
-              stagger={0.032}
-            />
-          </h1>
-
-          <CinematicReveal immediate delay={0.14}>
-            <p className="text-sm sm:text-base text-neutral-600 leading-relaxed font-light max-w-xl">
-              {brandStory?.introduction || cmsContent?.about.description || 'Headquartered in Pune, Maharashtra, India, VYORA was born out of a profound reverence for India’s living craft continuum — uniting generational makers on one modern marketplace.'}
-            </p>
-          </CinematicReveal>
+        <CinematicChapterParallax offsetY={20} className="relative z-10 lg:col-span-6 space-y-4">
+          <CinematicCounterTrackHeading
+            shiftX={8}
+            shiftY={6}
+            className="space-y-4"
+            eyebrow={
+              <CinematicReveal immediate>
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
+                  <span>{cmsContent?.about.eyebrow || 'The Maison & The Mission'}</span>
+                </div>
+              </CinematicReveal>
+            }
+            heading={
+              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2D0A11] leading-[1.1] tracking-tight">
+                <CinematicTextReveal
+                  text={cmsContent?.about.title || brandStory?.title || 'Crafting Contemporary Indian Luxury from Ancient Loom Roots'}
+                  immediate
+                  stagger={0.032}
+                />
+              </h1>
+            }
+            subtitle={
+              <CinematicMaskLine immediate delay={0.14} direction="up">
+                <p className="text-sm sm:text-base text-neutral-600 leading-relaxed font-light max-w-xl">
+                  {brandStory?.introduction || cmsContent?.about.description || 'Headquartered in Pune, Maharashtra, India, VYORA was born out of a profound reverence for India’s living craft continuum — uniting generational makers on one modern marketplace.'}
+                </p>
+              </CinematicMaskLine>
+            }
+          />
 
           <CinematicReveal immediate delay={0.2}>
             <div className="pt-4 border-t border-[#E3D6C9] grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-8 sm:gap-y-3 text-xs">
               <div>
-                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{products.length}+</span>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{activeProducts.length}+</span>
                 <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Curated Creations</span>
               </div>
               <div>
@@ -266,9 +287,9 @@ export const AboutPage: React.FC = () => {
         </CinematicReveal>
       )}
 
-      {/* 2. Secondary Full-Bleed Silk Loom Parallax Editorial Banner */}
+      {/* 2. Secondary Full-Bleed Silk Loom Film & Parallax Editorial Banner */}
       <CinematicReveal variant="scale-in">
-        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[2/1] lg:max-h-[380px] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
+        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[2/1] lg:max-h-[320px] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
           <CinematicParallax offset={46} className="w-full h-full">
             <picture className="block w-full h-full">
               <source srcSet={editorialSilkLoomWebp} type="image/webp" />
@@ -281,29 +302,117 @@ export const AboutPage: React.FC = () => {
               />
             </picture>
           </CinematicParallax>
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/84 via-[#2D070F]/54 to-transparent flex items-center p-6 sm:p-12">
+          <CinematicVideoBackground
+            src={VYORA_VIDEO_ASSETS.maisonSilk.desktop}
+            poster={editorialSilkLoomWebp}
+            lazy
+            preload="none"
+            objectPositionClass="object-center"
+            opacityClass="opacity-85"
+            exclusiveGroup="editorial-flow"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/88 via-[#2D070F]/60 to-transparent flex items-center p-5 sm:p-8">
             <CinematicAtmosphere preset="fashion" variant="wine" intensity="medium" />
-            <div className="relative z-10 max-w-lg text-white space-y-2.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-                Loom to Living Room
-              </p>
-              <h2 className="font-serif text-2xl sm:text-4xl font-bold leading-tight">
-                Preserving Centuries of Hand-Crafted Mastery
-              </h2>
-              <p className="text-xs sm:text-sm text-rose-100/85 font-light leading-relaxed">
-                Every creation travels directly from regional guilds in Varanasi, Jaipur, Kannauj, and Chanderi to our curation desk in Pune.
-              </p>
-            </div>
+            <CinematicCounterTrackHeading
+              shiftX={9}
+              shiftY={7}
+              className="relative z-10 max-w-lg text-white space-y-2"
+              eyebrow={
+                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+                  <CinematicLetterReveal text="Loom to Living Room" stagger={0.022} />
+                </p>
+              }
+              heading={
+                <h2 className="font-serif text-2xl sm:text-3xl font-bold leading-tight">
+                  <CinematicTextReveal text="Preserving Centuries of Hand-Crafted Mastery" stagger={0.032} />
+                </h2>
+              }
+              subtitle={
+                <CinematicMaskLine delay={0.14} direction="up">
+                  <p className="text-xs sm:text-sm text-rose-100/85 font-light leading-relaxed">
+                    Every creation travels directly from regional guilds in Varanasi, Jaipur, Kannauj, and Chanderi to our curation desk in Pune.
+                  </p>
+                </CinematicMaskLine>
+              }
+            />
           </div>
         </div>
       </CinematicReveal>
 
+      {/* 2b. Alternating Split-Screen Craft Monograph (Synchronized Image + Typography) */}
+      <section className="rounded-3xl border border-[#E6DAD0] bg-[#FAF6F1] p-5 sm:p-7 overflow-x-clip">
+        <CinematicParallaxSplit
+          reverse
+          mediaOffset={28}
+          contentOffset={-18}
+          media={
+            <CinematicScrollAperture
+              direction="right"
+              zoomFrom={1.12}
+              shiftY={20}
+              className="rounded-2xl aspect-[4/3] bg-[#2D0A11] border border-[#DFD1C2] shadow-md"
+            >
+              <CinematicKenBurnsFrame direction="pan-right" duration={18} maxScale={1.05} className="w-full h-full">
+                <picture className="block w-full h-full">
+                  <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+                  <img
+                    src={aboutArtisanHands}
+                    alt="Generational artisan hands crafting VYORA textiles and metalwork"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
+                </picture>
+              </CinematicKenBurnsFrame>
+              <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#C9A24B]/35" />
+            </CinematicScrollAperture>
+          }
+          content={
+            <div className="space-y-4">
+              <CinematicCounterTrackHeading
+                shiftX={7}
+                shiftY={4}
+                className="space-y-3"
+                eyebrow={
+                  <p className="typo-eyebrow text-[#7A1438]">
+                    <CinematicLetterReveal text="Direct Guild Provenance" stagger={0.02} />
+                  </p>
+                }
+                heading={
+                  <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] leading-[1.15]">
+                    <CinematicTextReveal text="Four Living Regions. One Curation Standard." stagger={0.04} />
+                  </h2>
+                }
+                subtitle={
+                  <CinematicMaskLine delay={0.1} direction="up">
+                    <p className="text-sm text-neutral-600 leading-relaxed font-light max-w-lg">
+                      From Varanasi pit-loom silks and Jaipur Kundan stone-setting to Kannauj copper-distilled rose attars and Chanderi gossamer zari, every piece enters our Pune curation desk directly from its originating guild.
+                    </p>
+                  </CinematicMaskLine>
+                }
+              />
+              <div className="pt-2 border-t border-[#E4D5C6] grid grid-cols-2 gap-x-6 gap-y-3 max-w-md text-xs">
+                {MAKER_CLUSTERS.map((cluster, idx) => (
+                  <div key={`mono-${cluster.region}`} className="space-y-0.5">
+                    <span className="font-mono text-[10px] tracking-[0.2em] text-[#9A7426] tabular-nums">
+                      0{idx + 1}
+                    </span>
+                    <p className="font-serif font-semibold text-[#2D0A11]">{cluster.region}</p>
+                    <p className="text-[11px] text-neutral-600 leading-snug">{cluster.note}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          }
+        />
+      </section>
+
       {/* 3. Three Pillars Grid */}
       <section className="space-y-6">
         <CinematicAmbientDivider />
-        <CinematicStagger className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <CinematicStagger className="grid grid-cols-1 md:grid-cols-3 gap-5">
           <CinematicStaggerItem>
-            <div className="h-full p-7 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-3">
+            <div className="h-full p-5 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-2.5">
               <div className="w-11 h-11 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
                 <Award className="w-5 h-5" />
               </div>
@@ -315,7 +424,7 @@ export const AboutPage: React.FC = () => {
           </CinematicStaggerItem>
 
           <CinematicStaggerItem>
-            <div className="h-full p-7 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-3">
+            <div className="h-full p-5 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-2.5">
               <div className="w-11 h-11 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
                 <HeartHandshake className="w-5 h-5" />
               </div>
@@ -327,7 +436,7 @@ export const AboutPage: React.FC = () => {
           </CinematicStaggerItem>
 
           <CinematicStaggerItem>
-            <div className="h-full p-7 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-3">
+            <div className="h-full p-5 bg-white rounded-2xl border border-[#EBE4DD] shadow-2xs space-y-2.5">
               <div className="w-11 h-11 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
@@ -342,7 +451,7 @@ export const AboutPage: React.FC = () => {
 
       {/* 4. Primary Maker Clusters */}
       <CinematicReveal>
-        <section className="rounded-2xl border border-[#E6DAD0] bg-gradient-to-br from-[#FFFDF9] to-[#F5EDE4] p-6 sm:p-10 space-y-6">
+        <section className="rounded-2xl border border-[#E6DAD0] bg-gradient-to-br from-[#FFFDF9] to-[#F5EDE4] p-5 sm:p-7 space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
@@ -362,7 +471,7 @@ export const AboutPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => openCategoryPage(cluster.category, null)}
-                    className="group w-full h-full text-left p-4 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37] transition-all space-y-2 shadow-2xs hover:shadow-sm cursor-pointer flex flex-col"
+                    className="group w-full h-full text-left p-4 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37] transition-[border-color,box-shadow] space-y-2 shadow-2xs hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer flex flex-col"
                   >
                     {preview && (
                       <div className="relative aspect-[16/10] w-full rounded-lg overflow-hidden bg-[#F5EDE4] border border-[#EDE2D7]">
@@ -372,7 +481,7 @@ export const AboutPage: React.FC = () => {
                           category={preview.category}
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
-                        <span className="absolute top-2 left-2 rounded-full bg-[#2D0A11]/80 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.16em] text-[#D4AF37]">
+                        <span className="absolute top-2.5 left-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#F3D77D] bg-[#1E040A]/75 px-2 py-0.5 border-l-2 border-[#C9A24B]">
                           0{idx + 1}
                         </span>
                       </div>

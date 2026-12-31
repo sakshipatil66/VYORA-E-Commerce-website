@@ -6,11 +6,14 @@ import { ProductImage } from '../common/ProductImage';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicCurtainFrame,
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 interface CategoryItem {
   id: CategoryId;
@@ -131,75 +134,68 @@ export const CategoryStrip: React.FC = () => {
       <CinematicAtmosphere preset="grid-minimal" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Editorial Section Header */}
-      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-3.5 mb-3.5">
-        <div>
-          <p className="typo-eyebrow text-[#7A1438]">
-            {categories.length} Curated Pavilions
-          </p>
-          <h2 className="typo-h1 text-neutral-900 mt-1.5">
-            <CinematicTextReveal text="Explore by Category" stagger={0.055} />
-          </h2>
-          <p className="typo-body-sm text-neutral-600 mt-1 max-w-xl">
-            From women’s & men’s designer couture and fine jewellery to acoustic electronics, pure skincare, footwear, and home décor.
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
+        <CinematicCounterTrackHeading
+          shiftX={6}
+          shiftY={4}
+          eyebrow={
+            <p className="typo-eyebrow text-[#7A1438]">
+              {categories.length} Curated Pavilions
+            </p>
+          }
+          heading={
+            <h2 className="typo-h1 text-neutral-900 mt-1.5">
+              <CinematicTextReveal text="Explore by Category" stagger={0.055} />
+            </h2>
+          }
+          subtitle={
+            <CinematicMaskLine delay={0.08} direction="up">
+              <p className="typo-body-sm text-neutral-600 mt-1 max-w-xl">
+                From women’s & men’s designer couture and fine jewellery to acoustic electronics, pure skincare, footwear, and home décor.
+              </p>
+            </CinematicMaskLine>
+          }
+        />
 
         <button
           onClick={() => handleSelect('all')}
-          className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer shrink-0"
+          className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer shrink-0 self-start sm:self-end"
         >
           <span>Browse Complete Catalog</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
-      </CinematicFocusReveal>
-      <CinematicLightTrail className="mb-4" />
+      </div>
+      <CinematicLightTrail className="mb-3.5" />
 
-      {/* Quick Spotlight Category & Seasonal Discovery Buttons */}
+      {/* Restrained Curated Edit Shortcuts (avoids duplicating all 12 pavilion cards below) */}
       <CinematicReveal variant="slide-left" duration={0.48} delay={0.08}>
-      <div className="flex items-center gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav aria-label="Curated edit shortcuts" className="flex items-center gap-x-5 gap-y-2 overflow-x-auto pb-3 mb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
-          { label: 'Women’s Fashion', cat: 'fashion' as CategoryId, sub: '__women__' },
-          { label: 'Men’s Fashion', cat: 'fashion' as CategoryId, sub: '__men__' },
-          { label: 'Jewellery', cat: 'jewellery' as CategoryId, sub: null },
-          { label: 'Electronics', cat: 'electronics' as CategoryId, sub: null },
-          { label: 'Beauty & Skincare', cat: 'beauty' as CategoryId, sub: null },
-          { label: 'Footwear', cat: 'footwear' as CategoryId, sub: null },
-          { label: 'Home Decor', cat: 'home' as CategoryId, sub: null },
-          { label: 'Festive & Wedding Gifts', cat: 'gifting' as CategoryId, sub: null }
-        ].map((btn) => (
+          { label: 'Women’s Couture', onClick: () => handleSelect('fashion', '__women__') },
+          { label: 'Men’s Tailoring', onClick: () => handleSelect('fashion', '__men__') },
+          { label: 'Festive & Wedding Gifts', onClick: () => handleSelect('gifting', null) },
+          { label: 'Under ₹2,000 Finds', onClick: () => openCategoryPage('all', null, { priceRange: 'under2k', sortBy: 'popular' }) },
+          { label: '30%+ Seasonal Privileges', onClick: () => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 }) }
+        ].map((item) => (
           <button
-            key={btn.label}
+            key={item.label}
             type="button"
-            onClick={() => handleSelect(btn.cat, btn.sub)}
-            className="vyora-btn-press py-2 px-4 rounded-full bg-white hover:bg-[#4A0E17] text-[#380811] hover:text-white border border-[#DFD2C5] text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
+            onClick={item.onClick}
+            className="vyora-gold-underline pb-1 text-xs font-semibold text-[#4A0E17] hover:text-[#7A1438] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] rounded-xs cursor-pointer"
           >
-            {btn.label}
+            {item.label}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={() => openCategoryPage('all', null, { priceRange: 'under2k', sortBy: 'popular' })}
-          className="vyora-btn-press py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
-        >
-          Under ₹2,000 Finds
-        </button>
-        <button
-          type="button"
-          onClick={() => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })}
-          className="vyora-btn-press py-2 px-4 rounded-full bg-[#FAF2EB] hover:bg-[#4A0E17] text-[#5B112B] hover:text-white border border-[#D4AF37]/50 text-xs font-semibold whitespace-nowrap transition-colors shadow-2xs cursor-pointer"
-        >
-          30%+ Seasonal Privileges
-        </button>
-      </div>
+      </nav>
       </CinematicReveal>
 
       {/* Rich Portrait Image Category Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5 sm:gap-4">
         {categoryCards.map((cat, idx) => (
           <button
             key={cat.id}
             onClick={() => handleSelect(cat.id)}
-            className="vyora-luxury-card group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300"
+            className="vyora-luxury-card group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]"
           >
             {/* Category Photography with Alternating Shutter Curtain Reveal */}
             <CinematicCurtainFrame
@@ -235,7 +231,7 @@ export const CategoryStrip: React.FC = () => {
               <p className="text-[11px] text-rose-100/80 line-clamp-1 mt-0.5">
                 {cat.subtitle}
               </p>
-              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#D4AF37] opacity-85 group-hover:opacity-100 transition-all">
+              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#D4AF37] opacity-85 group-hover:opacity-100 transition-opacity">
                 <span>Explore</span>
                 <ArrowRight className="w-3 h-3 transition-transform duration-300 group-hover:translate-x-1" />
               </div>

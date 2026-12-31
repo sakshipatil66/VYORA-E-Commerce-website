@@ -3,7 +3,7 @@ import { ArrowRight, Quote } from 'lucide-react';
 import { api, StorefrontStorySection } from '../../lib/api';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
-import { CinematicFocusReveal, CinematicKenBurnsFrame, CinematicScrollAperture } from '../common/CinematicMotion';
+import { CinematicKenBurnsFrame, CinematicReveal, CinematicScrollAperture } from '../common/CinematicMotion';
 
 const PLACEHOLDER_EXACT_VALUES = new Set([
   'placeholder',
@@ -112,7 +112,7 @@ export const CmsStorySections: React.FC = () => {
 
   if (!sections.length && !loadError) return null;
 
-  return <div className="space-y-6 py-5 sm:space-y-8 sm:py-7">
+  return <div className="space-y-5 py-4 sm:space-y-6 sm:py-5">
     {loadError && !sections.length && (
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-[#FAF2EB] px-5 py-3.5 text-xs text-[#4A0E17]">
@@ -142,13 +142,13 @@ export const CmsStorySections: React.FC = () => {
         className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8"
       >
         {section.kind === 'testimonial' ? (
-          <CinematicFocusReveal blurPx={5} y={10}>
-            <figure className="relative overflow-hidden rounded-2xl border border-[#e9dfd6] bg-[#fbf7f2] px-6 py-10 text-center sm:px-12 sm:py-14">
+          <CinematicReveal variant="fade-up" duration={0.52}>
+            <figure className="relative overflow-hidden rounded-2xl border border-[#e9dfd6] bg-[#fbf7f2] px-5 py-7 text-center sm:px-10 sm:py-9">
               <Quote aria-hidden="true" className="mx-auto h-6 w-6 text-[#bd9d63]"/>
               <p className="mx-auto mt-4 max-w-3xl font-serif text-xl leading-relaxed text-[#401823] sm:text-3xl">“{section.description.trim()}”</p>
               <figcaption id={headingId} className="mt-5 text-[10px] font-bold uppercase tracking-[.18em] text-[#8d6d4c]">{(section.eyebrow || section.heading).trim()}</figcaption>
             </figure>
-          </CinematicFocusReveal>
+          </CinematicReveal>
         ) : (
           <div className={`grid overflow-hidden rounded-2xl border border-[#e9dfd6] bg-white shadow-[0_8px_24px_rgba(47,20,20,.04)] ${hasValidImage ? 'lg:grid-cols-2' : ''}`}>
             {hasValidImage && (
@@ -156,23 +156,30 @@ export const CmsStorySections: React.FC = () => {
                 direction={idx % 2 === 0 ? 'left' : 'right'}
                 zoomFrom={1.11}
                 shiftY={20}
-                className={`h-56 w-full sm:h-72 lg:h-full lg:min-h-[300px] ${idx % 2 === 1 ? 'lg:order-2' : ''}`}
+                className={`h-48 w-full sm:h-60 lg:h-full lg:min-h-[250px] ${idx % 2 === 1 ? 'lg:order-2' : ''}`}
               >
                 <CinematicKenBurnsFrame
                   direction={idx % 3 === 0 ? 'pan-right' : idx % 3 === 1 ? 'pan-left' : 'drift-up'}
                   duration={22}
                   className="h-full w-full"
                 >
-                  <img src={imageUrl} alt={imageAlt} loading="lazy" className="h-full w-full object-cover" />
+                  <img
+                    src={imageUrl}
+                    alt={imageAlt}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
                 </CinematicKenBurnsFrame>
               </CinematicScrollAperture>
             )}
-            <CinematicFocusReveal delay={0.1} className={`flex flex-col justify-center p-6 sm:p-9 lg:p-12 ${idx % 2 === 1 && hasValidImage ? 'lg:order-1' : ''}`}>
+            <CinematicReveal variant="fade-up" delay={0.08} duration={0.5} className={`flex flex-col justify-center p-5 sm:p-7 lg:p-9 ${idx % 2 === 1 && hasValidImage ? 'lg:order-1' : ''}`}>
               {section.eyebrow?.trim() && <p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#a28351]">{section.eyebrow.trim()}</p>}
               <h2 id={headingId} className="mt-2 font-serif text-2xl leading-tight text-[#3e171e] sm:text-3xl">{section.heading.trim()}</h2>
               <p className="mt-3 whitespace-pre-line text-sm leading-6 text-[#76665f]">{section.description.trim()}</p>
               {section.ctaLabel?.trim() && <button type="button" onClick={() => visitCategory(section.category || 'all')} className="vyora-btn-press mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-[#5b112b] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#42101f] cursor-pointer">{section.ctaLabel.trim()}<ArrowRight aria-hidden="true" className="h-3.5 w-3.5"/></button>}
-            </CinematicFocusReveal>
+            </CinematicReveal>
           </div>
         )}
       </section>;

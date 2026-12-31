@@ -11,6 +11,11 @@ import {
   CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine,
+  CinematicScrollTrackText
+} from '../common/CinematicTypography';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
@@ -67,11 +72,11 @@ export const AtelierPromiseSection: React.FC = () => {
   return (
     <section
       id="craft-clusters-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 space-y-6"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5"
     >
       {/* Top Editorial Split: Regional Craft Clusters + Parallax Image */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
-        <CinematicReveal variant="slide-left" className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#E5D9CE] min-h-[260px] sm:min-h-[320px] bg-[#22050B] shadow-md">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
+        <CinematicReveal variant="slide-left" className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#E5D9CE] min-h-[220px] sm:min-h-[270px] bg-[#22050B] shadow-md">
           <CinematicDollyFrame mode="push-settle" panX={18} panY={20} tiltDeg={2.4} className="w-full h-full">
             <CinematicKenBurnsFrame direction="pan-right" duration={17} className="w-full h-full">
               <picture className="block w-full h-full">
@@ -90,27 +95,40 @@ export const AtelierPromiseSection: React.FC = () => {
             </CinematicKenBurnsFrame>
           </CinematicDollyFrame>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E040A]/88 via-[#1E040A]/25 to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 text-white space-y-1">
+          <CinematicScrollTrackText offsetX={8} offsetY={6} className="absolute bottom-5 left-5 right-5 text-white space-y-1">
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
               Direct from Indian Ateliers
             </p>
             <p className="font-serif text-lg sm:text-xl font-bold leading-snug">
               Six Iconic Craft Capitals, One Curated Marketplace
             </p>
-          </div>
+          </CinematicScrollTrackText>
         </CinematicReveal>
 
         <CinematicReveal variant="fade-up" className="lg:col-span-7 flex flex-col justify-between gap-5">
-          <CinematicChapterParallax offsetY={18} className="space-y-1.5">
-            <p className="typo-eyebrow text-[#7A1438]">
-              Provenance &amp; Heritage Map
-            </p>
-            <h2 className="typo-h1 text-neutral-900">
-              <CinematicTextReveal text="Where Every VYORA Creation Begins" stagger={0.045} />
-            </h2>
-            <p className="typo-body-sm text-neutral-600 max-w-2xl">
-              Explore authentic regional craft lineages behind our sarees, jewellery, brassware, fragrances, and handcrafted leather companions.
-            </p>
+          <CinematicChapterParallax offsetY={18}>
+            <CinematicCounterTrackHeading
+              shiftX={8}
+              shiftY={5}
+              className="space-y-1.5"
+              eyebrow={
+                <p className="typo-eyebrow text-[#7A1438]">
+                  Provenance &amp; Heritage Map
+                </p>
+              }
+              heading={
+                <h2 className="typo-h1 text-neutral-900">
+                  <CinematicTextReveal text="Where Every VYORA Creation Begins" stagger={0.045} />
+                </h2>
+              }
+              subtitle={
+                <CinematicMaskLine delay={0.12} direction="up">
+                  <p className="typo-body-sm text-neutral-600 max-w-2xl">
+                    Explore authentic regional craft lineages behind our sarees, jewellery, brassware, fragrances, and handcrafted leather companions.
+                  </p>
+                </CinematicMaskLine>
+              }
+            />
           </CinematicChapterParallax>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

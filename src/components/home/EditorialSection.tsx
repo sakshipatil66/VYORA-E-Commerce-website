@@ -12,7 +12,11 @@ import {
   CinematicPinnedStoryFrame,
   CinematicTextReveal
 } from '../common/CinematicMotion';
-import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
+import { CinematicVideoBackground, VYORA_VIDEO_ASSETS } from '../common/CinematicVideoBackground';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 import editorialSilkLoom from '../../assets/images/editorial_silk_loom_1793694607835.jpg';
 import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_1793694607835.webp';
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
@@ -45,7 +49,7 @@ export const EditorialSection: React.FC = () => {
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
   const pinnedMedia = (
-    <div className="relative w-full h-full min-h-[260px] sm:min-h-[320px] lg:min-h-[410px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
+    <div className="relative w-full h-full min-h-[220px] sm:min-h-[270px] lg:min-h-[340px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
       <CinematicKenBurnsFrame direction="drift-up" duration={17} className="w-full h-full">
         <picture className="block w-full h-full">
           <source srcSet={editorialSilkLoomWebp} type="image/webp" />
@@ -62,7 +66,7 @@ export const EditorialSection: React.FC = () => {
         </picture>
       </CinematicKenBurnsFrame>
       <CinematicVideoBackground
-        src="/assets/videos/maison_story_silk_editorial.mp4"
+        src={VYORA_VIDEO_ASSETS.maisonSilk.editorial}
         poster={editorialSilkLoomWebp}
         lazy
         preload="none"
@@ -73,10 +77,17 @@ export const EditorialSection: React.FC = () => {
 
       {/* Bottom Responsive Provenance & Craft Inset Row */}
       <div className="absolute inset-x-3 bottom-3 sm:inset-x-4 sm:bottom-4 flex items-end justify-between gap-2.5 sm:gap-3 pointer-events-none">
-        <div className="min-w-0 flex-1 max-w-[215px] lg:max-w-[195px] xl:max-w-[225px] bg-black/55 backdrop-blur-xs px-3 py-2 rounded-lg text-[11px] sm:text-xs text-rose-100 border border-white/15 leading-snug">
-          <span className="font-semibold text-[#D4AF37] block">Living Provenance</span>
-          Varanasi · Jaipur · Moradabad · Kannauj · Bengaluru
-        </div>
+        <CinematicMaskLine
+          direction="left"
+          delay={0.14}
+          duration={0.52}
+          className="min-w-0 flex-1 max-w-[215px] lg:max-w-[195px] xl:max-w-[225px]"
+        >
+          <div className="bg-black/55 backdrop-blur-xs px-3 py-2 rounded-lg text-[11px] sm:text-xs text-rose-100 border border-white/15 leading-snug">
+            <span className="font-semibold text-[#D4AF37] block">Living Provenance</span>
+            Varanasi · Jaipur · Moradabad · Kannauj · Bengaluru
+          </div>
+        </CinematicMaskLine>
 
         <div className="hidden sm:block w-36 xl:w-40 shrink-0 rounded-xl overflow-hidden border-2 border-[#C9A24B]/60 shadow-2xl bg-[#22050B]">
           <CinematicDollyFrame mode="in" panX={14} panY={14} tiltDeg={1.6} className="w-full h-22 xl:h-24">
@@ -104,32 +115,44 @@ export const EditorialSection: React.FC = () => {
   );
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
       <div className="relative vyora-bg-wine text-white rounded-2xl shadow-2xl border border-[#D4AF37]/35 overflow-x-clip">
         <CinematicAtmosphere preset="fashion" intensity="dramatic" />
         <CinematicPinnedStoryFrame
           media={pinnedMedia}
           className="relative z-10"
-          contentClassName="p-5 sm:p-7 lg:p-9 lg:py-12 flex flex-col justify-between gap-6"
+          contentClassName="p-5 sm:p-6 lg:p-8 flex flex-col justify-between gap-4"
         >
             <div className="space-y-4">
               <CinematicChapterParallax offsetY={20} className="space-y-4">
-                <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>The Maison Philosophy</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Every Creation Tells A Story</span>
-                </div>
-
-                <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-white leading-[1.12]">
-                  <CinematicTextReveal text="Crafted Across India, Curated For Modern Connoisseurs" stagger={0.045} />
-                </h2>
-
-                <CinematicLightTrail className="w-28" delay={0.18} />
-
-                <p className="text-sm sm:text-[15px] text-rose-100/85 leading-relaxed font-light">
-                  VYORA brings together India’s finest master guilds and contemporary design studios under one roof—spanning Silk Mark Banarasi couture, Johari Bazaar fine jewellery, Kottakkal Ayurvedic elixirs, teakwood acoustic engineering, Jodhpur leather footwear, and solid Moradabad brassware.
-                </p>
+                <CinematicCounterTrackHeading
+                  shiftX={10}
+                  shiftY={6}
+                  className="space-y-4"
+                  eyebrow={
+                    <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>The Maison Philosophy</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Every Creation Tells A Story</span>
+                    </div>
+                  }
+                  heading={
+                    <h2 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-white leading-[1.15]">
+                      <CinematicTextReveal text="Crafted Across India, Curated For Modern Connoisseurs" stagger={0.045} />
+                    </h2>
+                  }
+                  subtitle={
+                    <div className="space-y-4">
+                      <CinematicLightTrail className="w-28" delay={0.18} />
+                      <CinematicMaskLine direction="up" delay={0.16} duration={0.58}>
+                        <p className="text-sm sm:text-[15px] text-rose-100/85 leading-relaxed font-light">
+                          VYORA brings together India’s finest master guilds and contemporary design studios under one roof—spanning Silk Mark Banarasi couture, Johari Bazaar fine jewellery, Kottakkal Ayurvedic elixirs, teakwood acoustic engineering, Jodhpur leather footwear, and solid Moradabad brassware.
+                        </p>
+                      </CinematicMaskLine>
+                    </div>
+                  }
+                />
               </CinematicChapterParallax>
 
               {/* 4 Quantitative Marketplace Counters */}

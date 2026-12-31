@@ -9,13 +9,16 @@ import { getCuratedShowcaseTier } from '../../data/categories';
 import {
   CinematicAmbientDivider,
   CinematicChapterParallax,
-  CinematicDepthReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicScrollAperture,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 export const WishlistPage: React.FC = () => {
   const { wishlist, products, openCategoryPage, openProductDetail } = useStore();
@@ -57,42 +60,66 @@ export const WishlistPage: React.FC = () => {
   }, [wishlistedProducts, suggestedEdit]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
       {/* Distinct Compact Editorial Vault Hero */}
       <section className="relative rounded-2xl overflow-hidden border border-[#E4D6C8] bg-gradient-to-br from-[#FFFDF9] via-[#FAF3EA] to-[#F3E7DA] grid grid-cols-1 md:grid-cols-12 items-center shadow-xs">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
-        <CinematicChapterParallax offsetY={18} className="md:col-span-8 p-6 sm:p-8 space-y-3">
-          <CinematicReveal immediate>
-            <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
-              <span>Private Curated Vault</span>
-            </p>
-          </CinematicReveal>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
-            <CinematicTextReveal
-              key={wishlistedProducts.length}
-              text={`My Saved Curations (${wishlistedProducts.length})`}
-              immediate
-              stagger={0.04}
-            />
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#6A584E]">
-            <span>
-              {wishlistedProducts.length === 0
-                ? 'Bookmark your favorite creations across any department to build your private shortlist.'
-                : `${wishlistedProducts.length} saved ${wishlistedProducts.length === 1 ? 'treasure' : 'treasures'} awaiting your collection.`}
-            </span>
-            {wishlistedProducts.length > 0 && (
-              <span className="font-mono tabular-nums font-bold text-[#4A0E17]">
-                Vault Value: ₹{vaultValue.toLocaleString('en-IN')}
-              </span>
-            )}
+        <CinematicChapterParallax offsetY={18} className="md:col-span-8 p-5 sm:p-6 space-y-2.5">
+          <CinematicCounterTrackHeading
+            shiftX={7}
+            shiftY={5}
+            className="space-y-2.5"
+            eyebrow={
+              <CinematicReveal immediate>
+                <p className="typo-eyebrow text-[#7A1438] inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#B8922E]" />
+                  <span>Private Curated Vault</span>
+                </p>
+              </CinematicReveal>
+            }
+            heading={
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] leading-tight">
+                <CinematicTextReveal
+                  key={wishlistedProducts.length}
+                  text={`My Saved Curations (${wishlistedProducts.length})`}
+                  immediate
+                  stagger={0.04}
+                />
+              </h1>
+            }
+            subtitle={
+              <CinematicMaskLine immediate delay={0.12} direction="up">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#6A584E]">
+                  <span>
+                    {wishlistedProducts.length === 0
+                      ? 'Bookmark your favorite creations across any department to build your private shortlist.'
+                      : `${wishlistedProducts.length} saved ${wishlistedProducts.length === 1 ? 'treasure' : 'treasures'} awaiting your collection.`}
+                  </span>
+                  {wishlistedProducts.length > 0 && (
+                    <motion.span
+                      key={vaultValue}
+                      initial={prefersReducedMotion ? false : { opacity: 0.4, y: -2 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, ease: VYORA_EASE }}
+                      className="font-mono tabular-nums font-bold text-[#4A0E17] inline-block"
+                    >
+                      Vault Value: ₹{vaultValue.toLocaleString('en-IN')}
+                    </motion.span>
+                  )}
+                </div>
+              </CinematicMaskLine>
+            }
+          />
+          <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {wishlistedProducts.length === 0
+              ? 'Your wishlist is empty.'
+              : `${wishlistedProducts.length} ${wishlistedProducts.length === 1 ? 'item' : 'items'} saved in your wishlist.`}
           </div>
           <div className="pt-1">
             <button
               type="button"
               onClick={() => openCategoryPage('all', null)}
-              className="vyora-gold-underline pb-0.5 text-xs font-semibold text-[#5B112B] inline-flex items-center gap-1.5 cursor-pointer"
+              className="vyora-gold-underline pb-0.5 text-xs font-semibold text-[#5B112B] inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] rounded cursor-pointer"
             >
               <span>Discover More Treasures</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -108,7 +135,7 @@ export const WishlistPage: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => openProductDetail(item.id)}
-                  className="group relative aspect-square rounded-lg overflow-hidden bg-[#F5EDE4] cursor-pointer"
+                  className="group relative aspect-square rounded-lg overflow-hidden bg-[#F5EDE4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                   aria-label={`View ${item.name}`}
                 >
                   <ProductImage
@@ -128,7 +155,7 @@ export const WishlistPage: React.FC = () => {
       {/* Grid or Empty State */}
       {wishlistedProducts.length === 0 ? (
         <CinematicReveal immediate>
-          <div className="bg-[#FFFDFB] p-8 sm:p-11 rounded-2xl border border-[#E5D9CE] text-center space-y-5 max-w-xl mx-auto shadow-2xs">
+          <div className="bg-[#FFFDFB] p-6 sm:p-8 rounded-2xl border border-[#E5D9CE] text-center space-y-4 max-w-xl mx-auto shadow-2xs">
             <div className="w-14 h-14 rounded-full bg-[#FAF2EB] text-[#7A1438] flex items-center justify-center mx-auto border border-[#E5D7C9]">
               <Heart className="w-7 h-7" />
             </div>
@@ -161,7 +188,7 @@ export const WishlistPage: React.FC = () => {
             <button
               type="button"
               onClick={() => openCategoryPage('all', null)}
-              className="vyora-btn-press py-2.5 px-6 typo-btn-sm text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-full cursor-pointer"
+              className="vyora-btn-press py-2.5 px-6 typo-btn-sm text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
             >
               Explore Masterpiece Catalog
             </button>
@@ -181,16 +208,15 @@ export const WishlistPage: React.FC = () => {
                 }
                 className="h-full"
               >
-                <CinematicDepthReveal
-                  tiltAxis="y"
-                  direction={idx % 2 === 0 ? 'left' : 'right'}
-                  delay={Math.min(idx % 5, 4) * 0.04}
-                  duration={0.5}
+                <CinematicReveal
+                  variant="fade-up"
+                  delay={Math.min(idx % 5, 4) * 0.035}
+                  duration={0.38}
                   immediate
                   className="h-full"
                 >
                   <ProductCard product={prod} compact />
-                </CinematicDepthReveal>
+                </CinematicReveal>
               </motion.div>
             ))}
           </AnimatePresence>

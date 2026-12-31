@@ -16,6 +16,7 @@ import { MarqueeBanner } from './components/home/MarqueeBanner';
 import { CategoryStrip } from './components/home/CategoryStrip';
 import { CinematicAtmosphere } from './components/common/CinematicAtmosphere';
 import { CinematicSceneTransition } from './components/common/CinematicSceneTransition';
+import { VYORA_VIDEO_ASSETS } from './components/common/CinematicVideoBackground';
 import heroRoyalCouture from './assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from './assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from './assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -38,6 +39,71 @@ import {
 } from './components/common/CinematicMotion';
 import { CmsMetadata } from './hooks/useCmsContent';
 import { isChunkLoadError, reloadPageForUpdatedAssets } from './lib/chunkError';
+
+type RouteMotionSpec = {
+  initial: { opacity: number; x?: number; y?: number; scale?: number };
+  exit: { opacity: number; x?: number; y?: number; scale?: number };
+  duration: number;
+};
+
+/**
+ * Coherent per-route motion signature across customer-facing pages.
+ * Keeps transitions crisp (0.24s–0.36s), compositor-only, and free of scroll traps or overlays.
+ */
+function getRouteTransition(page: string): RouteMotionSpec {
+  switch (page) {
+    case 'home':
+    case 'about':
+    case 'offers':
+      return {
+        initial: { opacity: 0, y: 12, scale: 0.994 },
+        exit: { opacity: 0, y: -8, scale: 0.998 },
+        duration: 0.36
+      };
+    case 'shop':
+    case 'search':
+    case 'wishlist':
+      return {
+        initial: { opacity: 0, y: 16 },
+        exit: { opacity: 0, y: -10 },
+        duration: 0.28
+      };
+    case 'pdp':
+      return {
+        initial: { opacity: 0, scale: 0.985, y: 8 },
+        exit: { opacity: 0, scale: 0.992, y: -6 },
+        duration: 0.32
+      };
+    case 'checkout':
+    case 'my_orders':
+    case 'order_tracking':
+    case 'order_confirmation':
+    case 'profile':
+    case 'login_selection':
+      return {
+        initial: { opacity: 0, y: 6 },
+        exit: { opacity: 0, y: -4 },
+        duration: 0.24
+      };
+    case 'contact':
+    case 'faq':
+    case 'shipping':
+    case 'returns':
+    case 'privacy':
+    case 'terms':
+      return {
+        initial: { opacity: 0, x: 14 },
+        exit: { opacity: 0, x: -10 },
+        duration: 0.28
+      };
+    default:
+      return {
+        initial: { opacity: 0, y: 10 },
+        exit: { opacity: 0, y: -6 },
+        duration: 0.28
+      };
+  }
+}
 
 const MaisonStoryShowcase = lazy(() =>
   import('./components/home/MaisonStoryShowcase').then((module) => ({ default: module.MaisonStoryShowcase }))
@@ -87,9 +153,6 @@ const CustomerReviews = lazy(() =>
 );
 const NewsletterSection = lazy(() =>
   import('./components/home/NewsletterSection').then((module) => ({ default: module.NewsletterSection }))
-);
-const PriceTierDiscoverySection = lazy(() =>
-  import('./components/home/PriceTierDiscoverySection').then((module) => ({ default: module.PriceTierDiscoverySection }))
 );
 const DiscoveryMosaicSection = lazy(() =>
   import('./components/home/DiscoveryMosaicSection').then((module) => ({ default: module.DiscoveryMosaicSection }))
@@ -503,7 +566,7 @@ const CategoryProductSlidesBlock: React.FC<{
       initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 'some' }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.45, ease: VYORA_EASE }}
     >
       <ProductCarousel
         eyebrow={`${String(index + 1).padStart(2, '0')} · ${meta.eyebrow}`}
@@ -794,14 +857,14 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 3. Image-Based Twelve Pavilions Category Showcase */}
       <CategoryStrip />
 
-      {/* 4. Pune, Maharashtra, India Priority Dispatch & Delivery Assurance Strip */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-4">
-        <CinematicReveal variant="slide-left" duration={0.55}>
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-2xs">
-            <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.18} />
-          <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0">
-              <MapPin className="w-5 h-5" />
+      {/* 4. Priority Dispatch & Location Assurance Strip (Architectural Hairline Band) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5">
+        <CinematicReveal variant="fade-up" duration={0.48}>
+          <div className="relative overflow-hidden border-y border-[#E2D3C5] py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600">
@@ -833,7 +896,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
               onClick={() => navigateToCategory('all')}
               className="vyora-btn-press inline-flex items-center gap-1.5 py-2 px-4 rounded-full bg-white hover:bg-[#F3ECE7] text-[#380811] border border-[#D8C7B8] typo-btn-sm cursor-pointer"
             >
-              <span>Shop All {products.length} Creations</span>
+              <span>Shop All {activeCatalog.length} Creations</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#7A1438]" />
             </button>
           </div>
@@ -854,7 +917,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             initial={{ opacity: 0.75, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0.75, y: -4 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.2, ease: VYORA_EASE }}
           >
             <ProductCarousel
               eyebrow="Patron Favorites · Trending Across India"
@@ -945,6 +1008,11 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           onCta={() => navigateToCategory('fashion')}
           image={heroRoyalCouture}
           webp={heroRoyalCoutureWebp}
+          videoSrc={VYORA_VIDEO_ASSETS.royalCouture.desktop}
+          mobileVideoSrc={VYORA_VIDEO_ASSETS.royalCouture.mobile}
+          videoPoster={heroRoyalCoutureWebp}
+          videoObjectPositionClass="object-[76%_24%] md:object-[78%_28%]"
+          exclusiveGroup="editorial-flow"
           imageAlt="VYORA Indian couture editorial portrait"
           variant="burgundy"
           layout="split"
@@ -973,14 +1041,14 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         <CollectionFanCarousel />
       </LazySectionSlot>
 
-      {/* 7b. Value Shopping — Under ₹999 (12 genuine catalog items; Under ₹499 omitted because lowest active price is ₹549) */}
+      {/* 7b. Value Shopping — Under ₹999 (strictly genuine catalog prices) */}
       {under999Products.length > 0 && (
         <LazySectionSlot label="Value Shopping section" minHeight="min-h-[220px]">
           <DenseProductGridSection
             id="under-999-section"
             eyebrow="Value Shopping · Real Catalogue Prices"
             title="Value Shopping — Under ₹999"
-            subtitle="Genuine finds priced between ₹549 and ₹999 across Ayurveda, stationery, artisanal toys, and gourmet essentials."
+            subtitle={`Genuine finds priced between ₹${Math.min(...under999Products.map((p) => p.discountPrice)).toLocaleString('en-IN')} and ₹${Math.max(...under999Products.map((p) => p.discountPrice)).toLocaleString('en-IN')} across Ayurveda, stationery, artisanal toys, and gourmet essentials.`}
             products={under999Products}
             surface="cream"
             initialCount={10}
@@ -1027,11 +1095,6 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      {/* 7d. Accessible Luxury — Shop by Value & Price Edit (Interactive Tiers) */}
-      <LazySectionSlot label="price tier discovery" minHeight="min-h-[200px]">
-        <PriceTierDiscoverySection />
-      </LazySectionSlot>
-
       {/* 8. Multi-Slide Carousel 3: Featured Products (Dense) */}
       <section
         id="featured-products-section"
@@ -1059,13 +1122,18 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         <FlashSaleSection />
       </LazySectionSlot>
 
-      <CinematicSceneTransition tone="ivory-to-wine" chapterLabel="The Heirloom Archive" />
+      <CinematicSceneTransition
+        tone="ivory-to-wine"
+        variant="aperture-curtain"
+        chapterIndex="ACT IV"
+        chapterLabel="The Heirloom Archive"
+      />
 
       {/* 9b. Premium Picks (₹7,500+ Heirloom Edit — Dark Wine Cinematic Showcase) */}
       {premiumPicksProducts.length > 0 && (
         <section
           id="premium-picks-section"
-          className="relative scroll-mt-32 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-7 sm:py-9 text-white"
+          className="relative scroll-mt-32 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-6 sm:py-9 text-white"
         >
           <CinematicAtmosphere
             preset="fashion"
@@ -1088,7 +1156,12 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </section>
       )}
 
-      <CinematicSceneTransition tone="wine-to-ivory" />
+      <CinematicSceneTransition
+        tone="wine-to-ivory"
+        variant="editorial-rule"
+        chapterIndex="ARCHIVE"
+        chapterLabel="Everyday Editions"
+      />
 
       {/* 9c. Department-Scoped Meesho-Style Discovery Sections */}
       <LazySectionSlot label="fashion discovery section" minHeight="min-h-[220px]">
@@ -1096,7 +1169,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           id="fashion-discovery-section"
           eyebrow="Fashion & Lifestyle Discovery"
           title="Couture, Sarees & Festive Wardrobe"
-          subtitle="Explore our complete 19-piece fashion department with compact shopping cards and instant filtering."
+          subtitle={`Explore our complete ${departmentPools.fashion.length}-piece fashion department with streamlined luxury cards and instant filtering.`}
           products={departmentPools.fashion}
           surface="ivory"
           initialCount={10}
@@ -1115,7 +1188,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* Film Interlude 4: Modern Living (Widescreen Parallax / Ivory) */}
       <LazySectionSlot label="Modern Living interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
-          eyebrow="Act IV · Sanctuary Interiors"
+          eyebrow="Act V · Sanctuary Interiors"
           title="Modern Living"
           description="Hand-hammered Moradabad brass urlis, mulmul dohars, and warm artisan lighting curated for serene Indian homes."
           ctaLabel="Explore Home & Living"
@@ -1169,7 +1242,12 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      <CinematicSceneTransition tone="cream-to-plum" chapterLabel="Design Engineering" />
+      <CinematicSceneTransition
+        tone="cream-to-plum"
+        variant="aperture-curtain"
+        chapterIndex="ACT VII"
+        chapterLabel="Design Engineering"
+      />
 
       <section
         id="electronics-discovery-section"
@@ -1180,7 +1258,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           <ProductCarousel
             eyebrow="Audio, Wearables & Desk Tech"
             title="Electronics and Gadgets"
-            subtitle="Explore all 9 curated electronics and acoustic engineering pieces."
+            subtitle={`Explore all ${departmentPools.electronics.length} curated electronics and acoustic engineering pieces.`}
             products={departmentPools.electronics}
             onViewAll={() => navigateToCategory('electronics')}
             viewAllLabel="View All Electronics"
@@ -1189,6 +1267,11 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           />
         </div>
       </section>
+
+      <CinematicSceneTransition
+        tone="plum-to-cream"
+        variant="editorial-rule"
+      />
 
       <section
         id="home-living-section"
@@ -1209,10 +1292,10 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </div>
       </section>
 
-      {/* Film Interlude 5: Gifts Worth Giving (Triptych / Champagne) */}
+      {/* Film Interlude: Gifts Worth Giving (Triptych / Champagne) */}
       <LazySectionSlot label="Gifts Worth Giving interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
-          eyebrow="Act V · Heirloom Keepsakes & Shagun"
+          eyebrow="Act VIII · Heirloom Keepsakes & Shagun"
           title="Gifts Worth Giving"
           description="Polki accents, brass keepsake trunks, and artisanal hampers thoughtfully composed for weddings, festivals, and milestones."
           ctaLabel="Explore Royal Gifting"
@@ -1271,15 +1354,15 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-5 border-t border-[#EAE0D6]">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 space-y-5 border-t border-[#EAE0D6]">
         <CinematicLightTrail className="mb-2" />
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
               <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>12 Curated Marketplace Pavilions · Multi-Slide Showcases</span>
+              <span>{categories.length} Curated Maison Pavilions</span>
             </div>
-            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900">
+            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-neutral-900">
               <CinematicTextReveal text="Explore Every Category Slide-by-Slide" stagger={0.045} />
             </h2>
             <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
@@ -1290,7 +1373,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             <button
               type="button"
               onClick={() => setExpandAllPavilions((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 py-2.5 px-4 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 py-2.5 px-4 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Layers className="w-3.5 h-3.5 text-[#7A1438]" />
               <span>{expandAllPavilions ? 'Single Pavilion Focus' : `Expand All ${categories.length} Pavilions`}</span>
@@ -1298,9 +1381,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             <button
               type="button"
               onClick={() => navigateToCategory('all')}
-              className="inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Open Complete {products.length}-Item Catalog</span>
+              <span>Open Complete {activeCatalog.length}-Item Catalog</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
             </button>
           </div>
@@ -1315,7 +1398,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           >
             {categories.map((cat) => {
               const meta = resolveCategoryMeta(cat.id, categories);
-              const count = products.filter((p) => p.category === cat.id).length;
+              const count = activeCatalog.filter((p) => p.category === cat.id).length;
               const isSelected = resolvedPavilionCategory?.id === cat.id;
               return (
                 <button
@@ -1352,7 +1435,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           </div>
         )}
 
-        <div className="space-y-8">
+        <div className="space-y-6">
           {expandAllPavilions
             ? categories.map((cat, idx) => (
                 <CategoryProductSlidesBlock
@@ -1387,17 +1470,17 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 11. Regal Festive Privilege Promotional Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         <CinematicZoomReveal direction="in" duration={0.72}>
-          <div className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white p-6 sm:p-8 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-6">
+          <div className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white p-5 sm:p-6 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-5">
             <CinematicAtmosphere preset="gifting" variant="wine" intensity="dramatic" />
             <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.14} />
-          <div className="relative z-10 space-y-3 text-center lg:text-left max-w-2xl">
+          <div className="relative z-10 space-y-2.5 text-center lg:text-left max-w-2xl">
             <div className="inline-flex items-center gap-2 text-[#D4AF37] font-semibold text-[11px] uppercase tracking-[0.22em]">
               <Gift className="w-3.5 h-3.5" />
               <span>Grand Season Privilege · Dispatching from Pune, Maharashtra, India</span>
             </div>
-            <h3 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight">
+            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">
               Flat ₹1,000 Off on Orders Above ₹7,500
             </h3>
             <p className="text-xs sm:text-sm text-rose-100/85 font-light leading-relaxed">
@@ -1410,7 +1493,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
               <button
                 type="button"
                 onClick={() => void handleApplyRoyal1000()}
-                className="py-3.5 px-7 bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] font-semibold text-xs sm:text-sm rounded-full shadow-md flex items-center gap-2 transition-all duration-300 transform hover:-translate-y-0.5 cursor-pointer"
+                className="vyora-btn-press py-3.5 px-7 bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] font-semibold text-xs sm:text-sm rounded-full shadow-md flex items-center gap-2 transition-[transform,background-color,color] duration-300 hover:-translate-y-0.5 cursor-pointer"
               >
                 <Tag className="w-4 h-4 text-[#7A1438]" />
                 <span>Apply Code: ROYAL1000</span>
@@ -1527,7 +1610,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* 17. Recently Viewed Products — shown ONLY when real browsing history exists */}
       {recentProducts.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 border-t border-[#EAE0D6]">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 border-t border-[#EAE0D6]">
           <CinematicReveal variant="scale-in" duration={0.55}>
             <ProductCarousel
               eyebrow="Your Personal Trail"
@@ -2130,16 +2213,21 @@ const MainLayout: React.FC = () => {
           <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || 'guest'}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>
               <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={activePage}
-                  initial={prefersReducedMotion ? false : { opacity: 0, x: 28, y: 6, scale: 0.992 }}
-                  animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -24, y: -4, scale: 0.996 }}
-                  transition={{ duration: prefersReducedMotion ? 0 : 0.36, ease: VYORA_EASE }}
-                  style={{ transformOrigin: 'center top' }}
-                >
-                  {renderCurrentPage()}
-                </motion.div>
+                {(() => {
+                  const routeMotion = getRouteTransition(activePage);
+                  return (
+                    <motion.div
+                      key={activePage}
+                      initial={prefersReducedMotion ? false : routeMotion.initial}
+                      animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                      exit={prefersReducedMotion ? { opacity: 0 } : routeMotion.exit}
+                      transition={{ duration: prefersReducedMotion ? 0 : routeMotion.duration, ease: VYORA_EASE }}
+                      style={{ transformOrigin: 'center top' }}
+                    >
+                      {renderCurrentPage()}
+                    </motion.div>
+                  );
+                })()}
               </AnimatePresence>
             </Suspense>
           </PageErrorBoundary>

@@ -27,6 +27,7 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 
 export const UserProfilePage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
@@ -182,10 +183,10 @@ export const UserProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
       {/* Luxury Membership Crest Profile Header */}
       <CinematicReveal immediate>
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#2B070E] via-[#4A0E17] to-[#61132E] text-white p-6 sm:p-8 rounded-2xl border border-[#D4AF37]/35 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#2B070E] via-[#4A0E17] to-[#61132E] text-white p-5 sm:p-6 rounded-2xl border border-[#D4AF37]/35 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.1} />
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-white/10 text-[#D4AF37] border border-[#D4AF37]/60 flex items-center justify-center font-serif text-2xl font-bold shadow-xs shrink-0">
@@ -200,14 +201,16 @@ export const UserProfilePage: React.FC = () => {
                 {currentUser.clubTier} Member
               </span>
             </div>
-            <p className="text-xs text-rose-100/80 mt-0.5">
-              {currentUser.email}
-              {currentUser.phone ? ` · ${currentUser.phone}` : ''}
-            </p>
-            <p className="text-xs text-rose-100/90 font-medium mt-1 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Shopping Location: {formatLocationLabel(selectedLocation)}</span>
-            </p>
+            <CinematicMaskLine immediate delay={0.1} direction="up">
+              <p className="text-xs text-rose-100/80 mt-0.5">
+                {currentUser.email}
+                {currentUser.phone ? ` · ${currentUser.phone}` : ''}
+              </p>
+              <p className="text-xs text-rose-100/90 font-medium mt-1 flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Shopping Location: {formatLocationLabel(selectedLocation)}</span>
+              </p>
+            </CinematicMaskLine>
             <div className="flex items-center gap-2 mt-1.5 text-xs text-[#F3D77D] font-mono font-bold">
               <Award className="w-4 h-4 text-[#D4AF37]" />
               <span>
@@ -306,7 +309,7 @@ export const UserProfilePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActivePage('my_orders')}
-            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-all shadow-2xs group"
+            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-[border-color,box-shadow] shadow-2xs group"
           >
             <ShoppingBag className="w-6 h-6 text-[#7A1438] mb-2" />
             <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
@@ -320,7 +323,7 @@ export const UserProfilePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActivePage('wishlist')}
-            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-all shadow-2xs group"
+            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-[border-color,box-shadow] shadow-2xs group"
           >
             <Heart className="w-6 h-6 text-[#BE185D] mb-2" />
             <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#BE185D]">
@@ -334,7 +337,7 @@ export const UserProfilePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('addresses')}
-            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-all shadow-2xs group"
+            className="w-full text-left p-5 bg-white rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer transition-[border-color,box-shadow] shadow-2xs group"
           >
             <MapPin className="w-6 h-6 text-[#D4AF37] mb-2" />
             <h4 className="text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
@@ -361,7 +364,7 @@ export const UserProfilePage: React.FC = () => {
           transition={{ duration: prefersReducedMotion ? 0.08 : 0.3, ease: VYORA_EASE }}
           className="space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-serif text-lg font-bold text-neutral-900">
                 Delivery Address Book ({currentUser.addresses.length})
@@ -425,6 +428,7 @@ export const UserProfilePage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
+                  aria-label="Recipient full name"
                   required
                   value={fullName}
                   onChange={(e) => {
@@ -432,23 +436,25 @@ export const UserProfilePage: React.FC = () => {
                     if (addressError) setAddressError('');
                   }}
                   placeholder="Recipient Full Name *"
-                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
                 />
                 <input
                   type="tel"
+                  aria-label="Contact number"
                   value={phone}
                   onChange={(e) => {
                     setPhone(e.target.value);
                     if (addressError) setAddressError('');
                   }}
                   placeholder="Contact Number (10-15 digits, optional)"
-                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
+                  aria-label="City"
                   required
                   value={city}
                   onChange={(e) => {
@@ -456,10 +462,11 @@ export const UserProfilePage: React.FC = () => {
                     if (addressError) setAddressError('');
                   }}
                   placeholder="City (e.g. Pune) *"
-                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
                 />
                 <input
                   type="text"
+                  aria-label="State"
                   required
                   value={state}
                   onChange={(e) => {
@@ -467,10 +474,11 @@ export const UserProfilePage: React.FC = () => {
                     if (addressError) setAddressError('');
                   }}
                   placeholder="State (e.g. Maharashtra) *"
-                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
                 />
                 <input
                   type="text"
+                  aria-label="Postal code"
                   maxLength={6}
                   value={pincode}
                   onChange={(e) => {
@@ -478,16 +486,17 @@ export const UserProfilePage: React.FC = () => {
                     if (addressError) setAddressError('');
                   }}
                   placeholder="Postal Code (6 digits, optional)"
-                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md font-mono"
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
                 />
               </div>
 
               <textarea
                 rows={2}
+                aria-label="Street address"
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
                 placeholder="Pune, Maharashtra, India"
-                className="w-full text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md"
+                className="w-full text-xs p-2.5 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
               />
 
               <div className="flex items-center gap-4 text-xs">
@@ -711,8 +720,8 @@ export const UserProfilePage: React.FC = () => {
               </div>
               <div className="h-2 w-full rounded-full bg-[#EFE6DD] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#5B112B] via-[#7A1438] to-[#D4AF37] transition-all duration-500"
-                  style={{ width: `${progressPct}%` }}
+                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#5B112B] via-[#7A1438] to-[#D4AF37] transition-transform duration-500 will-change-transform"
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
                 />
               </div>
               <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">

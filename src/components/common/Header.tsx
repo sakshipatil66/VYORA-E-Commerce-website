@@ -410,7 +410,7 @@ export const Header: React.FC = () => {
             onSubmit={handleSearchFormSubmit}
             role="search"
             aria-label="Search products, brands, and categories"
-            className="flex items-center w-full bg-white border border-[#DFD2C5] focus-within:border-[#7A1438] focus-within:ring-2 focus-within:ring-[#7A1438]/15 rounded-full overflow-hidden shadow-2xs transition-all"
+            className="flex items-center w-full bg-white border border-[#DFD2C5] focus-within:border-[#7A1438] focus-within:ring-2 focus-within:ring-[#7A1438]/15 rounded-full overflow-hidden shadow-2xs transition-[border-color,box-shadow]"
           >
             <div className="pl-3.5 pr-2 text-[#7A1438] flex items-center pointer-events-none">
               <Search className="w-4 h-4" />
@@ -454,7 +454,7 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => handleNavClick('wishlist')}
             aria-label={`Saved wishlist (${wishlist.length} ${wishlist.length === 1 ? 'item' : 'items'})`}
-            className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
+            className="relative min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
           >
             <Heart className="w-5 h-5" />
             {wishlist.length > 0 && (
@@ -474,7 +474,7 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setIsCartDrawerOpen(true)}
             aria-label={`Shopping bag (${cartCount} ${cartCount === 1 ? 'item' : 'items'})`}
-            className="relative p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
+            className="relative min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] transition-colors rounded-full hover:bg-[#F3ECE7] cursor-pointer"
           >
             <ShoppingBag className="w-5 h-5" />
             {cartCount > 0 && (
@@ -514,7 +514,8 @@ export const Header: React.FC = () => {
                 }}
                 className="py-1.5 px-2.5 sm:py-2 sm:px-3.5 text-[11px] sm:text-xs font-semibold text-[#FAF7F5] bg-[#4A0E17] hover:bg-[#2D0A11] rounded-full transition-colors whitespace-nowrap shadow-xs cursor-pointer"
               >
-                Customer Login
+                <span className="sm:hidden">Sign In</span>
+                <span className="hidden sm:inline">Customer Login</span>
               </button>
               <a
                 href="/admin/login"
@@ -543,7 +544,7 @@ export const Header: React.FC = () => {
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation menu"
-            className="lg:hidden p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] shrink-0 cursor-pointer"
+            className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 sm:p-2 text-[#4A3E39] hover:text-[#7A1438] shrink-0 cursor-pointer"
           >
             {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
           </button>
@@ -757,7 +758,7 @@ export const Header: React.FC = () => {
             initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-            transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reduceMotion ? 0 : 0.22, ease: VYORA_EASE }}
             className="lg:hidden border-t border-[#EADFD7] bg-[#FAF7F5] px-4 pt-3 pb-6 space-y-3 max-h-[78vh] overflow-y-auto shadow-xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#EADFD7]">

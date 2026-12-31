@@ -18,11 +18,16 @@ import { ProductCard } from '../common/ProductCard';
 import {
   CinematicAmbientDivider,
   CinematicChapterParallax,
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
-  CinematicTextReveal
+  CinematicTextReveal,
+  VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicEditorialMarquee,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 import { resolveCategoryMeta, searchProducts, getCuratedShowcaseTier } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
@@ -66,6 +71,7 @@ export const SearchResultsPage: React.FC = () => {
     'relevance' | 'popular' | 'newest' | 'rating-desc' | 'discount-desc' | 'price-asc' | 'price-desc'
   >('relevance');
   const [visibleCount, setVisibleCount] = useState(20);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const activeQuery = refineInput.trim();
 
   useEffect(() => {
@@ -80,6 +86,11 @@ export const SearchResultsPage: React.FC = () => {
     setInStockOnly(false);
     setVisibleCount(20);
   }, [searchQuery]);
+
+  const activeCatalogCount = useMemo(
+    () => products.filter((p) => p.isActive !== false).length,
+    [products]
+  );
 
   // Core catalog search across name, category, brand, keywords, and product ID
   const rawMatchedProducts = useMemo(() => {
@@ -121,15 +132,17 @@ export const SearchResultsPage: React.FC = () => {
     return Array.from(set);
   }, [rawMatchedProducts]);
 
-  const hasSubFilters =
-    categoryFilter !== 'all' ||
-    brandFilter !== 'all' ||
-    priceFilter !== 'all' ||
-    colorFilter !== 'all' ||
-    sizeFilter !== 'all' ||
-    minRating > 0 ||
-    minDiscount > 0 ||
-    inStockOnly;
+  const activeSubFilterCount =
+    (categoryFilter !== 'all' ? 1 : 0) +
+    (brandFilter !== 'all' ? 1 : 0) +
+    (priceFilter !== 'all' ? 1 : 0) +
+    (colorFilter !== 'all' ? 1 : 0) +
+    (sizeFilter !== 'all' ? 1 : 0) +
+    (minRating > 0 ? 1 : 0) +
+    (minDiscount > 0 ? 1 : 0) +
+    (inStockOnly ? 1 : 0);
+
+  const hasSubFilters = activeSubFilterCount > 0;
 
   const resetSubFilters = () => {
     setCategoryFilter('all');
@@ -232,41 +245,52 @@ export const SearchResultsPage: React.FC = () => {
 
       {/* Sunlit Ivory Archival Search Hero (distinct from Shop dark split hero) */}
       <CinematicReveal immediate variant="slide-left">
-      <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-6 sm:p-9 space-y-5">
+      <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-5 sm:p-6 space-y-4">
         <CinematicLightTrail className="absolute inset-x-0 top-0" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <CinematicChapterParallax offsetY={16} className="space-y-2 min-w-0">
-            <p className="typo-eyebrow text-[#7A1438] flex flex-wrap items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E]" />
-              <span>VYORA Archive Search · {products.length} Indexed Creations</span>
-            </p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
-              <CinematicTextReveal
-                key={activeQuery || 'all'}
-                text={activeQuery ? `Results for “${activeQuery}”` : 'Explore the Complete Archive'}
-                immediate
-                stagger={0.04}
-              />
-            </h1>
-            <CinematicFocusReveal immediate blurPx={4} y={6} delay={0.12}>
-              <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-2">
-                <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
-                  {displayedProducts.length}{' '}
-                  {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
-                  {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
-                </span>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={requestLocationPicker}
-                  className="inline-flex items-center gap-1.5 text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
-                >
-                  <Truck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
-                  <span>Delivering to {locationLabel} · Est. {estDate}</span>
-                  <MapPin className="w-3 h-3 text-[#B8922E] shrink-0" />
-                </button>
-              </div>
-            </CinematicFocusReveal>
+            <CinematicCounterTrackHeading
+              shiftX={7}
+              shiftY={5}
+              className="space-y-2"
+              eyebrow={
+                <p className="typo-eyebrow text-[#7A1438] flex flex-wrap items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E]" />
+                  <span>VYORA Archive Search · {activeCatalogCount} Indexed Creations</span>
+                </p>
+              }
+              heading={
+                <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] leading-tight">
+                  <CinematicTextReveal
+                    key={activeQuery || 'all'}
+                    text={activeQuery ? `Results for “${activeQuery}”` : 'Explore the Complete Archive'}
+                    immediate
+                    stagger={0.04}
+                  />
+                </h1>
+              }
+              subtitle={
+                <CinematicMaskLine immediate delay={0.12} direction="up">
+                  <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-2">
+                    <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
+                      {displayedProducts.length}{' '}
+                      {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
+                      {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={requestLocationPicker}
+                      className="inline-flex items-center gap-1.5 text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
+                    >
+                      <Truck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
+                      <span>Delivering to {locationLabel} · Est. {estDate}</span>
+                      <MapPin className="w-3 h-3 text-[#B8922E] shrink-0" />
+                    </button>
+                  </div>
+                </CinematicMaskLine>
+              }
+            />
           </CinematicChapterParallax>
 
           {/* Inline Refine Search Form */}
@@ -301,6 +325,13 @@ export const SearchResultsPage: React.FC = () => {
             </button>
           </form>
         </div>
+        <CinematicEditorialMarquee
+          variant="ivory"
+          speedSeconds={50}
+          ariaLabel="Archive discovery keywords"
+          items={RECOVERY_KEYWORDS.slice(0, 7)}
+          className="rounded-full"
+        />
 
         {/* Category Facet Filter Row when results exist */}
         {rawMatchedProducts.length > 0 && (
@@ -348,22 +379,58 @@ export const SearchResultsPage: React.FC = () => {
                   }}
                   className="text-xs font-semibold text-[#7A1438] hover:underline whitespace-nowrap cursor-pointer"
                 >
-                  Browse All {products.length} Catalog Products →
+                  Browse All {activeCatalogCount} Catalog Products →
                 </button>
               )}
             </div>
 
             {/* Secondary Filter & Sort Controls (Brand, Price, Color, Size, Rating, Discount, In Stock, Sort) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFFDFB]/90 rounded-xl p-3 border border-[#E2D3C3] shadow-2xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7A1438]">
+            <div className="bg-[#FFFDFB]/90 rounded-xl p-3 border border-[#E2D3C3] shadow-2xs space-y-2.5 md:space-y-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
+                <button
+                  type="button"
+                  aria-expanded={showMobileFilters}
+                  onClick={() => setShowMobileFilters((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-[#FAF7F5] border border-[#DCCBB8] text-xs font-semibold text-[#5B112B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Filters:</span>
-                </span>
+                  <span>
+                    Filters{activeSubFilterCount > 0 ? ` (${activeSubFilterCount})` : ''}
+                  </span>
+                </button>
 
-                {/* Brand Filter */}
-                <div className="relative">
-                  <select
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] text-[#6B584E]">Sort:</span>
+                  <div className="relative">
+                    <select
+                      aria-label="Sort search results"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                      className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-semibold rounded-lg min-h-[38px] py-1.5 pl-2.5 pr-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438] cursor-pointer"
+                    >
+                      <option value="relevance">Relevance</option>
+                      <option value="popular">Popularity</option>
+                      <option value="newest">Newest</option>
+                      <option value="rating-desc">Rating: High–Low</option>
+                      <option value="discount-desc">Discount: High–Low</option>
+                      <option value="price-asc">Price: Low–High</option>
+                      <option value="price-desc">Price: High–Low</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+              </div>
+
+              <div className={`${showMobileFilters ? 'flex' : 'hidden'} md:flex flex-wrap items-center justify-between gap-3`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7A1438]">
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Filters:</span>
+                  </span>
+
+                  {/* Brand Filter */}
+                  <div className="relative">
+                    <select
                     aria-label="Filter search results by brand"
                     value={brandFilter}
                     onChange={(e) => {
@@ -511,27 +578,28 @@ export const SearchResultsPage: React.FC = () => {
                     <span>Reset Filters</span>
                   </button>
                 )}
-              </div>
+                </div>
 
-              {/* Sort Selector */}
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs text-[#6B584E]">Sort by:</span>
-                <div className="relative">
-                  <select
-                    aria-label="Sort search results"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                    className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-semibold rounded-lg py-1.5 pl-3 pr-8 focus:outline-none focus:border-[#7A1438] cursor-pointer"
-                  >
-                    <option value="relevance">Relevance</option>
-                    <option value="popular">Popularity</option>
-                    <option value="newest">Newest Arrivals</option>
-                    <option value="rating-desc">Customer Rating: High to Low</option>
-                    <option value="discount-desc">Discount: High to Low</option>
-                    <option value="price-asc">Price: Low to High</option>
-                    <option value="price-desc">Price: High to Low</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2.5 top-2 pointer-events-none" />
+                {/* Sort Selector (Desktop) */}
+                <div className="hidden md:flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-[#6B584E]">Sort by:</span>
+                  <div className="relative">
+                    <select
+                      aria-label="Sort search results"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                      className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-semibold rounded-lg py-1.5 pl-3 pr-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438] cursor-pointer"
+                    >
+                      <option value="relevance">Relevance</option>
+                      <option value="popular">Popularity</option>
+                      <option value="newest">Newest Arrivals</option>
+                      <option value="rating-desc">Customer Rating: High to Low</option>
+                      <option value="discount-desc">Discount: High to Low</option>
+                      <option value="price-asc">Price: Low to High</option>
+                      <option value="price-desc">Price: High to Low</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2.5 top-2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -606,7 +674,7 @@ export const SearchResultsPage: React.FC = () => {
                   key={cat.id}
                   type="button"
                   onClick={() => openCategoryPage(cat.id, null)}
-                  className="group p-3 rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] bg-[#FAF7F5] hover:bg-white text-left transition-all cursor-pointer"
+                  className="group p-3 rounded-xl border border-[#EBE4DD] hover:border-[#7A1438] bg-[#FAF7F5] hover:bg-white text-left transition-[border-color,background-color] cursor-pointer"
                 >
                   <p className="font-serif text-sm font-bold text-neutral-900 group-hover:text-[#7A1438]">
                     {cat.label}
@@ -659,7 +727,7 @@ export const SearchResultsPage: React.FC = () => {
                   transition={{
                     duration: prefersReducedMotion ? 0.08 : 0.4,
                     delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.035,
-                    ease: [0.22, 1, 0.36, 1]
+                    ease: VYORA_EASE
                   }}
                   className="h-full"
                 >

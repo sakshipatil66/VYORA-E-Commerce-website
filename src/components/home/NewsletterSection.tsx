@@ -4,12 +4,16 @@ import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 import { ProductImage } from '../common/ProductImage';
 import {
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
   CinematicZoomReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine,
+  CinematicScrollTrackText
+} from '../common/CinematicTypography';
 
 const NEWSLETTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -154,34 +158,41 @@ export const NewsletterSection: React.FC = () => {
   return (
     <section
       aria-label="First-order welcome privilege"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-8 sm:pb-10"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-6 sm:pb-7"
     >
       <CinematicZoomReveal direction="in" duration={0.72}>
       <div
-        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#F1E4DA] border border-[#D9C3AE] p-5 sm:p-7 lg:p-8 shadow-sm"
+        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#F1E4DA] border border-[#D9C3AE] p-5 sm:p-6 lg:p-7 shadow-sm"
       >
         <div
           aria-hidden="true"
           className="pointer-events-none hidden lg:block absolute -right-8 -top-8 w-36 h-36 rounded-2xl border border-[#C9A24B]/25 rotate-12"
         />
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
-          <div className="lg:col-span-5 space-y-3">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8860B]" />
-              <span>New Patron Invitation · FIRST500</span>
-            </div>
-
-            <h2 className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-[#2D0A11] leading-tight">
-              <CinematicTextReveal text="Claim ₹500 Off Your First Atelier Order" stagger={0.04} />
-            </h2>
-
-            <CinematicFocusReveal blurPx={4} y={6} delay={0.14}>
-              <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed">
-                Register once with your email to unlock instant ₹500 savings on orders of ₹2,000 or more across our handcrafted pavilions, plus private drop alerts.
-              </p>
-            </CinematicFocusReveal>
-          </div>
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          <CinematicCounterTrackHeading
+            shiftX={7}
+            shiftY={5}
+            className="lg:col-span-5 space-y-3"
+            eyebrow={
+              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+                <Sparkles className="w-3.5 h-3.5 text-[#B8860B]" />
+                <span>New Patron Invitation · FIRST500</span>
+              </div>
+            }
+            heading={
+              <h2 className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-[#2D0A11] leading-tight">
+                <CinematicTextReveal text="Claim ₹500 Off Your First Atelier Order" stagger={0.04} />
+              </h2>
+            }
+            subtitle={
+              <CinematicMaskLine delay={0.14} direction="up">
+                <p className="text-xs sm:text-sm text-[#5C493E] leading-relaxed">
+                  Register once with your email to unlock instant ₹500 savings on orders of ₹2,000 or more across our handcrafted pavilions, plus private drop alerts.
+                </p>
+              </CinematicMaskLine>
+            }
+          />
 
           <CinematicReveal variant="slide-right" delay={0.16} duration={0.58} className="lg:col-span-4">
             {joined ? (
@@ -278,25 +289,27 @@ export const NewsletterSection: React.FC = () => {
           </CinematicReveal>
 
           {previewItems.length > 0 && (
-            <div className="hidden lg:grid lg:col-span-3 grid-cols-2 gap-2">
-              {previewItems.slice(0, 4).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`View ${item.name}`}
-                  onClick={() => openProductDetail(item.id)}
-                  className="group aspect-square rounded-xl overflow-hidden border border-[#D9C3AE] bg-white shadow-2xs cursor-pointer"
-                >
-                  <ProductImage
-                    src={item.primaryImage}
-                    alt={item.name}
-                    category={item.category}
-                    compact
-                    className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-108"
-                  />
-                </button>
-              ))}
-            </div>
+            <CinematicScrollTrackText offsetX={0} offsetY={10} className="hidden lg:block lg:col-span-3">
+              <div className="grid grid-cols-2 gap-2">
+                {previewItems.slice(0, 4).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={`View ${item.name}`}
+                    onClick={() => openProductDetail(item.id)}
+                    className="group aspect-square rounded-xl overflow-hidden border border-[#D9C3AE] bg-white shadow-2xs cursor-pointer"
+                  >
+                    <ProductImage
+                      src={item.primaryImage}
+                      alt={item.name}
+                      category={item.category}
+                      compact
+                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-108"
+                    />
+                  </button>
+                ))}
+              </div>
+            </CinematicScrollTrackText>
           )}
         </div>
       </div>

@@ -18,10 +18,19 @@ export const WhatsAppFloatButton: React.FC = () => {
   const { activePage, setActivePage } = useStore();
   const [noticeOpen, setNoticeOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
   const config = getWhatsAppConfig();
 
   useEffect(() => {
-    if (!noticeOpen) return;
+    if (!noticeOpen) {
+      if (wasOpenRef.current) {
+        triggerRef.current?.focus();
+        wasOpenRef.current = false;
+      }
+      return;
+    }
+    wasOpenRef.current = true;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setNoticeOpen(false);
     };
@@ -44,8 +53,8 @@ export const WhatsAppFloatButton: React.FC = () => {
     : 'fixed bottom-[58px] right-1.5 z-40 flex flex-col items-end gap-2.5 sm:bottom-[68px] sm:right-3 min-[1560px]:bottom-[84px]! min-[1560px]:right-6!';
 
   const buttonClass = isPdp
-    ? 'group inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] px-3 py-2.5 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 md:p-0 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer'
-    : 'group inline-flex h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto! min-[1560px]:w-auto! items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 min-[1560px]:px-3.5! min-[1560px]:py-2.5! text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer';
+    ? 'group inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] px-3 py-2.5 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 md:p-0 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer'
+    : 'group inline-flex h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto! min-[1560px]:w-auto! items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 min-[1560px]:px-3.5! min-[1560px]:py-2.5! text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer';
 
   return (
     <div ref={containerRef} className={positionClass}>
@@ -68,7 +77,7 @@ export const WhatsAppFloatButton: React.FC = () => {
               type="button"
               onClick={() => setNoticeOpen(false)}
               aria-label="Close WhatsApp notice"
-              className="rounded-full p-1 text-neutral-500 transition-colors hover:bg-[#EFE7E0] hover:text-[#4A0E17] cursor-pointer"
+              className="rounded-full p-1 text-neutral-500 transition-colors hover:bg-[#EFE7E0] hover:text-[#4A0E17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -85,7 +94,7 @@ export const WhatsAppFloatButton: React.FC = () => {
               setNoticeOpen(false);
               setActivePage('contact');
             }}
-            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#4A0E17] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#64172f] cursor-pointer"
+            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#4A0E17] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#64172f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <span>Open Contact Concierge</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#D4AF37]" />
@@ -107,6 +116,7 @@ export const WhatsAppFloatButton: React.FC = () => {
         </a>
       ) : (
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setNoticeOpen((open) => !open)}
           aria-expanded={noticeOpen}

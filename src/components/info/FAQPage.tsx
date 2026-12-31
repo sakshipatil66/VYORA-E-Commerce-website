@@ -12,6 +12,10 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 import heroBrassLiving from '../../assets/images/hero_brass_living_1793694607275.jpg';
 import heroBrassLivingWebp from '../../assets/images/hero_brass_living_1793694607275.webp';
 
@@ -92,28 +96,39 @@ export const FAQPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
       {/* 1. Distinct Calm Sunlit Ivory Split Editorial Header */}
-      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-6 sm:p-9 grid grid-cols-1 md:grid-cols-12 gap-7 items-center">
-        <CinematicChapterParallax offsetY={18} className="md:col-span-7 space-y-3.5">
-          <CinematicReveal immediate>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
-              <HelpCircle className="w-4 h-4 text-[#B8922E]" />
-              <span>{cmsContent?.faq.eyebrow || 'Knowledge Sanctuary'}</span>
-            </div>
-          </CinematicReveal>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2D0A11] leading-tight">
-            <CinematicTextReveal
-              text={cmsContent?.faq.title || 'Frequently Answered Questions'}
-              immediate
-              stagger={0.045}
-            />
-          </h1>
-          <CinematicReveal immediate delay={0.14}>
-            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-lg font-light">
-              {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
-            </p>
-          </CinematicReveal>
+      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <CinematicChapterParallax offsetY={18} className="md:col-span-7 space-y-2.5">
+          <CinematicCounterTrackHeading
+            shiftX={7}
+            shiftY={5}
+            className="space-y-2.5"
+            eyebrow={
+              <CinematicReveal immediate>
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+                  <HelpCircle className="w-4 h-4 text-[#B8922E]" />
+                  <span>{cmsContent?.faq.eyebrow || 'Knowledge Sanctuary'}</span>
+                </div>
+              </CinematicReveal>
+            }
+            heading={
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] leading-tight">
+                <CinematicTextReveal
+                  text={cmsContent?.faq.title || 'Frequently Answered Questions'}
+                  immediate
+                  stagger={0.045}
+                />
+              </h1>
+            }
+            subtitle={
+              <CinematicMaskLine immediate delay={0.14} direction="up">
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-lg font-light">
+                  {cmsContent?.faq.description || 'Everything you need to know about our artisan guilds, purity stamps, delivery, and payments.'}
+                </p>
+              </CinematicMaskLine>
+            }
+          />
         </CinematicChapterParallax>
 
         <div className="md:col-span-5">
@@ -165,13 +180,13 @@ export const FAQPage: React.FC = () => {
             return (
               <div
                 key={`${faq.category}-${faq.question}`}
-                className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs transition-all"
+                className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs transition-colors"
               >
                 <button
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggle(idx)}
-                  className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF7F5] transition-colors cursor-pointer"
+                  className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF7F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C9A24B] cursor-pointer"
                 >
                   <div className="min-w-0">
                     <span className="text-[10px] uppercase font-bold tracking-[0.16em] text-[#7A1438] block mb-1">
@@ -239,7 +254,7 @@ export const FAQPage: React.FC = () => {
                   key={dept.id}
                   type="button"
                   onClick={() => openCategoryPage(dept.id, null)}
-                  className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-sm transition-all cursor-pointer"
+                  className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                 >
                   <div className="aspect-square w-full overflow-hidden bg-[#F5EDE4]">
                     <ProductImage

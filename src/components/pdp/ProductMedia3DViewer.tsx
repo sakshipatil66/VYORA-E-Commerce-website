@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ProductImage } from '../common/ProductImage';
 import { detectWebGLCapabilities, getPrefersReducedMotion } from '../immersive/webglUtils';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 interface ProductMedia3DViewerProps {
   productName: string;
@@ -260,11 +261,22 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
   const [mode, setMode] = useState<ViewerMode>('studio');
   const [zoomed, setZoomed] = useState(false);
-  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 40 });
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [autoSpinAngles, setAutoSpinAngles] = useState(false);
+  const [heartFeedbackKey, setHeartFeedbackKey] = useState(0);
 
   const prefersReducedMotion = useReducedMotion();
+  const studioFrameRef = useRef<HTMLDivElement>(null);
+  const zoomOriginRef = useRef({ x: 50, y: 40 });
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  const studioTouchStartXRef = useRef<number | null>(null);
+  const lightboxTouchStartXRef = useRef<number | null>(null);
+
+  useAccessibleDialog({
+    isOpen: isLightboxOpen,
+    containerRef: lightboxRef,
+    onClose: () => setIsLightboxOpen(false)
+  });
 
   // 3D Viewer state (used only when verified model3dUrl is configured)
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -808,11 +820,15 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
   const handlePointerZoomMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!zoomed || mode !== 'studio') return;
-    const rect = e.currentTarget.getBoundingClientRect();
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
     const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
-    setZoomOrigin({ x, y });
+    zoomOriginRef.current.x = x;
+    zoomOriginRef.current.y = y;
+    el.style.setProperty('--vyora-zoom-x', `${x}%`);
+    el.style.setProperty('--vyora-zoom-y', `${y}%`);
   };
 
   const handleScrubStart = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -842,6 +858,40 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     <div className="space-y-4">
       {/* Main Interactive Inspection Frame */}
       <div
+        ref={studioFrameRef}
+        tabIndex={hasMultipleAngles && mode !== '3d' ? 0 : undefined}
+        style={
+          {
+            ['--vyora-zoom-x' as string]: `${zoomOriginRef.current.x}%`,
+            ['--vyora-zoom-y' as string]: `${zoomOriginRef.current.y}%`
+          } as React.CSSProperties
+        }
+        onKeyDown={(e) => {
+          if (!hasMultipleAngles || mode === '3d') return;
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            setAutoSpinAngles(false);
+            onSelectImage(safeImages[(activeIdx + 1) % safeImages.length]);
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            setAutoSpinAngles(false);
+            onSelectImage(safeImages[(activeIdx - 1 + safeImages.length) % safeImages.length]);
+          }
+        }}
+        onTouchStart={(e) => {
+          if (mode !== 'studio' || zoomed || !hasMultipleAngles) return;
+          studioTouchStartXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (mode !== 'studio' || zoomed || !hasMultipleAngles || studioTouchStartXRef.current === null) return;
+          const endX = e.changedTouches[0]?.clientX ?? studioTouchStartXRef.current;
+          const delta = endX - studioTouchStartXRef.current;
+          studioTouchStartXRef.current = null;
+          if (Math.abs(delta) >= 42) {
+            const step = delta < 0 ? 1 : -1;
+            onSelectImage(safeImages[(activeIdx + step + safeImages.length) % safeImages.length]);
+          }
+        }}
         onPointerMove={mode === 'studio' ? handlePointerZoomMove : handleScrubMove}
         onPointerDown={mode === 'angles' ? handleScrubStart : undefined}
         onPointerUp={mode === 'angles' ? handleScrubEnd : undefined}
@@ -853,12 +903,14 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           handleScrubEnd();
           if (zoomed) setZoomed(false);
         }}
-        className={`relative aspect-4/5 w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group ${
+        className={`relative aspect-4/5 w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
           mode === 'angles'
             ? 'cursor-ew-resize touch-pan-y select-none [&_img]:pointer-events-none [&_img]:select-none'
             : mode === 'studio' && zoomed
               ? 'cursor-zoom-out'
-              : ''
+              : hasMultipleAngles
+                ? 'touch-pan-y'
+                : ''
         }`}
       >
         {mode === '3d' && hasModel3D ? (
@@ -978,7 +1030,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   }`}
                   style={
                     mode === 'studio' && zoomed
-                      ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
+                      ? { transformOrigin: 'var(--vyora-zoom-x, 50%) var(--vyora-zoom-y, 40%)' }
                       : undefined
                   }
                 />
@@ -998,15 +1050,19 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         <div className="absolute top-4 right-4 flex flex-col gap-2 z-10">
           <button
             type="button"
-            onClick={onToggleWishlist}
+            onClick={() => {
+              setHeartFeedbackKey((k) => k + 1);
+              onToggleWishlist();
+            }}
             aria-pressed={isWishlisted}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center text-neutral-700 hover:text-[#BE185D] hover:scale-108 active:scale-95 transition-all shadow-md cursor-pointer"
+            className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center text-neutral-700 hover:text-[#BE185D] hover:scale-108 active:scale-92 transition-[transform,color,background-color] shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <Heart
+              key={heartFeedbackKey}
               className={`w-5 h-5 transition-colors ${
                 isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : ''
-              }`}
+              } ${heartFeedbackKey > 0 ? (isWishlisted ? 'vyora-heart-pop' : 'vyora-heart-settle') : ''}`}
             />
           </button>
           <button
@@ -1015,7 +1071,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
             aria-pressed={isCompared}
             title={isCompared ? 'Remove from comparison' : 'Compare creation'}
             aria-label={isCompared ? `Remove ${productName} from comparison` : `Compare ${productName}`}
-            className={`w-10 h-10 rounded-full flex items-center justify-center hover:scale-108 active:scale-95 transition-all shadow-md cursor-pointer ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center hover:scale-108 active:scale-92 transition-[transform,background-color,color] shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
               isCompared ? 'bg-[#5B112B] text-white' : 'bg-white/95 text-neutral-700'
             }`}
           >
@@ -1026,12 +1082,17 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         {/* Bottom Inspection Controls & Angle Scrubber Hint (non-overlapping on mobile) */}
         <div
           className={`absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2 ${
-            mode === 'angles' && hasMultipleAngles ? 'justify-between' : 'justify-end'
+            hasMultipleAngles && mode !== '3d' ? 'justify-between' : 'justify-end'
           }`}
         >
           {mode === 'angles' && hasMultipleAngles && (
             <div className="pointer-events-none rounded-full bg-[#22050B]/85 text-[#F3D77D] px-3 py-1 text-[11px] font-medium whitespace-nowrap">
               Drag to rotate · Angle {activeIdx + 1} / {safeImages.length}
+            </div>
+          )}
+          {mode === 'studio' && hasMultipleAngles && (
+            <div className="pointer-events-none bg-[#22050B]/82 text-[#F3D77D] border border-[#C9A24B]/35 px-2.5 py-1 text-[10px] font-mono tabular-nums tracking-[0.14em] rounded">
+              {String(activeIdx + 1).padStart(2, '0')} / {String(safeImages.length).padStart(2, '0')}
             </div>
           )}
 
@@ -1140,8 +1201,10 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           {mode === '3d'
             ? 'Drag to orbit · Representative 3D view'
             : mode === 'angles'
-              ? 'Drag across frame or select thumbnails'
-              : 'Click image to magnify detail'}
+              ? 'Swipe or drag across frame'
+              : hasMultipleAngles
+                ? 'Tap/click to magnify · Swipe for angles'
+                : 'Tap or click image to magnify'}
         </span>
       </div>
 
@@ -1158,7 +1221,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 onSelectImage(img);
                 if (mode === '3d') setMode('studio');
               }}
-              className={`w-20 h-24 rounded-lg overflow-hidden border-2 transition-all shrink-0 bg-[#F5EFEA] cursor-pointer ${
+              className={`w-20 h-24 rounded-lg overflow-hidden border-2 transition-[border-color,transform] shrink-0 bg-[#F5EFEA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                 activeImage === img
                   ? 'border-[#7A1438] shadow-sm scale-102'
                   : 'border-[#EBE4DD] hover:border-neutral-400'
@@ -1182,8 +1245,10 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           <AnimatePresence>
             {isLightboxOpen && (
               <motion.div
+                ref={lightboxRef}
                 role="dialog"
                 aria-modal="true"
+                tabIndex={-1}
                 aria-label={`${productName} fullscreen inspection`}
                 initial={prefersReducedMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -1192,7 +1257,16 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 onClick={(e) => {
                   if (e.target === e.currentTarget) setIsLightboxOpen(false);
                 }}
-                className="fixed inset-0 z-[90] bg-[#140206]/96 flex flex-col items-center justify-center p-4 sm:p-8"
+                onKeyDown={(e) => {
+                  if (hasMultipleAngles && e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    onSelectImage(safeImages[(activeIdx + 1) % safeImages.length]);
+                  } else if (hasMultipleAngles && e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    onSelectImage(safeImages[(activeIdx - 1 + safeImages.length) % safeImages.length]);
+                  }
+                }}
+                className="fixed inset-0 z-[90] bg-[#140206]/96 flex flex-col items-center justify-center p-4 sm:p-8 focus:outline-none"
               >
                 <div className="w-full max-w-4xl flex items-center justify-between text-white mb-3">
                   <div>
@@ -1206,7 +1280,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                     type="button"
                     onClick={() => setIsLightboxOpen(false)}
                     aria-label="Close fullscreen inspection"
-                    className="vyora-btn-press rounded-full bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
+                    className="vyora-btn-press rounded-full bg-white/15 hover:bg-white/25 p-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1217,16 +1291,51 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.97, y: 8 }}
                   transition={{ duration: 0.3, ease: VYORA_EASE }}
-                  className="relative w-full max-w-3xl aspect-4/5 max-h-[76dvh] bg-[#22050B] rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-2xl"
+                  onTouchStart={(e) => {
+                    if (!hasMultipleAngles) return;
+                    lightboxTouchStartXRef.current = e.touches[0]?.clientX ?? null;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (!hasMultipleAngles || lightboxTouchStartXRef.current === null) return;
+                    const endX = e.changedTouches[0]?.clientX ?? lightboxTouchStartXRef.current;
+                    const delta = endX - lightboxTouchStartXRef.current;
+                    lightboxTouchStartXRef.current = null;
+                    if (Math.abs(delta) >= 42) {
+                      const step = delta < 0 ? 1 : -1;
+                      onSelectImage(safeImages[(activeIdx + step + safeImages.length) % safeImages.length]);
+                    }
+                  }}
+                  className="relative w-full max-w-3xl aspect-4/5 max-h-[76dvh] bg-[#22050B] rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-2xl touch-pan-y"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
                       key={activeImage}
-                      initial={prefersReducedMotion ? false : { opacity: 0.65 }}
-                      animate={{ opacity: 1 }}
-                      exit={prefersReducedMotion ? undefined : { opacity: 0.65 }}
-                      transition={{ duration: 0.22, ease: VYORA_EASE }}
-                      className="w-full h-full"
+                      initial={
+                        prefersReducedMotion
+                          ? false
+                          : {
+                              opacity: 0.55,
+                              scale: 1.03,
+                              clipPath:
+                                slideDir >= 0
+                                  ? 'inset(0% 0% 0% 10%)'
+                                  : 'inset(0% 10% 0% 0%)'
+                            }
+                      }
+                      animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
+                      exit={
+                        prefersReducedMotion
+                          ? undefined
+                          : {
+                              opacity: 0.45,
+                              clipPath:
+                                slideDir >= 0
+                                  ? 'inset(0% 10% 0% 0%)'
+                                  : 'inset(0% 0% 0% 10%)'
+                            }
+                      }
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: VYORA_EASE }}
+                      className="w-full h-full will-change-[clip-path,transform,opacity]"
                     >
                       <ProductImage
                         src={activeImage}

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { X, Star, ShoppingBag, ArrowRight, ShieldCheck, Minus, Plus } from 'lucide-react';
+import { X, Star, ShoppingBag, ArrowRight, ShieldCheck, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from './ProductImage';
 import { VYORA_EASE } from './CinematicMotion';
+import { CinematicMaskLine } from './CinematicTypography';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const QuickViewModal: React.FC = () => {
@@ -17,9 +18,11 @@ export const QuickViewModal: React.FC = () => {
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [activeImg, setActiveImg] = useState<string>('');
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [quantity, setQuantity] = useState(1);
   const reduceMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (quickViewProduct) {
@@ -68,8 +71,23 @@ export const QuickViewModal: React.FC = () => {
     ? quickViewProduct.isActive === false || !quickViewProduct.inStock || maxStock <= 0
     : true;
 
+  const activeGalleryIndex = Math.max(0, galleryImages.indexOf(currentImg));
+
+  const stepGallery = (delta: 1 | -1) => {
+    if (galleryImages.length <= 1) return;
+    setSlideDir(delta);
+    const nextIdx = (activeGalleryIndex + delta + galleryImages.length) % galleryImages.length;
+    setActiveImg(galleryImages[nextIdx]);
+  };
+
+  const selectGalleryImage = (img: string, targetIdx: number) => {
+    setSlideDir(targetIdx >= activeGalleryIndex ? 1 : -1);
+    setActiveImg(img);
+  };
+
   const handleColorChange = (name: string) => {
     if (!quickViewProduct) return;
+    setSlideDir(1);
     setSelectedColor(name);
     const variantGallery = quickViewProduct.colorGalleries?.[name];
     if (variantGallery && variantGallery.length > 0) {
@@ -110,6 +128,16 @@ export const QuickViewModal: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setQuickViewProduct(null);
           }}
+          onKeyDown={(e) => {
+            if (galleryImages.length <= 1) return;
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              stepGallery(1);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              stepGallery(-1);
+            }
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs focus:outline-none"
         >
           <motion.div
@@ -119,26 +147,62 @@ export const QuickViewModal: React.FC = () => {
             transition={{ duration: reduceMotion ? 0 : 0.36, ease: VYORA_EASE }}
             className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#D4AF37]/35 overflow-y-auto overflow-x-hidden md:overflow-hidden shadow-[0_28px_80px_rgba(24,4,9,0.38)] flex flex-col md:flex-row max-h-[90dvh]"
           >
-            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-[#C9A24B]/80" />
             {/* Close Button */}
             <button
               type="button"
               onClick={() => setQuickViewProduct(null)}
               aria-label="Close quick view"
-              className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-neutral-600 hover:text-black transition-colors cursor-pointer"
+              className="absolute top-3 right-3 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-neutral-600 hover:text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
             {/* Gallery Preview Left (5 cols) */}
             <div className="md:w-1/2 bg-[#FAF7F5] p-4 sm:p-6 flex flex-col justify-between gap-3">
-              <div className="relative aspect-square md:aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white">
+              <div
+                onTouchStart={(e) => {
+                  if (galleryImages.length <= 1) return;
+                  touchStartXRef.current = e.touches[0]?.clientX ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  if (galleryImages.length <= 1 || touchStartXRef.current === null) return;
+                  const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                  const delta = endX - touchStartXRef.current;
+                  touchStartXRef.current = null;
+                  if (Math.abs(delta) >= 40) {
+                    stepGallery(delta < 0 ? 1 : -1);
+                  }
+                }}
+                className="relative aspect-square md:aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white touch-pan-y"
+              >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={currentImg}
-                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0.3, scale: 1.05, clipPath: 'inset(0% 0% 0% 10%)' }}
+                    initial={
+                      reduceMotion
+                        ? { opacity: 1 }
+                        : {
+                            opacity: 0.3,
+                            scale: 1.045,
+                            clipPath:
+                              slideDir === 1
+                                ? 'inset(0% 0% 0% 12%)'
+                                : 'inset(0% 12% 0% 0%)'
+                          }
+                    }
                     animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
-                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0% 10% 0% 0%)' }}
+                    exit={
+                      reduceMotion
+                        ? { opacity: 0 }
+                        : {
+                            opacity: 0,
+                            clipPath:
+                              slideDir === 1
+                                ? 'inset(0% 12% 0% 0%)'
+                                : 'inset(0% 0% 0% 12%)'
+                          }
+                    }
                     transition={{ duration: reduceMotion ? 0 : 0.34, ease: VYORA_EASE }}
                     className="w-full h-full"
                   >
@@ -157,6 +221,29 @@ export const QuickViewModal: React.FC = () => {
                     {quickViewProduct.badge}
                   </span>
                 )}
+                {galleryImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => stepGallery(-1)}
+                      aria-label="Previous product angle"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#5B112B] text-[#380811] hover:text-white border border-[#D4AF37]/40 flex items-center justify-center shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepGallery(1)}
+                      aria-label="Next product angle"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#5B112B] text-[#380811] hover:text-white border border-[#D4AF37]/40 flex items-center justify-center shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <span className="absolute bottom-3 right-3 bg-[#24050B]/85 text-[#F3D77D] border border-[#D4AF37]/35 font-mono tabular-nums text-[10px] font-semibold px-2 py-0.5 rounded">
+                      {String(activeGalleryIndex + 1).padStart(2, '0')} / {String(galleryImages.length).padStart(2, '0')}
+                    </span>
+                  </>
+                )}
               </div>
 
           {/* Multi-angle thumbnails */}
@@ -168,8 +255,8 @@ export const QuickViewModal: React.FC = () => {
                   type="button"
                   aria-label={`View image ${idx + 1} of ${quickViewProduct.name}`}
                   aria-pressed={currentImg === img}
-                  onClick={() => setActiveImg(img)}
-                  className={`w-12 h-14 rounded-md overflow-hidden border-2 shrink-0 transition-all bg-white cursor-pointer ${
+                  onClick={() => selectGalleryImage(img, idx)}
+                  className={`w-12 h-14 rounded-md overflow-hidden border-2 shrink-0 transition-[border-color,transform] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                     currentImg === img
                       ? 'border-[#7A1438] shadow-xs'
                       : 'border-[#EBE4DD] hover:border-neutral-400'
@@ -198,7 +285,7 @@ export const QuickViewModal: React.FC = () => {
                     type="button"
                     aria-pressed={currentColor === c.name}
                     onClick={() => handleColorChange(c.name)}
-                    className={`flex items-center gap-1.5 py-1 px-2.5 rounded-md text-xs border transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 py-1 px-2.5 rounded-md text-xs border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                       currentColor === c.name
                         ? 'border-[#7A1438] bg-rose-50 font-semibold text-[#4A0E17]'
                         : 'border-[#EBE4DD] bg-white text-neutral-700'
@@ -225,9 +312,11 @@ export const QuickViewModal: React.FC = () => {
               <p className="text-[11px] text-[#8C7A70] uppercase tracking-wider font-semibold">
                 {quickViewProduct.brand} · {quickViewProduct.subCategory}
               </p>
-              <h2 className="font-serif text-xl font-bold text-neutral-900 mt-1">
-                {quickViewProduct.name}
-              </h2>
+              <CinematicMaskLine immediate key={quickViewProduct.id} duration={0.36} delay={0.04} direction="up">
+                <h2 className="font-serif text-xl font-bold text-neutral-900 mt-1">
+                  {quickViewProduct.name}
+                </h2>
+              </CinematicMaskLine>
               <div className="flex items-center gap-2 mt-1.5 text-xs font-mono tabular-nums">
                 <span className="flex items-center gap-1 bg-[#F5EFEA] px-2 py-0.5 rounded font-bold text-neutral-800">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -254,9 +343,11 @@ export const QuickViewModal: React.FC = () => {
               )}
             </div>
 
-            <p className="text-xs text-neutral-600 line-clamp-3 leading-relaxed font-light">
-              {quickViewProduct.description}
-            </p>
+            <CinematicMaskLine immediate key={`${quickViewProduct.id}-desc`} duration={0.4} delay={0.1} direction="up">
+              <p className="text-xs text-neutral-600 line-clamp-3 leading-relaxed font-light">
+                {quickViewProduct.description}
+              </p>
+            </CinematicMaskLine>
 
             {/* Sizes */}
             {quickViewProduct.sizes && quickViewProduct.sizes.length > 0 && (
@@ -269,7 +360,7 @@ export const QuickViewModal: React.FC = () => {
                       type="button"
                       aria-pressed={currentSize === s}
                       onClick={() => setSelectedSize(s)}
-                      className={`py-1.5 px-3 text-xs font-semibold rounded border transition-colors cursor-pointer ${
+                      className={`py-1.5 px-3 text-xs font-semibold rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                         currentSize === s
                           ? 'bg-[#5B112B] text-white border-[#5B112B]'
                           : 'bg-white text-neutral-800 border-[#EBE4DD] hover:border-neutral-400'
@@ -295,25 +386,31 @@ export const QuickViewModal: React.FC = () => {
               </span>
 
               {!isOutOfStock && (
-                <div className="inline-flex items-center border border-[#EBE4DD] rounded-md bg-white">
+                <div className="inline-flex items-center border border-[#EBE4DD] rounded-md bg-white overflow-hidden">
                   <button
                     type="button"
                     disabled={quantity <= 1}
                     aria-label="Decrease quantity"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="p-1 text-neutral-700 hover:text-[#5B112B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
-                  <span className="w-7 text-center text-xs font-mono font-bold text-neutral-900">
+                  <motion.span
+                    key={quantity}
+                    initial={reduceMotion ? false : { opacity: 0.4, y: -3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: VYORA_EASE }}
+                    className="w-7 text-center text-xs font-mono tabular-nums font-bold text-neutral-900"
+                  >
                     {quantity}
-                  </span>
+                  </motion.span>
                   <button
                     type="button"
                     disabled={quantity >= Math.max(1, maxStock)}
                     aria-label="Increase quantity"
                     onClick={() => setQuantity((q) => Math.min(Math.max(1, maxStock), q + 1))}
-                    className="p-1 text-neutral-700 hover:text-[#5B112B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="p-1.5 text-neutral-700 hover:text-[#5B112B] hover:bg-[#FAF7F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3 h-3" />
                   </button>

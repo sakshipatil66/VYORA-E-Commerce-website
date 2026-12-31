@@ -38,11 +38,20 @@ export const ShoppingAssistant: React.FC = () => {
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState<GuideMessage[]>([starterMessage]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
   const messageListRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      if (wasOpenRef.current) {
+        triggerRef.current?.focus();
+        wasOpenRef.current = false;
+      }
+      return;
+    }
+    wasOpenRef.current = true;
     inputRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setIsOpen(false);
@@ -115,8 +124,8 @@ export const ShoppingAssistant: React.FC = () => {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <button type="button" onClick={resetConversation} aria-label="Clear conversation" title="Clear conversation" className="rounded-full p-2 text-white/75 hover:bg-white/10 hover:text-white"><RotateCcw className="h-4 w-4"/></button>
-              <button type="button" onClick={() => setIsOpen(false)} aria-label="Close shopping guide" className="rounded-full p-2 text-white/75 hover:bg-white/10 hover:text-white"><X className="h-4 w-4"/></button>
+              <button type="button" onClick={resetConversation} aria-label="Clear conversation" title="Clear conversation" className="rounded-full p-2 text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"><RotateCcw className="h-4 w-4"/></button>
+              <button type="button" onClick={() => setIsOpen(false)} aria-label="Close shopping guide" className="rounded-full p-2 text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] cursor-pointer"><X className="h-4 w-4"/></button>
             </div>
           </header>
 
@@ -134,9 +143,9 @@ export const ShoppingAssistant: React.FC = () => {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-semibold text-[#40252a]">{product!.name}</p>
                           <p className="mt-0.5 truncate text-[9px] text-[#87766e]">{product!.brand} · {product!.category}</p>
-                          <p className="mt-1 text-[11px] font-bold tabular-nums text-[#5B112B]">₹{product!.discountPrice.toLocaleString('en-IN')} <span className="font-normal text-[#927f75]">· {Number(product!.rating || 0).toFixed(1)} ★</span></p>
+                          <p className="mt-1 text-[11px] font-bold tabular-nums text-[#5B112B]">₹{product!.discountPrice.toLocaleString('en-IN')}{Number(product!.rating || 0) > 0 && <span className="font-normal text-[#927f75]"> · {Number(product!.rating).toFixed(1)} ★</span>}</p>
                         </div>
-                        <button type="button" onClick={() => { setIsOpen(false); openProductDetail(product!.id); }} aria-label={`View ${product!.name}`} className="shrink-0 rounded-full border border-[#e7d8c3] p-2 text-[#7A1438] hover:bg-[#f8f0e7]"><ArrowUpRight className="h-4 w-4"/></button>
+                        <button type="button" onClick={() => { setIsOpen(false); openProductDetail(product!.id); }} aria-label={`View ${product!.name}`} className="shrink-0 rounded-full border border-[#e7d8c3] p-2 text-[#7A1438] hover:bg-[#f8f0e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"><ArrowUpRight className="h-4 w-4"/></button>
                       </article>
                     ))}
                   </div>
@@ -155,13 +164,14 @@ export const ShoppingAssistant: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-[#eadfd5] bg-white p-3">
             <label className="sr-only" htmlFor="vyora-guide-query">Ask the VYORA catalogue guide</label>
-            <input id="vyora-guide-query" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} maxLength={300} placeholder="Ask about a product or budget…" className="min-w-0 flex-1 rounded-full border border-[#e7dcd2] bg-[#fbf8f5] px-3.5 py-2 text-xs text-[#36262a] outline-none placeholder:text-[#998b83] focus:border-[#9b7541]"/>
-            <button type="submit" disabled={!query.trim()} aria-label="Send question" className="rounded-full bg-[#5B112B] p-2.5 text-white transition-colors hover:bg-[#741a38] disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4"/></button>
+            <input id="vyora-guide-query" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} maxLength={300} placeholder="Ask about a product or budget…" className="min-w-0 flex-1 rounded-full border border-[#e7dcd2] bg-[#fbf8f5] px-3.5 py-2 text-xs text-[#36262a] outline-none placeholder:text-[#998b83] focus:border-[#9b7541] focus-visible:ring-2 focus-visible:ring-[#C9A24B]/50"/>
+            <button type="submit" disabled={!query.trim()} aria-label="Send question" className="rounded-full bg-[#5B112B] p-2.5 text-white transition-colors hover:bg-[#741a38] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4"/></button>
           </form>
         </section>
       )}
 
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         aria-expanded={isOpen}

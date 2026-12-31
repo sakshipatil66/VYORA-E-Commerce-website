@@ -26,7 +26,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
 
   if (!currentUser) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-14 sm:py-24">
+      <div className="max-w-lg mx-auto px-4 py-10 sm:py-14">
         <div className="bg-white rounded-2xl border border-[#E5D9CE] shadow-lg overflow-hidden">
           <div className="bg-gradient-to-r from-[#380811] via-[#4A0E17] to-[#5B112B] px-6 py-7 text-center text-white space-y-2">
             <div className="w-12 h-12 rounded-full bg-white/10 border border-[#D4AF37]/40 flex items-center justify-center mx-auto text-[#D4AF37]">
@@ -82,7 +82,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
 
   if (requireAdmin && currentUser.role !== 'admin') {
     return (
-      <div className="max-w-lg mx-auto px-4 py-14 sm:py-24">
+      <div className="max-w-lg mx-auto px-4 py-10 sm:py-14">
         <div className="bg-white rounded-2xl border border-[#E5D9CE] p-6 sm:p-8 text-center space-y-4 shadow-md">
           <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-700 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-6 h-6" />

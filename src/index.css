@@ -469,6 +469,19 @@
   animation: vyora-heart-pop-anim 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes vyora-heart-settle-anim {
+  0% {
+    transform: scale(0.84);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.vyora-heart-settle {
+  animation: vyora-heart-settle-anim 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .vyora-progress-glint {
   position: relative;
 }
@@ -511,6 +524,7 @@
   .vyora-crest-reveal,
   .vyora-skeleton,
   .vyora-heart-pop,
+  .vyora-heart-settle,
   .vyora-ken-burns-soft,
   .vyora-ken-burns-reverse,
   .vyora-editorial-pan,

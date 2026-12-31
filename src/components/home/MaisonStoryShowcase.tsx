@@ -15,7 +15,7 @@ import { api, BrandStoryContent } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
-import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
+import { CinematicVideoBackground, VYORA_VIDEO_ASSETS } from '../common/CinematicVideoBackground';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicKenBurnsFrame,
@@ -25,6 +25,7 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicFilmSceneText } from '../common/CinematicTypography';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -211,7 +212,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
   return (
     <section
       aria-label="VYORA Maison Storytelling Showcase"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6"
     >
       <CinematicReveal variant="scale-in">
       <div className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#22050B] text-white shadow-[0_24px_60px_rgba(34,5,11,0.22)]">
@@ -220,8 +221,8 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
         {/* Trimmed & right-cropped Banarasi silk studio film (opening AI lettering removed) */}
         <div className="pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden="true">
           <CinematicVideoBackground
-            src="/assets/videos/maison_story_silk.mp4"
-            poster="/assets/videos/maison_story_silk_poster.jpg"
+            src={VYORA_VIDEO_ASSETS.maisonSilk.desktop}
+            poster={VYORA_VIDEO_ASSETS.maisonSilk.poster}
             lazy
             preload="none"
             objectPositionClass="object-[80%_center] md:object-right"
@@ -238,17 +239,17 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
           className="z-[2]"
         />
 
-        <div className="relative z-10 p-5 sm:p-7 lg:p-8 space-y-5">
+        <div className="relative z-10 p-4 sm:p-6 lg:p-7 space-y-4">
           {/* Header + Replay 3D Entrance action */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/15 pb-4">
-            <div className="space-y-2 max-w-2xl">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 border-b border-white/15 pb-3.5">
+            <div className="space-y-1.5 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                 <Compass className="w-3.5 h-3.5 shrink-0" />
                 <span>The Maison Experience</span>
                 <span aria-hidden="true" className="text-rose-200/40">·</span>
                 <span>{categories.length} Pavilions · {products.length} Curated Creations</span>
               </div>
-              <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-white">
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-white">
                 <CinematicTextReveal
                   text={cmsBrandStory?.title || 'An Immersive Journey Through Indian Craft'}
                   stagger={0.04}
@@ -320,7 +321,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
               {/* Left Visual Portrait with continuous scroll-linked aperture crop */}
-              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[230px] sm:min-h-[290px] lg:min-h-[310px] bg-[#160307]">
+              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[210px] sm:min-h-[250px] lg:min-h-[275px] bg-[#160307]">
                 <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
                   <CinematicKenBurnsFrame
                     direction={
@@ -367,25 +368,40 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
 
               {/* Right Story Copy & Live Curated Pieces */}
               <div className="lg:col-span-7 flex flex-col justify-between gap-5">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 typo-eyebrow text-[#E4C986]">
-                    <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>{activeChapter.eyebrow}</span>
-                  </div>
-
-                  <h3 className="typo-h2 text-white leading-tight">
-                    {activeChapter.title}
-                  </h3>
-
-                  <p className="typo-body-sm text-rose-100/85 font-light">
-                    {activeChapter.summary}
-                  </p>
-
-                  <div className="rounded-xl border border-white/15 bg-black/25 px-4 py-3 text-xs text-[#F3D77D]/90 leading-relaxed flex items-start gap-2.5">
-                    <Award className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
-                    <span>{activeChapter.craftDetail}</span>
-                  </div>
-                </div>
+                <motion.div
+                  key={`maison-rule-${activeChapter.id}`}
+                  aria-hidden="true"
+                  initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.48, ease: VYORA_EASE }}
+                  className="h-px w-full origin-left bg-gradient-to-r from-[#C9A24B] via-[#C9A24B]/50 to-transparent"
+                />
+                <CinematicFilmSceneText
+                  sceneKey={`maison-copy-${activeChapter.id}`}
+                  className="space-y-4"
+                  eyebrow={
+                    <div className="flex items-center gap-2 typo-eyebrow text-[#E4C986]">
+                      <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>{activeChapter.eyebrow}</span>
+                    </div>
+                  }
+                  title={
+                    <h3 className="typo-h2 text-white leading-tight">
+                      {activeChapter.title}
+                    </h3>
+                  }
+                  subtitle={
+                    <p className="typo-body-sm text-rose-100/85 font-light">
+                      {activeChapter.summary}
+                    </p>
+                  }
+                  cta={
+                    <div className="rounded-xl border border-white/15 bg-black/25 px-4 py-3 text-xs text-[#F3D77D]/90 leading-relaxed flex items-start gap-2.5">
+                      <Award className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                      <span>{activeChapter.craftDetail}</span>
+                    </div>
+                  }
+                />
 
               {/* Live Catalog Picks Linked to this Chapter (Real Products Only) */}
               {featuredSampleProducts.length > 0 && (

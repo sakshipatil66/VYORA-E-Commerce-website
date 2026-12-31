@@ -5,10 +5,13 @@ import { useStore } from '../../context/StoreContext';
 import {
   CinematicDepthReveal,
   CinematicLightTrail,
-  CinematicReveal,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 interface ReviewItem {
   id: string;
@@ -95,19 +98,31 @@ export const CustomerReviews: React.FC = () => {
   const { openProductDetail } = useStore();
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9">
-      <CinematicReveal variant="fade-in" className="text-center max-w-2xl mx-auto mb-6">
-        <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-          Patron Voices · 4.92 / 5.0 Average Rating
-        </p>
-        <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
-          <CinematicTextReveal text="Cherished Across All Twelve Pavilions" stagger={0.045} />
-        </h2>
-        <p className="text-xs sm:text-sm text-neutral-600 mt-2">
-          Verified reflections from over 48,000 patrons across 180 Indian cities experiencing VYORA’s multi-category marketplace.
-        </p>
-        <CinematicLightTrail className="max-w-xs mx-auto mt-5" />
-      </CinematicReveal>
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+      <div className="text-center max-w-2xl mx-auto mb-4">
+        <CinematicCounterTrackHeading
+          shiftX={6}
+          shiftY={4}
+          eyebrow={
+            <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+              Patron Voices · 4.92 / 5.0 Average Rating
+            </p>
+          }
+          heading={
+            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-neutral-900 mt-1">
+              <CinematicTextReveal text="Cherished Across All Twelve Pavilions" stagger={0.045} />
+            </h2>
+          }
+          subtitle={
+            <CinematicMaskLine delay={0.08} direction="up">
+              <p className="text-xs sm:text-sm text-neutral-600 mt-1.5">
+                Verified reflections from over 48,000 patrons across 180 Indian cities experiencing VYORA’s multi-category marketplace.
+              </p>
+            </CinematicMaskLine>
+          }
+        />
+        <CinematicLightTrail className="max-w-xs mx-auto mt-3.5" />
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         {REVIEWS.map((review, idx) => (
@@ -116,18 +131,22 @@ export const CustomerReviews: React.FC = () => {
             tiltAxis={idx % 2 === 0 ? 'x' : 'y'}
             direction={idx % 3 === 2 ? 'right' : 'left'}
             delay={(idx % 3) * 0.06}
-            duration={0.62}
+            duration={0.58}
             className="h-full"
           >
           <article
-            className="vyora-luxury-card h-full p-6 bg-white rounded-2xl border border-[#E8DDD3] hover:border-[#D4AF37]/60 shadow-2xs hover:shadow-lg flex flex-col justify-between relative"
+            className="vyora-luxury-card group h-full p-6 bg-white rounded-2xl border border-[#E8DDD3] hover:border-[#D4AF37]/60 shadow-2xs hover:shadow-lg flex flex-col justify-between relative overflow-hidden"
           >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"
+            />
             <motion.div
               aria-hidden="true"
-              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.72, rotate: -10 }}
-              whileInView={{ opacity: 1, scale: 1, rotate: 0 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.85 }}
+              whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true, amount: 'some' }}
-              transition={{ duration: 0.58, delay: (idx % 3) * 0.06 + 0.14, ease: VYORA_EASE }}
+              transition={{ duration: 0.48, delay: (idx % 3) * 0.06 + 0.12, ease: VYORA_EASE }}
               className="absolute top-5 right-5 pointer-events-none"
             >
               <Quote className="w-8 h-8 text-[#5B112B]/12" />
@@ -136,22 +155,9 @@ export const CustomerReviews: React.FC = () => {
             <div className="space-y-3.5">
               {/* Rating & Verified Mark */}
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-0.5">
+                <div className="flex items-center gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
                   {[...Array(review.rating)].map((_, i) => (
-                    <motion.span
-                      key={i}
-                      initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.4, rotate: -18 }}
-                      whileInView={{ opacity: 1, scale: 1, rotate: 0 }}
-                      viewport={{ once: true, amount: 'some' }}
-                      transition={{
-                        duration: 0.36,
-                        delay: (idx % 3) * 0.06 + i * 0.055 + 0.12,
-                        ease: VYORA_EASE
-                      }}
-                      className="inline-flex"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
-                    </motion.span>
+                    <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
                   ))}
                 </div>
                 <div className="flex items-center gap-1 text-[11px] text-emerald-800 font-medium">

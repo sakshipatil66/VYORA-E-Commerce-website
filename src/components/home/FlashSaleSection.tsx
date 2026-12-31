@@ -5,12 +5,15 @@ import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
-  CinematicDepthReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
 
 const FlashSaleCountdown: React.FC = React.memo(() => {
   const prefersReducedMotion = useReducedMotion();
@@ -88,48 +91,53 @@ export const FlashSaleSection: React.FC = () => {
   if (flashProducts.length === 0) return null;
 
   return (
-    <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-6 sm:py-8">
+    <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-5 sm:py-6">
       <CinematicAtmosphere preset="home" intensity="medium" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header & Tabular Countdown */}
-        <CinematicReveal variant="slide-left" className="mb-4">
-        <div
-          className="flex flex-col md:flex-row md:items-end justify-between gap-5"
-        >
-          <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Seasonal Guild Privileges</span>
-              <span aria-hidden="true">·</span>
-              <span>Up to 44% Off</span>
-            </div>
-            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-neutral-900 mt-1.5">
-              <CinematicTextReveal text="Curator’s Limited Vault" stagger={0.055} />
-            </h2>
-            <p className="text-xs sm:text-sm text-neutral-600 mt-1 max-w-xl">
-              Small-batch allocations across Chanderi couture, Hyderabadi jhumkas, smart audio, and carved rosewood decor.
-            </p>
-          </div>
+        <div className="mb-3.5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <CinematicCounterTrackHeading
+            shiftX={6}
+            shiftY={4}
+            eyebrow={
+              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Seasonal Guild Privileges</span>
+                <span aria-hidden="true">·</span>
+                <span>Up to 44% Off</span>
+              </div>
+            }
+            heading={
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-neutral-900 mt-1">
+                <CinematicTextReveal text="Curator’s Limited Vault" stagger={0.055} />
+              </h2>
+            }
+            subtitle={
+              <CinematicMaskLine delay={0.08} direction="up">
+                <p className="text-xs sm:text-sm text-neutral-600 mt-1 max-w-xl">
+                  Small-batch allocations across Chanderi couture, Hyderabadi jhumkas, smart audio, and carved rosewood decor.
+                </p>
+              </CinematicMaskLine>
+            }
+          />
 
           {/* Isolated Tabular Countdown Clock */}
           <FlashSaleCountdown />
         </div>
-        </CinematicReveal>
         <CinematicLightTrail className="mb-4" />
 
         {/* Product Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
           {flashProducts.map((prod, idx) => (
-            <CinematicDepthReveal
+            <CinematicReveal
               key={prod.id}
-              tiltAxis="y"
-              direction={idx % 2 === 0 ? 'left' : 'right'}
-              delay={Math.min(idx % 5, 4) * 0.05}
-              duration={0.55}
+              variant="fade-up"
+              delay={Math.min(idx % 5, 4) * 0.045}
+              duration={0.44}
               className="h-full"
             >
               <ProductCard product={prod} compact />
-            </CinematicDepthReveal>
+            </CinematicReveal>
           ))}
         </div>
 

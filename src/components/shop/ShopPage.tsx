@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   SlidersHorizontal,
   RotateCcw,
@@ -25,8 +25,19 @@ import {
   CinematicLightTrail,
   CinematicReveal,
   CinematicScrollAperture,
-  CinematicTextReveal
+  CinematicTextReveal,
+  VYORA_EASE
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicEditorialMarquee,
+  CinematicLetterReveal,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
+import {
+  CinematicVideoBackground,
+  VYORA_VIDEO_ASSETS
+} from '../common/CinematicVideoBackground';
 import {
   HERO_BANNER_PATHS,
   resolveCategoryMeta,
@@ -122,6 +133,23 @@ export const ShopPage: React.FC = () => {
   useEffect(() => {
     setVisibleCount(pageSize);
   }, [priceRange, collectionFilter, selectedBrands, selectedColors, selectedSizes, minRating, minDiscount, inStockOnly, sortBy]);
+
+  // Allow Escape to close the mobile filter panel cleanly
+  useEffect(() => {
+    if (!isMobileFilterOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileFilterOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMobileFilterOpen]);
+
+  const activeCatalogCount = useMemo(
+    () => products.filter((p) => p.isActive !== false).length,
+    [products]
+  );
 
   // Strictly scope pool to selected category (never show unrelated products!)
   const categoryPool = useMemo(() => {
@@ -327,16 +355,18 @@ export const ShopPage: React.FC = () => {
     }
   };
 
-  const hasActiveFilters =
-    priceRange !== 'all' ||
-    collectionFilter !== 'all' ||
-    selectedBrands.length > 0 ||
-    selectedColors.length > 0 ||
-    selectedSizes.length > 0 ||
-    minRating > 0 ||
-    minDiscount > 0 ||
-    inStockOnly ||
-    (selectedSubCategory !== null && !selectedSubCategory.startsWith('__'));
+  const activeFilterCount =
+    (priceRange !== 'all' ? 1 : 0) +
+    (collectionFilter !== 'all' ? 1 : 0) +
+    selectedBrands.length +
+    selectedColors.length +
+    selectedSizes.length +
+    (minRating > 0 ? 1 : 0) +
+    (minDiscount > 0 ? 1 : 0) +
+    (inStockOnly ? 1 : 0) +
+    (selectedSubCategory !== null && !selectedSubCategory.startsWith('__') ? 1 : 0);
+
+  const hasActiveFilters = activeFilterCount > 0;
 
   // Category Metadata & Dynamic Title for Women / Men / Specific Category
   const activeMeta = resolveCategoryMeta(selectedCategory, categories);
@@ -364,9 +394,11 @@ export const ShopPage: React.FC = () => {
   // Real department metrics & editorial trio derived strictly from active categoryPool
   const departmentStats = useMemo(() => {
     if (categoryPool.length === 0) return null;
-    const avgRating = (
-      categoryPool.reduce((sum, item) => sum + item.rating, 0) / categoryPool.length
-    ).toFixed(1);
+    const ratedItems = categoryPool.filter((item) => item.rating > 0);
+    const avgRating =
+      ratedItems.length > 0
+        ? (ratedItems.reduce((sum, item) => sum + item.rating, 0) / ratedItems.length).toFixed(1)
+        : null;
     const brands = new Set(categoryPool.map((item) => item.brand)).size;
     const minPrice = Math.min(...categoryPool.map((item) => item.discountPrice));
     return { avgRating, brands, minPrice };
@@ -401,7 +433,7 @@ export const ShopPage: React.FC = () => {
   }, [categoryPool, selectedCategory]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-5">
       {/* 1. Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-medium">
         <button
@@ -450,19 +482,34 @@ export const ShopPage: React.FC = () => {
       <section className="relative rounded-2xl overflow-hidden bg-[#24050B] border border-[#D4AF37]/30 shadow-lg">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Typography & Department Dossier (7 cols) */}
-          <CinematicChapterParallax offsetY={16} className="lg:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between gap-5 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>{activeMeta.eyebrow}</span>
-              </div>
-              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.6rem] font-bold text-white leading-[1.08] tracking-tight">
-                <CinematicTextReveal key={pageTitle} text={pageTitle} immediate stagger={0.04} />
-              </h1>
-              <p className="typo-body-sm text-rose-100/85 font-light max-w-xl leading-relaxed">
-                {pageDescription}
-              </p>
-            </div>
+          <CinematicChapterParallax offsetY={16} className="lg:col-span-7 p-5 sm:p-6 lg:p-7 flex flex-col justify-between gap-4 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
+            <CinematicCounterTrackHeading
+              shiftX={8}
+              shiftY={6}
+              className="space-y-2.5"
+              eyebrow={
+                <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>{activeMeta.eyebrow}</span>
+                </div>
+              }
+              heading={
+                <h1 className="font-serif text-2xl sm:text-4xl lg:text-[2.3rem] font-bold text-white leading-[1.1] tracking-tight">
+                  {pageTitle.length <= 26 ? (
+                    <CinematicLetterReveal key={pageTitle} text={pageTitle} immediate stagger={0.02} />
+                  ) : (
+                    <CinematicTextReveal key={pageTitle} text={pageTitle} immediate stagger={0.036} />
+                  )}
+                </h1>
+              }
+              subtitle={
+                <CinematicMaskLine key={pageDescription} immediate delay={0.14} direction="up">
+                  <p className="typo-body-sm text-rose-100/85 font-light max-w-xl leading-relaxed">
+                    {pageDescription}
+                  </p>
+                </CinematicMaskLine>
+              }
+            />
 
             <div className="space-y-4">
               {departmentStats && (
@@ -476,11 +523,15 @@ export const ShopPage: React.FC = () => {
                     <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Ateliers</span>
                     <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.brands}</span>
                   </div>
-                  <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
-                  <div>
-                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Avg Rating</span>
-                    <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.avgRating} ★</span>
-                  </div>
+                  {departmentStats.avgRating !== null && (
+                    <>
+                      <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Avg Rating</span>
+                        <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.avgRating} ★</span>
+                      </div>
+                    </>
+                  )}
                   <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
                   <div>
                     <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Starting At</span>
@@ -507,36 +558,51 @@ export const ShopPage: React.FC = () => {
             </div>
           </CinematicChapterParallax>
 
-          {/* Right Framed Editorial Photography with Controlled Camera Dolly Motion (5 cols) */}
-          <div className="lg:col-span-5 relative min-h-[190px] sm:min-h-[240px] lg:min-h-[290px] bg-[#160307] overflow-hidden">
-            <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
-              {(() => {
-                const localBanner = LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
-                if (localBanner) {
-                  return (
-                    <picture className="block w-full h-full">
-                      <source srcSet={localBanner.webp} type="image/webp" />
+          {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion) or Photographic Dolly Motion */}
+          <div className="lg:col-span-5 relative min-h-[175px] sm:min-h-[215px] lg:min-h-[250px] bg-[#160307] overflow-hidden">
+            {(() => {
+              const localBanner = LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
+              const useCoutureVideo = selectedCategory === 'all' || selectedCategory === 'fashion';
+              const posterSrc = localBanner ? localBanner.webp : activeMeta.bannerImage;
+              return (
+                <>
+                  <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
+                    {localBanner ? (
+                      <picture className="block w-full h-full">
+                        <source srcSet={localBanner.webp} type="image/webp" />
+                        <img
+                          src={localBanner.jpg}
+                          alt={pageTitle}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-[84%_top] opacity-95"
+                        />
+                      </picture>
+                    ) : (
                       <img
-                        src={localBanner.jpg}
+                        src={activeMeta.bannerImage}
                         alt={pageTitle}
                         decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover object-[84%_top] opacity-95"
                       />
-                    </picture>
-                  );
-                }
-                return (
-                  <img
-                    src={activeMeta.bannerImage}
-                    alt={pageTitle}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-[84%_top] opacity-95"
-                  />
-                );
-              })()}
-            </CinematicDollyFrame>
+                    )}
+                  </CinematicDollyFrame>
+                  {useCoutureVideo && (
+                    <CinematicVideoBackground
+                      src={VYORA_VIDEO_ASSETS.royalCouture.desktop}
+                      mobileSrc={VYORA_VIDEO_ASSETS.royalCouture.mobile}
+                      poster={posterSrc}
+                      lazy={false}
+                      preload="metadata"
+                      objectPositionClass="object-[80%_22%]"
+                      opacityClass="opacity-92"
+                      exclusiveGroup="editorial-flow"
+                    />
+                  )}
+                </>
+              );
+            })()}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/75 via-transparent to-[#1B0308]/20 lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/65" />
             <div className="pointer-events-none absolute inset-3 sm:inset-4 rounded-xl border border-[#D4AF37]/30" />
             <button
@@ -552,6 +618,21 @@ export const ShopPage: React.FC = () => {
         <CinematicLightTrail className="absolute inset-x-0 bottom-0 z-10" />
       </section>
 
+      <CinematicEditorialMarquee
+        variant="gold-hairline"
+        speedSeconds={46}
+        ariaLabel="VYORA Atelier Departments"
+        items={[
+          'Royal Couture',
+          'Banarasi Katan Silk',
+          'Uncut Polki Jewels',
+          'Ayurveda Atelier',
+          'Moradabad Brass',
+          'Acoustic Living',
+          'Insured Dispatch'
+        ]}
+      />
+
       {/* 3. Quick Category Switcher Bar (Includes Women, Men & All 12 Categories) */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -563,7 +644,7 @@ export const ShopPage: React.FC = () => {
                 : 'bg-white hover:bg-[#F3ECE7] text-neutral-700 border border-[#E5D9CE]'
             }`}
           >
-            All Categories ({products.length})
+            All Categories ({activeCatalogCount})
           </button>
           <button
             onClick={() => openCategoryPage('fashion', '__women__')}
@@ -702,7 +783,7 @@ export const ShopPage: React.FC = () => {
                   type="button"
                   onClick={() => openProductDetail(item.id)}
                   className={`group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs ${
-                    idx === 0 ? 'md:col-span-6 aspect-[16/11] md:aspect-auto md:min-h-[290px]' : 'md:col-span-3 aspect-[4/5] md:aspect-auto md:min-h-[290px]'
+                    idx === 0 ? 'md:col-span-6 aspect-[16/11] md:aspect-auto md:min-h-[245px]' : 'md:col-span-3 aspect-[4/5] md:aspect-auto md:min-h-[245px]'
                   }`}
                 >
                   <CinematicKenBurnsFrame
@@ -780,10 +861,10 @@ export const ShopPage: React.FC = () => {
             type="button"
             aria-expanded={isMobileFilterOpen}
             onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
-            className="flex items-center gap-2 text-xs font-semibold text-[#5B112B] cursor-pointer"
+            className="flex items-center gap-2 text-xs font-semibold text-[#5B112B] min-h-[40px] px-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <SlidersHorizontal className="w-4 h-4" />
-            <span>Filters {hasActiveFilters ? '(Active)' : ''}</span>
+            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -792,7 +873,7 @@ export const ShopPage: React.FC = () => {
               aria-label="Sort products"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="text-xs font-semibold text-neutral-800 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md py-1 px-2 focus:outline-none focus:border-[#7A1438] cursor-pointer"
+              className="text-xs font-semibold text-neutral-800 bg-[#FAF7F5] border border-[#EBE4DD] rounded-md py-1.5 px-2.5 min-h-[40px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438] cursor-pointer"
             >
               <option value="popular">Popularity</option>
               <option value="newest">Newest</option>
@@ -807,6 +888,7 @@ export const ShopPage: React.FC = () => {
 
         {/* Faceted Filters Sidebar */}
         <aside
+          aria-label="Product filters"
           className={`space-y-5 bg-white p-5 rounded-2xl border border-[#EBE4DD] shadow-2xs ${
             isMobileFilterOpen ? 'block' : 'hidden lg:block'
           }`}
@@ -901,7 +983,7 @@ export const ShopPage: React.FC = () => {
                       key={colorName}
                       type="button"
                       onClick={() => toggleColor(colorName)}
-                      className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[11px] border transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[11px] border transition-[border-color,background-color,color] cursor-pointer ${
                         active
                           ? 'border-[#7A1438] bg-[#FAF2EB] text-[#4A0E17] font-semibold'
                           : 'border-[#EBE4DD] bg-[#FAF7F5] text-neutral-700 hover:border-neutral-400'
@@ -1021,6 +1103,16 @@ export const ShopPage: React.FC = () => {
               <span>In Stock Only</span>
             </label>
           </div>
+
+          <div className="lg:hidden pt-3 border-t border-[#F3ECE7]">
+            <button
+              type="button"
+              onClick={() => setIsMobileFilterOpen(false)}
+              className="w-full min-h-[42px] rounded-lg bg-[#5B112B] hover:bg-[#380811] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+            >
+              Show {filteredProducts.length} {filteredProducts.length === 1 ? 'Result' : 'Results'}
+            </button>
+          </div>
         </aside>
 
         {/* Product Grid + Toolbar + Pagination / Load More */}
@@ -1049,7 +1141,7 @@ export const ShopPage: React.FC = () => {
                   id="desktop-sort"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortOption)}
-                  className="appearance-none bg-[#FAF7F5] border border-[#E5D9CE] rounded-lg py-1.5 pl-3 pr-8 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-[#7A1438] cursor-pointer"
+                  className="appearance-none bg-[#FAF7F5] border border-[#E5D9CE] rounded-lg py-1.5 pl-3 pr-8 text-xs font-semibold text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438] cursor-pointer"
                 >
                   <option value="popular">Popularity</option>
                   <option value="newest">Newest Arrivals</option>
@@ -1064,9 +1156,21 @@ export const ShopPage: React.FC = () => {
             </div>
           </div>
 
+          <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'} found in {pageTitle}.
+          </div>
+
           {/* Active Filter Chips */}
+          <AnimatePresence initial={false}>
           {hasActiveFilters && (
-            <div className="flex flex-wrap items-center gap-2">
+            <motion.div
+              key="active-filter-chips"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: VYORA_EASE }}
+              className="flex flex-wrap items-center gap-2"
+            >
               {collectionFilter !== 'all' && (
                 <button
                   onClick={() => setCollectionFilter('all')}
@@ -1151,8 +1255,9 @@ export const ShopPage: React.FC = () => {
                   <X className="w-3 h-3" />
                 </button>
               )}
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
           {/* Product Cards Grid */}
           {filteredProducts.length === 0 ? (
@@ -1165,31 +1270,40 @@ export const ShopPage: React.FC = () => {
               </p>
               <button
                 onClick={resetFilters}
-                className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] rounded-full hover:bg-[#380811] transition-colors cursor-pointer"
+                className="py-2.5 px-6 text-xs font-semibold text-white bg-[#5B112B] rounded-full hover:bg-[#380811] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
               >
                 View All Products in {activeMeta.shortLabel}
               </button>
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-3.5">
-                {visibleSlice.map((prod, idx) => (
-                  <motion.div
-                    key={prod.id}
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: idx % 2 === 0 ? -18 : 18, y: 18, scale: 0.965 }}
-                    whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                    viewport={{ once: true, amount: 'some' }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0.1 : 0.44,
-                      delay: prefersReducedMotion ? 0 : Math.min(idx % 8, 5) * 0.045,
-                      ease: [0.22, 1, 0.36, 1]
-                    }}
-                    className="h-full"
-                  >
-                    <ProductCard product={prod} compact />
-                  </motion.div>
-                ))}
-              </div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${selectedCategory}-${selectedSubCategory || ''}-${collectionFilter}-${priceRange}-${sortBy}-${minRating}-${minDiscount}-${inStockOnly ? 1 : 0}-${selectedBrands.join(',')}-${selectedColors.join(',')}-${selectedSizes.join(',')}`}
+                  initial={prefersReducedMotion ? false : { opacity: 0.72, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: VYORA_EASE }}
+                  className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-3.5"
+                >
+                  {visibleSlice.map((prod, idx) => (
+                    <motion.div
+                      key={prod.id}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.985 }}
+                      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                      viewport={{ once: true, amount: 'some' }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0.08 : 0.36,
+                        delay: prefersReducedMotion ? 0 : Math.min(idx % 8, 5) * 0.035,
+                        ease: VYORA_EASE
+                      }}
+                      className="h-full"
+                    >
+                      <ProductCard product={prod} compact />
+                    </motion.div>
+                  ))}
+                </motion.div>
+              </AnimatePresence>
 
               {/* Pagination & Load More Footer */}
               <div className="pt-6 border-t border-[#EAE0D6] flex flex-col items-center gap-4">
@@ -1201,7 +1315,7 @@ export const ShopPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setVisibleCount((prev) => prev + pageSize)}
-                    className="py-3 px-8 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer"
+                    className="py-3 px-8 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                   >
                     Load More Products ({filteredProducts.length - visibleCount} remaining)
                   </button>
@@ -1219,7 +1333,7 @@ export const ShopPage: React.FC = () => {
                           aria-current={pageNum === currentExpandedPages ? 'page' : undefined}
                           aria-label={`Show up to page ${pageNum}`}
                           onClick={() => setVisibleCount(pageNum * pageSize)}
-                          className={`w-8 h-8 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                          className={`w-8 h-8 rounded-lg text-xs font-mono font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                             pageNum === currentExpandedPages
                               ? 'bg-[#5B112B] text-white'
                               : isLoaded

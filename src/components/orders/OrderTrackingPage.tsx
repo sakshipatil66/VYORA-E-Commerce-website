@@ -20,12 +20,12 @@ import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicDepthReveal,
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 import {
   ReturnRequestModal,
   ReturnStatusTimelineCard,
@@ -130,9 +130,9 @@ export const OrderTrackingPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
       {/* Breadcrumb */}
-      <nav className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mb-6 font-medium">
+      <nav aria-label="Breadcrumb" className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mb-4 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
           Home
         </button>
@@ -146,11 +146,11 @@ export const OrderTrackingPage: React.FC = () => {
 
       {/* Main Tracking Card */}
       <CinematicDepthReveal immediate tiltAxis="x">
-      <div className="relative overflow-hidden bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-6 shadow-xs space-y-6">
+      <div className="relative overflow-hidden bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-6 shadow-xs space-y-5">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.1} />
         {/* Header Strip */}
-        <CinematicFocusReveal immediate blurPx={4} y={6} delay={0.08}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
+        <CinematicReveal immediate variant="fade-up" duration={0.4} delay={0.06}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#EBE4DD]">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="typo-h2 break-all text-neutral-900">
@@ -169,15 +169,17 @@ export const OrderTrackingPage: React.FC = () => {
                 type="button"
                 onClick={handleRefresh}
                 disabled={isRefreshing}
-                className="typo-btn-sm inline-flex items-center gap-1 rounded-md border border-[#EBE4DD] px-2.5 py-1 text-[#5B112B] disabled:opacity-50 cursor-pointer"
+                className="typo-btn-sm inline-flex items-center gap-1 rounded-md border border-[#EBE4DD] px-2.5 py-1 text-[#5B112B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
                 Refresh
               </button>
             </div>
-            <p className="typo-caption text-neutral-500 mt-1">
-              Placed on {order.date} · Order ID: <strong className="font-mono break-all">{order.id}</strong>
-            </p>
+            <CinematicMaskLine immediate delay={0.12} direction="up">
+              <p className="typo-caption text-neutral-500 mt-1">
+                Placed on {order.date} · Order ID: <strong className="font-mono break-all">{order.id}</strong>
+              </p>
+            </CinematicMaskLine>
           </div>
 
           {eligibility.eligible && (
@@ -191,7 +193,7 @@ export const OrderTrackingPage: React.FC = () => {
             </button>
           )}
         </div>
-        </CinematicFocusReveal>
+        </CinematicReveal>
 
         {/* Multi-Step Timeline or Cancelled Notice */}
         {isCancelled ? (
@@ -246,7 +248,7 @@ export const OrderTrackingPage: React.FC = () => {
                     className="flex flex-col items-center text-center relative group"
                   >
                     <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-[transform,background-color,color,box-shadow] ${
                         isCurrent
                           ? 'bg-[#7A1438] text-white ring-4 ring-rose-100 scale-110 shadow-md'
                           : isCompleted
@@ -540,7 +542,7 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
           <button
             onClick={() => setActivePage('contact')}
-            className="typo-btn-sm w-full sm:w-auto py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors shrink-0 cursor-pointer"
+            className="typo-btn-sm w-full sm:w-auto py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] shrink-0 cursor-pointer"
           >
             Contact VYORA Support
           </button>

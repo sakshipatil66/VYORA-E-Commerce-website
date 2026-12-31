@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
 import { CinematicReveal, CinematicTextReveal, VYORA_EASE } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicEditorialMarquee,
+  CinematicMaskLine,
+  CinematicScrollScaleHeadline
+} from '../common/CinematicTypography';
 import { CATEGORIES } from './CategoryStrip';
 
 interface FanCardItem {
@@ -150,26 +156,39 @@ export const CollectionFanCarousel: React.FC = () => {
           setIsPaused(false);
         }
       }}
-      className="relative overflow-x-clip py-7 sm:py-9 bg-gradient-to-b from-[#FAF7F5] via-[#F4EAE0]/75 to-[#FAF7F5] border-y border-[#EAE0D6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+      className="relative overflow-x-clip py-6 sm:py-7 bg-gradient-to-b from-[#FAF7F5] via-[#F4EAE0]/75 to-[#FAF7F5] border-y border-[#EAE0D6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Heading + Controls */}
         <CinematicReveal>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5 sm:mb-6">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
-                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Curated Atelier Deck</span>
-                <span aria-hidden="true">·</span>
-                <span>Interactive Collection Preview</span>
-              </div>
-              <h2 className="typo-h1 text-neutral-900">
-                <CinematicTextReveal text="Step Inside Every Maison Pavilion" stagger={0.05} />
-              </h2>
-              <p className="typo-body-sm text-neutral-600">
-                Rotate through our flagship departments crafted with genuine catalogue photography — select the center card to enter.
-              </p>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
+            <CinematicCounterTrackHeading
+              shiftX={8}
+              shiftY={5}
+              className="space-y-1.5 max-w-2xl"
+              eyebrow={
+                <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Curated Atelier Deck</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Interactive Collection Preview</span>
+                </div>
+              }
+              heading={
+                <CinematicScrollScaleHeadline scaleFrom={0.96} scaleTo={1.01} driftX={10}>
+                  <h2 className="typo-h1 text-neutral-900">
+                    <CinematicTextReveal text="Step Inside Every Maison Pavilion" stagger={0.05} />
+                  </h2>
+                </CinematicScrollScaleHeadline>
+              }
+              subtitle={
+                <CinematicMaskLine delay={0.12} direction="up">
+                  <p className="typo-body-sm text-neutral-600">
+                    Rotate through our flagship departments crafted with genuine catalogue photography — select the center card to enter.
+                  </p>
+                </CinematicMaskLine>
+              }
+            />
 
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -199,7 +218,7 @@ export const CollectionFanCarousel: React.FC = () => {
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="relative h-[340px] sm:h-[395px] lg:h-[430px] w-full flex items-center justify-center touch-pan-y select-none"
+          className="relative h-[295px] sm:h-[340px] lg:h-[370px] w-full flex items-center justify-center touch-pan-y select-none"
           style={prefersReducedMotion ? undefined : { perspective: '1300px' }}
         >
           {items.map((item, idx) => {
@@ -298,8 +317,26 @@ export const CollectionFanCarousel: React.FC = () => {
           })}
         </div>
 
+        {/* Active Pavilion Editorial Caption Strip */}
+        <div className="mt-4 min-h-[2.5rem] flex items-center justify-center px-2">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.p
+              key={activeItem.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
+              className="text-center text-xs sm:text-sm text-[#5C493E] max-w-xl"
+            >
+              <span className="font-serif font-semibold text-[#380811]">{activeItem.title}</span>
+              <span aria-hidden="true" className="mx-2 text-[#C9A24B]">·</span>
+              <span>{activeItem.subtitle}</span>
+            </motion.p>
+          </AnimatePresence>
+        </div>
+
         {/* Accessible Dots & Active CTA Bar */}
-        <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+        <div className="mt-3 flex flex-col sm:flex-row items-center justify-center gap-3.5">
           <div className="flex items-center gap-1.5" role="tablist" aria-label="Collection slides">
             {items.map((item, idx) => {
               const selected = idx === safeActive;
@@ -311,10 +348,10 @@ export const CollectionFanCarousel: React.FC = () => {
                   aria-selected={selected}
                   aria-label={`Show ${item.title}`}
                   onClick={() => setActiveIndex(idx)}
-                  className="p-1.5 cursor-pointer group"
+                  className="p-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer group"
                 >
                   <span
-                    className={`block h-1.5 rounded-full transition-all duration-300 ${
+                    className={`block h-1.5 rounded-full transition-[width,background-color] duration-300 ${
                       selected
                         ? 'w-8 bg-[#4A0E17]'
                         : 'w-2 bg-[#D3C2B2] group-hover:bg-[#7A1438]'
@@ -334,6 +371,14 @@ export const CollectionFanCarousel: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <CinematicEditorialMarquee
+        variant="ivory"
+        speedSeconds={48}
+        ariaLabel="Featured Maison pavilions"
+        items={items.map((item) => item.title)}
+        className="mt-6"
+      />
     </section>
   );
 };

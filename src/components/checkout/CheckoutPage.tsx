@@ -24,12 +24,12 @@ import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import {
   CinematicChapterParallax,
   CinematicDepthReveal,
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicReveal,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 import {
   SELECTABLE_INDIAN_LOCATIONS,
   formatLocationLabel,
@@ -503,10 +503,10 @@ export const CheckoutPage: React.FC = () => {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
       {/* Editorial Atelier Checkout Header */}
-      <CinematicFocusReveal immediate blurPx={4} y={10}>
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#C9A24B]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <CinematicReveal immediate variant="fade-up" duration={0.42}>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-5 sm:p-6 border border-[#C9A24B]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <CinematicChapterParallax offsetY={14} className="relative z-10">
             <span className="typo-eyebrow text-[#D4AF37]">
               Vyora Secure Checkout
@@ -514,13 +514,15 @@ export const CheckoutPage: React.FC = () => {
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white mt-0.5">
               <CinematicTextReveal text="Delivery & Payment Concierge" immediate stagger={0.04} />
             </h1>
-            <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] font-medium text-rose-100/85">
-              <span className="text-[#D4AF37] font-semibold">01 Delivery</span>
-              <span aria-hidden="true" className="text-white/35">·</span>
-              <span>02 Payment</span>
-              <span aria-hidden="true" className="text-white/35">·</span>
-              <span>03 Confirmation</span>
-            </div>
+            <CinematicMaskLine immediate delay={0.12} direction="up">
+              <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] font-medium text-rose-100/85">
+                <span className="text-[#D4AF37] font-semibold">01 Delivery</span>
+                <span aria-hidden="true" className="text-white/35">·</span>
+                <span>02 Payment</span>
+                <span aria-hidden="true" className="text-white/35">·</span>
+                <span>03 Confirmation</span>
+              </div>
+            </CinematicMaskLine>
           </CinematicChapterParallax>
           <div className="typo-caption flex items-center gap-2 text-rose-100 bg-white/10 py-2 px-3.5 rounded-full border border-white/20 shrink-0">
             <Lock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
@@ -528,11 +530,11 @@ export const CheckoutPage: React.FC = () => {
           </div>
           <CinematicLightTrail className="absolute inset-x-0 bottom-0" />
         </div>
-      </CinematicFocusReveal>
+      </CinematicReveal>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Left 7 Columns: Checkout Steps */}
-        <div className="lg:col-span-7 space-y-8">
+        <div className="lg:col-span-7 space-y-5">
           {/* STEP 1: Delivery Location & Address */}
           <CinematicReveal immediate variant="slide-left" delay={0.04} duration={0.44}>
           <section className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">

@@ -156,6 +156,18 @@ function computeVisibilityScore(el: HTMLElement | null): number {
   return visiblePx * centerWeight;
 }
 
+export const VYORA_VIDEO_ASSETS = {
+  royalCouture: {
+    desktop: '/assets/videos/hero_royal_couture.mp4',
+    mobile: '/assets/videos/hero_royal_couture_mobile.mp4'
+  },
+  maisonSilk: {
+    desktop: '/assets/videos/maison_story_silk.mp4',
+    editorial: '/assets/videos/maison_story_silk_editorial.mp4',
+    poster: '/assets/videos/maison_story_silk_poster.jpg'
+  }
+} as const;
+
 export interface CinematicVideoBackgroundProps {
   /** Desktop (and default) silent H.264 MP4 path */
   src: string;
@@ -175,6 +187,10 @@ export interface CinematicVideoBackgroundProps {
   opacityClass?: string;
   /** Optional coordination group name ensuring only one video in the group plays at a time */
   exclusiveGroup?: string;
+  /** Optional callback notifying parent overlays when live video playback is ready vs fallback */
+  onReadyChange?: (isReady: boolean) => void;
+  /** Optional static fallback image shown underneath before playback or on reduced-motion/save-data */
+  renderFallbackPoster?: boolean;
   /** Extra classes merged onto the video element */
   className?: string;
 }
@@ -189,6 +205,8 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
   objectPositionClass = 'object-center',
   opacityClass = 'opacity-100',
   exclusiveGroup,
+  onReadyChange,
+  renderFallbackPoster = false,
   className = ''
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -205,12 +223,40 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
     }
     return window.matchMedia('(max-width: 767px)').matches;
   });
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
   const [isSaveData, setIsSaveData] = useState<boolean>(() => getNetworkConstrained());
   const [hasEnteredView, setHasEnteredView] = useState<boolean>(() => !lazy);
   const [isInView, setIsInView] = useState<boolean>(() => !lazy);
   const [isGroupWinner, setIsGroupWinner] = useState<boolean>(() => !exclusiveGroup);
   const [isReady, setIsReady] = useState<boolean>(false);
   const [hasFailed, setHasFailed] = useState<boolean>(false);
+
+  const onReadyChangeRef = useRef(onReadyChange);
+  onReadyChangeRef.current = onReadyChange;
+
+  useEffect(() => {
+    onReadyChangeRef.current?.(isReady);
+  }, [isReady]);
+
+  // Track document visibility so background videos always pause when tab is hidden
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncVisibility = () => {
+      const hidden = document.hidden;
+      setIsTabHidden(hidden);
+      if (hidden) {
+        const video = videoRef.current;
+        if (video && !video.paused) {
+          video.pause();
+        }
+      }
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => document.removeEventListener('visibilitychange', syncVisibility);
+  }, []);
 
   // Track responsive mobile breakpoint so only one source is ever requested
   useEffect(() => {
@@ -266,7 +312,7 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
   const resolvedSrc = mobileSrc && isMobileViewport ? mobileSrc : src;
   const shouldRenderVideo =
     !prefersReducedMotion && !isSaveData && !hasFailed && Boolean(resolvedSrc);
-  const canPlayNow = active && isInView && hasEnteredView && shouldRenderVideo;
+  const canPlayNow = active && !isTabHidden && isInView && hasEnteredView && shouldRenderVideo;
 
   const canPlayNowRef = useRef(canPlayNow);
   canPlayNowRef.current = canPlayNow;
@@ -354,6 +400,16 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
+      {renderFallbackPoster && poster && (
+        <img
+          src={poster}
+          alt=""
+          loading={lazy ? 'lazy' : 'eager'}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-cover ${objectPositionClass}`}
+        />
+      )}
       {shouldRenderVideo && hasEnteredView && (
         <video
           ref={videoRef}
@@ -367,6 +423,11 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
           disableRemotePlayback
           preload={preload}
           tabIndex={-1}
+          onLoadedData={() => {
+            if (shouldPlay) {
+              setIsReady(true);
+            }
+          }}
           onCanPlay={() => {
             if (shouldPlay) {
               setIsReady(true);
@@ -381,7 +442,7 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
             setIsReady(false);
             setHasFailed(true);
           }}
-          className={`w-full h-full object-cover ${objectPositionClass} transition-opacity duration-700 ease-out ${
+          className={`relative w-full h-full object-cover ${objectPositionClass} transition-opacity duration-700 ease-out ${
             isReady ? opacityClass : 'opacity-0'
           } ${className}`}
         />
@@ -389,3 +450,4 @@ export const CinematicVideoBackground: React.FC<CinematicVideoBackgroundProps> =
     </div>
   );
 };
+

@@ -4,6 +4,7 @@ import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapP
 import { useStore } from '../../context/StoreContext';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import { CinematicLightTrail, VYORA_EASE } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
@@ -118,9 +119,11 @@ export const CartDrawer: React.FC = () => {
           <div className="relative p-4 sm:p-5 bg-white border-b border-[#EBE4DD] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-[#7A1438]" />
-              <h2 className="typo-h3 text-[#4A0E17]">
-                Shopping Bag ({cart.reduce((a, b) => a + b.quantity, 0)})
-              </h2>
+              <CinematicMaskLine immediate duration={0.34} delay={0.05} direction="up">
+                <h2 className="typo-h3 text-[#4A0E17]">
+                  Shopping Bag ({cart.reduce((a, b) => a + b.quantity, 0)})
+                </h2>
+              </CinematicMaskLine>
             </div>
             <button
               type="button"
@@ -160,8 +163,8 @@ export const CartDrawer: React.FC = () => {
             )}
             <div className="w-full bg-[#E3D4C7] h-1.5 rounded-full overflow-hidden">
               <div
-                className="bg-[#BE185D] h-full transition-all duration-300 rounded-full"
-                style={{ width: `${deliveryProgress}%` }}
+                className="bg-[#5B112B] h-full w-full origin-left transition-transform duration-300 ease-out rounded-full will-change-transform"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, deliveryProgress / 100))})` }}
               />
             </div>
           </div>
@@ -299,7 +302,7 @@ export const CartDrawer: React.FC = () => {
 
                       {/* Quantity Stepper & Price */}
                       <div className="flex items-center justify-between pt-2 border-t border-[#F5EFEA]">
-                        <div className="flex items-center border border-[#EBE4DD] rounded-md bg-[#FAF7F5]">
+                        <div className="flex items-center border border-[#EBE4DD] rounded-md bg-[#FAF7F5] overflow-hidden">
                           <button
                             type="button"
                             onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
@@ -308,19 +311,25 @@ export const CartDrawer: React.FC = () => {
                                 ? `Remove ${item.product.name} from bag`
                                 : `Decrease quantity of ${item.product.name}`
                             }
-                            className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-l cursor-pointer"
+                            className="p-1.5 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#7A1438] cursor-pointer"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
-                          <span className="w-7 text-center text-xs font-semibold font-mono tabular-nums">
+                          <motion.span
+                            key={item.quantity}
+                            initial={reduceMotion ? false : { opacity: 0.4, y: -3 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.16, ease: VYORA_EASE }}
+                            className="w-7 text-center text-xs font-semibold font-mono tabular-nums"
+                          >
                             {item.quantity}
-                          </span>
+                          </motion.span>
                           <button
                             type="button"
                             disabled={item.quantity >= item.product.stockQuantity}
                             onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
                             aria-label={`Increase quantity of ${item.product.name}`}
-                            className="p-1 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] rounded-r cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="p-1.5 text-neutral-600 hover:text-black hover:bg-[#EBE4DD] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#7A1438] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -330,13 +339,19 @@ export const CartDrawer: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => saveForLater(item.id)}
-                            className="text-[10px] text-neutral-500 hover:text-[#7A1438] underline cursor-pointer"
+                            className="text-[10px] text-neutral-500 hover:text-[#7A1438] underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
                           >
                             Save for later
                           </button>
-                          <span className="font-mono text-xs tabular-nums font-bold text-[#4A0E17]">
+                          <motion.span
+                            key={item.product.discountPrice * item.quantity}
+                            initial={reduceMotion ? false : { opacity: 0.45, y: -2 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.18, ease: VYORA_EASE }}
+                            className="font-mono text-xs tabular-nums font-bold text-[#4A0E17] inline-block"
+                          >
                             ₹{(item.product.discountPrice * item.quantity).toLocaleString('en-IN')}
-                          </span>
+                          </motion.span>
                         </div>
                       </div>
                     </div>
@@ -352,40 +367,50 @@ export const CartDrawer: React.FC = () => {
                     Saved for Later ({savedForLater.length})
                   </h4>
                   <div className="space-y-2">
-                    {savedForLater.map((savedItem) => (
-                      <div key={savedItem.id} className="p-2.5 bg-white rounded-lg border border-[#EBE4DD] flex items-center justify-between gap-3 text-xs">
-                        <ProductImage
-                          src={getVariantProductImage(savedItem.product, savedItem.selectedColor)}
-                          alt={savedItem.product.name}
-                          category={savedItem.product.category}
-                          compact
-                          className="w-12 h-14 object-cover rounded bg-[#FAF7F5] shrink-0"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <h5 className="font-semibold text-neutral-900 truncate">{savedItem.product.name}</h5>
-                          <p className="font-mono tabular-nums font-bold text-[#4A0E17] text-xs">
-                            ₹{savedItem.product.discountPrice.toLocaleString('en-IN')}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => moveToCartFromSaved(savedItem.id)}
-                            className="py-1 px-2.5 bg-[#FAF7F5] hover:bg-[#5B112B] hover:text-white border border-[#EBE4DD] rounded text-[11px] font-semibold text-[#5B112B] transition-colors"
-                          >
-                            Move to Bag
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${savedItem.product.name} from saved items`}
-                            onClick={() => removeSavedForLater(savedItem.id)}
-                            className="text-neutral-400 hover:text-rose-600 p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                    <AnimatePresence initial={false}>
+                      {savedForLater.map((savedItem) => (
+                        <motion.div
+                          key={savedItem.id}
+                          layout={!reduceMotion}
+                          initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -16 }}
+                          transition={{ duration: reduceMotion ? 0 : 0.22, ease: VYORA_EASE }}
+                          className="p-2.5 bg-white rounded-lg border border-[#EBE4DD] flex items-center justify-between gap-3 text-xs"
+                        >
+                          <ProductImage
+                            src={getVariantProductImage(savedItem.product, savedItem.selectedColor)}
+                            alt={savedItem.product.name}
+                            category={savedItem.product.category}
+                            compact
+                            className="w-12 h-14 object-cover rounded bg-[#FAF7F5] shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <h5 className="font-semibold text-neutral-900 truncate">{savedItem.product.name}</h5>
+                            <p className="font-mono tabular-nums font-bold text-[#4A0E17] text-xs">
+                              ₹{savedItem.product.discountPrice.toLocaleString('en-IN')}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => moveToCartFromSaved(savedItem.id)}
+                              className="py-1 px-2.5 bg-[#FAF7F5] hover:bg-[#5B112B] hover:text-white border border-[#EBE4DD] rounded text-[11px] font-semibold text-[#5B112B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
+                            >
+                              Move to Bag
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${savedItem.product.name} from saved items`}
+                              onClick={() => removeSavedForLater(savedItem.id)}
+                              className="text-neutral-400 hover:text-rose-600 p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
                   </div>
                 </div>
               )}
@@ -396,8 +421,16 @@ export const CartDrawer: React.FC = () => {
             <div className="p-4 sm:p-5 bg-white border-t border-[#EBE4DD] space-y-3">
               {/* Promo Coupon Form */}
               <div>
+                <AnimatePresence mode="wait" initial={false}>
                 {appliedCoupon ? (
-                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-md flex items-center justify-between text-xs">
+                  <motion.div
+                    key={`applied-${appliedCoupon.code}`}
+                    initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2, ease: VYORA_EASE }}
+                    className="p-2.5 bg-rose-50 border border-rose-200 rounded-md flex items-center justify-between text-xs"
+                  >
                     <div className="flex items-center gap-2 text-[#7A1438] font-medium">
                       <Tag className="w-3.5 h-3.5 text-[#BE185D]" />
                       <span>Coupon <strong className="font-mono">{appliedCoupon.code}</strong> applied!</span>
@@ -405,13 +438,21 @@ export const CartDrawer: React.FC = () => {
                     <button
                       type="button"
                       onClick={removeCoupon}
-                      className="text-xs text-rose-700 hover:text-rose-900 underline font-semibold"
+                      className="text-xs text-rose-700 hover:text-rose-900 underline font-semibold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
                     >
                       Remove
                     </button>
-                  </div>
+                  </motion.div>
                 ) : (
-                  <form onSubmit={(e) => void handleApplyCoupon(e)} className="space-y-1.5">
+                  <motion.form
+                    key="coupon-form"
+                    initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2, ease: VYORA_EASE }}
+                    onSubmit={(e) => void handleApplyCoupon(e)}
+                    className="space-y-1.5"
+                  >
                     <div className="flex gap-2">
                       <input
                         type="text"
@@ -419,12 +460,12 @@ export const CartDrawer: React.FC = () => {
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder={coupons[0] ? `Promo code (e.g. ${coupons[0].code})` : 'Enter promo code'}
-                        className="typo-input typo-num flex-1 py-1.5 px-3 uppercase bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
+                        className="typo-input typo-num flex-1 py-1.5 px-3 uppercase bg-[#FAF7F5] border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/15"
                       />
                       <button
                         type="submit"
                         disabled={applyingCoupon}
-                        className="typo-btn py-1.5 px-3 text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:opacity-50 rounded-md transition-colors cursor-pointer"
+                        className="typo-btn py-1.5 px-3 text-white bg-[#5B112B] hover:bg-[#430C1F] disabled:opacity-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                       >
                         {applyingCoupon ? '...' : 'Apply'}
                       </button>
@@ -440,7 +481,7 @@ export const CartDrawer: React.FC = () => {
                               type="button"
                               disabled={applyingCoupon}
                               onClick={() => void handleQuickApplyCoupon(offer.code)}
-                              className="underline font-mono text-[#7A1438] hover:text-[#5B112B] cursor-pointer disabled:opacity-50"
+                              className="underline font-mono text-[#7A1438] hover:text-[#5B112B] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer disabled:opacity-50"
                             >
                               {offer.code}
                             </button>
@@ -448,8 +489,9 @@ export const CartDrawer: React.FC = () => {
                         ))}
                       </div>
                     )}
-                  </form>
+                  </motion.form>
                 )}
+                </AnimatePresence>
               </div>
 
               {/* Price Calculation */}
@@ -477,7 +519,15 @@ export const CartDrawer: React.FC = () => {
                 <div className="h-px w-full bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent pt-0.5" aria-hidden="true" />
                 <div className="flex justify-between text-sm font-bold text-[#4A0E17] pt-2">
                   <span>Total Payable</span>
-                  <span className="typo-num">₹{cartTotal.toLocaleString('en-IN')}</span>
+                  <motion.span
+                    key={cartTotal}
+                    initial={reduceMotion ? false : { opacity: 0.45, y: -2 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18, ease: VYORA_EASE }}
+                    className="typo-num inline-block"
+                  >
+                    ₹{cartTotal.toLocaleString('en-IN')}
+                  </motion.span>
                 </div>
               </div>
 
@@ -485,7 +535,7 @@ export const CartDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCheckout}
-                className="vyora-btn-press typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="vyora-btn-press typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
               >
                 <span>Proceed to Secure Checkout</span>
                 <ArrowRight className="w-4 h-4" />

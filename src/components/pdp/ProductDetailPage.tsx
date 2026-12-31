@@ -26,12 +26,13 @@ import { ProductMedia3DViewer } from './ProductMedia3DViewer';
 import {
   CinematicAmbientDivider,
   CinematicDepthReveal,
-  CinematicFocusReveal,
   CinematicLightTrail,
   CinematicParallaxSplit,
   CinematicReveal,
-  CinematicScrollAperture
+  CinematicScrollAperture,
+  VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 import { Review } from '../../types';
 import { resolveCategoryMeta } from '../../data/categories';
 import {
@@ -340,13 +341,13 @@ export const ProductDetailPage: React.FC = () => {
     <div className="relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[440px] sm:h-[520px] overflow-hidden vyora-bg-cream border-b border-[#E8D9C8]/70"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[380px] sm:h-[440px] overflow-hidden vyora-bg-cream border-b border-[#E8D9C8]/70"
       >
         <CinematicAtmosphere preset="grid-minimal" />
       </div>
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-20 md:pb-10">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:pb-8">
       {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-5 font-medium">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-3.5 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
           Home
         </button>
@@ -362,7 +363,7 @@ export const ProductDetailPage: React.FC = () => {
       </nav>
 
       {/* Main PDP Grid: Gallery Left, Contiguous Purchase Module Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 items-start">
         {/* Left Column: Gallery & Interactive Inspection (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
           <ProductMedia3DViewer
@@ -394,9 +395,11 @@ export const ProductDetailPage: React.FC = () => {
             <h4 className="font-serif text-base font-bold text-neutral-900">
               Direct from {product.artisanOrigin || 'Master Guild Artisans of India'}
             </h4>
-            <p className="text-xs text-neutral-600 leading-relaxed font-light">
-              {product.description}
-            </p>
+            <CinematicMaskLine delay={0.08} direction="up">
+              <p className="text-xs text-neutral-600 leading-relaxed font-light">
+                {product.tagline || `Handcrafted under verified atelier provenance — explore the complete story in the Atelier Dossier below.`}
+              </p>
+            </CinematicMaskLine>
             {product.fabricDetails && (
               <div className="pt-2 text-xs text-neutral-700">
                 <strong className="text-neutral-900">Craft Composition:</strong>{' '}
@@ -410,7 +413,7 @@ export const ProductDetailPage: React.FC = () => {
         {/* Right Column: Contiguous Purchase Module (5 cols sticky) */}
         <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
           {/* Header & Title */}
-          <CinematicFocusReveal immediate blurPx={4} y={8} className="space-y-2 pb-4">
+          <CinematicReveal immediate variant="fade-up" duration={0.42} className="space-y-2 pb-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs uppercase tracking-widest text-[#8C7A70] font-semibold">
                 {product.brand} · {product.subCategory}
@@ -426,26 +429,32 @@ export const ProductDetailPage: React.FC = () => {
               </button>
             </div>
 
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-neutral-900 leading-tight">
-              {product.name}
-            </h1>
-            <p className="text-xs text-neutral-500">{product.tagline}</p>
+            <CinematicMaskLine immediate key={product.id} delay={0.04} direction="up">
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-neutral-900 leading-tight">
+                {product.name}
+              </h1>
+            </CinematicMaskLine>
+            <CinematicMaskLine immediate key={`${product.id}-tag`} delay={0.12} direction="up">
+              <p className="text-xs text-neutral-500">{product.tagline}</p>
+            </CinematicMaskLine>
             <CinematicLightTrail className="pt-2" />
 
             {/* Rating Stars & Count */}
-            <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
-              <div className="flex items-center gap-1 bg-[#F5EFEA] px-2.5 py-1 rounded text-neutral-800 font-semibold">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                <span>{product.rating}</span>
+            {product.rating > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
+                <div className="flex items-center gap-1 bg-[#F5EFEA] px-2.5 py-1 rounded text-neutral-800 font-semibold">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  <span>{product.rating}</span>
+                </div>
+                <span className="text-neutral-500">
+                  {product.reviewCount} Verified {product.reviewCount === 1 ? 'Rating' : 'Ratings'}
+                  {reviewsList.length > 0
+                    ? ` · ${reviewsList.length} Written ${reviewsList.length === 1 ? 'Review' : 'Reviews'}`
+                    : ''}
+                </span>
               </div>
-              <span className="text-neutral-500">
-                {product.reviewCount} Verified {product.reviewCount === 1 ? 'Rating' : 'Ratings'}
-                {reviewsList.length > 0
-                  ? ` · ${reviewsList.length} Written ${reviewsList.length === 1 ? 'Review' : 'Reviews'}`
-                  : ''}
-              </span>
-            </div>
-          </CinematicFocusReveal>
+            )}
+          </CinematicReveal>
 
           {/* Pricing Module with Tabular Numerals */}
           <div className="space-y-1">
@@ -484,7 +493,7 @@ export const ProductDetailPage: React.FC = () => {
                     type="button"
                     aria-pressed={selectedColor === c.name}
                     onClick={() => handleColorSelection(c.name)}
-                    className={`flex items-center gap-2 py-1.5 px-3 rounded-md text-xs border transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 min-h-[40px] py-1.5 px-3 rounded-md text-xs border transition-[border-color,background-color,color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                       selectedColor === c.name
                         ? 'border-[#7A1438] bg-rose-50/70 font-semibold text-[#4A0E17] shadow-xs ring-1 ring-[#7A1438]'
                         : 'border-[#EBE4DD] bg-white text-neutral-700 hover:border-neutral-400'
@@ -515,7 +524,7 @@ export const ProductDetailPage: React.FC = () => {
                     type="button"
                     aria-pressed={selectedSize === s}
                     onClick={() => setSelectedSize(s)}
-                    className={`py-2 px-3.5 text-xs font-semibold rounded-md border transition-all cursor-pointer ${
+                    className={`min-h-[40px] py-2 px-3.5 text-xs font-semibold rounded-md border transition-[border-color,background-color,color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                       selectedSize === s
                         ? 'bg-[#5B112B] text-white border-[#5B112B] shadow-xs'
                         : 'bg-white text-neutral-800 border-[#EBE4DD] hover:border-neutral-400'
@@ -585,7 +594,7 @@ export const ProductDetailPage: React.FC = () => {
                 type="button"
                 disabled={isOutOfStock}
                 onClick={handleAddToCart}
-                className="vyora-btn-press h-12 px-4 typo-btn text-neutral-900 bg-white hover:bg-[#F3ECE7] border-2 border-[#5B112B] rounded-md flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                className="vyora-btn-press h-12 px-4 typo-btn text-neutral-900 bg-white hover:bg-[#F3ECE7] border-2 border-[#5B112B] rounded-md flex items-center justify-center gap-2 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <ShoppingBag className="w-4 h-4 text-[#5B112B]" />
                 <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
@@ -594,7 +603,7 @@ export const ProductDetailPage: React.FC = () => {
                 type="button"
                 disabled={isOutOfStock}
                 onClick={handleBuyNow}
-                className="vyora-btn-press h-12 px-4 typo-btn text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                className="vyora-btn-press h-12 px-4 typo-btn text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <span>{isOutOfStock ? 'Unavailable' : 'Express Buy Now'}</span>
                 {!isOutOfStock && <ArrowRight className="w-4 h-4" />}
@@ -635,14 +644,15 @@ export const ProductDetailPage: React.FC = () => {
             <form onSubmit={handleLocationCheck} className="flex gap-2">
               <input
                 type="text"
+                aria-label="Enter delivery city or location"
                 value={locationInput}
                 onChange={(e) => setLocationInput(e.target.value)}
                 placeholder="Pune, Maharashtra, India"
-                className="flex-1 text-xs py-1.5 px-3 bg-white border border-[#EBE4DD] rounded-md focus:outline-none focus:border-[#7A1438]"
+                className="flex-1 min-h-[38px] text-xs py-1.5 px-3 bg-white border border-[#EBE4DD] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus:border-[#7A1438]"
               />
               <button
                 type="submit"
-                className="py-1.5 px-3.5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#380811] rounded-md transition-colors cursor-pointer"
+                className="min-h-[38px] py-1.5 px-3.5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#380811] rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
               >
                 Check
               </button>
@@ -702,11 +712,11 @@ export const ProductDetailPage: React.FC = () => {
       {/* Frequently Bought Together Bundle Section */}
       {bundleItems.length > 0 && (
         <motion.section
-          initial={{ opacity: 0, y: 14 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-8 p-5 sm:p-6 bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] shadow-xs"
+          transition={{ duration: prefersReducedMotion ? 0 : 0.45, ease: VYORA_EASE }}
+          className="mt-6 p-5 bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] shadow-xs"
         >
           <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438] mb-1">
             <Sparkles className="w-4 h-4" />
@@ -775,7 +785,7 @@ export const ProductDetailPage: React.FC = () => {
       )}
 
       {/* Atelier Provenance & Craft Story Editorial Split */}
-      <section className="mt-8 pt-6 space-y-6">
+      <section className="mt-6 pt-5 space-y-5">
         <CinematicAmbientDivider />
         <CinematicParallaxSplit
           mediaOffset={42}
@@ -820,12 +830,14 @@ export const ProductDetailPage: React.FC = () => {
                     <span className="font-semibold text-neutral-900 mt-0.5 block">{product.artisanOrigin}</span>
                   </div>
                 )}
-                <div>
-                  <span className="block text-[10px] uppercase tracking-[0.18em] text-[#8C7567]">Patron Score</span>
-                  <span className="font-mono tabular-nums font-semibold text-[#4A0E17] mt-0.5 block">
-                    {product.rating} ★ ({product.reviewCount})
-                  </span>
-                </div>
+                {product.rating > 0 && (
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-[#8C7567]">Patron Score</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#4A0E17] mt-0.5 block">
+                      {product.rating} ★ ({product.reviewCount})
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           }
@@ -833,7 +845,7 @@ export const ProductDetailPage: React.FC = () => {
       </section>
 
       {/* Product Highlights & Specifications */}
-      <div className="mt-8 pt-7 border-t border-[#EBE4DD] space-y-7">
+      <div className="mt-6 pt-5 border-t border-[#EBE4DD] space-y-5">
         <CinematicReveal>
         <div>
           <h3 className="font-serif text-2xl font-bold text-neutral-900 mb-4">
@@ -919,7 +931,7 @@ export const ProductDetailPage: React.FC = () => {
                   transition={{
                     duration: prefersReducedMotion ? 0.1 : 0.34,
                     delay: prefersReducedMotion ? 0 : Math.min(idx, 5) * 0.04,
-                    ease: [0.22, 1, 0.36, 1]
+                    ease: VYORA_EASE
                   }}
                   className="pt-3 first:pt-0 space-y-1 text-xs"
                 >
@@ -1102,7 +1114,7 @@ export const ProductDetailPage: React.FC = () => {
                 transition={{
                   duration: prefersReducedMotion ? 0.1 : 0.36,
                   delay: prefersReducedMotion ? 0 : Math.min(idx % 4, 3) * 0.045,
-                  ease: [0.22, 1, 0.36, 1]
+                  ease: VYORA_EASE
                 }}
                 className="p-5 bg-white rounded-xl border border-[#EBE4DD] space-y-2"
               >
@@ -1186,7 +1198,7 @@ export const ProductDetailPage: React.FC = () => {
       </div>
 
       {/* Compact Sticky Mobile Purchase Bar */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5D9CE] px-3 py-2.5 shadow-[0_-6px_24px_rgba(34,5,11,0.08)]">
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5D9CE] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(34,5,11,0.08)]">
         <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
           <div className="min-w-0">
             <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
@@ -1209,7 +1221,7 @@ export const ProductDetailPage: React.FC = () => {
               type="button"
               disabled={isOutOfStock}
               onClick={handleAddToCart}
-              className="px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-white border border-[#5B112B] rounded-md cursor-pointer disabled:opacity-50"
+              className="min-h-[42px] px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-white border border-[#5B112B] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50"
             >
               {isOutOfStock ? 'Sold Out' : 'Add to Bag'}
             </button>
@@ -1217,7 +1229,7 @@ export const ProductDetailPage: React.FC = () => {
               type="button"
               disabled={isOutOfStock}
               onClick={handleBuyNow}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#5B112B] rounded-md cursor-pointer disabled:opacity-50"
+              className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-[#5B112B] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50"
             >
               Buy Now
             </button>

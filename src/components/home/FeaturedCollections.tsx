@@ -7,11 +7,18 @@ import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicCurtainFrame,
   CinematicDepthReveal,
-  CinematicFocusReveal,
   CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicTextReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
+import {
+  CinematicVideoBackground,
+  VYORA_VIDEO_ASSETS
+} from '../common/CinematicVideoBackground';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroAcousticTech from '../../assets/images/hero_acoustic_tech_1793696284624.jpg';
@@ -46,7 +53,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'fashion',
     accentCategories: ['fashion', 'jewellery', 'footwear'],
     cta: 'Shop Couture Edit',
-    spanClass: 'lg:col-span-7 lg:row-span-2 min-h-[270px] lg:min-h-[360px]'
+    spanClass: 'lg:col-span-7 lg:row-span-2 min-h-[235px] lg:min-h-[310px]'
   },
   {
     id: 'world-acoustic-tech',
@@ -85,7 +92,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'home',
     accentCategories: ['home', 'gifting', 'stationery'],
     cta: 'Shop Living & Gifting',
-    spanClass: 'lg:col-span-12 min-h-[195px] sm:min-h-[210px]'
+    spanClass: 'lg:col-span-12 min-h-[170px] sm:min-h-[185px]'
   }
 ];
 
@@ -154,21 +161,27 @@ export const FeaturedCollections: React.FC = () => {
   }, [products]);
 
   return (
-    <section className="relative overflow-hidden vyora-bg-silk border-y border-[#E6D6C4] py-6 sm:py-8">
+    <section className="relative overflow-hidden vyora-bg-silk border-y border-[#E6D6C4] py-5 sm:py-6">
       <CinematicAtmosphere preset="home" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
-        <div>
-          <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
-            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Signature Lookbooks</span>
-            <span aria-hidden="true">·</span>
-            <span>Multi-Category Worlds</span>
-          </div>
-          <h2 className="typo-h1 text-neutral-900 mt-1">
-            <CinematicTextReveal text="Featured Marketplace Collections" stagger={0.05} />
-          </h2>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
+        <CinematicCounterTrackHeading
+          shiftX={8}
+          shiftY={6}
+          eyebrow={
+            <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
+              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Signature Lookbooks</span>
+              <span aria-hidden="true">·</span>
+              <span>Multi-Category Worlds</span>
+            </div>
+          }
+          heading={
+            <h2 className="typo-h1 text-neutral-900 mt-1">
+              <CinematicTextReveal text="Featured Marketplace Collections" stagger={0.05} />
+            </h2>
+          }
+        />
 
         <button
           type="button"
@@ -178,7 +191,7 @@ export const FeaturedCollections: React.FC = () => {
           <span>Explore All Collections</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
-      </CinematicFocusReveal>
+      </div>
       <CinematicLightTrail className="mb-4" />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -225,19 +238,32 @@ export const FeaturedCollections: React.FC = () => {
                   </picture>
                 </CinematicKenBurnsFrame>
               </CinematicCurtainFrame>
+              {world.id === 'world-couture-bridal' && (
+                <CinematicVideoBackground
+                  src={VYORA_VIDEO_ASSETS.royalCouture.desktop}
+                  mobileSrc={VYORA_VIDEO_ASSETS.royalCouture.mobile}
+                  poster={world.webpImage}
+                  lazy
+                  preload="none"
+                  objectPositionClass="object-[76%_24%]"
+                  opacityClass="opacity-88"
+                  exclusiveGroup="editorial-flow"
+                />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/42 to-[#1E040A]/10" />
               <div className="absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/40 transition-colors duration-300 pointer-events-none" />
 
               <div className="relative z-10 w-full p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
-                <CinematicFocusReveal
-                  blurPx={4}
-                  y={10}
-                  delay={idx * 0.08 + 0.14}
-                  duration={0.58}
+                <CinematicMaskLine
+                  delay={idx * 0.08 + 0.1}
+                  duration={0.56}
+                  direction="up"
                   className="max-w-xl space-y-1.5"
                 >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-                    {world.eyebrow}
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37] flex items-center gap-2">
+                    <span className="font-mono tabular-nums text-[#F3D77D]">0{idx + 1}</span>
+                    <span aria-hidden="true" className="w-3 h-px bg-[#C9A24B]/70" />
+                    <span>{world.eyebrow}</span>
                   </p>
                   <h3 className={`font-serif font-bold text-white leading-tight ${idx === 0 ? 'text-xl sm:text-2xl lg:text-3xl' : 'text-lg sm:text-xl lg:text-2xl'}`}>
                     {world.title}
@@ -270,7 +296,7 @@ export const FeaturedCollections: React.FC = () => {
                       </div>
                     )}
                   </div>
-                </CinematicFocusReveal>
+                </CinematicMaskLine>
 
                 {samples.length > 0 && (
                   <div className="hidden sm:flex items-center -space-x-2.5 shrink-0 pb-1">
@@ -308,8 +334,12 @@ export const FeaturedCollections: React.FC = () => {
             <button
               type="button"
               onClick={item.onClick}
-              className="vyora-luxury-card w-full h-full text-left rounded-xl bg-[#FFFDFB] hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-4 shadow-2xs flex items-center justify-between gap-4 cursor-pointer group hover:-translate-y-0.5"
+              className="vyora-luxury-card relative overflow-hidden w-full h-full text-left rounded-xl bg-[#FFFDFB] hover:bg-[#FAF3EC] border border-[#E5D9CE] hover:border-[#D4AF37] p-4 shadow-2xs flex items-center justify-between gap-4 cursor-pointer group hover:-translate-y-0.5"
             >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"
+              />
               <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5 h-full">
                 <div className="space-y-1">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">

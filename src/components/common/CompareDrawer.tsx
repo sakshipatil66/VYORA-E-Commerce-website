@@ -7,7 +7,7 @@ import { VYORA_EASE } from './CinematicMotion';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const CompareDrawer: React.FC = () => {
-  const { compareList, toggleCompare, clearCompare, products, addToCart, openProductDetail } = useStore();
+  const { compareList, toggleCompare, clearCompare, products, addToCart, openProductDetail, activePage } = useStore();
   const [isOpen, setIsOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -29,12 +29,12 @@ export const CompareDrawer: React.FC = () => {
         initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
-        className="fixed bottom-4 left-3 z-40 sm:bottom-6 sm:left-6"
+        className={`fixed left-3 z-40 sm:left-6 ${activePage === 'pdp' ? 'bottom-20 md:bottom-6' : 'bottom-4 sm:bottom-6'}`}
       >
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="vyora-btn-press flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-all transform hover:scale-105 cursor-pointer"
+          className="vyora-btn-press flex items-center gap-2.5 py-2.5 px-3.5 sm:px-4 bg-[#5B112B] hover:bg-[#430C1F] text-white text-xs font-semibold rounded-full shadow-2xl border-2 border-[#D4AF37] transition-[transform,background-color] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 cursor-pointer"
         >
           <Scale className="w-4 h-4 text-[#D4AF37]" />
           <span>Compare ({compareList.length} items)</span>

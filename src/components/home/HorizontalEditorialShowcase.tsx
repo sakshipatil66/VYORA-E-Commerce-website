@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { CinematicTextReveal } from '../common/CinematicMotion';
+import { CinematicCounterTrackHeading, CinematicMaskLine } from '../common/CinematicTypography';
+import { CinematicVideoBackground, VYORA_VIDEO_ASSETS } from '../common/CinematicVideoBackground';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -25,6 +27,7 @@ interface CampaignPlate {
   caption: string;
   image: string;
   webp: string;
+  videoSrc?: string;
   category: CategoryId;
   cta: string;
 }
@@ -38,6 +41,7 @@ const PLATES: CampaignPlate[] = [
     caption: 'Generational pit-loom artistry rendered in antique zari and luminous jewel tones.',
     image: editorialSilkLoom,
     webp: editorialSilkLoomWebp,
+    videoSrc: VYORA_VIDEO_ASSETS.maisonSilk.editorial,
     category: 'fashion',
     cta: 'Shop Couture'
   },
@@ -49,6 +53,7 @@ const PLATES: CampaignPlate[] = [
     caption: 'Regal silhouettes composed for weddings, receptions, and heirloom keepsakes.',
     image: heroRoyalCouture,
     webp: heroRoyalCoutureWebp,
+    videoSrc: VYORA_VIDEO_ASSETS.royalCouture.desktop,
     category: 'fashion',
     cta: 'Explore Festive Edit'
   },
@@ -98,184 +103,244 @@ const PLATES: CampaignPlate[] = [
   }
 ];
 
-function useDesktopScrollTrack(): boolean {
+/**
+ * Editorial image journey across VYORA's six flagship worlds.
+ * Uses native horizontal snap scrolling, keyboard arrows, pure MotionValue progress,
+ * and IntersectionObserver plate detection — zero pinned scroll traps, zero scroll-linked React state,
+ * and zero fake infinite loops.
+ */
+export const HorizontalEditorialShowcase: React.FC = () => {
+  const { products, openCategoryPage } = useStore();
   const prefersReducedMotion = useReducedMotion();
-  const [isDesktop, setIsDesktop] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)');
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
-
-  return isDesktop && !prefersReducedMotion;
-}
-
-const DesktopHorizontalShowcase: React.FC<{
-  onOpenCategory: (category: CategoryId) => void;
-  categoryStats: Map<CategoryId, { count: number; minPrice: number }>;
-}> = ({ onOpenCategory, categoryStats }) => {
-  const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const [maxShift, setMaxShift] = useState(0);
+  const plateRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [activePlate, setActivePlate] = useState(0);
 
+  const { scrollXProgress } = useScroll({ container: trackRef });
+  const smoothProgress = useSpring(scrollXProgress, {
+    stiffness: 220,
+    damping: 32,
+    mass: 0.45
+  });
+
+  const categoryStats = useMemo(() => {
+    const map = new Map<CategoryId, { count: number; minPrice: number }>();
+    for (const p of products) {
+      if (p.isActive === false) continue;
+      const existing = map.get(p.category);
+      if (!existing) {
+        map.set(p.category, { count: 1, minPrice: p.discountPrice });
+      } else {
+        existing.count += 1;
+        if (p.discountPrice < existing.minPrice) existing.minPrice = p.discountPrice;
+      }
+    }
+    return map;
+  }, [products]);
+
+  // Observe which plate is most centered inside the horizontal viewport (no scroll-event setState)
   useEffect(() => {
-    const measure = () => {
-      const track = trackRef.current;
-      if (!track) return;
-      const overflow = Math.max(0, track.scrollWidth - window.innerWidth + 96);
-      setMaxShift(overflow);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    const root = trackRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        let bestIdx = -1;
+        let bestRatio = 0;
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
+            const raw = entry.target.getAttribute('data-plate-index');
+            const parsed = raw ? Number(raw) : -1;
+            if (parsed >= 0) {
+              bestRatio = entry.intersectionRatio;
+              bestIdx = parsed;
+            }
+          }
+        }
+        if (bestIdx >= 0) {
+          setActivePlate(bestIdx);
+        }
+      },
+      { root, threshold: [0.45, 0.7, 0.9] }
+    );
+    plateRefs.current.forEach((el) => {
+      if (el) io.observe(el);
+    });
+    return () => io.disconnect();
   }, []);
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start start', 'end end']
-  });
-  const x = useTransform(scrollYProgress, [0, 1], [0, -maxShift]);
-  const bgPanelX = useTransform(scrollYProgress, [0, 1], [0, -140]);
-  const titleX = useTransform(scrollYProgress, [0, 1], [0, -56]);
-  const plateImageX = useTransform(scrollYProgress, [0, 1], [-34, 34]);
-  const plateImageYUp = useTransform(scrollYProgress, [0, 1], [22, -22]);
-  const plateImageYDown = useTransform(scrollYProgress, [0, 1], [-22, 22]);
-  const progressScale = useTransform(scrollYProgress, [0, 1], [0.06, 1]);
-
-  useEffect(() => {
-    return scrollYProgress.on('change', (latest) => {
-      const idx = Math.min(PLATES.length - 1, Math.max(0, Math.round(latest * (PLATES.length - 1))));
-      setActivePlate(idx);
-    });
-  }, [scrollYProgress]);
-
   const scrollToPlate = (idx: number) => {
-    const el = sectionRef.current;
-    if (!el) return;
     const clamped = Math.min(PLATES.length - 1, Math.max(0, idx));
-    const rect = el.getBoundingClientRect();
-    const top = window.scrollY + rect.top;
-    const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
-    const ratio = clamped / Math.max(1, PLATES.length - 1);
-    window.scrollTo({ top: top + scrollable * ratio, behavior: 'smooth' });
+    const target = plateRefs.current[clamped];
+    const track = trackRef.current;
+    setActivePlate(clamped);
+    if (!target || !track) return;
+    const targetLeft = target.offsetLeft - track.offsetLeft;
+    track.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: prefersReducedMotion ? 'auto' : 'smooth'
+    });
+  };
+
+  const handleTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      scrollToPlate(activePlate + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      scrollToPlate(activePlate - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      scrollToPlate(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      scrollToPlate(PLATES.length - 1);
+    }
   };
 
   return (
     <section
-      ref={sectionRef}
-      aria-label="VYORA horizontal campaign showcase"
-      style={{ height: `${Math.max(165, Math.round(maxShift / 11) + 108)}vh` }}
-      className="relative bg-[#1D0409] text-white border-y border-[#D4AF37]/25 overflow-x-clip"
+      aria-label="VYORA editorial campaign journey"
+      className="relative bg-[#1D0409] text-white border-y border-[#D4AF37]/25 py-6 sm:py-8 overflow-x-clip"
     >
-      <div className="sticky top-0 h-screen max-h-[820px] pt-20 lg:pt-32 pb-4 flex flex-col justify-center overflow-hidden">
-        {/* Synchronized Architectural Background Panel (matte wine & hairline bands, zero glow) */}
-        <motion.div
-          aria-hidden="true"
-          style={{ x: bgPanelX, willChange: 'transform' }}
-          className="pointer-events-none absolute inset-y-0 -left-16 right-[-120px] flex items-center opacity-[0.045] select-none"
-        >
-          <span className="font-serif text-[18rem] xl:text-[22rem] font-bold tracking-[0.14em] text-[#D4AF37] whitespace-nowrap leading-none">
-            VYORA · ATELIER
-          </span>
-        </motion.div>
+      {/* Subtle static matte gold architectural hairline */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-gradient-to-r from-transparent via-[#C9A24B]/18 to-transparent"
+      />
 
-        {/* Top Heading Row */}
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-8 pb-4 xl:pb-5 flex items-end justify-between gap-6">
-          <motion.div style={{ x: titleX, willChange: 'transform' }} className="space-y-1.5 max-w-2xl">
+      {/* Editorial Heading & Bounded Chapter Controls */}
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <CinematicCounterTrackHeading
+          shiftX={8}
+          shiftY={5}
+          className="space-y-1.5 max-w-2xl"
+          eyebrow={
             <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>Campaign Archive</span>
               <span aria-hidden="true" className="text-rose-200/40">·</span>
-              <span>Scroll to Journey Through the Ateliers</span>
+              <span>Swipe or Use Arrows</span>
             </div>
+          }
+          heading={
             <h2 className="typo-h1 text-white">
               <CinematicTextReveal text="Six Worlds of Indian Luxury" stagger={0.05} />
             </h2>
-          </motion.div>
+          }
+          subtitle={
+            <CinematicMaskLine delay={0.1} direction="up">
+              <p className="typo-body-sm text-rose-100/80 font-light max-w-xl">
+                Journey through genuine photography across our flagship Indian ateliers, from Varanasi looms to Moradabad brass.
+              </p>
+            </CinematicMaskLine>
+          }
+        />
 
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollToPlate(activePlate - 1)}
-                disabled={activePlate <= 0}
-                aria-label="Scroll to previous campaign chapter"
-                className="w-9 h-9 rounded-full border border-white/25 bg-white/8 hover:bg-[#D4AF37] hover:text-[#1D0409] hover:border-[#D4AF37] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToPlate(activePlate + 1)}
-                disabled={activePlate >= PLATES.length - 1}
-                aria-label="Scroll to next campaign chapter"
-                className="w-9 h-9 rounded-full border border-white/25 bg-white/8 hover:bg-[#D4AF37] hover:text-[#1D0409] hover:border-[#D4AF37] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+        <div className="flex items-center gap-4 shrink-0 self-start sm:self-end">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => scrollToPlate(activePlate - 1)}
+              disabled={activePlate <= 0}
+              aria-label="Previous campaign chapter"
+              className="w-9 h-9 rounded-full border border-white/25 bg-white/8 hover:bg-[#D4AF37] hover:text-[#1D0409] hover:border-[#D4AF37] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToPlate(activePlate + 1)}
+              disabled={activePlate >= PLATES.length - 1}
+              aria-label="Next campaign chapter"
+              className="w-9 h-9 rounded-full border border-white/25 bg-white/8 hover:bg-[#D4AF37] hover:text-[#1D0409] hover:border-[#D4AF37] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="w-28 sm:w-36 space-y-2 pb-1 shrink-0">
+            <div className="flex justify-between text-[10px] uppercase tracking-[0.2em] text-rose-100/75 font-mono tabular-nums">
+              <span>{String(activePlate + 1).padStart(2, '0')}</span>
+              <span>{String(PLATES.length).padStart(2, '0')}</span>
             </div>
-            <div className="w-36 space-y-2 pb-1 shrink-0">
-              <div className="flex justify-between text-[10px] uppercase tracking-[0.2em] text-rose-100/70 font-mono tabular-nums">
-                <span>{String(activePlate + 1).padStart(2, '0')}</span>
-                <span>{String(PLATES.length).padStart(2, '0')}</span>
-              </div>
-              <div className="h-[2px] w-full bg-white/15 rounded-full overflow-hidden">
-                <motion.div
-                  style={{ scaleX: progressScale }}
-                  className="h-full w-full origin-left bg-[#D4AF37]"
-                />
-              </div>
+            <div className="h-[2px] w-full bg-white/15 rounded-full overflow-hidden">
+              <motion.div
+                style={{
+                  scaleX: prefersReducedMotion
+                    ? (activePlate + 1) / PLATES.length
+                    : smoothProgress
+                }}
+                className="h-full w-full origin-left bg-[#C9A24B] will-change-transform"
+              />
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Horizontal Parallax Track */}
-        <motion.div
-          ref={trackRef}
-          style={{ x, willChange: 'transform' }}
-          className="relative z-10 flex items-stretch gap-7 pl-8 pr-16"
-        >
-          {PLATES.map((plate, idx) => {
-            const stat = categoryStats.get(plate.category);
-            return (
+      {/* Bounded Native Horizontal Snap Track (Touch + Wheel + Keyboard Accessible) */}
+      <div
+        ref={trackRef}
+        tabIndex={0}
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Six Worlds campaign gallery"
+        onKeyDown={handleTrackKeyDown}
+        className="relative z-10 flex items-stretch gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scroll-smooth px-4 sm:px-6 lg:px-8 xl:px-[max(2rem,calc((100vw-80rem)/2+2rem))] pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {PLATES.map((plate, idx) => {
+          const stat = categoryStats.get(plate.category);
+          const isFocused = activePlate === idx;
+          return (
             <button
               key={plate.id}
+              ref={(el) => {
+                plateRefs.current[idx] = el;
+              }}
+              data-plate-index={idx}
               type="button"
-              onClick={() => onOpenCategory(plate.category)}
-              className="vyora-luxury-card group relative shrink-0 w-[360px] xl:w-[400px] h-[390px] max-h-[54vh] xl:h-[430px] xl:max-h-[56vh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 hover:border-[#D4AF37] bg-[#2C0710] text-left cursor-pointer"
+              onClick={() => openCategoryPage(plate.category, null)}
+              style={
+                prefersReducedMotion
+                  ? undefined
+                  : {
+                      transform: isFocused ? 'scale(1)' : 'scale(0.975)',
+                      transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), border-color 300ms ease'
+                    }
+              }
+              className={`vyora-luxury-card group relative snap-start shrink-0 w-[82vw] max-w-[340px] sm:w-[360px] sm:max-w-none lg:w-[390px] xl:w-[410px] h-[320px] sm:h-[360px] lg:h-[380px] rounded-2xl overflow-hidden border bg-[#2C0710] text-left cursor-pointer will-change-transform ${
+                isFocused
+                  ? 'border-[#D4AF37]/75'
+                  : 'border-[#D4AF37]/25 hover:border-[#D4AF37]'
+              }`}
             >
-              <motion.div
-                style={{
-                  x: plateImageX,
-                  y: idx % 2 === 0 ? plateImageYUp : plateImageYDown,
-                  scale: 1.22,
-                  willChange: 'transform'
-                }}
-                className="w-full h-full"
-              >
-                <picture className="block w-full h-full">
-                  <source srcSet={plate.webp} type="image/webp" />
-                  <img
-                    src={plate.image}
-                    alt={plate.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-                  />
-                </picture>
-              </motion.div>
-              <div className="absolute inset-0 bg-gradient-to-t from-[#140206]/95 via-[#140206]/32 to-transparent" />
+              <picture className="block w-full h-full">
+                <source srcSet={plate.webp} type="image/webp" />
+                <img
+                  src={plate.image}
+                  alt={plate.title}
+                  loading={idx <= 1 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              </picture>
+              {plate.videoSrc && (
+                <CinematicVideoBackground
+                  src={plate.videoSrc}
+                  poster={plate.webp}
+                  lazy
+                  preload="none"
+                  active={isFocused}
+                  objectPositionClass="object-center"
+                  opacityClass="opacity-88"
+                  exclusiveGroup="editorial-flow"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#140206]/95 via-[#140206]/34 to-transparent" />
               <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/45 transition-colors duration-300" />
-              <div className="absolute inset-x-0 bottom-0 p-6 space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 space-y-1.5">
+                <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                   {plate.chapter} · {plate.region}
                 </p>
-                <h3 className="font-serif text-2xl font-bold text-white leading-tight">
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-white leading-tight">
                   {plate.title}
                 </h3>
                 <p className="text-xs text-rose-100/82 leading-relaxed line-clamp-2">
@@ -295,91 +360,29 @@ const DesktopHorizontalShowcase: React.FC<{
               </div>
             </button>
           );
-          })}
-        </motion.div>
-      </div>
-    </section>
-  );
-};
-
-export const HorizontalEditorialShowcase: React.FC = () => {
-  const { products, openCategoryPage } = useStore();
-  const useStickyHorizontal = useDesktopScrollTrack();
-
-  const categoryStats = useMemo(() => {
-    const map = new Map<CategoryId, { count: number; minPrice: number }>();
-    for (const p of products) {
-      if (p.isActive === false) continue;
-      const existing = map.get(p.category);
-      if (!existing) {
-        map.set(p.category, { count: 1, minPrice: p.discountPrice });
-      } else {
-        existing.count += 1;
-        if (p.discountPrice < existing.minPrice) existing.minPrice = p.discountPrice;
-      }
-    }
-    return map;
-  }, [products]);
-
-  if (useStickyHorizontal) {
-    return (
-      <DesktopHorizontalShowcase
-        categoryStats={categoryStats}
-        onOpenCategory={(category) => openCategoryPage(category, null)}
-      />
-    );
-  }
-
-  // Mobile, tablet, touch, and reduced-motion: smooth native horizontal gallery (zero scroll trapping)
-  return (
-    <section
-      aria-label="VYORA editorial campaign showcase"
-      className="bg-[#1D0409] text-white py-6 sm:py-8 border-y border-[#D4AF37]/25 overflow-x-clip"
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-3.5 space-y-1.5">
-        <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Campaign Archive · Swipe to Explore</span>
-        </div>
-        <h2 className="typo-h1 text-white">
-          <CinematicTextReveal text="Six Worlds of Indian Luxury" stagger={0.05} />
-        </h2>
+        })}
       </div>
 
-      <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory px-4 sm:px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {PLATES.map((plate) => (
-          <button
-            key={plate.id}
-            type="button"
-            onClick={() => openCategoryPage(plate.category, null)}
-            className="group relative snap-start shrink-0 w-[78vw] max-w-[310px] h-[360px] sm:h-[395px] rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#2C0710] text-left cursor-pointer"
-          >
-            <picture className="block w-full h-full">
-              <source srcSet={plate.webp} type="image/webp" />
-              <img
-                src={plate.image}
-                alt={plate.title}
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-              />
-            </picture>
-            <div className="absolute inset-0 bg-gradient-to-t from-[#160307]/95 via-[#160307]/35 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 space-y-1.5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-                {plate.chapter} · {plate.region}
-              </p>
-              <h3 className="font-serif text-xl font-bold text-white leading-snug">
-                {plate.title}
-              </h3>
-              <p className="text-xs text-rose-100/80 line-clamp-2">{plate.caption}</p>
-              <span className="pt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#F3D77D]">
-                <span>{plate.cta}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </div>
-          </button>
-        ))}
+      {/* Bounded Chapter Jump Selector */}
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 flex items-center justify-center sm:justify-start gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {PLATES.map((plate, idx) => {
+          const isCurrent = activePlate === idx;
+          return (
+            <button
+              key={`jump-${plate.id}`}
+              type="button"
+              onClick={() => scrollToPlate(idx)}
+              aria-current={isCurrent ? 'true' : undefined}
+              className={`inline-flex items-center gap-1.5 py-1 px-2 text-[10px] font-mono uppercase tracking-[0.18em] transition-colors cursor-pointer shrink-0 border-b ${
+                isCurrent
+                  ? 'text-[#F3D77D] border-[#C9A24B]'
+                  : 'text-rose-100/55 border-transparent hover:text-white'
+              }`}
+            >
+              <span>{String(idx + 1).padStart(2, '0')}</span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );

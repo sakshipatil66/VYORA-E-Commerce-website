@@ -13,6 +13,12 @@ import {
   CinematicSplitImageReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicLetterReveal,
+  CinematicMaskLine
+} from '../common/CinematicTypography';
+import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
 
 export type InterludeVariant = 'burgundy' | 'plum' | 'ivory' | 'champagne';
 export type InterludeLayout =
@@ -32,6 +38,11 @@ interface CinematicInterludeBannerProps {
   image: string;
   webp?: string;
   imageAlt: string;
+  videoSrc?: string;
+  mobileVideoSrc?: string;
+  videoPoster?: string;
+  videoObjectPositionClass?: string;
+  exclusiveGroup?: string;
   variant?: InterludeVariant;
   layout?: InterludeLayout;
   reverse?: boolean;
@@ -113,6 +124,11 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
   image,
   webp,
   imageAlt,
+  videoSrc,
+  mobileVideoSrc,
+  videoPoster,
+  videoObjectPositionClass = 'object-center',
+  exclusiveGroup = 'editorial-flow',
   variant = 'burgundy',
   layout = 'split',
   reverse = false,
@@ -155,18 +171,33 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
     ) : null;
 
   const renderHeading = (sizeClass = 'text-xl sm:text-2xl lg:text-[1.85rem]') => (
-    <div className="space-y-1.5 max-w-xl">
-      <p className={`inline-flex items-center gap-1.5 typo-eyebrow ${styles.eyebrow}`}>
-        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-        <span>{eyebrow}</span>
-      </p>
-      <h2 className={`font-serif ${sizeClass} font-bold leading-tight ${styles.title}`}>
-        <CinematicTextReveal text={title} stagger={0.04} />
-      </h2>
-      <p className={`text-xs sm:text-sm leading-relaxed font-light ${styles.body}`}>
-        {description}
-      </p>
-    </div>
+    <CinematicCounterTrackHeading
+      shiftX={8}
+      shiftY={6}
+      className="space-y-1.5 max-w-xl"
+      eyebrow={
+        <p className={`inline-flex items-center gap-1.5 typo-eyebrow ${styles.eyebrow}`}>
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span>{eyebrow}</span>
+        </p>
+      }
+      heading={
+        <h2 className={`font-serif ${sizeClass} font-bold leading-tight ${styles.title}`}>
+          {title.length <= 32 ? (
+            <CinematicLetterReveal text={title} stagger={0.02} duration={0.44} />
+          ) : (
+            <CinematicTextReveal text={title} stagger={0.04} />
+          )}
+        </h2>
+      }
+      subtitle={
+        <CinematicMaskLine direction="up" delay={0.14} duration={0.54}>
+          <p className={`text-xs sm:text-sm leading-relaxed font-light ${styles.body}`}>
+            {description}
+          </p>
+        </CinematicMaskLine>
+      }
+    />
   );
 
   const renderCta = () => (
@@ -187,7 +218,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
     return (
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
-          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[240px] sm:min-h-[265px] ${styles.container}`}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[210px] sm:min-h-[235px] ${styles.container}`}>
             <CinematicDollyFrame mode="out" panX={26} panY={22} tiltDeg={1.6} className="absolute inset-0 w-full h-full">
               <picture className="block w-full h-full">
                 {webp && <source srcSet={webp} type="image/webp" />}
@@ -200,6 +231,18 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                 />
               </picture>
             </CinematicDollyFrame>
+            {videoSrc && (
+              <CinematicVideoBackground
+                src={videoSrc}
+                mobileSrc={mobileVideoSrc}
+                poster={videoPoster || webp || image}
+                lazy
+                preload="none"
+                objectPositionClass={videoObjectPositionClass}
+                opacityClass="opacity-85"
+                exclusiveGroup={exclusiveGroup}
+              />
+            )}
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-0 ${
@@ -216,7 +259,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               interactive
             />
             <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.08} />
-            <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="relative z-10 p-5 sm:p-6 lg:p-7 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <CinematicChapterParallax offsetY={20} className="space-y-3.5">
                 {renderHeading('text-2xl sm:text-3xl lg:text-[2.1rem]')}
                 {renderCta()}
@@ -290,7 +333,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
     return (
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
-          <div className={`relative overflow-hidden rounded-2xl border shadow-md p-6 sm:p-8 ${styles.container}`}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-md p-5 sm:p-6 ${styles.container}`}>
             <CinematicAtmosphere
               preset={styles.isDark ? 'fashion' : 'home'}
               variant={styles.atmosphere}
@@ -299,13 +342,13 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               interactive
             />
             <CinematicLightTrail className="absolute inset-x-0 bottom-0 z-10" delay={0.12} />
-            <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
               <div className="md:col-span-4 flex justify-center">
                 <CinematicSplitImageReveal
                   orientation="vertical"
                   tone={styles.isDark ? 'wine' : 'ivory'}
                   duration={0.86}
-                  className="w-full max-w-[260px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border border-[#C9A24B]/45 shadow-md"
+                  className="w-full max-w-[230px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border border-[#C9A24B]/45 shadow-md"
                 >
                   <picture className="block w-full h-full">
                     {webp && <source srcSet={webp} type="image/webp" />}
@@ -355,7 +398,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
 
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-stretch">
             <div
-              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-5'} relative min-h-[195px] sm:min-h-[225px] md:min-h-[245px] overflow-hidden ${
+              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-5'} relative min-h-[175px] sm:min-h-[205px] md:min-h-[220px] overflow-hidden ${
                 reverse ? 'md:order-2' : 'md:order-1'
               }`}
             >
@@ -381,6 +424,18 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                   </picture>
                 </CinematicKenBurnsFrame>
               </CinematicCurtainFrame>
+              {videoSrc && (
+                <CinematicVideoBackground
+                  src={videoSrc}
+                  mobileSrc={mobileVideoSrc}
+                  poster={videoPoster || webp || image}
+                  lazy
+                  preload="none"
+                  objectPositionClass={videoObjectPositionClass}
+                  opacityClass="opacity-92"
+                  exclusiveGroup={exclusiveGroup}
+                />
+              )}
               <div
                 aria-hidden="true"
                 className={`pointer-events-none absolute inset-0 ${
@@ -398,7 +453,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
             </div>
 
             <div
-              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-7'} p-5 sm:p-6 lg:p-8 flex flex-col justify-center gap-3.5 ${
+              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-7'} p-4 sm:p-6 flex flex-col justify-center gap-3 ${
                 reverse ? 'md:order-1' : 'md:order-2'
               }`}
             >

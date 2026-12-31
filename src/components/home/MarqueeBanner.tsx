@@ -1,4 +1,5 @@
 import React from 'react';
+import { CinematicEditorialMarquee } from '../common/CinematicTypography';
 
 interface MarqueeBannerProps {
   variant?: 'dark' | 'light';
@@ -18,10 +19,10 @@ const DEFAULT_ITEMS = [
   'Insured Pan-India Express Air Delivery'
 ];
 
-const SPEED_SECONDS: Record<NonNullable<MarqueeBannerProps['speed']>, string> = {
-  slow: '50s',
-  normal: '38s',
-  brisk: '28s'
+const SPEED_SECONDS: Record<NonNullable<MarqueeBannerProps['speed']>, number> = {
+  slow: 50,
+  normal: 38,
+  brisk: 28
 };
 
 export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
@@ -29,55 +30,13 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
   items = DEFAULT_ITEMS,
   reverse = false,
   speed = 'normal'
-}) => {
-  const isDark = variant === 'dark';
+}) => (
+  <CinematicEditorialMarquee
+    items={items}
+    variant={variant === 'dark' ? 'wine' : 'ivory'}
+    reverse={reverse}
+    speedSeconds={SPEED_SECONDS[speed]}
+    ariaLabel="Marketplace craftsmanship highlights"
+  />
+);
 
-  const renderTrack = (ariaHidden = false) => (
-    <div
-      aria-hidden={ariaHidden || undefined}
-      className="flex items-center shrink-0"
-    >
-      {items.map((text, idx) => (
-        <div key={`${text}-${idx}`} className="flex items-center shrink-0">
-          <span
-            className={`px-6 text-[11px] sm:text-xs font-medium uppercase tracking-[0.22em] whitespace-nowrap ${
-              isDark ? 'text-[#FAF6F2]/90' : 'text-[#4A0E17]'
-            }`}
-          >
-            {text}
-          </span>
-          <span
-            aria-hidden="true"
-            className={`text-xs select-none ${
-              isDark ? 'text-[#D4AF37]' : 'text-[#B8860B]'
-            }`}
-          >
-            ✦
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-
-  return (
-    <div
-      role="region"
-      aria-label="Marketplace craftsmanship highlights"
-      className={`w-full overflow-hidden py-3.5 border-y ${
-        isDark
-          ? 'bg-[#2A070F] border-[#D4AF37]/25'
-          : 'bg-[#F4EBE2] border-[#E3D5C8]'
-      }`}
-    >
-      <div className="vyora-marquee-mask w-full overflow-hidden">
-        <div
-          className={reverse ? 'animate-vyora-marquee-reverse' : 'animate-vyora-marquee'}
-          style={{ ['--vyora-marquee-duration' as string]: SPEED_SECONDS[speed] }}
-        >
-          {renderTrack(false)}
-          {renderTrack(true)}
-        </div>
-      </div>
-    </div>
-  );
-};

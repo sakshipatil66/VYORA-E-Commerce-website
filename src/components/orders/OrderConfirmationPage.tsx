@@ -12,6 +12,7 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
+import { CinematicMaskLine } from '../common/CinematicTypography';
 
 export const OrderConfirmationPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
@@ -37,9 +38,9 @@ export const OrderConfirmationPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-7 sm:py-9">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
       <CinematicDepthReveal immediate tiltAxis="x" duration={0.68}>
-      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-lg text-center space-y-6">
+      <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-7 shadow-lg text-center space-y-5">
         
         {/* Success / Pending Icon */}
         <motion.div
@@ -57,15 +58,17 @@ export const OrderConfirmationPage: React.FC = () => {
 
         {/* Heading */}
         <div className="space-y-1.5">
-          <p className="typo-eyebrow text-[#7A1438]">
-            {currentOrder.paymentStatus === 'Paid'
-              ? currentOrder.isSimulatedPayment
-                ? 'Simulated Payment Verified'
-                : 'Payment Verified'
-              : currentOrder.paymentStatus === 'Pending'
-                ? 'Payment Awaiting Confirmation'
-                : 'Order Placed'}
-          </p>
+          <CinematicMaskLine immediate delay={0.05} direction="up">
+            <p className="typo-eyebrow text-[#7A1438]">
+              {currentOrder.paymentStatus === 'Paid'
+                ? currentOrder.isSimulatedPayment
+                  ? 'Simulated Payment Verified'
+                  : 'Payment Verified'
+                : currentOrder.paymentStatus === 'Pending'
+                  ? 'Payment Awaiting Confirmation'
+                  : 'Order Placed'}
+            </p>
+          </CinematicMaskLine>
           <h1 className="typo-h1 text-neutral-900">
             <CinematicTextReveal
               immediate
@@ -79,15 +82,17 @@ export const OrderConfirmationPage: React.FC = () => {
               }
             />
           </h1>
-          <p className="typo-body-sm text-neutral-600 max-w-md mx-auto">
-            {currentOrder.paymentStatus === 'Paid'
-              ? currentOrder.isSimulatedPayment
-                ? 'Your simulated Razorpay test-mode payment was verified and your order is confirmed.'
-                : 'Your payment was verified by the payment provider and your order is confirmed.'
-              : currentOrder.paymentStatus === 'Pending'
-                ? 'Your order has been created with a pending simulated payment. You can complete or cancel it anytime from Order Tracking.'
-                : 'Your order has been saved. Payment is due when it is delivered.'}
-          </p>
+          <CinematicMaskLine immediate delay={0.16} direction="up">
+            <p className="typo-body-sm text-neutral-600 max-w-md mx-auto">
+              {currentOrder.paymentStatus === 'Paid'
+                ? currentOrder.isSimulatedPayment
+                  ? 'Your simulated Razorpay test-mode payment was verified and your order is confirmed.'
+                  : 'Your payment was verified by the payment provider and your order is confirmed.'
+                : currentOrder.paymentStatus === 'Pending'
+                  ? 'Your order has been created with a pending simulated payment. You can complete or cancel it anytime from Order Tracking.'
+                  : 'Your order has been saved. Payment is due when it is delivered.'}
+            </p>
+          </CinematicMaskLine>
         </div>
 
         <CinematicLightTrail />
@@ -206,22 +211,25 @@ export const OrderConfirmationPage: React.FC = () => {
         <CinematicReveal immediate variant="fade-up" delay={0.3}>
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
+            type="button"
             onClick={() => trackOrder(currentOrder.id)}
-            className="typo-btn w-full sm:w-auto py-3 px-6 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs"
+            className="typo-btn w-full sm:w-auto py-3 px-6 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <Truck className="w-4 h-4" />
             <span>Track Order Status</span>
           </button>
           <button
+            type="button"
             onClick={handleDownloadInvoice}
-            className="typo-btn w-full sm:w-auto py-3 px-6 text-neutral-800 bg-white hover:bg-[#F3ECE7] border border-[#EBE4DD] rounded-md transition-colors flex items-center justify-center gap-2"
+            className="typo-btn w-full sm:w-auto py-3 px-6 text-neutral-800 bg-white hover:bg-[#F3ECE7] border border-[#EBE4DD] rounded-md transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>Download Receipt</span>
           </button>
           <button
+            type="button"
             onClick={() => setActivePage('shop')}
-            className="typo-btn w-full sm:w-auto py-3 px-6 text-[#5B112B] hover:underline"
+            className="typo-btn w-full sm:w-auto py-3 px-6 text-[#5B112B] hover:underline rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
           >
             Continue Shopping
           </button>

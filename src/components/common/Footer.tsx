@@ -28,6 +28,11 @@ import {
   CinematicTextReveal,
   VYORA_EASE
 } from './CinematicMotion';
+import {
+  CinematicCounterTrackHeading,
+  CinematicEditorialMarquee,
+  CinematicMaskLine
+} from './CinematicTypography';
 
 const FOOTER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -245,12 +250,12 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="relative overflow-hidden vyora-bg-wine text-[#FAF6F2] border-t border-[#D4AF37]/30 mt-10">
+    <footer className="relative overflow-hidden vyora-bg-wine text-[#FAF6F2] border-t border-[#D4AF37]/30 mt-6">
       <CinematicAtmosphere preset="footer" />
       <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" />
       {/* Top 4 Luxury Assurance Pillars */}
       <div className="relative z-10 border-b border-[#D4AF37]/15 bg-[#1D040A]/45 backdrop-blur-[1px]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <CinematicReveal variant="fade-up" delay={0} duration={0.48}>
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
@@ -309,25 +314,52 @@ export const Footer: React.FC = () => {
         </div>
       </div>
 
+      <CinematicEditorialMarquee
+        variant="wine"
+        speedSeconds={54}
+        ariaLabel="VYORA Indian craft capitals"
+        items={[
+          'Varanasi Silk Guilds',
+          'Jaipur Polki Ateliers',
+          'Moradabad Brass Foundry',
+          'Kannauj Attar Distilleries',
+          'Chanderi Handloom',
+          'Jodhpur Leathercraft',
+          'Pune Flagship Hub'
+        ]}
+        className="relative z-10"
+      />
+
       {/* Luxury Newsletter & Private Dispatch Strip */}
       <div className="relative z-10 border-b border-[#D4AF37]/15 bg-gradient-to-r from-[#21040B]/48 via-[#440B1C]/44 to-[#21040B]/48">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.08} />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <CinematicReveal variant="slide-left" duration={0.55} className="space-y-1.5 max-w-xl">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>VYORA Connoisseur Newsletter</span>
-            </div>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-white">
-              <CinematicTextReveal
-                text={cmsContent?.footer.newsletterTitle || 'Join Our Private Dispatch & Unlock ₹500 Off (Code: FIRST500)'}
-                stagger={0.025}
-              />
-            </h3>
-            <p className="text-xs text-rose-100/75 leading-relaxed">
-              {cmsContent?.footer.newsletterDescription || 'Receive early invitations to seasonal Banarasi weaves, Polki jewellery drops, teak audio releases, and festive gifting privileges.'}
-            </p>
-          </CinematicReveal>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <CinematicCounterTrackHeading
+            shiftX={6}
+            shiftY={4}
+            className="space-y-1.5 max-w-xl"
+            eyebrow={
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>VYORA Connoisseur Newsletter</span>
+              </div>
+            }
+            heading={
+              <h3 className="font-serif text-xl sm:text-2xl font-bold text-white">
+                <CinematicTextReveal
+                  text={cmsContent?.footer.newsletterTitle || 'Join Our Private Dispatch & Unlock ₹500 Off (Code: FIRST500)'}
+                  stagger={0.025}
+                />
+              </h3>
+            }
+            subtitle={
+              <CinematicMaskLine delay={0.1} direction="up">
+                <p className="text-xs text-rose-100/75 leading-relaxed">
+                  {cmsContent?.footer.newsletterDescription || 'Receive early invitations to seasonal Banarasi weaves, Polki jewellery drops, teak audio releases, and festive gifting privileges.'}
+                </p>
+              </CinematicMaskLine>
+            }
+          />
 
           <CinematicReveal variant="slide-right" delay={0.12} duration={0.55} className="w-full min-w-0 lg:w-[440px] space-y-2">
             <form onSubmit={(e) => { void handleSubscribe(e); }} noValidate className="flex flex-col sm:flex-row gap-2.5">
@@ -382,8 +414,8 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Main Multi-Column Footer */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8">
           {/* Column 1: Brand Identity, Pune Location & Social Channels (4 Cols) */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
@@ -785,20 +817,20 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Cinematic Closing Scene Crest */}
-        <CinematicReveal variant="fade-up" duration={0.65} className="mt-8 text-center space-y-2.5">
+        <CinematicReveal variant="fade-up" duration={0.65} className="mt-5 text-center space-y-2">
           <CinematicChapterParallax offsetY={20} className="inline-flex flex-col items-center gap-1.5">
             <span className="text-[10px] uppercase tracking-[0.34em] text-[#E5CE94]/80 font-semibold">
               Crafted Across India · Curated in Pune
             </span>
-            <span className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[0.22em] pl-[0.22em] text-[#E5CE94]">
+            <span className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.22em] pl-[0.22em] text-[#E5CE94]">
               VYORA
             </span>
           </CinematicChapterParallax>
-          <CinematicAmbientDivider className="pt-2" />
+          <CinematicAmbientDivider className="pt-1.5" />
         </CinematicReveal>
 
         {/* Bottom Copyright, Location & Payment Method Icons Bar */}
-        <CinematicReveal variant="fade-in" duration={0.55} className="pt-8 flex flex-col lg:flex-row items-center justify-between gap-5 text-xs text-rose-200/70">
+        <CinematicReveal variant="fade-in" duration={0.55} className="pt-5 flex flex-col lg:flex-row items-center justify-between gap-4 text-xs text-rose-200/70">
           <div className="text-center lg:text-left space-y-1">
             <p className="text-rose-100/90 font-medium">
               © {new Date().getFullYear()} VYORA — Modern Indian Marketplace · Pune, Maharashtra, India. All rights reserved.

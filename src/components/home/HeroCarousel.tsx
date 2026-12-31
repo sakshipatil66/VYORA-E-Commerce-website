@@ -5,7 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import { api, HomeBanner } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { VYORA_EASE } from '../common/CinematicMotion';
-import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
+import { CinematicVideoBackground, VYORA_VIDEO_ASSETS } from '../common/CinematicVideoBackground';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -97,8 +97,8 @@ const SLIDES: Slide[] = [
       'Pure Katan silk Banarasi sarees, hand-embroidered raw silk sherwanis, and gossamer organza lehengas woven by generational master looms.',
     image: heroRoyalCouture,
     webpImage: heroRoyalCoutureWebp,
-    videoSrc: '/assets/videos/hero_royal_couture.mp4',
-    mobileVideoSrc: '/assets/videos/hero_royal_couture_mobile.mp4',
+    videoSrc: VYORA_VIDEO_ASSETS.royalCouture.desktop,
+    mobileVideoSrc: VYORA_VIDEO_ASSETS.royalCouture.mobile,
     category: 'fashion',
     ctaText: 'Explore Couture & Sarees',
     secondaryCta: 'Shop All 12 Departments',
@@ -214,6 +214,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
   });
   const bgDepthY = useTransform(heroScrollProgress, [0, 1], ['0%', '11%']);
   const copyDepthY = useTransform(heroScrollProgress, [0, 1], ['0%', '-7%']);
+  const copyTrackX = useTransform(heroScrollProgress, [0, 1], ['0%', '-1.8%']);
+  const eyebrowTrackX = useTransform(heroScrollProgress, [0, 1], ['0%', '2.2%']);
   const { setActivePage, setSelectedCategory, setSelectedSubCategory } = useStore();
 
   useEffect(() => {
@@ -401,7 +403,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       {/* Main Hero Canvas */}
       <div
         ref={heroCanvasRef}
-        className="relative min-h-[480px] sm:min-h-[540px] lg:min-h-[590px] xl:min-h-[615px] flex items-center"
+        className="relative min-h-[430px] sm:min-h-[480px] lg:min-h-[515px] xl:min-h-[540px] flex items-center"
       >
         {/* Persistently Mounted Background Slides: Steady During Text Reveal, Smooth Wipe + Fade + Subtle Zoom Only on Slide Change */}
         <motion.div
@@ -444,15 +446,18 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     : isPrevious
                       ? {
                           clipPath: 'inset(0% 0% 0% 0%)',
-                          opacity: 1
+                          scale: 0.985,
+                          opacity: 0.88
                         }
                       : {
                           clipPath: 'inset(0% 0% 0% 0%)',
+                          scale: 1,
                           opacity: 0
                         }
                 }
                 transition={{
                   clipPath: { duration: 0 },
+                  scale: { duration: prefersReducedMotion ? 0 : 0.72, ease: VYORA_EASE },
                   opacity: { duration: prefersReducedMotion ? 0.16 : 0.42, ease: WIPE_EASE }
                 }}
                 className={`absolute inset-0 ${
@@ -476,6 +481,15 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     }}
                     className="relative w-full h-full will-change-[clip-path,opacity]"
                   >
+                    {!prefersReducedMotion && prevSlideIdx !== null && (
+                      <motion.div
+                        aria-hidden="true"
+                        initial={{ x: slideDirection === 1 ? '100%' : '0%', opacity: 0.85 }}
+                        animate={{ x: slideDirection === 1 ? '0%' : '100%', opacity: 0 }}
+                        transition={{ duration: 0.76, ease: VYORA_EASE }}
+                        className="pointer-events-none absolute inset-y-0 left-0 w-px z-[4] bg-[#C9A24B]"
+                      />
+                    )}
                     <motion.div
                       key={`ken-burns-${s.id}-${slideIndex}`}
                       initial={
@@ -557,6 +571,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     active={isActive && !isUserPaused && !isTabHidden}
                     lazy={false}
                     preload="metadata"
+                    exclusiveGroup="editorial-flow"
                     objectPositionClass="object-center md:object-right"
                   />
                 )}
@@ -573,9 +588,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         {/* Editorial Foreground Copy with Clean Exit + RiverSmile-Inspired Left-to-Right Clip-Path Reveal */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: copyDepthY }}
-          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24 w-full"
+          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-11 lg:py-14 w-full"
         >
-          <div className="min-h-[285px] sm:min-h-[305px] lg:min-h-[325px] flex flex-col justify-center">
+          <div className="min-h-[250px] sm:min-h-[265px] lg:min-h-[285px] flex flex-col justify-center">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`hero-copy-${slide.id}-${slideIndex}`}
@@ -594,8 +609,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 aria-atomic="true"
                 className="max-w-2xl space-y-4 sm:space-y-5"
               >
-                {/* Luxury Pill Badge Above Headline */}
+                {/* Luxury Eyebrow Above Headline with Scroll Counter-Track */}
                 <motion.div
+                  style={prefersReducedMotion ? undefined : { x: eyebrowTrackX }}
                   initial={prefersReducedMotion ? false : { opacity: 0.2, y: 6, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{
@@ -645,7 +661,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     <span className="relative block overflow-hidden mt-0.5 sm:mt-1 pb-[0.08em] -mb-[0.08em]">
                       {' '}
                       <motion.span
-                        className="block bg-gradient-to-r from-[#FBE7A1] via-[#D4AF37] to-[#E8C96A] bg-clip-text text-transparent will-change-[clip-path,transform]"
+                        style={prefersReducedMotion ? undefined : { x: copyTrackX }}
+                        className="block text-[#DFC178] will-change-[clip-path,transform]"
                         initial={
                           prefersReducedMotion
                             ? false
@@ -741,7 +758,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           </div>
 
           {/* Bottom Interactive Slide Progress Indicators */}
-          <div className="mt-10 sm:mt-12 flex flex-wrap items-center justify-between gap-4">
+          <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-1" role="tablist" aria-label="Hero campaign slides">
               {slides.map((s, idx) => {
                 const active = idx === slideIndex;
@@ -759,7 +776,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     className="min-h-8 min-w-8 px-1 py-2 flex items-center justify-center cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-full"
                   >
                     <span
-                      className={`relative block h-1.5 rounded-full overflow-hidden transition-all duration-500 ${
+                      className={`relative block h-1.5 rounded-full overflow-hidden transition-[width,background-color] duration-500 ${
                         active
                           ? 'w-10 bg-white/30'
                           : 'w-2.5 bg-white/35 group-hover:bg-white/65'
@@ -854,8 +871,8 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px] bg-white/10 overflow-hidden" aria-hidden="true">
             {isAutoplayPaused ? (
               <div
-                className="h-full bg-[#D4AF37]/70 transition-all duration-300"
-                style={{ width: `${((slideIndex + 1) / slides.length) * 100}%` }}
+                className="h-full w-full origin-left bg-[#D4AF37]/70 transition-transform duration-300"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, (slideIndex + 1) / slides.length))})` }}
               />
             ) : (
               <motion.div
