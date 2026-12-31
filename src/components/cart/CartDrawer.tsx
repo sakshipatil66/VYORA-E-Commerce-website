@@ -161,9 +161,7 @@ export const CartDrawer: React.FC = () => {
             )}
             <div className="w-full bg-[#E3D4C7] h-1.5 rounded-full overflow-hidden">
               <div
-                className={`bg-[#BE185D] h-full transition-all duration-300 rounded-full ${
-                  deliveryProgress > 0 ? 'vyora-progress-glint' : ''
-                }`}
+                className="bg-[#BE185D] h-full transition-all duration-300 rounded-full"
                 style={{ width: `${deliveryProgress}%` }}
               />
             </div>
@@ -233,13 +231,17 @@ export const CartDrawer: React.FC = () => {
               </div>
             ) : (
               <AnimatePresence initial={false}>
-                {cart.map((item) => (
+                {cart.map((item, idx) => (
                   <motion.div
                     key={item.id}
-                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 18 }}
-                    transition={{ duration: reduceMotion ? 0 : 0.24, ease: VYORA_EASE }}
+                    initial={reduceMotion ? false : { opacity: 0, x: 22 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 24 }}
+                    transition={{
+                      duration: reduceMotion ? 0 : 0.3,
+                      delay: reduceMotion ? 0 : Math.min(idx, 5) * 0.04,
+                      ease: VYORA_EASE
+                    }}
                     className="p-3 bg-white rounded-lg border border-[#EBE4DD] flex gap-3.5 shadow-2xs"
                   >
                   {/* Thumbnail */}
@@ -483,7 +485,7 @@ export const CartDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCheckout}
-                className="vyora-btn-press vyora-gold-cta-sheen typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="vyora-btn-press typo-btn w-full py-3 px-4 text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 <span>Proceed to Secure Checkout</span>
                 <ArrowRight className="w-4 h-4" />

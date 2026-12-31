@@ -175,7 +175,7 @@ export const UserProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Luxury Membership Crest Profile Header */}
       <CinematicReveal immediate>
       <div className="relative overflow-hidden bg-gradient-to-br from-[#2B070E] via-[#4A0E17] to-[#61132E] text-white p-6 sm:p-8 rounded-2xl border border-[#D4AF37]/35 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
@@ -290,10 +290,10 @@ export const UserProfilePage: React.FC = () => {
           role="tabpanel"
           aria-labelledby="profile-tab-profile"
           tabIndex={0}
-          initial={{ opacity: 0.72, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0.72, y: -6 }}
-          transition={{ duration: 0.24, ease: VYORA_EASE }}
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -18 }}
+          transition={{ duration: 0.3, ease: VYORA_EASE }}
           className="grid grid-cols-1 md:grid-cols-3 gap-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
         >
           <button
@@ -348,10 +348,10 @@ export const UserProfilePage: React.FC = () => {
           role="tabpanel"
           aria-labelledby="profile-tab-addresses"
           tabIndex={0}
-          initial={{ opacity: 0.72, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0.72, y: -6 }}
-          transition={{ duration: 0.24, ease: VYORA_EASE }}
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -18 }}
+          transition={{ duration: 0.3, ease: VYORA_EASE }}
           className="space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] rounded-xl"
         >
           <div className="flex items-center justify-between">
@@ -623,10 +623,10 @@ export const UserProfilePage: React.FC = () => {
             role="tabpanel"
             aria-labelledby="profile-tab-club"
             tabIndex={0}
-            initial={{ opacity: 0.72, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0.72, y: -6 }}
-            transition={{ duration: 0.24, ease: VYORA_EASE }}
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -18 }}
+            transition={{ duration: 0.3, ease: VYORA_EASE }}
             className="bg-white p-6 sm:p-8 rounded-2xl border border-[#EBE4DD] space-y-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
           >
             <div className="flex flex-wrap items-center justify-between gap-4">

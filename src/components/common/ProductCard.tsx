@@ -148,8 +148,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       }}
     >
       <article className="vyora-luxury-card group relative flex flex-col h-full bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/80 overflow-hidden cursor-pointer shadow-2xs">
-      {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade & Gold Glint */}
-      <div className="vyora-card-glint relative aspect-4/5 w-full bg-[#F5EFEA] overflow-hidden">
+      {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade */}
+      <div className="relative aspect-4/5 w-full bg-[#F5EFEA] overflow-hidden">
         {/* Primary Angle */}
         <ProductImage
           src={baseImage}
@@ -162,9 +162,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           className={`w-full h-full object-cover object-top transition-all duration-500 ease-out ${
             canShowHoverSwap
               ? showHoverImage
-                ? 'opacity-0 scale-103'
-                : 'opacity-100 scale-100'
-              : 'group-hover:scale-105'
+                ? 'opacity-0 scale-104'
+                : 'opacity-100 scale-100 group-active:scale-104'
+              : 'group-hover:scale-106 group-active:scale-104'
           }`}
         />
 
@@ -254,7 +254,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             type="button"
             disabled={isOutOfStock}
             onClick={handleQuickAdd}
-            className={`vyora-btn-press vyora-gold-cta-sheen w-full ${compact ? 'py-2 px-2.5 text-[11px]' : 'py-2.5 px-3 typo-btn-sm'} rounded-lg flex items-center justify-center gap-1.5 shadow-lg ${
+            className={`vyora-btn-press w-full ${compact ? 'py-2 px-2.5 text-[11px]' : 'py-2.5 px-3 typo-btn-sm'} rounded-lg flex items-center justify-center gap-1.5 shadow-md ${
               isOutOfStock
                 ? 'bg-neutral-800/90 text-neutral-300 border border-neutral-600 cursor-not-allowed'
                 : isAddedAnim

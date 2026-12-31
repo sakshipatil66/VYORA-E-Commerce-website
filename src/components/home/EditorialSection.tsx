@@ -6,8 +6,7 @@ import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicDepthReveal,
   CinematicLightTrail,
-  CinematicMaskReveal,
-  CinematicParallax,
+  CinematicPinnedStoryFrame,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
@@ -42,78 +41,72 @@ export const EditorialSection: React.FC = () => {
     .map((cat) => products.find((p) => p.isActive !== false && p.category === cat && p.primaryImage))
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
-  return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-      <CinematicDepthReveal tiltAxis="x" duration={0.78}>
-      <div
-        className="relative vyora-bg-wine text-white rounded-2xl overflow-hidden shadow-2xl border border-[#D4AF37]/35"
-      >
-        <CinematicAtmosphere preset="fashion" intensity="dramatic" />
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          {/* Left Editorial Visual Collage (5 Cols) */}
-          <div className="lg:col-span-5 relative min-h-[300px] sm:min-h-[360px] lg:min-h-[470px] bg-[#22050B] overflow-hidden">
-            <CinematicMaskReveal direction="up" duration={0.86} className="w-full h-full">
-              <CinematicParallax offset={20} className="w-full h-full">
-                <div className="relative w-full h-full">
-                  <picture className="block w-full h-full">
-                    <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-                    <img
-                      src={editorialSilkLoom}
-                      alt="Master Indian craftsperson weaving silk brocade"
-                      width={896}
-                      height={1200}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
-                      className="w-full h-full object-cover object-center vyora-ken-burns-soft"
-                    />
-                  </picture>
-                  <CinematicVideoBackground
-                    src="/assets/videos/maison_story_silk_editorial.mp4"
-                    poster={editorialSilkLoomWebp}
-                    lazy
-                    preload="none"
-                    objectPositionClass="object-center"
-                    exclusiveGroup="editorial-flow"
-                  />
-                </div>
-              </CinematicParallax>
-            </CinematicMaskReveal>
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
+  const pinnedMedia = (
+    <div className="relative w-full h-full min-h-[260px] sm:min-h-[320px] lg:min-h-[410px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
+      <picture className="block w-full h-full">
+        <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+        <img
+          src={editorialSilkLoom}
+          alt="Master Indian craftsperson weaving silk brocade"
+          width={896}
+          height={1200}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          className="w-full h-full object-cover object-center vyora-editorial-pan"
+        />
+      </picture>
+      <CinematicVideoBackground
+        src="/assets/videos/maison_story_silk_editorial.mp4"
+        poster={editorialSilkLoomWebp}
+        lazy
+        preload="none"
+        objectPositionClass="object-center"
+        exclusiveGroup="editorial-flow"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#22050B]/90 via-transparent to-transparent" />
 
-            {/* Bottom Responsive Provenance & Craft Inset Row */}
-            <div className="absolute inset-x-3 bottom-3 sm:inset-x-4 sm:bottom-4 flex items-end justify-between gap-2.5 sm:gap-3 pointer-events-none">
-              <div className="min-w-0 flex-1 max-w-[215px] lg:max-w-[195px] xl:max-w-[225px] bg-black/55 backdrop-blur-xs px-3 py-2 rounded-lg text-[11px] sm:text-xs text-rose-100 border border-white/15 leading-snug">
-                <span className="font-semibold text-[#D4AF37] block">Living Provenance</span>
-                Varanasi · Jaipur · Moradabad · Kannauj · Bengaluru
-              </div>
+      {/* Bottom Responsive Provenance & Craft Inset Row */}
+      <div className="absolute inset-x-3 bottom-3 sm:inset-x-4 sm:bottom-4 flex items-end justify-between gap-2.5 sm:gap-3 pointer-events-none">
+        <div className="min-w-0 flex-1 max-w-[215px] lg:max-w-[195px] xl:max-w-[225px] bg-black/55 backdrop-blur-xs px-3 py-2 rounded-lg text-[11px] sm:text-xs text-rose-100 border border-white/15 leading-snug">
+          <span className="font-semibold text-[#D4AF37] block">Living Provenance</span>
+          Varanasi · Jaipur · Moradabad · Kannauj · Bengaluru
+        </div>
 
-              <div className="hidden sm:block w-36 xl:w-40 shrink-0 rounded-xl overflow-hidden border-2 border-[#D4AF37]/60 shadow-2xl bg-[#22050B]">
-                <CinematicParallax offset={-8} className="w-full h-22 xl:h-24">
-                  <picture className="block w-full h-full">
-                    <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
-                    <img
-                      src={aboutArtisanHands}
-                      alt="Fine metalwork and detail craftsmanship"
-                      width={1376}
-                      height={768}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
-                      className="w-full h-full object-cover vyora-ken-burns-reverse"
-                    />
-                  </picture>
-                </CinematicParallax>
-                <div className="relative z-10 px-2.5 py-1.5 bg-[#22050B]/95 text-[10px] text-rose-100/90 leading-snug">
-                  <span className="text-[#D4AF37] font-semibold block">Zero Middlemen</span>
-                  Direct from 180+ ateliers
-                </div>
-              </div>
-            </div>
+        <div className="hidden sm:block w-36 xl:w-40 shrink-0 rounded-xl overflow-hidden border-2 border-[#C9A24B]/60 shadow-2xl bg-[#22050B] vyora-float-gentle">
+          <div className="w-full h-22 xl:h-24 overflow-hidden">
+            <picture className="block w-full h-full">
+              <source srcSet={aboutArtisanHandsWebp} type="image/webp" />
+              <img
+                src={aboutArtisanHands}
+                alt="Fine metalwork and detail craftsmanship"
+                width={1376}
+                height={768}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                className="w-full h-full object-cover vyora-ken-burns-reverse"
+              />
+            </picture>
           </div>
+          <div className="relative z-10 px-2.5 py-1.5 bg-[#22050B]/95 text-[10px] text-rose-100/90 leading-snug">
+            <span className="text-[#D4AF37] font-semibold block">Zero Middlemen</span>
+            Direct from 180+ ateliers
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
-          {/* Right Brand Storytelling & Marketplace Milestones (7 Cols) */}
-          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-11 flex flex-col justify-between gap-6">
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div className="relative vyora-bg-wine text-white rounded-2xl shadow-2xl border border-[#D4AF37]/35 overflow-x-clip">
+        <CinematicAtmosphere preset="fashion" intensity="dramatic" />
+        <CinematicPinnedStoryFrame
+          media={pinnedMedia}
+          className="relative z-10"
+          contentClassName="p-5 sm:p-7 lg:p-9 lg:py-12 flex flex-col justify-between gap-6"
+        >
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5" />
@@ -188,7 +181,7 @@ export const EditorialSection: React.FC = () => {
             <div className="pt-1 flex flex-wrap items-center gap-3.5">
               <button
                 onClick={handleReadStory}
-                className="vyora-btn-press vyora-gold-cta-sheen h-11 px-6 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full inline-flex items-center gap-2 shadow-md hover:shadow-[0_12px_28px_-6px_rgba(212,175,55,0.42)] hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/story"
+                className="vyora-btn-press h-11 px-6 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] rounded-full inline-flex items-center gap-2 shadow-md hover:shadow-lg hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/story"
               >
                 <span>Read Our Marketplace Story</span>
                 <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/story:translate-x-1" />
@@ -206,10 +199,8 @@ export const EditorialSection: React.FC = () => {
                 <span>GI, Silk Mark & Hallmarked Certified</span>
               </div>
             </div>
-          </div>
-        </div>
+        </CinematicPinnedStoryFrame>
       </div>
-      </CinematicDepthReveal>
     </section>
   );
 };

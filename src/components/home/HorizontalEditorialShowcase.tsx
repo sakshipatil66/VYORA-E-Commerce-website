@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { CinematicTextReveal } from '../common/CinematicMotion';
@@ -116,10 +116,12 @@ function useDesktopScrollTrack(): boolean {
 
 const DesktopHorizontalShowcase: React.FC<{
   onOpenCategory: (category: CategoryId) => void;
-}> = ({ onOpenCategory }) => {
+  categoryStats: Map<CategoryId, { count: number; minPrice: number }>;
+}> = ({ onOpenCategory, categoryStats }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [maxShift, setMaxShift] = useState(0);
+  const [activePlate, setActivePlate] = useState(0);
 
   useEffect(() => {
     const measure = () => {
@@ -139,6 +141,24 @@ const DesktopHorizontalShowcase: React.FC<{
   });
   const x = useTransform(scrollYProgress, [0, 1], [0, -maxShift]);
   const progressScale = useTransform(scrollYProgress, [0, 1], [0.06, 1]);
+
+  useEffect(() => {
+    return scrollYProgress.on('change', (latest) => {
+      const idx = Math.min(PLATES.length - 1, Math.max(0, Math.round(latest * (PLATES.length - 1))));
+      setActivePlate(idx);
+    });
+  }, [scrollYProgress]);
+
+  const scrollToPlate = (idx: number) => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const clamped = Math.min(PLATES.length - 1, Math.max(0, idx));
+    const rect = el.getBoundingClientRect();
+    const top = window.scrollY + rect.top;
+    const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
+    const ratio = clamped / Math.max(1, PLATES.length - 1);
+    window.scrollTo({ top: top + scrollable * ratio, behavior: 'smooth' });
+  };
 
   return (
     <section
@@ -162,16 +182,38 @@ const DesktopHorizontalShowcase: React.FC<{
             </h2>
           </div>
 
-          <div className="w-44 space-y-2 pb-1 shrink-0">
-            <div className="flex justify-between text-[10px] uppercase tracking-[0.2em] text-rose-100/70 font-mono">
-              <span>01</span>
-              <span>06</span>
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollToPlate(activePlate - 1)}
+                disabled={activePlate <= 0}
+                aria-label="Scroll to previous campaign chapter"
+                className="w-9 h-9 rounded-full border border-white/25 bg-white/8 hover:bg-[#D4AF37] hover:text-[#1D0409] hover:border-[#D4AF37] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToPlate(activePlate + 1)}
+                disabled={activePlate >= PLATES.length - 1}
+                aria-label="Scroll to next campaign chapter"
+                className="w-9 h-9 rounded-full border border-white/25 bg-white/8 hover:bg-[#D4AF37] hover:text-[#1D0409] hover:border-[#D4AF37] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
-            <div className="h-[2px] w-full bg-white/15 rounded-full overflow-hidden">
-              <motion.div
-                style={{ scaleX: progressScale }}
-                className="h-full w-full origin-left bg-gradient-to-r from-[#D4AF37] to-[#FBE7A1]"
-              />
+            <div className="w-36 space-y-2 pb-1 shrink-0">
+              <div className="flex justify-between text-[10px] uppercase tracking-[0.2em] text-rose-100/70 font-mono tabular-nums">
+                <span>{String(activePlate + 1).padStart(2, '0')}</span>
+                <span>{String(PLATES.length).padStart(2, '0')}</span>
+              </div>
+              <div className="h-[2px] w-full bg-white/15 rounded-full overflow-hidden">
+                <motion.div
+                  style={{ scaleX: progressScale }}
+                  className="h-full w-full origin-left bg-[#D4AF37]"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -182,7 +224,9 @@ const DesktopHorizontalShowcase: React.FC<{
           style={{ x, willChange: 'transform' }}
           className="flex items-stretch gap-7 pl-8 pr-16"
         >
-          {PLATES.map((plate) => (
+          {PLATES.map((plate) => {
+            const stat = categoryStats.get(plate.category);
+            return (
             <button
               key={plate.id}
               type="button"
@@ -211,13 +255,21 @@ const DesktopHorizontalShowcase: React.FC<{
                 <p className="text-xs text-rose-100/82 leading-relaxed line-clamp-2">
                   {plate.caption}
                 </p>
-                <span className="pt-2 inline-flex items-center gap-2 text-xs font-semibold text-[#F3D77D]">
-                  <span>{plate.cta}</span>
-                  <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
-                </span>
+                <div className="pt-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-2 font-semibold text-[#F3D77D]">
+                    <span>{plate.cta}</span>
+                    <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+                  </span>
+                  {stat && stat.count > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] text-rose-100/80">
+                      {stat.count} items · from ₹{stat.minPrice.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
               </div>
             </button>
-          ))}
+          );
+          })}
         </motion.div>
       </div>
     </section>
@@ -225,12 +277,28 @@ const DesktopHorizontalShowcase: React.FC<{
 };
 
 export const HorizontalEditorialShowcase: React.FC = () => {
-  const { openCategoryPage } = useStore();
+  const { products, openCategoryPage } = useStore();
   const useStickyHorizontal = useDesktopScrollTrack();
+
+  const categoryStats = useMemo(() => {
+    const map = new Map<CategoryId, { count: number; minPrice: number }>();
+    for (const p of products) {
+      if (p.isActive === false) continue;
+      const existing = map.get(p.category);
+      if (!existing) {
+        map.set(p.category, { count: 1, minPrice: p.discountPrice });
+      } else {
+        existing.count += 1;
+        if (p.discountPrice < existing.minPrice) existing.minPrice = p.discountPrice;
+      }
+    }
+    return map;
+  }, [products]);
 
   if (useStickyHorizontal) {
     return (
       <DesktopHorizontalShowcase
+        categoryStats={categoryStats}
         onOpenCategory={(category) => openCategoryPage(category, null)}
       />
     );
@@ -240,11 +308,11 @@ export const HorizontalEditorialShowcase: React.FC = () => {
   return (
     <section
       aria-label="VYORA editorial campaign showcase"
-      className="bg-[#1D0409] text-white py-10 sm:py-12 border-y border-[#D4AF37]/25 overflow-x-clip"
+      className="bg-[#1D0409] text-white py-6 sm:py-8 border-y border-[#D4AF37]/25 overflow-x-clip"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-5 space-y-1.5">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-3.5 space-y-1.5">
         <div className="flex items-center gap-2 typo-eyebrow text-[#D4AF37]">
-          <Sparkles className="w-3.5 h-3.5 vyora-sparkle-twinkle" />
+          <Sparkles className="w-3.5 h-3.5" />
           <span>Campaign Archive · Swipe to Explore</span>
         </div>
         <h2 className="typo-h1 text-white">

@@ -154,7 +154,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
   const renderHeading = (sizeClass = 'text-xl sm:text-2xl lg:text-[1.85rem]') => (
     <div className="space-y-1.5 max-w-xl">
       <p className={`inline-flex items-center gap-1.5 typo-eyebrow ${styles.eyebrow}`}>
-        <Sparkles className="w-3.5 h-3.5 shrink-0 vyora-sparkle-twinkle" />
+        <Sparkles className="w-3.5 h-3.5 shrink-0" />
         <span>{eyebrow}</span>
       </p>
       <h2 className={`font-serif ${sizeClass} font-bold leading-tight ${styles.title}`}>
@@ -171,7 +171,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
       <button
         type="button"
         onClick={onCta}
-        className={`vyora-btn-press vyora-gold-cta-sheen inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold shadow-sm cursor-pointer ${styles.btn}`}
+        className={`vyora-btn-press inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold shadow-sm cursor-pointer ${styles.btn}`}
       >
         <span>{ctaLabel}</span>
         <ArrowRight className="w-3.5 h-3.5" />
@@ -182,7 +182,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
   // Layout: Widescreen cinema band with parallax backdrop image and lower-third scrim
   if (layout === 'widescreen') {
     return (
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
           <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[240px] sm:min-h-[265px] ${styles.container}`}>
             <CinematicParallax offset={18} className="absolute inset-0 w-full h-full">
@@ -193,7 +193,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                   alt={imageAlt}
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-full object-cover object-center vyora-ken-burns-soft"
+                  className="w-full h-full object-cover object-center vyora-editorial-pan"
                 />
               </picture>
             </CinematicParallax>
@@ -231,7 +231,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
   // Layout: Triptych — centered editorial header flanked by 3 tall catalog frames
   if (layout === 'triptych') {
     return (
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="fade-up" duration={0.6}>
           <div className={`relative overflow-hidden rounded-2xl border shadow-sm p-5 sm:p-7 ${styles.container}`}>
             <CinematicAtmosphere
@@ -245,11 +245,11 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
             />
             <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.08} />
             <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-              <div className={`lg:col-span-5 space-y-3.5 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}>
+              <CinematicReveal variant={reverse ? 'slide-right' : 'slide-left'} duration={0.62} className={`lg:col-span-5 space-y-3.5 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}>
                 {renderHeading('text-2xl sm:text-3xl')}
                 {renderCta()}
-              </div>
-              <div className={`lg:col-span-7 grid grid-cols-3 gap-2.5 sm:gap-3 ${reverse ? 'lg:order-1' : 'lg:order-2'}`}>
+              </CinematicReveal>
+              <CinematicReveal variant={reverse ? 'slide-left' : 'slide-right'} delay={0.1} duration={0.64} className={`lg:col-span-7 grid grid-cols-3 gap-2.5 sm:gap-3 ${reverse ? 'lg:order-1' : 'lg:order-2'}`}>
                 {validProducts.map((item, idx) => (
                   <button
                     key={item.id}
@@ -259,7 +259,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                       idx === 1 ? 'sm:-translate-y-2' : ''
                     }`}
                   >
-                    <div className="vyora-card-glint relative aspect-[4/5] w-full rounded-lg overflow-hidden bg-black/5">
+                    <div className="relative aspect-[4/5] w-full rounded-lg overflow-hidden bg-black/5">
                       <ProductImage
                         src={item.primaryImage}
                         alt={item.name}
@@ -278,7 +278,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                     </p>
                   </button>
                 ))}
-              </div>
+              </CinematicReveal>
             </div>
           </div>
         </CinematicReveal>
@@ -289,7 +289,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
   // Layout: Spotlight — centered dramatic film plaque with framed halo portrait
   if (layout === 'spotlight') {
     return (
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
           <div className={`relative overflow-hidden rounded-2xl border shadow-md p-6 sm:p-8 ${styles.container}`}>
             <CinematicAtmosphere
@@ -305,7 +305,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
             <CinematicLightTrail className="absolute inset-x-0 bottom-0 z-10" delay={0.12} />
             <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
               <div className="md:col-span-4 flex justify-center">
-                <CinematicCurtainFrame direction="up" duration={0.78} className="w-full max-w-[260px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border-2 border-[#D4AF37]/45 shadow-[0_0_36px_rgba(212,175,55,0.22)]">
+                <CinematicCurtainFrame direction="up" duration={0.78} className="w-full max-w-[260px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border border-[#C9A24B]/45 shadow-md">
                   <picture className="block w-full h-full">
                     {webp && <source srcSet={webp} type="image/webp" />}
                     <img
@@ -313,7 +313,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                       alt={imageAlt}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover object-center vyora-ken-burns-reverse"
+                      className="w-full h-full object-cover object-center vyora-editorial-pan-reverse"
                     />
                   </picture>
                 </CinematicCurtainFrame>
@@ -335,7 +335,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
   const isEditorial = layout === 'editorial';
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
       <CinematicReveal variant={isEditorial ? 'slide-left' : 'scale-in'} duration={0.58}>
         <div
           className={`relative overflow-hidden rounded-2xl border shadow-sm ${styles.container} ${
@@ -376,7 +376,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                     loading="lazy"
                     decoding="async"
                     className={`w-full h-full object-cover object-center ${
-                      isEditorial ? 'vyora-ken-burns-reverse' : 'vyora-ken-burns-soft'
+                      isEditorial ? 'vyora-editorial-pan-reverse' : 'vyora-editorial-pan'
                     }`}
                   />
                 </picture>

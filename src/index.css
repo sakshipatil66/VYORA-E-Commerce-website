@@ -244,20 +244,8 @@
   }
 }
 
-@keyframes vyora-silk-drift {
-  0%, 100% {
-    transform: translate3d(-2%, -1%, 0) scale(1.03);
-    opacity: 0.72;
-  }
-  50% {
-    transform: translate3d(2%, 1.5%, 0) scale(1.08);
-    opacity: 0.96;
-  }
-}
-
 .vyora-silk-sheen {
-  will-change: transform, opacity;
-  animation: vyora-silk-drift 7s ease-in-out infinite;
+  /* Lighting sheen disabled for clean editorial surfaces */
 }
 
 @keyframes vyora-ken-burns-soft-anim {
@@ -291,88 +279,74 @@
   animation: vyora-ken-burns-reverse-anim 18s ease-in-out infinite alternate;
 }
 
-@keyframes vyora-gold-breathe-anim {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.16), 0 0 0 1px rgba(212, 175, 55, 0.25);
-  }
-  50% {
-    box-shadow: 0 0 22px 2px rgba(212, 175, 55, 0.28), 0 0 0 1px rgba(212, 175, 55, 0.6);
-  }
-}
-
-.vyora-gold-breathe {
-  animation: vyora-gold-breathe-anim 3.4s ease-in-out infinite;
-}
-
-@keyframes vyora-sparkle-twinkle-anim {
-  0%, 100% {
-    transform: scale(1) rotate(0deg);
-    opacity: 0.85;
-  }
-  50% {
-    transform: scale(1.22) rotate(10deg);
-    opacity: 1;
-  }
-}
-
-.vyora-sparkle-twinkle {
-  animation: vyora-sparkle-twinkle-anim 2.8s ease-in-out infinite;
-}
-
-@keyframes vyora-footer-aura-anim {
-  0%, 100% {
-    transform: translate3d(-3%, 0%, 0) scale(1.02);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate3d(3%, -2%, 0) scale(1.08);
-    opacity: 0.85;
-  }
-}
-
-.vyora-footer-aura {
-  will-change: transform, opacity;
-  animation: vyora-footer-aura-anim 11s ease-in-out infinite;
-}
-
-@keyframes vyora-gold-sweep-anim {
+@keyframes vyora-editorial-pan-anim {
   0% {
-    transform: translate3d(-160%, 0, 0) skewX(-20deg);
-    opacity: 0;
+    transform: translate3d(-2.2%, -0.8%, 0) scale(1.06);
   }
-  18% {
-    opacity: 0.92;
-  }
-  82% {
-    opacity: 0.92;
+  50% {
+    transform: translate3d(2.0%, 0.6%, 0) scale(1.09);
   }
   100% {
-    transform: translate3d(260%, 0, 0) skewX(-20deg);
-    opacity: 0;
+    transform: translate3d(-1.0%, 1.0%, 0) scale(1.05);
   }
 }
 
-.vyora-gold-sweep::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 60%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(243, 215, 125, 0.16) 32%,
-    rgba(255, 240, 184, 0.65) 50%,
-    rgba(243, 215, 125, 0.16) 68%,
-    transparent 100%
-  );
-  pointer-events: none;
-  animation: vyora-gold-sweep-anim 1.85s cubic-bezier(0.22, 1, 0.36, 1) 0.18s 1 both;
+.vyora-editorial-pan {
+  will-change: transform;
+  animation: vyora-editorial-pan-anim 20s ease-in-out infinite alternate;
 }
 
-.vyora-admin-crest-sweep::after {
-  animation: vyora-gold-sweep-anim 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.56s 1 both;
+@keyframes vyora-editorial-pan-reverse-anim {
+  0% {
+    transform: translate3d(2.2%, 0.6%, 0) scale(1.07);
+  }
+  50% {
+    transform: translate3d(-2.0%, -0.8%, 0) scale(1.095);
+  }
+  100% {
+    transform: translate3d(1.0%, -0.4%, 0) scale(1.05);
+  }
+}
+
+.vyora-editorial-pan-reverse {
+  will-change: transform;
+  animation: vyora-editorial-pan-reverse-anim 22s ease-in-out infinite alternate;
+}
+
+@keyframes vyora-float-gentle-anim {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(1.2deg);
+  }
+}
+
+.vyora-float-gentle {
+  will-change: transform;
+  animation: vyora-float-gentle-anim 7.5s ease-in-out infinite;
+}
+
+@keyframes vyora-float-gentle-alt-anim {
+  0%, 100% {
+    transform: translate3d(0, -4px, 0) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(0, 6px, 0) rotate(1.1deg);
+  }
+}
+
+.vyora-float-gentle-alt {
+  will-change: transform;
+  animation: vyora-float-gentle-alt-anim 9s ease-in-out infinite;
+}
+
+.vyora-gold-breathe,
+.vyora-sparkle-twinkle,
+.vyora-footer-aura,
+.vyora-gold-sweep,
+.vyora-admin-crest-sweep {
+  /* Artificial glow, pulsing, twinkle, aura, and light sweeps disabled */
 }
 
 @keyframes vyora-crest-reveal-anim {
@@ -400,8 +374,8 @@
   left: 0;
   bottom: -2px;
   width: 100%;
-  height: 1.5px;
-  background: linear-gradient(90deg, #D4AF37 0%, #F3D77D 60%, transparent 100%);
+  height: 1px;
+  background-color: #C9A24B;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
@@ -443,45 +417,18 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(250, 247, 245, 0.7) 45%,
-    rgba(212, 175, 55, 0.14) 55%,
+    rgba(255, 255, 255, 0.55) 50%,
     transparent 100%
   );
   animation: vyora-skeleton-shimmer 1.6s ease-in-out infinite;
 }
 
-/* Luxury CTA Gold Light Sweep (GPU transform only) */
+/* Luxury CTA & card sheen overlays disabled for clean editorial presentation */
 .vyora-gold-cta-sheen {
   position: relative;
-  overflow: hidden;
 }
 
-.vyora-gold-cta-sheen::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 55%;
-  background: linear-gradient(
-    105deg,
-    transparent 0%,
-    rgba(255, 244, 204, 0.08) 28%,
-    rgba(255, 240, 184, 0.42) 50%,
-    rgba(212, 175, 55, 0.14) 70%,
-    transparent 100%
-  );
-  transform: translate3d(-145%, 0, 0) skewX(-18deg);
-  pointer-events: none;
-  transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .vyora-gold-cta-sheen:not(.vyora-admin-loading-bar):hover::after,
-  .vyora-gold-cta-sheen:not(.vyora-admin-loading-bar):focus-visible::after {
-    transform: translate3d(255%, 0, 0) skewX(-18deg);
-  }
-}
-
-/* Delicate Gold Card Elevation Shadow */
+/* Subtle Realistic Card Elevation Shadow (no gold glow) */
 .vyora-luxury-card {
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
@@ -490,40 +437,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .vyora-luxury-card:hover {
-    box-shadow: 0 22px 46px -16px rgba(56, 8, 17, 0.2), 0 10px 24px -10px rgba(212, 175, 55, 0.26);
+    box-shadow: 0 18px 36px -14px rgba(28, 25, 23, 0.16), 0 6px 14px -8px rgba(28, 25, 23, 0.08);
   }
 }
 
-/* Subtle diagonal champagne glint across hovered product card image frame */
-.vyora-card-glint::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 50%;
-  background: linear-gradient(
-    105deg,
-    transparent 0%,
-    rgba(255, 245, 208, 0.08) 32%,
-    rgba(255, 240, 184, 0.34) 50%,
-    rgba(212, 175, 55, 0.12) 68%,
-    transparent 100%
-  );
-  transform: translate3d(-150%, 0, 0) skewX(-18deg);
-  pointer-events: none;
-  z-index: 6;
-  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .group:hover .vyora-card-glint::after {
-    transform: translate3d(265%, 0, 0) skewX(-18deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vyora-card-glint::after {
-    display: none;
-  }
+.vyora-card-glint {
+  /* Glint streak disabled to preserve natural photography colors */
 }
 
 /* Subtle Wishlist Heart Pop */
@@ -546,71 +465,13 @@
   animation: vyora-heart-pop-anim 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Subtle Cart Free-Delivery Bar Gold Shimmer */
-@keyframes vyora-bar-glint {
-  0% {
-    transform: translate3d(-120%, 0, 0);
-  }
-  100% {
-    transform: translate3d(220%, 0, 0);
-  }
-}
-
 .vyora-progress-glint {
   position: relative;
-  overflow: hidden;
 }
 
-.vyora-progress-glint::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(243, 215, 125, 0.55) 50%,
-    transparent 100%
-  );
-  animation: vyora-bar-glint 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  pointer-events: none;
-}
-
-/* Subtle Diamond Crest Flare (plays once during intro) */
-@keyframes vyora-diamond-flare-anim {
-  0% {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-  45% {
-    opacity: 0.9;
-    transform: scale(1.12);
-  }
-  100% {
-    opacity: 0.35;
-    transform: scale(1);
-  }
-}
-
-.vyora-diamond-flare {
-  animation: vyora-diamond-flare-anim 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
-}
-
-/* Admin Login Page — Scoped Luxury Micro-Animations */
-@keyframes vyora-admin-ambient-anim {
-  0%, 100% {
-    transform: translate3d(-2%, -1.5%, 0) scale(1);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate3d(2%, 1.5%, 0) scale(1.06);
-    opacity: 0.85;
-  }
-}
-
+.vyora-diamond-flare,
 .vyora-admin-ambient {
-  will-change: transform, opacity;
-  animation: vyora-admin-ambient-anim 12s ease-in-out infinite;
+  /* Artificial lens flare and ambient radial motion disabled */
 }
 
 .vyora-admin-field {
@@ -623,12 +484,12 @@
   left: 10px;
   right: 10px;
   bottom: 0;
-  height: 1.5px;
-  background: linear-gradient(90deg, transparent 0%, #D4AF37 30%, #F3D77D 50%, #D4AF37 70%, transparent 100%);
+  height: 1px;
+  background-color: #C9A24B;
   transform: scaleX(0);
   transform-origin: center;
   opacity: 0;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
   pointer-events: none;
 }
 
@@ -654,8 +515,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(212, 175, 55, 0.28) 45%,
-    rgba(255, 240, 184, 0.55) 55%,
+    rgba(255, 255, 255, 0.16) 50%,
     transparent 100%
   );
   animation: vyora-admin-btn-load 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
@@ -663,84 +523,46 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vyora-silk-sheen,
   .vyora-crest-reveal,
-  .vyora-gold-sweep::after,
   .vyora-skeleton::after,
   .vyora-heart-pop,
-  .vyora-progress-glint::after,
-  .vyora-diamond-flare,
   .vyora-ken-burns-soft,
   .vyora-ken-burns-reverse,
-  .vyora-gold-breathe,
-  .vyora-sparkle-twinkle,
-  .vyora-footer-aura,
-  .vyora-admin-ambient,
-  .vyora-admin-loading-bar::after,
-  .vyora-particle-float,
-  .vyora-ray-drift,
-  .vyora-ray-drift-secondary,
-  .vyora-silk-flow,
-  .vyora-silk-wave-secondary,
-  .vyora-spotlight-drift,
-  .vyora-spotlight-drift-alt,
-  .vyora-liquid-gold,
-  .vyora-velvet-depth,
-  .vyora-glass-refraction,
-  .vyora-aurora-flow,
-  .vyora-aurora-flow-alt,
-  .vyora-constellation-drift,
-  .vyora-luminous-line,
-  .vyora-sunlight-beam {
+  .vyora-editorial-pan,
+  .vyora-editorial-pan-reverse,
+  .vyora-float-gentle,
+  .vyora-float-gentle-alt,
+  .vyora-admin-loading-bar::after {
     animation: none !important;
     will-change: auto !important;
   }
   .vyora-gold-underline::after,
   .vyora-btn-press,
-  .vyora-gold-cta-sheen::after,
   .vyora-luxury-card,
   .vyora-admin-field::after {
     transition: none !important;
   }
 }
 
-/* Cinematic Section Atmosphere Surfaces */
+/* Clean Editorial Section Surfaces (no radial-gradient spotlights or glow) */
 .vyora-bg-wine {
-  background:
-    radial-gradient(ellipse 75% 60% at 14% 12%, rgba(176, 46, 88, 0.48), transparent 64%),
-    radial-gradient(ellipse 70% 60% at 86% 84%, rgba(226, 186, 74, 0.24), transparent 60%),
-    radial-gradient(ellipse 55% 45% at 52% 45%, rgba(122, 20, 56, 0.34), transparent 70%),
-    linear-gradient(155deg, #21040B 0%, #440B1B 48%, #280610 100%);
+  background: linear-gradient(160deg, #21040B 0%, #3E0A18 52%, #26060F 100%);
 }
 
 .vyora-bg-plum {
-  background:
-    radial-gradient(ellipse 70% 60% at 85% 18%, rgba(146, 28, 76, 0.5), transparent 62%),
-    radial-gradient(ellipse 65% 55% at 12% 84%, rgba(222, 180, 82, 0.24), transparent 58%),
-    radial-gradient(ellipse 50% 45% at 48% 50%, rgba(92, 22, 58, 0.34), transparent 68%),
-    linear-gradient(145deg, #1E0714 0%, #3A0E28 50%, #1D0612 100%);
+  background: linear-gradient(155deg, #1E0714 0%, #360D25 52%, #1D0612 100%);
 }
 
 .vyora-bg-cream {
-  background:
-    radial-gradient(ellipse 72% 58% at 10% 0%, rgba(212, 175, 55, 0.2), transparent 60%),
-    radial-gradient(ellipse 66% 56% at 94% 98%, rgba(122, 20, 56, 0.1), transparent 60%),
-    linear-gradient(180deg, #FDF8F2 0%, #F4E8DA 100%);
+  background: linear-gradient(180deg, #FDF8F2 0%, #F5EBE0 100%);
 }
 
 .vyora-bg-rose {
-  background:
-    radial-gradient(ellipse 68% 56% at 90% 8%, rgba(158, 76, 94, 0.18), transparent 60%),
-    radial-gradient(ellipse 60% 50% at 8% 92%, rgba(212, 175, 55, 0.16), transparent 58%),
-    linear-gradient(180deg, #FAF1F0 0%, #F1E1DF 100%);
+  background: linear-gradient(180deg, #FAF1F0 0%, #F2E3E1 100%);
 }
 
 .vyora-bg-silk {
-  background:
-    radial-gradient(ellipse 78% 58% at 50% 0%, rgba(255, 252, 245, 0.94), transparent 65%),
-    radial-gradient(ellipse 64% 52% at 82% 96%, rgba(212, 175, 55, 0.18), transparent 60%),
-    radial-gradient(ellipse 54% 48% at 12% 52%, rgba(122, 20, 56, 0.08), transparent 64%),
-    linear-gradient(180deg, #FBF6EE 0%, #EFE2D2 100%);
+  background: linear-gradient(180deg, #FBF6EE 0%, #F2E7D9 100%);
 }
 
 /* Tactile film grain overlay (pure SVG data URI, zero network requests) */
@@ -749,285 +571,7 @@
   background-size: 160px 160px;
 }
 
-/* Offscreen animation pause utility driven by IntersectionObserver */
-.vyora-cinema-paused .vyora-particle-float,
-.vyora-cinema-paused .vyora-ray-drift,
-.vyora-cinema-paused .vyora-ray-drift-secondary,
-.vyora-cinema-paused .vyora-silk-flow,
-.vyora-cinema-paused .vyora-silk-wave-secondary,
-.vyora-cinema-paused .vyora-spotlight-drift,
-.vyora-cinema-paused .vyora-spotlight-drift-alt,
-.vyora-cinema-paused .vyora-liquid-gold,
-.vyora-cinema-paused .vyora-velvet-depth,
-.vyora-cinema-paused .vyora-glass-refraction,
-.vyora-cinema-paused .vyora-aurora-flow,
-.vyora-cinema-paused .vyora-aurora-flow-alt,
-.vyora-cinema-paused .vyora-constellation-drift,
-.vyora-cinema-paused .vyora-luminous-line,
-.vyora-cinema-paused .vyora-sunlight-beam,
-.vyora-cinema-paused .vyora-footer-aura,
-.vyora-cinema-paused.vyora-footer-aura {
-  animation-play-state: paused;
-  will-change: auto;
-}
-
-@keyframes vyora-silk-flow-anim {
-  0% {
-    transform: translate3d(-9%, -4%, 0) rotate(-12deg) scale(1.06);
-    opacity: 0.62;
-  }
-  50% {
-    transform: translate3d(8%, 4%, 0) rotate(-8deg) scale(1.16);
-    opacity: 0.96;
-  }
-  100% {
-    transform: translate3d(-9%, -4%, 0) rotate(-12deg) scale(1.06);
-    opacity: 0.62;
-  }
-}
-
-.vyora-silk-flow {
-  will-change: transform, opacity;
-  animation: vyora-silk-flow-anim 12s ease-in-out infinite;
-}
-
-@keyframes vyora-spotlight-drift-anim {
-  0%, 100% {
-    transform: translate3d(-6%, -5%, 0) scale(1);
-    opacity: 0.62;
-  }
-  50% {
-    transform: translate3d(10%, 7%, 0) scale(1.18);
-    opacity: 0.98;
-  }
-}
-
-.vyora-spotlight-drift {
-  will-change: transform, opacity;
-  animation: vyora-spotlight-drift-anim 11s ease-in-out infinite;
-}
-
-.vyora-spotlight-drift-alt {
-  will-change: transform, opacity;
-  animation: vyora-spotlight-drift-anim 14s ease-in-out -5s infinite reverse;
-}
-
-@keyframes vyora-particle-float-anim {
-  0% {
-    transform: translate3d(0, 12px, 0) scale(0.82);
-    opacity: 0.24;
-  }
-  28% {
-    opacity: 0.96;
-  }
-  52% {
-    transform: translate3d(var(--vyora-p-drift, 12px), -18px, 0) scale(1.22);
-    opacity: 1;
-  }
-  78% {
-    opacity: 0.72;
-  }
-  100% {
-    transform: translate3d(calc(var(--vyora-p-drift, 12px) * -0.45), -38px, 0) scale(0.75);
-    opacity: 0.2;
-  }
-}
-
-.vyora-particle-float {
-  will-change: transform, opacity;
-  animation: vyora-particle-float-anim var(--vyora-p-dur, 7.5s) ease-in-out var(--vyora-p-delay, 0s) infinite;
-}
-
-@keyframes vyora-ray-drift-anim {
-  0%, 100% {
-    transform: translate3d(-26%, 0, 0) rotate(-18deg);
-    opacity: 0.56;
-  }
-  50% {
-    transform: translate3d(30%, 2%, 0) rotate(-15deg);
-    opacity: 0.96;
-  }
-}
-
-.vyora-ray-drift {
-  will-change: transform, opacity;
-  animation: vyora-ray-drift-anim 11.5s ease-in-out infinite;
-}
-
-@keyframes vyora-ray-drift-secondary-anim {
-  0%, 100% {
-    transform: translate3d(28%, 0, 0) rotate(-22deg);
-    opacity: 0.42;
-  }
-  50% {
-    transform: translate3d(-24%, -1%, 0) rotate(-19deg);
-    opacity: 0.88;
-  }
-}
-
-.vyora-ray-drift-secondary {
-  will-change: transform, opacity;
-  animation: vyora-ray-drift-secondary-anim 14.5s ease-in-out -3s infinite;
-}
-
-/* --- V2 Cinematic Background Engine Effects --- */
-
-/* Secondary organic flowing silk wave */
-@keyframes vyora-silk-wave-secondary-anim {
-  0%, 100% {
-    transform: translate3d(6%, 5%, 0) rotate(9deg) scale(1.08);
-    opacity: 0.44;
-  }
-  50% {
-    transform: translate3d(-7%, -3%, 0) rotate(4deg) scale(1.18);
-    opacity: 0.78;
-  }
-}
-
-.vyora-silk-wave-secondary {
-  will-change: transform, opacity;
-  animation: vyora-silk-wave-secondary-anim 15.5s ease-in-out -4s infinite;
-}
-
-/* D. Liquid Gold Reflections */
-@keyframes vyora-liquid-gold-anim {
-  0% {
-    transform: translate3d(-18%, -12%, 0) rotate(-14deg) scale(1.05);
-    opacity: 0.36;
-  }
-  48% {
-    transform: translate3d(16%, 10%, 0) rotate(-6deg) scale(1.16);
-    opacity: 0.82;
-  }
-  100% {
-    transform: translate3d(-18%, -12%, 0) rotate(-14deg) scale(1.05);
-    opacity: 0.36;
-  }
-}
-
-.vyora-liquid-gold {
-  will-change: transform, opacity;
-  animation: vyora-liquid-gold-anim 13s ease-in-out infinite;
-}
-
-/* E. Velvet Shadow Depth */
-@keyframes vyora-velvet-depth-anim {
-  0%, 100% {
-    transform: translate3d(-4%, -3%, 0) scale(1.04);
-    opacity: 0.68;
-  }
-  50% {
-    transform: translate3d(5%, 4%, 0) scale(1.12);
-    opacity: 0.94;
-  }
-}
-
-.vyora-velvet-depth {
-  will-change: transform, opacity;
-  animation: vyora-velvet-depth-anim 16s ease-in-out infinite;
-}
-
-/* F. Glass Light Refraction */
-@keyframes vyora-glass-refraction-anim {
-  0%, 100% {
-    transform: translate3d(-14%, 0, 0) skewX(-18deg);
-    opacity: 0.32;
-  }
-  50% {
-    transform: translate3d(18%, 2%, 0) skewX(-14deg);
-    opacity: 0.72;
-  }
-}
-
-.vyora-glass-refraction {
-  will-change: transform, opacity;
-  animation: vyora-glass-refraction-anim 12.5s ease-in-out -2s infinite;
-}
-
-/* G. Golden Constellation */
-@keyframes vyora-constellation-drift-anim {
-  0%, 100% {
-    transform: translate3d(-1%, -1%, 0) scale(1);
-    opacity: 0.56;
-  }
-  50% {
-    transform: translate3d(1.5%, 1.2%, 0) scale(1.04);
-    opacity: 0.88;
-  }
-}
-
-.vyora-constellation-drift {
-  will-change: transform, opacity;
-  animation: vyora-constellation-drift-anim 18s ease-in-out infinite;
-}
-
-/* H. Cinematic Aurora */
-@keyframes vyora-aurora-flow-anim {
-  0%, 100% {
-    transform: translate3d(-10%, -6%, 0) rotate(-6deg) scale(1.08);
-    opacity: 0.52;
-  }
-  50% {
-    transform: translate3d(10%, 6%, 0) rotate(5deg) scale(1.18);
-    opacity: 0.88;
-  }
-}
-
-.vyora-aurora-flow {
-  will-change: transform, opacity;
-  animation: vyora-aurora-flow-anim 14s ease-in-out infinite;
-}
-
-.vyora-aurora-flow-alt {
-  will-change: transform, opacity;
-  animation: vyora-aurora-flow-anim 17s ease-in-out -6s infinite reverse;
-}
-
-/* Controlled Luminous Lines (Electronics recipe) */
-@keyframes vyora-luminous-line-anim {
-  0% {
-    transform: translate3d(-40%, 0, 0);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.82;
-  }
-  65% {
-    opacity: 0.52;
-  }
-  100% {
-    transform: translate3d(140%, 0, 0);
-    opacity: 0;
-  }
-}
-
-.vyora-luminous-line {
-  will-change: transform, opacity;
-  animation: vyora-luminous-line-anim 8.5s ease-in-out var(--vyora-l-delay, 0s) infinite;
-}
-
-/* Soft Sunlight beam (Home & Living recipe) */
-@keyframes vyora-sunlight-beam-anim {
-  0%, 100% {
-    transform: translate3d(-4%, -2%, 0) rotate(-14deg);
-    opacity: 0.45;
-  }
-  50% {
-    transform: translate3d(6%, 3%, 0) rotate(-10deg);
-    opacity: 0.78;
-  }
-}
-
-.vyora-sunlight-beam {
-  will-change: transform, opacity;
-  animation: vyora-sunlight-beam-anim 15s ease-in-out infinite;
-}
-
-/* Desktop fine-pointer interactive atmospheric light */
-.vyora-pointer-light {
-  opacity: var(--vyora-m-active, 0);
-  transition: opacity 420ms ease;
-}
+/* Artificial atmospheric lighting, particle, beam, aurora, and pointer-light rules removed */
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {

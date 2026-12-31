@@ -95,8 +95,8 @@ export const CustomerReviews: React.FC = () => {
   const { openProductDetail } = useStore();
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-11 sm:py-14">
-      <CinematicReveal variant="fade-in" className="text-center max-w-2xl mx-auto mb-9">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9">
+      <CinematicReveal variant="fade-in" className="text-center max-w-2xl mx-auto mb-6">
         <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
           Patron Voices · 4.92 / 5.0 Average Rating
         </p>
@@ -109,7 +109,7 @@ export const CustomerReviews: React.FC = () => {
         <CinematicLightTrail className="max-w-xs mx-auto mt-5" />
       </CinematicReveal>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         {REVIEWS.map((review, idx) => (
           <CinematicDepthReveal
             key={review.id}

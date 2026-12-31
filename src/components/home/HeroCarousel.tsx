@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -6,7 +6,6 @@ import { api, HomeBanner } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { VYORA_EASE } from '../common/CinematicMotion';
 import { CinematicVideoBackground } from '../common/CinematicVideoBackground';
-import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import heroRoyalCouture from '../../assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from '../../assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from '../../assets/images/hero_polki_jewels_1793694605573.jpg';
@@ -17,32 +16,6 @@ import heroAcousticTech from '../../assets/images/hero_acoustic_tech_17936962846
 import heroAcousticTechWebp from '../../assets/images/hero_acoustic_tech_1793696284624.webp';
 import heroAyurvedaAtelier from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
 import heroAyurvedaAtelierWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
-
-const GoldenParticlesLayer = lazy(() =>
-  import('../immersive/GoldenParticlesLayer').then((m) => ({ default: m.GoldenParticlesLayer }))
-);
-
-class HeroParticlesErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: unknown) {
-    console.warn('Hero decorative particles unavailable:', error);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return null;
-    }
-    return this.props.children;
-  }
-}
 
 const HERO_AUTOPLAY_INTERVAL_MS = 2500;
 
@@ -552,16 +525,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                         />
                       </picture>
                     </motion.div>
-                    {!prefersReducedMotion && (
-                      <motion.div
-                        key={`hero-sheen-${s.id}-${slideIndex}`}
-                        aria-hidden="true"
-                        initial={{ x: '-120%', opacity: 0 }}
-                        animate={{ x: '220%', opacity: [0, 0.24, 0] }}
-                        transition={{ duration: 1.55, delay: 0.15, ease: VYORA_EASE }}
-                        className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/22 to-transparent"
-                      />
-                    )}
                   </motion.div>
                 )}
                 {!isActive && (
@@ -605,24 +568,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#1E040A]/84 via-transparent to-transparent" />
           {/* Restrained cinema vignette edges */}
           <div className="pointer-events-none absolute inset-0 z-[3] shadow-[inset_0_0_120px_rgba(18,2,5,0.42)]" />
-          {/* Subtle drifting champagne spotlight & diagonal beam over dark scrim */}
-          <CinematicAtmosphere
-            preset="hero"
-            particles={false}
-            blendMode="screen-lights"
-            pointerHostRef={heroCanvasRef}
-            className="z-[4] opacity-75"
-          />
         </motion.div>
-
-        {/* Visible Three.js / 2D Golden Atmospheric Particles */}
-        {!prefersReducedMotion && (
-          <HeroParticlesErrorBoundary>
-            <Suspense fallback={null}>
-              <GoldenParticlesLayer className="z-[5]" count={48} />
-            </Suspense>
-          </HeroParticlesErrorBoundary>
-        )}
 
         {/* Editorial Foreground Copy with Clean Exit + RiverSmile-Inspired Left-to-Right Clip-Path Reveal */}
         <motion.div
@@ -766,7 +712,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     <button
                       type="button"
                       onClick={() => handleCta(slide.category)}
-                      className="vyora-btn-press vyora-gold-cta-sheen h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-lg hover:shadow-[0_12px_28px_-6px_rgba(212,175,55,0.45)] inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/cta"
+                      className="vyora-btn-press h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-md hover:shadow-lg inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/cta"
                     >
                       <span>{slide.ctaText}</span>
                       <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/cta:translate-x-1" />
@@ -784,7 +730,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     <button
                       type="button"
                       onClick={() => handleCta(slide.secondaryCategory)}
-                      className="vyora-btn-press vyora-gold-cta-sheen h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 hover:border-[#D4AF37]/65 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
+                      className="vyora-btn-press h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 hover:border-[#D4AF37]/65 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
                     >
                       {slide.secondaryCta}
                     </button>

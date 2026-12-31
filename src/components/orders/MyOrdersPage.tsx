@@ -104,7 +104,7 @@ export const MyOrdersPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Header */}
       <CinematicReveal immediate>
       <div className="border-b border-[#EBE4DD] pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -190,9 +190,10 @@ export const MyOrdersPage: React.FC = () => {
             return (
               <motion.div
                 key={ord.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.34, delay: Math.min(ordIdx, 4) * 0.045, ease: VYORA_EASE }}
+                initial={{ opacity: 0, x: ordIdx % 2 === 0 ? -24 : 24, y: 10 }}
+                whileInView={{ opacity: 1, x: 0, y: 0 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ duration: 0.46, delay: Math.min(ordIdx, 4) * 0.055, ease: VYORA_EASE }}
                 className="bg-white rounded-xl border border-[#EBE4DD] overflow-hidden shadow-2xs hover:shadow-xs transition-shadow"
               >
                 {/* Card Header Strip */}

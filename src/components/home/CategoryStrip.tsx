@@ -127,11 +127,11 @@ export const CategoryStrip: React.FC = () => {
   };
 
   return (
-    <section className="relative overflow-hidden vyora-bg-cream border-b border-[#E6D6C4] py-10 sm:py-12">
+    <section className="relative overflow-hidden vyora-bg-cream border-b border-[#E6D6C4] py-6 sm:py-8">
       <CinematicAtmosphere preset="grid-minimal" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Editorial Section Header */}
-      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
+      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-3.5 mb-3.5">
         <div>
           <p className="typo-eyebrow text-[#7A1438]">
             {categories.length} Curated Pavilions
@@ -152,11 +152,11 @@ export const CategoryStrip: React.FC = () => {
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
       </CinematicFocusReveal>
-      <CinematicLightTrail className="mb-5" />
+      <CinematicLightTrail className="mb-4" />
 
       {/* Quick Spotlight Category & Seasonal Discovery Buttons */}
       <CinematicReveal variant="slide-left" duration={0.48} delay={0.08}>
-      <div className="flex items-center gap-2 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-center gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { label: 'Women’s Fashion', cat: 'fashion' as CategoryId, sub: '__women__' },
           { label: 'Men’s Fashion', cat: 'fashion' as CategoryId, sub: '__men__' },
@@ -194,7 +194,7 @@ export const CategoryStrip: React.FC = () => {
       </CinematicReveal>
 
       {/* Rich Portrait Image Category Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
         {categoryCards.map((cat, idx) => (
           <button
             key={cat.id}

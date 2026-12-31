@@ -19,7 +19,7 @@ const GRADIENT_MAP: Record<SceneTransitionTone, string> = {
   'ivory-to-wine': 'linear-gradient(180deg, #FAF7F5 0%, #E7D5C4 22%, #4A1021 62%, #24050D 100%)',
   'plum-to-cream': 'linear-gradient(180deg, #1E0714 0%, #3E122B 40%, #EDE0D2 80%, #FDF8F2 100%)',
   'cream-to-plum': 'linear-gradient(180deg, #FDF8F2 0%, #EDE0D2 20%, #3E122B 60%, #1E0714 100%)',
-  'champagne-veil': 'linear-gradient(180deg, transparent 0%, rgba(212, 175, 55, 0.18) 50%, transparent 100%)'
+  'champagne-veil': 'linear-gradient(180deg, transparent 0%, rgba(201, 162, 75, 0.06) 50%, transparent 100%)'
 };
 
 /**
@@ -63,7 +63,7 @@ export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> =
             {chapterLabel}
           </span>
         ) : (
-          <span className="h-1.5 w-1.5 rotate-45 bg-[#D4AF37] shadow-[0_0_8px_rgba(212,175,55,0.75)] shrink-0" />
+          <span className="h-1.5 w-1.5 rotate-45 bg-[#C9A24B] shrink-0" />
         )}
 
         {prefersReducedMotion ? (

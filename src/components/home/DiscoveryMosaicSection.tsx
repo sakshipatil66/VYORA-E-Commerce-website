@@ -7,6 +7,7 @@ import {
   CinematicCurtainFrame,
   CinematicFocusReveal,
   CinematicLightTrail,
+  CinematicScrollAperture,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 
@@ -102,10 +103,10 @@ export const DiscoveryMosaicSection: React.FC = () => {
   return (
     <section
       id="occasion-discovery-section"
-      className="scroll-mt-24 bg-[#F6EFE9]/75 border-y border-[#EAE0D6] py-10 sm:py-12"
+      className="scroll-mt-24 bg-[#F6EFE9]/75 border-y border-[#EAE0D6] py-6 sm:py-8"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+        <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
               <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -129,9 +130,9 @@ export const DiscoveryMosaicSection: React.FC = () => {
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
           </button>
         </CinematicFocusReveal>
-        <CinematicLightTrail className="mb-6" />
+        <CinematicLightTrail className="mb-4" />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {cards.map((card, idx) => (
             <CinematicFocusReveal key={card.id} delay={(idx % 3) * 0.07} blurPx={5} y={14} className="h-full">
               <button
@@ -140,6 +141,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                 className="vyora-luxury-card group relative w-full h-full flex flex-col text-left rounded-2xl bg-[#FFFDFB] border border-[#E5D9CE] hover:border-[#D4AF37] overflow-hidden shadow-2xs cursor-pointer hover:-translate-y-1"
               >
                 {/* Dual-Frame Real Product Photography Collage */}
+                <CinematicScrollAperture direction={idx % 2 === 0 ? 'left' : 'right'} zoomFrom={1.08} shiftY={12} className="w-full">
                 <div className="grid grid-cols-12 gap-0.5 bg-[#EAE0D6] aspect-[16/9] w-full overflow-hidden">
                   <CinematicCurtainFrame
                     direction="left"
@@ -174,6 +176,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                     </CinematicCurtainFrame>
                   )}
                 </div>
+                </CinematicScrollAperture>
 
                 {/* Editorial Card Copy */}
                 <div className="p-4 flex-1 flex flex-col justify-between gap-2.5">

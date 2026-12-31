@@ -174,7 +174,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
   return (
     <section
       id={id}
-      className={`relative scroll-mt-24 overflow-hidden py-8 sm:py-10 ${styles.section}`}
+      className={`relative scroll-mt-24 overflow-hidden py-6 sm:py-8 ${styles.section}`}
     >
       {styles.atmosphere && (
         <CinematicAtmosphere
@@ -187,10 +187,10 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <CinematicReveal>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5 mb-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-3.5">
             <div className="space-y-1 max-w-2xl">
               <div className={`flex items-center gap-1.5 typo-eyebrow ${styles.eyebrow}`}>
-                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 vyora-sparkle-twinkle" />
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                 <span>{eyebrow}</span>
                 <span aria-hidden="true" className="opacity-45">·</span>
                 <span className="font-mono tabular-nums">{filteredProducts.length} items</span>
@@ -290,7 +290,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
         </AnimatePresence>
 
         {(remaining > 0 || filteredProducts.length > initialCount) && (
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
             <span className={`text-[11px] font-mono tabular-nums ${styles.count}`}>
               Showing {shown.length} of {filteredProducts.length}
             </span>

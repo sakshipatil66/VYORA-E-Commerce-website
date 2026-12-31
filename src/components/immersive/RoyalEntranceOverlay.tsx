@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import {
-  createRadialGlowTexture,
   detectWebGLCapabilities,
   getPrefersReducedMotion
 } from './webglUtils';
@@ -11,22 +10,11 @@ interface RoyalEntranceOverlayProps {
   onComplete: () => void;
 }
 
-interface DustParticle {
-  x: number;
-  y: number;
-  r: number;
-  vy: number;
-  vx: number;
-  alpha: number;
-  twinkle: number;
-}
-
 export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
   open,
   onComplete
 }) => {
   const webglContainerRef = useRef<HTMLDivElement>(null);
-  const dustCanvasRef = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<'entering' | 'opening' | 'fading'>('entering');
   const [webglReady, setWebglReady] = useState(false);
   const reducedMotion = getPrefersReducedMotion();
@@ -54,83 +42,7 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
     };
   }, [open, onComplete, reducedMotion]);
 
-  // Immediate 2D Canvas floating golden particles (0ms startup latency)
-  useEffect(() => {
-    if (!open || reducedMotion) return;
-    const canvas = dustCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let rafId = 0;
-    let disposed = false;
-
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(window.innerWidth, 320);
-      const h = Math.max(window.innerHeight, 320);
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    resize();
-    window.addEventListener('resize', resize);
-
-    const count = window.innerWidth < 640 ? 28 : 54;
-    const particles: DustParticle[] = Array.from({ length: count }, () => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
-      r: 0.9 + Math.random() * 2.1,
-      vy: -(0.28 + Math.random() * 0.55),
-      vx: (Math.random() - 0.5) * 0.25,
-      alpha: 0.25 + Math.random() * 0.65,
-      twinkle: Math.random() * Math.PI * 2
-    }));
-
-    const render = () => {
-      if (disposed) return;
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      ctx.clearRect(0, 0, w, h);
-
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.twinkle += 0.045;
-        if (p.y < -12) {
-          p.y = h + 12;
-          p.x = Math.random() * w;
-        }
-        if (p.x < -12) p.x = w + 12;
-        if (p.x > w + 12) p.x = -12;
-
-        const glowAlpha = Math.max(0.08, p.alpha * (0.65 + 0.35 * Math.sin(p.twinkle)));
-        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3.4);
-        grad.addColorStop(0, `rgba(255, 236, 179, ${glowAlpha})`);
-        grad.addColorStop(0.5, `rgba(212, 175, 55, ${glowAlpha * 0.55})`);
-        grad.addColorStop(1, 'rgba(212, 175, 55, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 3.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      rafId = window.requestAnimationFrame(render);
-    };
-
-    rafId = window.requestAnimationFrame(render);
-
-    return () => {
-      disposed = true;
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
-    };
-  }, [open, reducedMotion]);
-
-  // Progressive Three.js 3D Royal Arch doors (lightweight GPU scene without blocking PMREM stalls)
+  // Progressive Three.js 3D Royal Arch doors (lightweight GPU scene without particles or glow bloom)
   useEffect(() => {
     if (!open || reducedMotion) {
       setWebglReady(false);
@@ -197,13 +109,9 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
         keyLight.position.set(4, 6, 7);
         scene.add(keyLight);
 
-        const rimLight = new THREE.DirectionalLight(0xd4af37, 1.2);
+        const rimLight = new THREE.DirectionalLight(0xe5d3b3, 0.85);
         rimLight.position.set(-5, -2, 4);
         scene.add(rimLight);
-
-        const sanctuaryGlow = new THREE.PointLight(0xffcf6e, 7.5, 16, 1.6);
-        sanctuaryGlow.position.set(0, 0.8, -1.6);
-        scene.add(sanctuaryGlow);
 
         const goldMat = new THREE.MeshStandardMaterial({
           color: 0xd8b454,
@@ -269,36 +177,6 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
         rightDoorPivot.add(rightDoorBody, rightDoorFrame);
         scene.add(rightDoorPivot);
 
-        const particleCount = caps.isSoftwareGl ? 40 : 100;
-        const particleGeo = new THREE.BufferGeometry();
-        const positions = new Float32Array(particleCount * 3);
-        const speeds = new Float32Array(particleCount);
-        for (let i = 0; i < particleCount; i++) {
-          positions[i * 3] = (Math.random() - 0.5) * 9.5;
-          positions[i * 3 + 1] = (Math.random() - 0.5) * 6.0;
-          positions[i * 3 + 2] = (Math.random() - 0.5) * 7.0 + 1.2;
-          speeds[i] = 0.25 + Math.random() * 0.65;
-        }
-        particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometriesToDispose.push(particleGeo);
-
-        const spriteTex = new THREE.CanvasTexture(createRadialGlowTexture());
-        spriteTex.colorSpace = THREE.SRGBColorSpace;
-        texturesToDispose.push(spriteTex);
-
-        const particleMat = new THREE.PointsMaterial({
-          size: 0.16,
-          map: spriteTex,
-          transparent: true,
-          opacity: 0.72,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
-        });
-        materialsToDispose.push(particleMat);
-
-        const particles = new THREE.Points(particleGeo, particleMat);
-        scene.add(particles);
-
         let rafId = 0;
         let contextLost = false;
         const startTime = performance.now();
@@ -338,17 +216,6 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
           camera.position.y = 0.35 - easedDoor * 0.12;
           camera.lookAt(0, 0.2, 0);
 
-          sanctuaryGlow.intensity = 5.5 + easedDoor * 6.5;
-
-          const posAttr = particleGeo.getAttribute('position') as InstanceType<typeof THREE.BufferAttribute>;
-          for (let i = 0; i < particleCount; i++) {
-            let y = posAttr.getY(i) + 0.008 * speeds[i];
-            if (y > 3.2) y = -3.0;
-            posAttr.setY(i, y);
-          }
-          posAttr.needsUpdate = true;
-          particles.rotation.y = elapsedSec * 0.05;
-
           renderer.render(scene, camera);
         };
 
@@ -386,28 +253,6 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
         phase === 'fading' ? 'opacity-0 scale-105' : 'opacity-100 scale-100'
       }`}
     >
-      {/* Silk-inspired shifting luminous backdrop */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-12 vyora-silk-sheen"
-        style={{
-          background:
-            'radial-gradient(ellipse 70% 55% at 30% 35%, rgba(122, 20, 56, 0.55) 0%, transparent 65%), radial-gradient(ellipse 65% 55% at 72% 62%, rgba(212, 175, 55, 0.18) 0%, transparent 65%)'
-        }}
-      />
-
-      {/* Soft centered sanctuary glow */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ${
-          phase === 'opening' ? 'opacity-100' : 'opacity-65'
-        }`}
-        style={{
-          background:
-            'radial-gradient(circle at 50% 48%, rgba(243, 215, 125, 0.25) 0%, rgba(212, 175, 55, 0.09) 34%, transparent 66%)'
-        }}
-      />
-
       {/* Persistent Architectural Gold Threshold Arch (smoothly layered behind WebGL) */}
       <div
         aria-hidden="true"
@@ -415,7 +260,7 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
           webglReady ? 'opacity-35' : 'opacity-100'
         }`}
       >
-        <div className="w-[300px] sm:w-[440px] h-[410px] sm:h-[520px] rounded-t-full border border-[#D4AF37]/45 bg-gradient-to-b from-[#4A0E17]/30 via-[#22050B]/55 to-transparent shadow-[0_0_95px_rgba(212,175,55,0.2)]" />
+        <div className="w-[300px] sm:w-[440px] h-[410px] sm:h-[520px] rounded-t-full border border-[#C9A24B]/45 bg-gradient-to-b from-[#4A0E17]/30 via-[#22050B]/55 to-transparent" />
       </div>
 
       {/* Progressive 3D WebGL Palace Gateway Canvas (fades in cleanly without popping) */}
@@ -427,24 +272,15 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
         }`}
       />
 
-      {/* Immediate floating golden dust particles */}
-      {!reducedMotion && (
-        <canvas
-          ref={dustCanvasRef}
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-        />
-      )}
-
-      {/* Centered VYORA Crest with Antique-Gold Light Sweep & Skip Button */}
+      {/* Centered VYORA Crest & Skip Button */}
       <div className="relative z-10 h-full w-full flex flex-col items-center justify-between px-4 py-8 sm:py-12 text-center pointer-events-none">
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/40 bg-[#22050B]/85 px-4 py-1.5 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#E4C986] shadow-md">
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#C9A24B]/40 bg-[#22050B]/85 px-4 py-1.5 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#E4C986] shadow-md">
           <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
           <span>VYORA · The Royal Threshold</span>
         </div>
 
         <div
-          className={`vyora-crest-reveal relative max-w-lg space-y-4 px-8 py-9 rounded-3xl overflow-hidden border border-[#D4AF37]/30 bg-[#1B0409]/55 backdrop-blur-sm shadow-[0_24px_80px_rgba(0,0,0,0.55)] vyora-gold-sweep transition-all duration-700 ease-out ${
+          className={`vyora-crest-reveal relative max-w-lg space-y-4 px-8 py-9 rounded-3xl overflow-hidden border border-[#C9A24B]/30 bg-[#1B0409]/70 backdrop-blur-sm shadow-[0_24px_80px_rgba(0,0,0,0.55)] transition-all duration-700 ease-out ${
             phase === 'fading'
               ? 'opacity-0 scale-110'
               : phase === 'opening'
@@ -452,14 +288,14 @@ export const RoyalEntranceOverlay: React.FC<RoyalEntranceOverlayProps> = ({
                 : 'opacity-100 scale-100'
           }`}
         >
-          <div className="mx-auto w-20 h-20 sm:w-22 sm:h-22 rounded-2xl bg-gradient-to-br from-[#6D1333] via-[#4A0E17] to-[#24040C] border-2 border-[#D4AF37]/85 flex items-center justify-center text-[#F3D77D] font-serif text-4xl sm:text-5xl font-bold shadow-[0_0_55px_rgba(212,175,55,0.45)]">
+          <div className="mx-auto w-20 h-20 sm:w-22 sm:h-22 rounded-2xl bg-gradient-to-br from-[#6D1333] via-[#4A0E17] to-[#24040C] border border-[#C9A24B]/75 flex items-center justify-center text-[#E4C986] font-serif text-4xl sm:text-5xl font-bold shadow-lg">
             V
           </div>
-          <p className="font-serif text-4xl sm:text-6xl font-bold tracking-[0.18em] text-white drop-shadow-[0_4px_24px_rgba(212,175,55,0.3)]">
+          <p className="font-serif text-4xl sm:text-6xl font-bold tracking-[0.18em] text-white">
             VYORA
           </p>
-          <div className="mx-auto w-24 h-px bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
-          <p className="text-[11px] sm:text-xs text-[#F3D77D]/95 uppercase tracking-[0.28em] font-medium">
+          <div className="mx-auto w-24 h-px bg-[#C9A24B]/60" />
+          <p className="text-[11px] sm:text-xs text-[#E4C986] uppercase tracking-[0.28em] font-medium">
             Indian Heritage &amp; Contemporary Luxury
           </p>
         </div>

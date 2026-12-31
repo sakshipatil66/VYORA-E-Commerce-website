@@ -126,7 +126,7 @@ export const OrderTrackingPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       {/* Breadcrumb */}
       <nav className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mb-6 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">
@@ -142,7 +142,7 @@ export const OrderTrackingPage: React.FC = () => {
 
       {/* Main Tracking Card */}
       <CinematicReveal immediate variant="scale-in">
-      <div className="relative overflow-hidden bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-8 shadow-xs space-y-8">
+      <div className="relative overflow-hidden bg-white rounded-2xl border border-[#EBE4DD] p-4 sm:p-6 shadow-xs space-y-6">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.1} />
         {/* Header Strip */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#EBE4DD]">
@@ -234,9 +234,9 @@ export const OrderTrackingPage: React.FC = () => {
                 return (
                   <motion.div
                     key={step.label}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                    initial={{ opacity: 0, x: -16, y: 12 }}
+                    animate={{ opacity: 1, x: 0, y: 0 }}
+                    transition={{ duration: 0.38, delay: idx * 0.055, ease: VYORA_EASE }}
                     className="flex flex-col items-center text-center relative group"
                   >
                     <div
@@ -445,7 +445,8 @@ export const OrderTrackingPage: React.FC = () => {
         {/* Items & Shipping Address Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
           {/* Destination */}
-          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-2 typo-caption">
+          <CinematicReveal variant="slide-left" className="h-full">
+          <div className="p-4 h-full bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-2 typo-caption">
             <div className="typo-eyebrow flex items-center gap-2 text-[#7A1438]">
               <MapPin className="w-4 h-4" />
               <span>Consignment Destination</span>
@@ -473,9 +474,11 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
             )}
           </div>
+          </CinematicReveal>
 
           {/* Package items */}
-          <div className="p-4 bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-3 typo-caption">
+          <CinematicReveal variant="slide-right" delay={0.08} className="h-full">
+          <div className="p-4 h-full bg-[#FAF7F5] rounded-xl border border-[#EBE4DD] space-y-3 typo-caption">
             <div className="typo-eyebrow flex items-center gap-2 text-[#7A1438]">
               <Package className="w-4 h-4" />
               <span>Package Summary ({order.items.length})</span>
@@ -513,6 +516,7 @@ export const OrderTrackingPage: React.FC = () => {
               })}
             </div>
           </div>
+          </CinematicReveal>
         </div>
 
         {/* Concierge Support */}

@@ -60,7 +60,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-white',
     descClass: 'text-rose-100/78',
     ctaClass: 'text-[#E8C96A]',
-    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#D4AF37]/45 shadow-[0_0_24px_rgba(212,175,55,0.22)]',
+    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#C9A24B]/45',
     spanClass: 'lg:col-span-4',
     dark: true,
     atmospherePreset: 'jewellery'
@@ -208,7 +208,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-white',
     descClass: 'text-rose-100/84',
     ctaClass: 'text-[#F3D77D]',
-    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#D4AF37]/50 shadow-[0_0_20px_rgba(212,175,55,0.22)]',
+    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#C9A24B]/45',
     spanClass: 'sm:col-span-2 lg:col-span-7',
     dark: true,
     atmospherePreset: 'gifting'
@@ -236,14 +236,14 @@ export const CinematicCategoryStories: React.FC = () => {
   return (
     <section
       id="department-stories-section"
-      className="relative scroll-mt-24 overflow-hidden vyora-bg-silk border-y border-[#E4D3C0] py-10 sm:py-12"
+      className="relative scroll-mt-24 overflow-hidden vyora-bg-silk border-y border-[#E4D3C0] py-6 sm:py-8"
     >
       <CinematicAtmosphere preset="grid-minimal" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <CinematicReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
+        <CinematicReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-3.5">
           <div className="space-y-1 max-w-2xl">
             <p className="inline-flex items-center gap-1.5 typo-eyebrow text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] vyora-sparkle-twinkle" />
+              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Visual Stories by Department</span>
             </p>
             <h2 className="typo-h1 text-[#2D0A11]">
@@ -262,7 +262,7 @@ export const CinematicCategoryStories: React.FC = () => {
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
           </button>
         </CinematicReveal>
-        <CinematicLightTrail className="mb-6" />
+        <CinematicLightTrail className="mb-4" />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 sm:gap-4">
           {stories.map((story, idx) => (
@@ -312,7 +312,7 @@ export const CinematicCategoryStories: React.FC = () => {
                   {story.samples.map((prod) => (
                     <div
                       key={prod.id}
-                      className={`vyora-card-glint relative overflow-hidden bg-black/10 ${story.imageFrameClass}`}
+                      className={`relative overflow-hidden bg-black/10 ${story.imageFrameClass}`}
                     >
                       <ProductImage
                         src={prod.primaryImage}
@@ -322,7 +322,11 @@ export const CinematicCategoryStories: React.FC = () => {
                         loading="lazy"
                         decoding="async"
                         className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106 ${
-                          story.id === 'story-fashion' ? 'vyora-ken-burns-soft' : ''
+                          story.id === 'story-fashion'
+                            ? 'vyora-editorial-pan'
+                            : story.id === 'story-gifting'
+                              ? 'vyora-editorial-pan-reverse'
+                              : ''
                         }`}
                       />
                     </div>

@@ -114,10 +114,10 @@ export const QuickViewModal: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
         >
           <motion.div
-            initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.975 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
-            transition={{ duration: reduceMotion ? 0 : 0.3, ease: VYORA_EASE }}
+            initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 22, scale: 0.955, clipPath: 'inset(4% 2% 4% 2% round 16px)' }}
+            animate={{ opacity: 1, y: 0, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)' }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97, clipPath: 'inset(2% 1% 2% 1% round 16px)' }}
+            transition={{ duration: reduceMotion ? 0 : 0.36, ease: VYORA_EASE }}
             className="relative w-full max-w-3xl bg-white rounded-2xl border border-[#D4AF37]/35 overflow-y-auto md:overflow-hidden shadow-[0_28px_80px_rgba(24,4,9,0.38)] flex flex-col md:flex-row max-h-[90dvh]"
           >
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
@@ -137,10 +137,10 @@ export const QuickViewModal: React.FC = () => {
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={currentImg}
-                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.03, filter: 'blur(3px)' }}
-                    animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, filter: 'blur(2px)' }}
-                    transition={{ duration: reduceMotion ? 0 : 0.3, ease: VYORA_EASE }}
+                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0.3, scale: 1.05, clipPath: 'inset(0% 0% 0% 10%)' }}
+                    animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0% 10% 0% 0%)' }}
+                    transition={{ duration: reduceMotion ? 0 : 0.34, ease: VYORA_EASE }}
                     className="w-full h-full"
                   >
                     <ProductImage
@@ -325,7 +325,7 @@ export const QuickViewModal: React.FC = () => {
                 type="button"
                 disabled={isOutOfStock}
                 onClick={handleAddToCart}
-                className="vyora-btn-press vyora-gold-cta-sheen py-2.5 px-4 text-xs font-bold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="vyora-btn-press py-2.5 px-4 text-xs font-bold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ShoppingBag,
   Star,
@@ -26,11 +26,11 @@ import { ProductMedia3DViewer } from './ProductMedia3DViewer';
 import {
   CinematicAmbientDivider,
   CinematicDepthReveal,
-  CinematicEditorialSplit,
   CinematicFocusReveal,
   CinematicLightTrail,
-  CinematicMaskReveal,
-  CinematicReveal
+  CinematicParallaxSplit,
+  CinematicReveal,
+  CinematicScrollAperture
 } from '../common/CinematicMotion';
 import { Review } from '../../types';
 import { resolveCategoryMeta } from '../../data/categories';
@@ -62,6 +62,7 @@ export const ProductDetailPage: React.FC = () => {
     setAuthReturnPage,
     addToast
   } = useStore();
+  const prefersReducedMotion = useReducedMotion();
 
   const product = products.find((p) => p.id === selectedProductId) || products[0];
 
@@ -705,7 +706,7 @@ export const ProductDetailPage: React.FC = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-12 p-5 sm:p-6 bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] shadow-xs"
+          className="mt-8 p-5 sm:p-6 bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] shadow-xs"
         >
           <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438] mb-1">
             <Sparkles className="w-4 h-4" />
@@ -774,11 +775,13 @@ export const ProductDetailPage: React.FC = () => {
       )}
 
       {/* Atelier Provenance & Craft Story Editorial Split */}
-      <section className="mt-12 pt-8 space-y-8">
+      <section className="mt-8 pt-6 space-y-6">
         <CinematicAmbientDivider />
-        <CinematicEditorialSplit
+        <CinematicParallaxSplit
+          mediaOffset={22}
+          contentOffset={-14}
           media={
-            <CinematicMaskReveal className="relative rounded-2xl overflow-hidden aspect-[4/3] bg-[#F3ECE7] border border-[#E6DAD0] shadow-md">
+            <CinematicScrollAperture direction="center" zoomFrom={1.12} shiftY={18} className="rounded-2xl aspect-[4/3] bg-[#F3ECE7] border border-[#E6DAD0] shadow-md">
               <ProductImage
                 src={product.secondaryImage || product.primaryImage}
                 alt={`${product.name} — craft detail`}
@@ -787,7 +790,7 @@ export const ProductDetailPage: React.FC = () => {
                 className="w-full h-full object-cover object-top"
               />
               <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/30" />
-            </CinematicMaskReveal>
+            </CinematicScrollAperture>
           }
           content={
             <div className="space-y-4">
@@ -830,7 +833,7 @@ export const ProductDetailPage: React.FC = () => {
       </section>
 
       {/* Product Highlights & Specifications */}
-      <div className="mt-12 pt-10 border-t border-[#EBE4DD] space-y-10">
+      <div className="mt-8 pt-7 border-t border-[#EBE4DD] space-y-7">
         <CinematicReveal>
         <div>
           <h3 className="font-serif text-2xl font-bold text-neutral-900 mb-4">
@@ -907,8 +910,19 @@ export const ProductDetailPage: React.FC = () => {
               Patron Inquiries about this Creation
             </h4>
             <div className="space-y-3 divide-y divide-[#F3ECE7]">
-              {product.qaList.map((qa) => (
-                <div key={qa.id} className="pt-3 first:pt-0 space-y-1 text-xs">
+              {product.qaList.map((qa, idx) => (
+                <motion.div
+                  key={qa.id}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 'some' }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0.1 : 0.34,
+                    delay: prefersReducedMotion ? 0 : Math.min(idx, 5) * 0.04,
+                    ease: [0.22, 1, 0.36, 1]
+                  }}
+                  className="pt-3 first:pt-0 space-y-1 text-xs"
+                >
                   <p className="font-bold text-neutral-900 flex items-start gap-2">
                     <span className="text-[#7A1438] font-mono">Q:</span>
                     <span>{qa.question}</span>
@@ -916,7 +930,7 @@ export const ProductDetailPage: React.FC = () => {
                   <p className="text-neutral-600 pl-4 leading-relaxed font-light">
                     <span className="font-semibold text-neutral-800">Answer:</span> {qa.answer}
                   </p>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
@@ -1079,9 +1093,17 @@ export const ProductDetailPage: React.FC = () => {
                 </p>
               </div>
             )}
-            {reviewsList.map((rev) => (
-              <div
+            {reviewsList.map((rev, idx) => (
+              <motion.div
                 key={rev.id}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.1 : 0.36,
+                  delay: prefersReducedMotion ? 0 : Math.min(idx % 4, 3) * 0.045,
+                  ease: [0.22, 1, 0.36, 1]
+                }}
                 className="p-5 bg-white rounded-xl border border-[#EBE4DD] space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1124,7 +1146,7 @@ export const ProductDetailPage: React.FC = () => {
                     Helpful ({rev.helpfulCount})
                   </button>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>

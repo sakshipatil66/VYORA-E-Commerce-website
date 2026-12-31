@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   motion,
-  useMotionTemplate,
   useMotionValue,
   useReducedMotion,
   useScroll,
@@ -23,11 +22,11 @@ interface CinematicRevealProps {
 }
 
 const VARIANT_INITIAL: Record<RevealVariant, { opacity: number; x?: number; y?: number; scale?: number }> = {
-  'fade-up': { opacity: 0, y: 20 },
-  'fade-in': { opacity: 0 },
-  'scale-in': { opacity: 0, scale: 0.97 },
-  'slide-left': { opacity: 0, x: -20 },
-  'slide-right': { opacity: 0, x: 20 }
+  'fade-up': { opacity: 0, y: 30 },
+  'fade-in': { opacity: 0, y: 10 },
+  'scale-in': { opacity: 0, scale: 0.94, y: 12 },
+  'slide-left': { opacity: 0, x: -38 },
+  'slide-right': { opacity: 0, x: 38 }
 };
 
 export const CinematicReveal: React.FC<CinematicRevealProps> = ({
@@ -130,11 +129,13 @@ export const CinematicStagger: React.FC<CinematicStaggerProps> = ({
 interface CinematicStaggerItemProps {
   children: React.ReactNode;
   className?: string;
+  direction?: 'up' | 'left' | 'right';
 }
 
 export const CinematicStaggerItem: React.FC<CinematicStaggerItemProps> = ({
   children,
-  className = ''
+  className = '',
+  direction = 'up'
 }) => {
   const prefersReducedMotion = useReducedMotion();
 
@@ -142,14 +143,23 @@ export const CinematicStaggerItem: React.FC<CinematicStaggerItemProps> = ({
     return <div className={className}>{children}</div>;
   }
 
+  const hidden =
+    direction === 'left'
+      ? { opacity: 0, x: -28, y: 8 }
+      : direction === 'right'
+        ? { opacity: 0, x: 28, y: 8 }
+        : { opacity: 0, y: 24, scale: 0.98 };
+
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 16 },
+        hidden,
         visible: {
           opacity: 1,
+          x: 0,
           y: 0,
-          transition: { duration: 0.45, ease: VYORA_EASE }
+          scale: 1,
+          transition: { duration: 0.56, ease: VYORA_EASE }
         }
       }}
       className={className}
@@ -201,6 +211,51 @@ export const CinematicParallax: React.FC<CinematicParallaxProps> = ({
     <CinematicParallaxMotion offset={offset} className={className}>
       {children}
     </CinematicParallaxMotion>
+  );
+};
+
+interface CinematicScrollPanProps {
+  children: React.ReactNode;
+  offsetX?: number;
+  className?: string;
+}
+
+const CinematicScrollPanMotion: React.FC<CinematicScrollPanProps> = ({
+  children,
+  offsetX = 28,
+  className = ''
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start end', 'end start']
+  });
+  const x = useTransform(scrollYProgress, [0, 1], [-offsetX, offsetX]);
+
+  return (
+    <div ref={ref} className={`overflow-x-clip ${className}`}>
+      <motion.div style={{ x, willChange: 'transform' }}>
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
+export const CinematicScrollPan: React.FC<CinematicScrollPanProps> = ({
+  children,
+  offsetX = 28,
+  className = ''
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <CinematicScrollPanMotion offsetX={offsetX} className={className}>
+      {children}
+    </CinematicScrollPanMotion>
   );
 };
 
@@ -340,11 +395,7 @@ export const CinematicTiltSurface: React.FC<CinematicTiltProps> = ({
   const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [maxTilt, -maxTilt]), springConfig);
   const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-maxTilt, maxTilt]), springConfig);
   const y = useSpring(useTransform(active, [0, 1], [0, -liftY]), springConfig);
-  const glareOpacity = useSpring(useTransform(active, [0, 1], [0, 1]), { stiffness: 220, damping: 28 });
-
-  const glareX = useTransform(mx, [-0.5, 0.5], ['10%', '90%']);
-  const glareY = useTransform(my, [-0.5, 0.5], ['10%', '90%']);
-  const glareBg = useMotionTemplate`radial-gradient(320px circle at ${glareX} ${glareY}, rgba(243, 215, 125, 0.16), rgba(212, 175, 55, 0.05) 38%, transparent 72%)`;
+  void glare;
 
   const resetTilt = () => {
     mx.set(0);
@@ -410,13 +461,6 @@ export const CinematicTiltSurface: React.FC<CinematicTiltProps> = ({
         className={`relative h-full ${className}`}
       >
         {children}
-        {canHover && glare && (
-          <motion.div
-            aria-hidden="true"
-            style={{ opacity: glareOpacity, background: glareBg }}
-            className="pointer-events-none absolute inset-0 z-20 rounded-[inherit]"
-          />
-        )}
       </motion.div>
     </div>
   );
@@ -736,46 +780,19 @@ interface CinematicLightTrailProps {
 }
 
 /**
- * Single-pass GPU-accelerated gold light-trail rule that sweeps across once on entry.
- * Renders a crisp static gold hairline when prefers-reduced-motion is enabled.
+ * Thin static gold brand accent rule (luminous streak animation removed).
  */
 export const CinematicLightTrail: React.FC<CinematicLightTrailProps> = ({
-  className = '',
-  delay = 0.1
+  className = ''
 }) => {
-  const prefersReducedMotion = useReducedMotion();
   const hasExplicitPosition = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/.test(className);
   const positionClass = hasExplicitPosition ? '' : 'relative';
-
-  if (prefersReducedMotion) {
-    return (
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none h-px w-full bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent ${positionClass} ${className}`.trim()}
-      />
-    );
-  }
 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none h-px w-full overflow-hidden bg-[#D4AF37]/15 ${positionClass} ${className}`.trim()}
-    >
-      <motion.div
-        initial={{ scaleX: 0, opacity: 0.35 }}
-        whileInView={{ scaleX: 1, opacity: 1 }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 0.85, delay, ease: VYORA_EASE }}
-        className="absolute inset-0 origin-left bg-gradient-to-r from-transparent via-[#D4AF37]/55 to-transparent"
-      />
-      <motion.div
-        initial={{ x: '-40%', opacity: 0 }}
-        whileInView={{ x: '240%', opacity: [0, 1, 0.85, 0] }}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: 1.15, delay: delay + 0.12, ease: VYORA_EASE }}
-        className="absolute inset-y-0 left-0 w-[34%] bg-gradient-to-r from-transparent via-[#FBE7A1] to-transparent"
-      />
-    </div>
+      className={`pointer-events-none h-px w-full bg-[#C9A24B]/30 ${positionClass} ${className}`.trim()}
+    />
   );
 };
 
@@ -856,8 +873,7 @@ interface CinematicCurtainFrameProps {
 }
 
 /**
- * Gallery shutter reveal with a single-pass hairline gold aperture glint sweeping across the frame edge.
- * Uses clip-path and GPU transform only; never blocks clicks or hides content on reduced motion.
+ * Gallery shutter reveal using clip-path and GPU scale settle (no light streak/glint).
  */
 export const CinematicCurtainFrame: React.FC<CinematicCurtainFrameProps> = ({
   children,
@@ -881,29 +897,10 @@ export const CinematicCurtainFrame: React.FC<CinematicCurtainFrameProps> = ({
         ? 'inset(0% 0% 0% 100%)'
         : 'inset(100% 0% 0% 0%)';
 
-  const sweepAxis =
-    direction === 'left'
-      ? {
-          initial: { x: '-8%', opacity: 0.9 },
-          whileInView: { x: '108%', opacity: 0 },
-          cls: 'inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-[#FBE7A1] to-transparent'
-        }
-      : direction === 'right'
-        ? {
-            initial: { x: '108%', opacity: 0.9 },
-            whileInView: { x: '-8%', opacity: 0 },
-            cls: 'inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-[#FBE7A1] to-transparent'
-          }
-        : {
-            initial: { y: '108%', opacity: 0.9 },
-            whileInView: { y: '-8%', opacity: 0 },
-            cls: 'inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FBE7A1] to-transparent'
-          };
-
   return (
     <div className={`${positionClass} overflow-hidden ${className}`.trim()}>
       <motion.div
-        initial={{ clipPath: initialClip, scale: 1.045 }}
+        initial={{ clipPath: initialClip, scale: 1.07 }}
         whileInView={{ clipPath: 'inset(0% 0% 0% 0%)', scale: 1 }}
         viewport={{ once: true, amount: 'some' }}
         transition={{ duration, delay, ease: VYORA_EASE }}
@@ -911,15 +908,289 @@ export const CinematicCurtainFrame: React.FC<CinematicCurtainFrameProps> = ({
       >
         {children}
       </motion.div>
-      <motion.div
-        aria-hidden="true"
-        initial={sweepAxis.initial}
-        whileInView={sweepAxis.whileInView}
-        viewport={{ once: true, amount: 'some' }}
-        transition={{ duration: duration * 0.96, delay, ease: VYORA_EASE }}
-        className={`pointer-events-none absolute z-20 ${sweepAxis.cls}`}
-      />
     </div>
   );
 };
+
+interface CinematicScrollApertureProps {
+  children: React.ReactNode;
+  direction?: 'left' | 'right' | 'center' | 'up';
+  zoomFrom?: number;
+  shiftY?: number;
+  className?: string;
+}
+
+const CinematicScrollApertureMotion: React.FC<CinematicScrollApertureProps> = ({
+  children,
+  direction = 'center',
+  zoomFrom = 1.12,
+  shiftY = 24,
+  className = ''
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start end', 'end start']
+  });
+
+  const clipFrom =
+    direction === 'left'
+      ? 'inset(0% 14% 0% 0%)'
+      : direction === 'right'
+        ? 'inset(0% 0% 0% 14%)'
+        : direction === 'up'
+          ? 'inset(12% 0% 0% 0%)'
+          : 'inset(6% 6% 6% 6%)';
+
+  const clipPath = useTransform(scrollYProgress, [0, 0.38, 0.72, 1], [
+    clipFrom,
+    'inset(0% 0% 0% 0%)',
+    'inset(0% 0% 0% 0%)',
+    direction === 'center' ? 'inset(3% 3% 3% 3%)' : 'inset(0% 0% 0% 0%)'
+  ]);
+  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [zoomFrom, 1.02, 1.0]);
+  const y = useTransform(scrollYProgress, [0, 1], [-shiftY, shiftY]);
+
+  return (
+    <div ref={ref} className={`relative overflow-hidden ${className}`}>
+      <motion.div
+        style={{ clipPath, scale, y, willChange: 'clip-path, transform' }}
+        className="w-full h-full"
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
+/**
+ * Scroll-progress-linked directional image mask + scale/crop transition.
+ * Continuously responds to scroll position without trapping or layout shift.
+ */
+export const CinematicScrollAperture: React.FC<CinematicScrollApertureProps> = ({
+  children,
+  direction = 'center',
+  zoomFrom = 1.12,
+  shiftY = 24,
+  className = ''
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={`relative overflow-hidden ${className}`}>{children}</div>;
+  }
+
+  return (
+    <CinematicScrollApertureMotion
+      direction={direction}
+      zoomFrom={zoomFrom}
+      shiftY={shiftY}
+      className={className}
+    >
+      {children}
+    </CinematicScrollApertureMotion>
+  );
+};
+
+interface CinematicParallaxSplitProps {
+  media: React.ReactNode;
+  content: React.ReactNode;
+  reverse?: boolean;
+  mediaOffset?: number;
+  contentOffset?: number;
+  className?: string;
+}
+
+const CinematicParallaxSplitMotion: React.FC<CinematicParallaxSplitProps> = ({
+  media,
+  content,
+  reverse = false,
+  mediaOffset = 28,
+  contentOffset = -18,
+  className = ''
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start end', 'end start']
+  });
+
+  const mediaY = useTransform(scrollYProgress, [0, 1], [-mediaOffset, mediaOffset]);
+  const contentY = useTransform(scrollYProgress, [0, 1], [-contentOffset, contentOffset]);
+
+  return (
+    <div
+      ref={ref}
+      className={`grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center ${className}`}
+    >
+      <motion.div
+        style={{ y: mediaY, willChange: 'transform' }}
+        className={`lg:col-span-6 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}
+      >
+        {media}
+      </motion.div>
+      <motion.div
+        style={{ y: contentY, willChange: 'transform' }}
+        className={`lg:col-span-6 ${reverse ? 'lg:order-1' : 'lg:order-2'}`}
+      >
+        {content}
+      </motion.div>
+    </div>
+  );
+};
+
+/**
+ * Synchronized counter-directional parallax split for paired editorial media and text.
+ */
+export const CinematicParallaxSplit: React.FC<CinematicParallaxSplitProps> = ({
+  media,
+  content,
+  reverse = false,
+  mediaOffset = 28,
+  contentOffset = -18,
+  className = ''
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return (
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center ${className}`}>
+        <div className={`lg:col-span-6 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}>{media}</div>
+        <div className={`lg:col-span-6 ${reverse ? 'lg:order-1' : 'lg:order-2'}`}>{content}</div>
+      </div>
+    );
+  }
+
+  return (
+    <CinematicParallaxSplitMotion
+      media={media}
+      content={content}
+      reverse={reverse}
+      mediaOffset={mediaOffset}
+      contentOffset={contentOffset}
+      className={className}
+    />
+  );
+};
+
+interface CinematicPinnedStoryFrameProps {
+  media: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  mediaClassName?: string;
+  contentClassName?: string;
+  reverse?: boolean;
+}
+
+const CinematicPinnedStoryFrameMotion: React.FC<CinematicPinnedStoryFrameProps> = ({
+  media,
+  children,
+  className = '',
+  mediaClassName = '',
+  contentClassName = '',
+  reverse = false
+}) => {
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start 85%', 'end 20%']
+  });
+
+  const mediaScale = useTransform(scrollYProgress, [0, 0.5, 1], [1.08, 1.0, 1.04]);
+  const mediaClip = useTransform(scrollYProgress, [0, 0.25, 1], [
+    reverse ? 'inset(0% 0% 0% 8%)' : 'inset(0% 8% 0% 0%)',
+    'inset(0% 0% 0% 0%)',
+    'inset(0% 0% 0% 0%)'
+  ]);
+  const mediaY = useTransform(scrollYProgress, [0, 1], [16, -16]);
+  const progressScale = useTransform(scrollYProgress, [0, 1], [0.05, 1]);
+
+  return (
+    <div
+      ref={sectionRef}
+      className={`grid grid-cols-1 lg:grid-cols-12 items-stretch ${className}`}
+    >
+      <div
+        className={`${reverse ? 'lg:order-2' : 'lg:order-1'} lg:col-span-5 relative ${mediaClassName}`}
+      >
+        <div className="lg:sticky lg:top-24 h-full lg:h-[min(560px,calc(100vh-7.5rem))] overflow-hidden">
+          <motion.div
+            style={{ scale: mediaScale, clipPath: mediaClip, y: mediaY, willChange: 'clip-path, transform' }}
+            className="w-full h-full"
+          >
+            {media}
+          </motion.div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden lg:block absolute inset-x-0 bottom-0 h-[2px] bg-white/15"
+          >
+            <motion.div
+              style={{ scaleX: progressScale }}
+              className="h-full w-full origin-left bg-[#D4AF37]"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div
+        className={`${reverse ? 'lg:order-1' : 'lg:order-2'} lg:col-span-7 ${contentClassName}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Controlled desktop-pinned storytelling layout: media stays sticky on lg+ screens with
+ * scroll-linked scale, crop aperture, and hairline progress rule while copy flows naturally.
+ * Mobile and reduced-motion devices render a natural unpinned stack with zero scroll trapping.
+ */
+export const CinematicPinnedStoryFrame: React.FC<CinematicPinnedStoryFrameProps> = ({
+  media,
+  children,
+  className = '',
+  mediaClassName = '',
+  contentClassName = '',
+  reverse = false
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return (
+      <div className={`grid grid-cols-1 lg:grid-cols-12 items-stretch ${className}`}>
+        <div className={`${reverse ? 'lg:order-2' : 'lg:order-1'} lg:col-span-5 relative overflow-hidden ${mediaClassName}`}>
+          {media}
+        </div>
+        <div className={`${reverse ? 'lg:order-1' : 'lg:order-2'} lg:col-span-7 ${contentClassName}`}>
+          {children}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <CinematicPinnedStoryFrameMotion
+      media={media}
+      className={className}
+      mediaClassName={mediaClassName}
+      contentClassName={contentClassName}
+      reverse={reverse}
+    >
+      {children}
+    </CinematicPinnedStoryFrameMotion>
+  );
+};
+
+/**
+ * Seamless overlapping transition seam connecting adjacent editorial bands cleanly
+ * without blank vertical space or layout collisions.
+ */
+export const CinematicSectionOverlap: React.FC<{
+  children: React.ReactNode;
+  className?: string;
+}> = ({ children, className = '' }) => (
+  <div className={`relative z-10 -mt-3 sm:-mt-5 ${className}`}>{children}</div>
+);
+
 

@@ -10,9 +10,9 @@ import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
-  CinematicMaskReveal,
   CinematicParallax,
   CinematicReveal,
+  CinematicScrollAperture,
   CinematicStagger,
   CinematicStaggerItem,
   CinematicTextReveal
@@ -86,7 +86,7 @@ export const AboutPage: React.FC = () => {
   }, [products]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-11 sm:space-y-12">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-9">
       {/* 1. Distinct Editorial Monograph Split Hero */}
       <section className="relative overflow-hidden rounded-3xl vyora-bg-silk border border-[#E6D6C4] p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
@@ -157,7 +157,7 @@ export const AboutPage: React.FC = () => {
         </div>
 
         <div className="relative z-10 lg:col-span-6">
-          <CinematicMaskReveal className="relative rounded-2xl overflow-hidden aspect-[4/3] sm:aspect-[5/4] bg-[#2D0A11] border border-[#DFD1C2] shadow-lg">
+          <CinematicScrollAperture direction="center" zoomFrom={1.12} shiftY={16} className="rounded-2xl aspect-[4/3] sm:aspect-[5/4] bg-[#2D0A11] border border-[#DFD1C2] shadow-lg">
             <CinematicKenBurnsFrame duration={22} maxScale={1.06} className="w-full h-full">
               <picture className="block w-full h-full">
                 <source srcSet={aboutArtisanHandsWebp} type="image/webp" />

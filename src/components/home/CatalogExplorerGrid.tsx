@@ -23,8 +23,8 @@ const SORT_OPTIONS: { id: ExplorerSort; label: string }[] = [
   { id: 'price-desc', label: 'Price: High to Low' }
 ];
 
-const INITIAL_BATCH = 15;
-const LOAD_STEP = 15;
+const INITIAL_BATCH = 20;
+const LOAD_STEP = 20;
 
 export const CatalogExplorerGrid: React.FC = () => {
   const { products, categories, openCategoryPage } = useStore();
@@ -78,10 +78,10 @@ export const CatalogExplorerGrid: React.FC = () => {
   return (
     <section
       id="marketplace-explorer-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-t border-[#EAE0D6]"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 border-t border-[#EAE0D6]"
     >
       <CinematicReveal>
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 mb-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
               <LayoutGrid className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -200,14 +200,27 @@ export const CatalogExplorerGrid: React.FC = () => {
           transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: VYORA_EASE }}
           className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
         >
-          {displayedProducts.map((prod) => (
-            <ProductCard key={prod.id} product={prod} compact />
+          {displayedProducts.map((prod, idx) => (
+            <motion.div
+              key={prod.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 'some' }}
+              transition={{
+                duration: prefersReducedMotion ? 0 : 0.38,
+                delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.04,
+                ease: VYORA_EASE
+              }}
+              className="h-full"
+            >
+              <ProductCard product={prod} compact />
+            </motion.div>
           ))}
         </motion.div>
       </AnimatePresence>
 
       {/* Pagination Footer */}
-      <div className="mt-8 flex flex-col items-center gap-3">
+      <div className="mt-6 flex flex-col items-center gap-2.5">
         <p className="text-xs text-neutral-500 font-mono tabular-nums">
           Showing {displayedProducts.length} of {activeProducts.length} creations
         </p>

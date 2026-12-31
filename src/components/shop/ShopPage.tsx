@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   SlidersHorizontal,
   RotateCcw,
@@ -22,6 +22,7 @@ import {
   CinematicKenBurnsFrame,
   CinematicLightTrail,
   CinematicReveal,
+  CinematicScrollAperture,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 import {
@@ -66,6 +67,7 @@ export const ShopPage: React.FC = () => {
     selectedLocation,
     requestLocationPicker
   } = useStore();
+  const prefersReducedMotion = useReducedMotion();
 
   const [priceRange, setPriceRange] = useState<ShopPricePreset>('all');
   const [collectionFilter, setCollectionFilter] = useState<ShopCollectionPreset>('all');
@@ -78,7 +80,7 @@ export const ShopPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  const pageSize = 16;
+  const pageSize = 20;
   const [visibleCount, setVisibleCount] = useState<number>(pageSize);
 
   // Reset or apply preset whenever user navigates between categories or homepage "View All" presets
@@ -378,7 +380,7 @@ export const ShopPage: React.FC = () => {
   }, [categoryPool, selectedCategory]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
       {/* 1. Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-medium">
         <button
@@ -486,14 +488,16 @@ export const ShopPage: React.FC = () => {
 
           {/* Right Framed Editorial Photography with Subtle Ken Burns Motion (5 cols) */}
           <div className="lg:col-span-5 relative min-h-[190px] sm:min-h-[240px] lg:min-h-[290px] bg-[#160307] overflow-hidden">
-            <CinematicKenBurnsFrame duration={20} maxScale={1.07} className="w-full h-full">
-              <img
-                src={activeMeta.bannerImage}
-                alt={pageTitle}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-[84%_top] opacity-95"
-              />
-            </CinematicKenBurnsFrame>
+            <CinematicScrollAperture direction="right" zoomFrom={1.09} shiftY={16} className="w-full h-full">
+              <CinematicKenBurnsFrame duration={20} maxScale={1.07} className="w-full h-full">
+                <img
+                  src={activeMeta.bannerImage}
+                  alt={pageTitle}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-[84%_top] opacity-95"
+                />
+              </CinematicKenBurnsFrame>
+            </CinematicScrollAperture>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/75 via-transparent to-[#1B0308]/20 lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/65" />
             <div className="pointer-events-none absolute inset-3 sm:inset-4 rounded-xl border border-[#D4AF37]/30" />
             <button
@@ -668,7 +672,7 @@ export const ShopPage: React.FC = () => {
                     category={item.category}
                     label={item.brand}
                     className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 ${
-                      idx % 2 === 0 ? 'vyora-ken-burns-soft' : 'vyora-ken-burns-reverse'
+                      idx % 2 === 0 ? 'vyora-editorial-pan' : 'vyora-editorial-pan-reverse'
                     }`}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
@@ -1125,13 +1129,18 @@ export const ShopPage: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-3.5">
                 {visibleSlice.map((prod, idx) => (
                   <motion.div
                     key={prod.id}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: Math.min(idx % 8, 5) * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: idx % 2 === 0 ? -18 : 18, y: 18, scale: 0.965 }}
+                    whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                    viewport={{ once: true, amount: 'some' }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.1 : 0.44,
+                      delay: prefersReducedMotion ? 0 : Math.min(idx % 8, 5) * 0.045,
+                      ease: [0.22, 1, 0.36, 1]
+                    }}
                     className="h-full"
                   >
                     <ProductCard product={prod} compact />

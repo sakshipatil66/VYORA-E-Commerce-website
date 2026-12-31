@@ -20,6 +20,7 @@ import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicLightTrail,
   CinematicReveal,
+  CinematicScrollAperture,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
@@ -209,7 +210,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
   return (
     <section
       aria-label="VYORA Maison Storytelling Showcase"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
     >
       <CinematicReveal variant="scale-in">
       <div className="relative rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#22050B] text-white shadow-[0_24px_60px_rgba(34,5,11,0.22)]">
@@ -318,23 +319,20 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               transition={{ duration: prefersReducedMotion ? 0.12 : 0.32, ease: VYORA_EASE }}
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
-              {/* Left Visual Portrait */}
-              <motion.div
-                initial={prefersReducedMotion ? false : { scale: 1.04 }}
-                animate={{ scale: 1 }}
-                transition={{ duration: prefersReducedMotion ? 0 : 0.6, ease: VYORA_EASE }}
-                className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[230px] sm:min-h-[290px] lg:min-h-[310px] bg-[#160307]"
-              >
-                <picture className="block w-full h-full">
-                  <source srcSet={activeChapter.webp} type="image/webp" />
-                  <img
-                    src={activeChapter.image}
-                    alt={activeChapter.imageAlt}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover object-center vyora-ken-burns-soft transition-transform duration-700 hover:scale-105"
-                  />
-                </picture>
+              {/* Left Visual Portrait with continuous scroll-linked aperture crop */}
+              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[230px] sm:min-h-[290px] lg:min-h-[310px] bg-[#160307]">
+                <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
+                  <picture className="block w-full h-full">
+                    <source srcSet={activeChapter.webp} type="image/webp" />
+                    <img
+                      src={activeChapter.image}
+                      alt={activeChapter.imageAlt}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-center vyora-ken-burns-soft transition-transform duration-700 hover:scale-105"
+                    />
+                  </picture>
+                </CinematicScrollAperture>
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#160307]/90 via-transparent to-transparent" />
                 <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5">
                   {activeChapter.highlights.map((hl) => (
@@ -349,7 +347,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                     </button>
                   ))}
                 </div>
-              </motion.div>
+              </div>
 
               {/* Right Story Copy & Live Curated Pieces */}
               <div className="lg:col-span-7 flex flex-col justify-between gap-5">

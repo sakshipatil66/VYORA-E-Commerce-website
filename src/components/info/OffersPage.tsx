@@ -8,6 +8,7 @@ import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
   CinematicReveal,
+  CinematicScrollAperture,
   CinematicStagger,
   CinematicStaggerItem,
   CinematicTextReveal
@@ -44,7 +45,7 @@ export const OffersPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 space-y-10 sm:space-y-12">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-7 sm:space-y-8">
       {/* 1. Distinct Deep Garnet Campaign Diptych Hero */}
       <section className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white border border-[#D4AF37]/35 shadow-xl">
         <CinematicAtmosphere preset="fashion" variant="wine" intensity="dramatic" />
@@ -86,28 +87,32 @@ export const OffersPage: React.FC = () => {
 
           {/* Right Paired Editorial Diptych */}
           <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 min-h-[210px] sm:min-h-[260px]">
-            <CinematicKenBurnsFrame duration={19} maxScale={1.06} className="relative rounded-l-lg overflow-hidden">
-              <picture className="block w-full h-full">
-                <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
-                <img
-                  src={heroPolkiJewels}
-                  alt="Festive polki jewellery privileges"
-                  className="w-full h-full object-cover object-center"
-                />
-              </picture>
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
-            </CinematicKenBurnsFrame>
-            <CinematicKenBurnsFrame duration={23} maxScale={1.06} className="relative rounded-r-lg overflow-hidden">
-              <picture className="block w-full h-full">
-                <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
-                <img
-                  src={heroRoyalCouture}
-                  alt="Royal couture festive edit"
-                  className="w-full h-full object-cover object-[86%_top]"
-                />
-              </picture>
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
-            </CinematicKenBurnsFrame>
+            <CinematicScrollAperture direction="left" zoomFrom={1.09} shiftY={14} className="rounded-l-lg">
+              <CinematicKenBurnsFrame duration={19} maxScale={1.06} className="relative w-full h-full">
+                <picture className="block w-full h-full">
+                  <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
+                  <img
+                    src={heroPolkiJewels}
+                    alt="Festive polki jewellery privileges"
+                    className="w-full h-full object-cover object-center"
+                  />
+                </picture>
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
+              </CinematicKenBurnsFrame>
+            </CinematicScrollAperture>
+            <CinematicScrollAperture direction="right" zoomFrom={1.09} shiftY={-14} className="rounded-r-lg">
+              <CinematicKenBurnsFrame duration={23} maxScale={1.06} className="relative w-full h-full">
+                <picture className="block w-full h-full">
+                  <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
+                  <img
+                    src={heroRoyalCouture}
+                    alt="Royal couture festive edit"
+                    className="w-full h-full object-cover object-[86%_top]"
+                  />
+                </picture>
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A0307]/60 to-transparent" />
+              </CinematicKenBurnsFrame>
+            </CinematicScrollAperture>
           </div>
         </div>
       </section>
@@ -158,7 +163,7 @@ export const OffersPage: React.FC = () => {
           </div>
         ) : (
           <CinematicStagger className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {coupons.map((coupon) => {
+            {coupons.map((coupon, cIdx) => {
               const categoryNames = (coupon.applicableCategories || [])
                 .map((catId) => categoryLabelMap.get(catId) || catId);
               const remainingUses =
@@ -167,7 +172,7 @@ export const OffersPage: React.FC = () => {
                   : null;
 
               return (
-                <CinematicStaggerItem key={coupon.code}>
+                <CinematicStaggerItem key={coupon.code} direction={cIdx % 2 === 0 ? 'left' : 'right'}>
                   <div className="h-full p-6 rounded-2xl border border-[#D9C3AE] border-l-4 border-l-[#7A1438] bg-gradient-to-br from-[#FFFDFB] via-[#FAF5EF] to-[#F4E9DF] shadow-2xs hover:shadow-md relative flex flex-col justify-between transition-all">
                     <div>
                       <div className="flex items-center justify-between mb-3">

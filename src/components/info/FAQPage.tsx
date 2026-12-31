@@ -6,8 +6,8 @@ import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
-  CinematicMaskReveal,
   CinematicReveal,
+  CinematicScrollAperture,
   CinematicTextReveal,
   VYORA_EASE
 } from '../common/CinematicMotion';
@@ -91,7 +91,7 @@ export const FAQPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* 1. Distinct Calm Sunlit Ivory Split Editorial Header */}
       <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-6 sm:p-9 grid grid-cols-1 md:grid-cols-12 gap-7 items-center">
         <div className="md:col-span-7 space-y-3.5">
@@ -116,7 +116,7 @@ export const FAQPage: React.FC = () => {
         </div>
 
         <div className="md:col-span-5">
-          <CinematicMaskReveal className="relative rounded-xl overflow-hidden aspect-[16/10] border border-[#DFD1C2] shadow-sm">
+          <CinematicScrollAperture direction="right" zoomFrom={1.1} shiftY={14} className="rounded-xl aspect-[16/10] border border-[#DFD1C2] shadow-sm">
             <picture className="block w-full h-full">
               <source srcSet={heroBrassLivingWebp} type="image/webp" />
               <img
@@ -126,7 +126,7 @@ export const FAQPage: React.FC = () => {
               />
             </picture>
             <div className="pointer-events-none absolute inset-2.5 rounded-lg border border-[#D4AF37]/35" />
-          </CinematicMaskReveal>
+          </CinematicScrollAperture>
         </div>
       </section>
 

@@ -23,6 +23,7 @@ import { ProductImage, getVariantProductImage } from '../common/ProductImage';
 import {
   CinematicFocusReveal,
   CinematicLightTrail,
+  CinematicReveal,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 import {
@@ -500,15 +501,7 @@ export const CheckoutPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Editorial Atelier Checkout Header */}
       <CinematicFocusReveal immediate blurPx={4} y={10}>
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#D4AF37]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-10 vyora-silk-sheen"
-            style={{
-              background:
-                'radial-gradient(ellipse 56% 52% at 18% 30%, rgba(212, 175, 55, 0.14) 0%, transparent 65%)'
-            }}
-          />
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2A070F] via-[#4A0E17] to-[#5E122C] text-white p-6 sm:p-8 border border-[#C9A24B]/30 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="relative z-10">
             <span className="typo-eyebrow text-[#D4AF37]">
               Vyora Secure Checkout
@@ -534,7 +527,8 @@ export const CheckoutPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left 7 Columns: Checkout Steps */}
-        <div className="lg:col-span-7 space-y-8">
+        <CinematicReveal immediate variant="slide-left" delay={0.08} className="lg:col-span-7 space-y-8">
+        <div className="space-y-8">
           {/* STEP 1: Delivery Location & Address */}
           <section className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -983,9 +977,11 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </section>
         </div>
+        </CinematicReveal>
 
         {/* Right 5 Columns: Order Summary & Action */}
-        <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
+        <CinematicReveal immediate variant="slide-right" delay={0.14} className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
+        <div className="space-y-6">
           <div className="bg-white p-5 sm:p-6 rounded-xl border border-[#EBE4DD] shadow-2xs space-y-5">
             <h2 className="typo-h3 text-neutral-900 border-b border-[#EBE4DD] pb-3">
               Order Receipt ({cart.length} {cart.length === 1 ? 'creation' : 'creations'})
@@ -1127,6 +1123,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
         </div>
+        </CinematicReveal>
       </div>
 
       {simulatedSession && (

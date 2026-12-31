@@ -45,7 +45,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'fashion',
     accentCategories: ['fashion', 'jewellery', 'footwear'],
     cta: 'Shop Couture Edit',
-    spanClass: 'lg:col-span-7 lg:row-span-2 min-h-[320px] lg:min-h-[430px]'
+    spanClass: 'lg:col-span-7 lg:row-span-2 min-h-[270px] lg:min-h-[360px]'
   },
   {
     id: 'world-acoustic-tech',
@@ -58,7 +58,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'electronics',
     accentCategories: ['electronics', 'bags'],
     cta: 'Explore Tech Atelier',
-    spanClass: 'lg:col-span-5 min-h-[210px]'
+    spanClass: 'lg:col-span-5 min-h-[185px]'
   },
   {
     id: 'world-ayurveda-leather',
@@ -71,7 +71,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'beauty',
     accentCategories: ['beauty', 'bags'],
     cta: 'Explore Apothecary',
-    spanClass: 'lg:col-span-5 min-h-[210px]'
+    spanClass: 'lg:col-span-5 min-h-[185px]'
   },
   {
     id: 'world-sanctuary-living',
@@ -84,7 +84,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'home',
     accentCategories: ['home', 'gifting', 'stationery'],
     cta: 'Shop Living & Gifting',
-    spanClass: 'lg:col-span-12 min-h-[220px] sm:min-h-[235px]'
+    spanClass: 'lg:col-span-12 min-h-[195px] sm:min-h-[210px]'
   }
 ];
 
@@ -153,10 +153,10 @@ export const FeaturedCollections: React.FC = () => {
   }, [products]);
 
   return (
-    <section className="relative overflow-hidden vyora-bg-silk border-y border-[#E6D6C4] py-10 sm:py-13">
+    <section className="relative overflow-hidden vyora-bg-silk border-y border-[#E6D6C4] py-6 sm:py-8">
       <CinematicAtmosphere preset="home" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+      <CinematicFocusReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
         <div>
           <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
             <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -178,7 +178,7 @@ export const FeaturedCollections: React.FC = () => {
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
         </button>
       </CinematicFocusReveal>
-      <CinematicLightTrail className="mb-6" />
+      <CinematicLightTrail className="mb-4" />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {WORLDS.map((world, idx) => {

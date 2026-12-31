@@ -9,8 +9,8 @@ import {
   CinematicAmbientDivider,
   CinematicDepthReveal,
   CinematicLightTrail,
-  CinematicMaskReveal,
   CinematicReveal,
+  CinematicScrollAperture,
   CinematicTextReveal
 } from '../common/CinematicMotion';
 
@@ -53,7 +53,7 @@ export const WishlistPage: React.FC = () => {
   }, [wishlistedProducts, suggestedEdit]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-9">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Distinct Compact Editorial Vault Hero */}
       <section className="relative rounded-2xl overflow-hidden border border-[#E4D6C8] bg-gradient-to-br from-[#FFFDF9] via-[#FAF3EA] to-[#F3E7DA] grid grid-cols-1 md:grid-cols-12 items-center shadow-xs">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.12} />
@@ -97,7 +97,7 @@ export const WishlistPage: React.FC = () => {
         </div>
 
         <div className="md:col-span-4 p-4 sm:p-5">
-          <CinematicMaskReveal className="relative rounded-xl overflow-hidden border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
+          <CinematicScrollAperture direction="center" zoomFrom={1.1} shiftY={14} className="rounded-xl border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
             <div className="grid grid-cols-2 gap-1.5">
               {mosaicProducts.map((item) => (
                 <button
@@ -117,7 +117,7 @@ export const WishlistPage: React.FC = () => {
               ))}
             </div>
             <div className="pointer-events-none absolute inset-1.5 rounded-lg border border-[#D4AF37]/25" />
-          </CinematicMaskReveal>
+          </CinematicScrollAperture>
         </div>
       </section>
 

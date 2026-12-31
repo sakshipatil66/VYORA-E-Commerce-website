@@ -41,7 +41,7 @@ export const AnnouncementBar: React.FC = () => {
         </div>
 
         <div className="flex-1 min-w-0 flex items-center justify-center gap-2.5 text-center truncate">
-          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 vyora-sparkle-twinkle" />
+          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
           <span className="font-medium tracking-wide truncate">
             Complimentary Express Shipping Above ₹999 Across All 12 Departments
           </span>

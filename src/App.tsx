@@ -116,7 +116,7 @@ const DenseProductGridSection = lazy(() =>
   import('./components/home/MarketplaceDiscoverySections').then((module) => ({ default: module.DenseProductGridSection }))
 );
 
-const SectionSuspenseFallback: React.FC<{ minHeight?: string }> = ({ minHeight = 'min-h-[260px]' }) => (
+const SectionSuspenseFallback: React.FC<{ minHeight?: string }> = ({ minHeight = 'min-h-[180px]' }) => (
   <div aria-hidden="true" className={`w-full ${minHeight}`} />
 );
 
@@ -180,7 +180,7 @@ const LazySectionSlot: React.FC<{
   label: string;
   minHeight?: string;
   children: React.ReactNode;
-}> = ({ label, minHeight = 'min-h-[260px]', children }) => (
+}> = ({ label, minHeight = 'min-h-[180px]', children }) => (
   <SectionErrorBoundary label={label} minHeight={minHeight}>
     <Suspense fallback={<SectionSuspenseFallback minHeight={minHeight} />}>
       {children}
@@ -795,12 +795,12 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       <CategoryStrip />
 
       {/* 4. Pune, Maharashtra, India Priority Dispatch & Delivery Assurance Strip */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-6">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-4">
         <CinematicReveal variant="slide-left" duration={0.55}>
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#FAF2EB] via-white to-[#FAF2EB] border border-[#E2D3C5] p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-2xs">
             <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.18} />
           <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0 vyora-gold-breathe">
+            <div className="w-10 h-10 rounded-full bg-[#4A0E17] text-[#D4AF37] flex items-center justify-center shrink-0 vyora-float-gentle">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
@@ -844,7 +844,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 5. Multi-Slide Carousel 1: Trending Now (Dense 2→3→5) */}
       <section
         id="trending-products-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-8 sm:py-10"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
       >
         <CinematicAtmosphere preset="trending" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -911,7 +911,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 6. Featured Picks (curated bestseller-tagged items — no live unit-sales column in catalogue) */}
       <section
         id="best-sellers-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-silk border-y border-[#E6D6C4] py-8 sm:py-10"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-silk border-y border-[#E6D6C4] py-6 sm:py-8"
       >
         <CinematicAtmosphere
           preset="grid-minimal"
@@ -939,7 +939,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 6a. Film Interlude 1: Discover Your Style (Split / Burgundy) */}
-      <LazySectionSlot label="Style Atelier interlude" minHeight="min-h-[360px]">
+      <LazySectionSlot label="Style Atelier interlude" minHeight="min-h-[220px]">
         <CinematicInterludeBanner
           eyebrow="Act I · Style Atelier"
           title="Discover Your Style"
@@ -957,28 +957,28 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* 6b. Curated Occasion & Mood Visual Lookbook Mosaic */}
-      <LazySectionSlot label="curated lookbook mosaic" minHeight="min-h-[320px]">
+      <LazySectionSlot label="curated lookbook mosaic" minHeight="min-h-[220px]">
         <DiscoveryMosaicSection />
       </LazySectionSlot>
 
       {/* 7. Asymmetric Multi-Category Featured Collections Lookbook */}
-      <LazySectionSlot label="featured collections" minHeight="min-h-[360px]">
+      <LazySectionSlot label="featured collections" minHeight="min-h-[220px]">
         <FeaturedCollections />
       </LazySectionSlot>
 
       {/* 7a. 11 Distinct Cinematic Department Stories */}
-      <LazySectionSlot label="department stories" minHeight="min-h-[360px]">
+      <LazySectionSlot label="department stories" minHeight="min-h-[220px]">
         <CinematicCategoryStories />
       </LazySectionSlot>
 
       {/* 7b. Interactive 3D Fanned Collection Deck (Real Catalogue Imagery) */}
-      <LazySectionSlot label="collection fan carousel" minHeight="min-h-[340px]">
+      <LazySectionSlot label="collection fan carousel" minHeight="min-h-[220px]">
         <CollectionFanCarousel />
       </LazySectionSlot>
 
       {/* 7b. Value Shopping — Under ₹999 (12 genuine catalog items; Under ₹499 omitted because lowest active price is ₹549) */}
       {under999Products.length > 0 && (
-        <LazySectionSlot label="Value Shopping section" minHeight="min-h-[360px]">
+        <LazySectionSlot label="Value Shopping section" minHeight="min-h-[220px]">
           <DenseProductGridSection
             id="under-999-section"
             eyebrow="Value Shopping · Real Catalogue Prices"
@@ -995,7 +995,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       )}
 
       {/* 7d. Film Interlude 2: The Everyday Edit (Editorial / Ivory) */}
-      <LazySectionSlot label="The Everyday Edit interlude" minHeight="min-h-[320px]">
+      <LazySectionSlot label="The Everyday Edit interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
           eyebrow="Act II · Effortless Daily Craft"
           title="The Everyday Edit"
@@ -1012,7 +1012,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* 7e. Film Interlude 3: Little Luxuries (Spotlight / Plum) */}
-      <LazySectionSlot label="Little Luxuries interlude" minHeight="min-h-[320px]">
+      <LazySectionSlot label="Little Luxuries interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
           eyebrow="Act III · Apothecary & Rituals"
           title="Little Luxuries"
@@ -1031,14 +1031,14 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* 7d. Accessible Luxury — Shop by Value & Price Edit (Interactive Tiers) */}
-      <LazySectionSlot label="price tier discovery" minHeight="min-h-[260px]">
+      <LazySectionSlot label="price tier discovery" minHeight="min-h-[200px]">
         <PriceTierDiscoverySection />
       </LazySectionSlot>
 
       {/* 8. Multi-Slide Carousel 3: Featured Products (Dense) */}
       <section
         id="featured-products-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-rose border-y border-[#E6D2D4] py-8 sm:py-10"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-rose border-y border-[#E6D2D4] py-6 sm:py-8"
       >
         <CinematicAtmosphere preset="beauty" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1058,7 +1058,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 9. Curator's Seasonal Vault (Flash Deals — Dense 2→5 Grid) */}
-      <LazySectionSlot label="seasonal flash deals" minHeight="min-h-[320px]">
+      <LazySectionSlot label="seasonal flash deals" minHeight="min-h-[220px]">
         <FlashSaleSection />
       </LazySectionSlot>
 
@@ -1068,7 +1068,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {premiumPicksProducts.length > 0 && (
         <section
           id="premium-picks-section"
-          className="relative scroll-mt-24 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-9 sm:py-11 text-white"
+          className="relative scroll-mt-24 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-7 sm:py-9 text-white"
         >
           <CinematicAtmosphere
             preset="fashion"
@@ -1097,7 +1097,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       <CinematicSceneTransition tone="wine-to-ivory" />
 
       {/* 9c. Department-Scoped Meesho-Style Discovery Sections */}
-      <LazySectionSlot label="fashion discovery section" minHeight="min-h-[360px]">
+      <LazySectionSlot label="fashion discovery section" minHeight="min-h-[220px]">
         <DenseProductGridSection
           id="fashion-discovery-section"
           eyebrow="Fashion & Lifestyle Discovery"
@@ -1119,7 +1119,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* Film Interlude 4: Modern Living (Widescreen Parallax / Ivory) */}
-      <LazySectionSlot label="Modern Living interlude" minHeight="min-h-[320px]">
+      <LazySectionSlot label="Modern Living interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
           eyebrow="Act IV · Sanctuary Interiors"
           title="Modern Living"
@@ -1136,7 +1136,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      <LazySectionSlot label="bags and accessories section" minHeight="min-h-[360px]">
+      <LazySectionSlot label="bags and accessories section" minHeight="min-h-[220px]">
         <DenseProductGridSection
           id="bags-accessories-section"
           eyebrow="Bags & Artisan Footwear"
@@ -1158,7 +1158,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* Film Interlude 6: The Premium Collection (Showcase / Burgundy) */}
-      <LazySectionSlot label="The Premium Collection interlude" minHeight="min-h-[320px]">
+      <LazySectionSlot label="The Premium Collection interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
           eyebrow="Act VI · Flagship Editions"
           title="The Premium Collection"
@@ -1179,7 +1179,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       <section
         id="electronics-discovery-section"
-        className="relative scroll-mt-24 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-8 sm:py-10 text-white"
+        className="relative scroll-mt-24 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-6 sm:py-8 text-white"
       >
         <CinematicAtmosphere preset="electronics" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1198,7 +1198,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       <section
         id="home-living-section"
-        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-8 sm:py-10"
+        className="relative overflow-hidden scroll-mt-24 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
       >
         <CinematicAtmosphere preset="home" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1216,7 +1216,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* Film Interlude 5: Gifts Worth Giving (Triptych / Champagne) */}
-      <LazySectionSlot label="Gifts Worth Giving interlude" minHeight="min-h-[320px]">
+      <LazySectionSlot label="Gifts Worth Giving interlude" minHeight="min-h-[200px]">
         <CinematicInterludeBanner
           eyebrow="Act V · Heirloom Keepsakes & Shagun"
           title="Gifts Worth Giving"
@@ -1234,7 +1234,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      <LazySectionSlot label="toys and stationery section" minHeight="min-h-[360px]">
+      <LazySectionSlot label="toys and stationery section" minHeight="min-h-[220px]">
         <DenseProductGridSection
           id="toys-stationery-section"
           eyebrow="Crafted Play & Paper Goods"
@@ -1255,7 +1255,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      <LazySectionSlot label="fitness and essentials section" minHeight="min-h-[360px]">
+      <LazySectionSlot label="fitness and essentials section" minHeight="min-h-[220px]">
         <DenseProductGridSection
           id="fitness-essentials-section"
           eyebrow="Mindful Living & Gourmet Pantry"
@@ -1277,7 +1277,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 space-y-6 border-t border-[#EAE0D6]">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-5 border-t border-[#EAE0D6]">
         <CinematicLightTrail className="mb-2" />
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
@@ -1393,9 +1393,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 11. Regal Festive Privilege Promotional Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         <CinematicZoomReveal direction="in" duration={0.72}>
-          <div className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white p-8 sm:p-12 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-8">
+          <div className="relative rounded-2xl overflow-hidden vyora-bg-wine text-white p-6 sm:p-8 shadow-xl border border-[#D4AF37]/35 flex flex-col lg:flex-row items-center justify-between gap-6">
             <CinematicAtmosphere preset="gifting" variant="wine" intensity="dramatic" />
             <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" delay={0.14} />
           <div className="relative z-10 space-y-3 text-center lg:text-left max-w-2xl">
@@ -1451,24 +1451,24 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 12. Interactive Maison Storytelling Showcase (Banarasi Silk WebGL + Chapters) */}
-      <LazySectionSlot label="Maison storytelling showcase" minHeight="min-h-[320px]">
+      <LazySectionSlot label="Maison storytelling showcase" minHeight="min-h-[220px]">
         <MaisonStoryShowcase onReplayEntrance={onReplayEntrance} />
       </LazySectionSlot>
 
       {/* 13. Multi-Category Brand Storytelling & Provenance */}
-      <LazySectionSlot label="editorial showcase" minHeight="min-h-[320px]">
+      <LazySectionSlot label="editorial showcase" minHeight="min-h-[220px]">
         <EditorialSection />
       </LazySectionSlot>
 
       {/* 13a. Horizontal Editorial Campaign Showcase (desktop scroll-linked, mobile swipe) */}
-      <LazySectionSlot label="horizontal editorial showcase" minHeight="min-h-[320px]">
+      <LazySectionSlot label="horizontal editorial showcase" minHeight="min-h-[220px]">
         <HorizontalEditorialShowcase />
       </LazySectionSlot>
 
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
       <section
         id="new-arrivals-section"
-        className="scroll-mt-24 vyora-bg-silk border-y border-[#E4D5C5] py-8 sm:py-10"
+        className="scroll-mt-24 vyora-bg-silk border-y border-[#E4D5C5] py-6 sm:py-8"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <CinematicReveal variant="slide-right" duration={0.62}>
@@ -1489,7 +1489,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       {/* 14. Multi-Slide Carousel 5: You May Also Like / Recommended Products */}
       <section
         id="recommended-products-section"
-        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10"
+        className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
       >
         <CinematicDepthReveal tiltAxis="y" direction="left">
           <ProductCarousel
@@ -1506,16 +1506,16 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </section>
 
       {/* 14b. Endless-Style Paginated Marketplace Discovery Grid (Real Catalogue Data) */}
-      <LazySectionSlot label="catalogue explorer grid" minHeight="min-h-[360px]">
+      <LazySectionSlot label="catalogue explorer grid" minHeight="min-h-[240px]">
         <CatalogExplorerGrid />
       </LazySectionSlot>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5">
         <CinematicAmbientDivider />
       </div>
 
       {/* 14c. Indian Craft Clusters & Marketplace Assurance Showcase */}
-      <LazySectionSlot label="atelier promise section" minHeight="min-h-[280px]">
+      <LazySectionSlot label="atelier promise section" minHeight="min-h-[200px]">
         <AtelierPromiseSection />
       </LazySectionSlot>
 
@@ -1523,13 +1523,13 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       <MarqueeBanner variant="light" items={SECONDARY_MARQUEE_ITEMS} reverse speed="slow" />
 
       {/* 16. Verified Multi-Category Patron Testimonials */}
-      <LazySectionSlot label="customer reviews" minHeight="min-h-[280px]">
+      <LazySectionSlot label="customer reviews" minHeight="min-h-[200px]">
         <CustomerReviews />
       </LazySectionSlot>
 
       {/* 17. Recently Viewed Products — shown ONLY when real browsing history exists */}
       {recentProducts.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-t border-[#EAE0D6]">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 border-t border-[#EAE0D6]">
           <CinematicReveal variant="scale-in" duration={0.55}>
             <ProductCarousel
               eyebrow="Your Personal Trail"
@@ -1545,7 +1545,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       )}
 
       {/* 18. Dedicated Homepage Newsletter & Welcome Voucher */}
-      <LazySectionSlot label="newsletter section" minHeight="min-h-[220px]">
+      <LazySectionSlot label="newsletter section" minHeight="min-h-[160px]">
         <NewsletterSection />
       </LazySectionSlot>
     </div>
@@ -2134,10 +2134,10 @@ const MainLayout: React.FC = () => {
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={activePage}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12, scale: 0.992 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.996 }}
-                  transition={{ duration: prefersReducedMotion ? 0 : 0.34, ease: VYORA_EASE }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, x: 28, y: 6, scale: 0.992 }}
+                  animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -24, y: -4, scale: 0.996 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.36, ease: VYORA_EASE }}
                   style={{ transformOrigin: 'center top' }}
                 >
                   {renderCurrentPage()}

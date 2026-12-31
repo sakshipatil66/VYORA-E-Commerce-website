@@ -252,7 +252,7 @@ export const Footer: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <CinematicReveal variant="fade-up" delay={0} duration={0.48}>
           <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37] vyora-gold-breathe">
+            <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
               <Award className="w-5 h-5" />
             </div>
             <div>
@@ -314,7 +314,7 @@ export const Footer: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <CinematicReveal variant="slide-left" duration={0.55} className="space-y-1.5 max-w-xl">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
-              <Sparkles className="w-3.5 h-3.5 vyora-sparkle-twinkle" />
+              <Sparkles className="w-3.5 h-3.5" />
               <span>VYORA Connoisseur Newsletter</span>
             </div>
             <h3 className="font-serif text-xl sm:text-2xl font-bold text-white">
@@ -381,7 +381,7 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Main Multi-Column Footer */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-11 lg:py-12">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
           {/* Column 1: Brand Identity, Pune Location & Social Channels (4 Cols) */}
           <motion.div
@@ -784,12 +784,12 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Cinematic Closing Scene Crest */}
-        <CinematicReveal variant="fade-up" duration={0.65} className="mt-12 text-center space-y-2.5">
+        <CinematicReveal variant="fade-up" duration={0.65} className="mt-8 text-center space-y-2.5">
           <div className="inline-flex flex-col items-center gap-1.5">
             <span className="text-[10px] uppercase tracking-[0.34em] text-[#E5CE94]/80 font-semibold">
               Crafted Across India · Curated in Pune
             </span>
-            <span className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[0.22em] pl-[0.22em] bg-gradient-to-r from-[#E5CE94] via-[#FBE7A1] to-[#C9A24B] bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(212,175,55,0.28)]">
+            <span className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[0.22em] pl-[0.22em] text-[#E5CE94]">
               VYORA
             </span>
           </div>

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
@@ -49,6 +49,7 @@ export const SearchResultsPage: React.FC = () => {
     selectedLocation,
     requestLocationPicker
   } = useStore();
+  const prefersReducedMotion = useReducedMotion();
 
   const [refineInput, setRefineInput] = useState(searchQuery || '');
   const [categoryFilter, setCategoryFilter] = useState<CategoryId | 'all'>('all');
@@ -75,7 +76,7 @@ export const SearchResultsPage: React.FC = () => {
     setMinRating(0);
     setMinDiscount(0);
     setInStockOnly(false);
-    setVisibleCount(16);
+    setVisibleCount(20);
   }, [searchQuery]);
 
   // Core catalog search across name, category, brand, keywords, and product ID
@@ -138,7 +139,7 @@ export const SearchResultsPage: React.FC = () => {
     setMinDiscount(0);
     setInStockOnly(false);
     setSortBy('relevance');
-    setVisibleCount(Math.max(16, rawMatchedProducts.length));
+    setVisibleCount(Math.max(20, rawMatchedProducts.length));
   };
 
   const displayedProducts = useMemo(() => {
@@ -190,7 +191,7 @@ export const SearchResultsPage: React.FC = () => {
     setMinDiscount(0);
     setInStockOnly(false);
     setSortBy('relevance');
-    setVisibleCount(16);
+    setVisibleCount(20);
   };
 
   const estDate = formatEstimatedDate(selectedLocation.expressDays);
@@ -208,7 +209,7 @@ export const SearchResultsPage: React.FC = () => {
   }, [products]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
       {/* Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-medium">
         <button
@@ -228,6 +229,7 @@ export const SearchResultsPage: React.FC = () => {
       </nav>
 
       {/* Sunlit Ivory Archival Search Hero (distinct from Shop dark split hero) */}
+      <CinematicReveal immediate variant="slide-left">
       <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-6 sm:p-9 space-y-5">
         <CinematicLightTrail className="absolute inset-x-0 top-0" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
@@ -320,7 +322,7 @@ export const SearchResultsPage: React.FC = () => {
                     aria-pressed={categoryFilter === catId}
                     onClick={() => {
                       setCategoryFilter(categoryFilter === catId ? 'all' : catId);
-                      setVisibleCount(16);
+                      setVisibleCount(20);
                     }}
                     className={`py-1.5 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       categoryFilter === catId
@@ -362,7 +364,7 @@ export const SearchResultsPage: React.FC = () => {
                     value={brandFilter}
                     onChange={(e) => {
                       setBrandFilter(e.target.value);
-                      setVisibleCount(16);
+                      setVisibleCount(20);
                     }}
                     className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
@@ -383,7 +385,7 @@ export const SearchResultsPage: React.FC = () => {
                     value={priceFilter}
                     onChange={(e) => {
                       setPriceFilter(e.target.value as PriceFilterId);
-                      setVisibleCount(16);
+                      setVisibleCount(20);
                     }}
                     className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
@@ -404,7 +406,7 @@ export const SearchResultsPage: React.FC = () => {
                       value={colorFilter}
                       onChange={(e) => {
                         setColorFilter(e.target.value);
-                        setVisibleCount(16);
+                        setVisibleCount(20);
                       }}
                       className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                     >
@@ -427,7 +429,7 @@ export const SearchResultsPage: React.FC = () => {
                       value={sizeFilter}
                       onChange={(e) => {
                         setSizeFilter(e.target.value);
-                        setVisibleCount(16);
+                        setVisibleCount(20);
                       }}
                       className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                     >
@@ -449,7 +451,7 @@ export const SearchResultsPage: React.FC = () => {
                     value={minRating}
                     onChange={(e) => {
                       setMinRating(Number(e.target.value));
-                      setVisibleCount(16);
+                      setVisibleCount(20);
                     }}
                     className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
@@ -468,7 +470,7 @@ export const SearchResultsPage: React.FC = () => {
                     value={minDiscount}
                     onChange={(e) => {
                       setMinDiscount(Number(e.target.value));
-                      setVisibleCount(16);
+                      setVisibleCount(20);
                     }}
                     className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
@@ -488,7 +490,7 @@ export const SearchResultsPage: React.FC = () => {
                     checked={inStockOnly}
                     onChange={(e) => {
                       setInStockOnly(e.target.checked);
-                      setVisibleCount(16);
+                      setVisibleCount(20);
                     }}
                     className="accent-[#7A1438]"
                   />
@@ -532,6 +534,7 @@ export const SearchResultsPage: React.FC = () => {
           </div>
         )}
       </section>
+      </CinematicReveal>
 
       {/* Results Grid or Helpful Empty State */}
       {displayedProducts.length === 0 ? (
@@ -631,14 +634,19 @@ export const SearchResultsPage: React.FC = () => {
           )}
         </div>
       ) : (
-        <div className="space-y-8">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
             {displayedProducts.slice(0, visibleCount).map((prod, idx) => (
               <motion.div
                 key={prod.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.28, delay: Math.min(idx % 5, 4) * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                initial={prefersReducedMotion ? false : { opacity: 0, x: idx % 2 === 0 ? -18 : 18, y: 18, scale: 0.965 }}
+                whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.1 : 0.44,
+                  delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.045,
+                  ease: [0.22, 1, 0.36, 1]
+                }}
                 className="h-full"
               >
                 <ProductCard product={prod} compact />
@@ -655,7 +663,7 @@ export const SearchResultsPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setVisibleCount((prev) => prev + 16)}
+                  onClick={() => setVisibleCount((prev) => prev + 20)}
                   className="py-3 px-8 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
                 >
                   Load More Results ({displayedProducts.length - visibleCount} remaining)

@@ -138,25 +138,21 @@ export const NewsletterSection: React.FC = () => {
   return (
     <section
       aria-label="First-order welcome privilege"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12 sm:pb-16"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-8 sm:pb-10"
     >
       <CinematicZoomReveal direction="in" duration={0.72}>
       <div
-        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#F1E4DA] border border-[#D9C3AE] p-6 sm:p-9 lg:p-11 shadow-sm"
+        className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#F4EBE2] via-[#FAF5F0] to-[#F1E4DA] border border-[#D9C3AE] p-5 sm:p-7 lg:p-8 shadow-sm"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-10 vyora-silk-sheen"
-          style={{
-            background:
-              'radial-gradient(ellipse 52% 46% at 15% 25%, rgba(212, 175, 55, 0.14) 0%, transparent 65%), radial-gradient(ellipse 48% 42% at 88% 75%, rgba(122, 20, 56, 0.08) 0%, transparent 65%)'
-          }}
+          className="pointer-events-none hidden lg:block absolute -right-8 -top-8 w-36 h-36 rounded-2xl border border-[#C9A24B]/25 rotate-12 vyora-float-gentle-alt"
         />
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.14} />
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
           <div className="lg:col-span-5 space-y-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8860B] vyora-sparkle-twinkle" />
+              <Sparkles className="w-3.5 h-3.5 text-[#B8860B]" />
               <span>New Patron Invitation · FIRST500</span>
             </div>
 

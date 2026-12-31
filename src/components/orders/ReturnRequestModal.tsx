@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Order, ReturnReason, ReturnRequest } from '../../types';
+import { VYORA_EASE } from '../common/CinematicMotion';
 
 interface ReturnRequestModalProps {
   order: Order;
@@ -177,6 +179,7 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
   onSubmit,
   onClose
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const eligibility = useMemo(
     () => getOrderReturnEligibility(order, existingReturns),
     [order, existingReturns]
@@ -316,16 +319,22 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
   };
 
   return (
-    <div
+    <motion.div
       role="presentation"
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: prefersReducedMotion ? 0.08 : 0.22, ease: VYORA_EASE }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
       className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#1b0c0e]/55 p-3 backdrop-blur-sm sm:p-6"
     >
-      <div
+      <motion.div
         role="dialog"
         aria-modal="true"
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: prefersReducedMotion ? 0.08 : 0.3, ease: VYORA_EASE }}
         className="my-auto w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-white p-5 shadow-2xl sm:p-7"
       >
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
@@ -464,8 +473,8 @@ export const ReturnRequestModal: React.FC<ReturnRequestModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
 

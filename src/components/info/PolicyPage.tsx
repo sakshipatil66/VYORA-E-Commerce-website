@@ -248,7 +248,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-medium">
         <button
@@ -354,14 +354,19 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
         role="tabpanel"
         aria-labelledby={`policy-tab-${policyType}`}
         tabIndex={0}
-        initial={prefersReducedMotion ? false : { opacity: 0.72, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -6 }}
-        transition={{ duration: prefersReducedMotion ? 0.1 : 0.28, ease: VYORA_EASE }}
+        initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -18 }}
+        transition={{ duration: prefersReducedMotion ? 0.1 : 0.32, ease: VYORA_EASE }}
         className="bg-[#FFFDFB] rounded-2xl border border-[#E5D9CE] p-6 sm:p-8 shadow-2xs divide-y divide-[#F1E8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
       >
         {doc.sections.map((sec, idx) => (
-          <div key={sec.heading} className={idx === 0 ? 'pb-6 space-y-3' : 'py-6 space-y-3'}>
+          <CinematicReveal
+            key={sec.heading}
+            variant={idx % 2 === 0 ? 'slide-left' : 'slide-right'}
+            delay={Math.min(idx, 3) * 0.05}
+            className={idx === 0 ? 'pb-6 space-y-3' : 'py-6 space-y-3'}
+          >
             <h2 className="font-serif text-lg sm:text-xl font-bold text-neutral-900">
               {sec.heading}
             </h2>
@@ -370,7 +375,7 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
                 {p}
               </p>
             ))}
-          </div>
+          </CinematicReveal>
         ))}
       </motion.div>
       </AnimatePresence>

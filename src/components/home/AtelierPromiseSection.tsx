@@ -65,7 +65,7 @@ export const AtelierPromiseSection: React.FC = () => {
   return (
     <section
       id="craft-clusters-section"
-      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-11 sm:py-14 space-y-8"
+      className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 space-y-6"
     >
       {/* Top Editorial Split: Regional Craft Clusters + Parallax Image */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">

@@ -156,7 +156,8 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
 
     if (
       typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        window.matchMedia('(max-width: 639px)').matches)
     ) {
       return;
     }
@@ -286,7 +287,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
         <div className={`min-w-0 space-y-1 ${stackedHeader ? 'w-full max-w-3xl' : 'max-w-2xl'}`}>
           {eyebrow && (
           <div className={`flex items-center gap-1.5 typo-eyebrow ${isDark ? 'text-[#E5CE94]' : 'text-[#7A1438]'}`}>
-            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 vyora-sparkle-twinkle" />
+            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
             <span>{eyebrow}</span>
           </div>
           )}
@@ -334,12 +335,12 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
           {activeProducts.map((prod, idx) => (
             <motion.div
               key={prod.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.975 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, x: 26, y: 14, scale: 0.96 }}
+              whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               viewport={{ once: true, amount: 'some' }}
               transition={{
-                duration: 0.48,
-                delay: Math.min(idx, 5) * 0.045,
+                duration: 0.56,
+                delay: Math.min(idx, 5) * 0.055,
                 ease: VYORA_EASE
               }}
               className={
@@ -358,7 +359,7 @@ export const ProductCarousel: React.FC<ProductCarouselProps> = ({
             className="mt-2 h-[1.5px] w-full rounded-full bg-[#E5D9CE]/75 overflow-hidden"
           >
             <div
-              className="vyora-progress-glint h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] transition-transform duration-200 ease-out"
+              className="h-full w-full origin-left bg-gradient-to-r from-[#5B112B] via-[#C9A24B] to-[#7A1438] transition-transform duration-200 ease-out"
               style={{ transform: `scaleX(${Math.max(0.08, scrollProgress)})` }}
             />
           </div>

@@ -82,12 +82,12 @@ export const PriceTierDiscoverySection: React.FC = () => {
   return (
     <section
       id="price-tier-discovery-section"
-      className="relative overflow-hidden scroll-mt-24 vyora-bg-silk py-10 sm:py-12 border-t border-[#E6D6C4]"
+      className="relative overflow-hidden scroll-mt-24 vyora-bg-silk py-6 sm:py-8 border-t border-[#E6D6C4]"
     >
       <CinematicAtmosphere preset="grid-minimal" variant="champagne" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <CinematicReveal>
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-3.5">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
               <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -122,7 +122,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
         <div
           role="tablist"
           aria-label="Filter discoveries by price range"
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4"
         >
           {tierStats.map((tier) => {
             const isSelected = tier.id === activeTier.id;
@@ -175,7 +175,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
             );
           })}
         </div>
-        <CinematicLightTrail className="mb-5" />
+        <CinematicLightTrail className="mb-4" />
       </CinematicReveal>
 
       <AnimatePresence mode="wait">
@@ -187,9 +187,20 @@ export const PriceTierDiscoverySection: React.FC = () => {
           transition={{ duration: prefersReducedMotion ? 0.1 : 0.28, ease: VYORA_EASE }}
         >
           {visibleItems.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-              {visibleItems.map((prod) => (
-                <ProductCard key={prod.id} product={prod} compact />
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
+              {visibleItems.map((prod, idx) => (
+                <motion.div
+                  key={prod.id}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0.1 : 0.36,
+                    delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.035,
+                    ease: VYORA_EASE
+                  }}
+                >
+                  <ProductCard product={prod} compact />
+                </motion.div>
               ))}
             </div>
           ) : (
@@ -199,7 +210,7 @@ export const PriceTierDiscoverySection: React.FC = () => {
           )}
 
           {activeTier.count > visibleItems.length && (
-            <div className="mt-6 flex justify-center">
+            <div className="mt-4 flex justify-center">
               <button
                 type="button"
                 onClick={() =>

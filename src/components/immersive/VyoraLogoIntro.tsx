@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { VYORA_EASE } from '../common/CinematicMotion';
-import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 
 export type VyoraIntroVariant = 'public' | 'admin';
 
@@ -78,32 +77,6 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
           transition={{ duration: prefersReducedMotion ? 0.16 : 0.44, ease: VYORA_EASE }}
           className="pointer-events-none fixed inset-0 z-[85] overflow-hidden bg-gradient-to-b from-[#170308] via-[#2A060F] to-[#120205]"
         >
-          {/* Ambient silk-burgundy and antique-gold aura + atmospheric film layer */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-12 vyora-silk-sheen"
-            style={{
-              background:
-                'radial-gradient(ellipse 68% 54% at 32% 36%, rgba(152, 28, 72, 0.62) 0%, transparent 66%), radial-gradient(ellipse 60% 52% at 70% 64%, rgba(226, 186, 74, 0.24) 0%, transparent 65%)'
-            }}
-          />
-          <CinematicAtmosphere preset="fashion" variant="wine" intensity="dramatic" silk={true} particles={true} />
-
-          {/* Subtle golden radial bloom that swells once strokes complete */}
-          <motion.div
-            aria-hidden="true"
-            initial={{ opacity: prefersReducedMotion ? 0.65 : 0.25, scale: 0.92 }}
-            animate={{
-              opacity: glowReady ? 1 : 0.35,
-              scale: glowReady && !prefersReducedMotion ? 1.08 : 0.96
-            }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: VYORA_EASE }}
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 48%, rgba(243, 215, 125, 0.28) 0%, rgba(212, 175, 55, 0.09) 34%, transparent 66%)'
-            }}
-          />
 
           {/* Centered emblem & wordmark */}
           <div className="relative z-10 h-full w-full flex flex-col items-center justify-between px-4 py-8 sm:py-12 text-center pointer-events-none">
@@ -127,49 +100,11 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
               transition={{ duration: prefersReducedMotion ? 0 : 0.55, ease: VYORA_EASE }}
               className="relative max-w-md w-full space-y-5 px-6 py-8 sm:px-9 sm:py-10 rounded-3xl overflow-hidden border border-[#D4AF37]/30 bg-[#1B0409]/65 backdrop-blur-sm shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
             >
-              {/* Single anamorphic cinema gold light sweep synchronized with monogram crest glow */}
-              {!prefersReducedMotion && (
-                <motion.div
-                  aria-hidden="true"
-                  data-testid="vyora-intro-gold-sweep"
-                  initial={{ x: '-130%', opacity: 0 }}
-                  animate={
-                    glowReady
-                      ? { x: '230%', opacity: [0, 0.72, 0] }
-                      : { x: '-130%', opacity: 0 }
-                  }
-                  transition={
-                    glowReady
-                      ? { duration: 0.72, ease: VYORA_EASE, opacity: { duration: 0.72, times: [0, 0.35, 1], ease: 'easeOut' } }
-                      : { duration: 0 }
-                  }
-                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#FBE7A1]/25 to-transparent"
-                />
-              )}
               {/* Gold Stroke-Drawn Monogram Crest */}
               <div className="relative mx-auto w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
-                <motion.div
-                  aria-hidden="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: glowReady ? 0.95 : 0.15 }}
-                  transition={{ duration: prefersReducedMotion ? 0 : 0.55, ease: VYORA_EASE }}
-                  className="pointer-events-none absolute inset-0 rounded-full bg-[#D4AF37]/20 blur-xl"
-                />
-                {!prefersReducedMotion && (
-                  <>
-                    <div
-                      aria-hidden="true"
-                      className="vyora-diamond-flare pointer-events-none absolute top-[27.42%] left-1/2 -translate-x-1/2 -translate-y-1/2 h-px w-20 bg-gradient-to-r from-transparent via-[#FBE7A1] to-transparent"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="vyora-diamond-flare pointer-events-none absolute top-[27.42%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-px h-10 bg-gradient-to-b from-transparent via-[#FBE7A1]/80 to-transparent"
-                    />
-                  </>
-                )}
                 <svg
                   viewBox="0 0 120 124"
-                  className="relative w-full h-full drop-shadow-[0_0_24px_rgba(212,175,55,0.42)]"
+                  className="relative w-full h-full"
                   fill="none"
                   aria-hidden="true"
                 >
@@ -238,7 +173,7 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
                   initial={prefersReducedMotion ? false : { opacity: 0, letterSpacing: '0.32em', y: 6 }}
                   animate={{ opacity: 1, letterSpacing: '0.2em', y: 0 }}
                   transition={{ duration: prefersReducedMotion ? 0 : 0.62, delay: prefersReducedMotion ? 0 : 0.42, ease: VYORA_EASE }}
-                  className="font-serif text-4xl sm:text-5xl font-bold text-white drop-shadow-[0_4px_24px_rgba(212,175,55,0.3)] pl-[0.2em]"
+                  className="font-serif text-4xl sm:text-5xl font-bold text-white pl-[0.2em]"
                 >
                   VYORA
                 </motion.p>
@@ -246,7 +181,7 @@ export const VyoraLogoIntro: React.FC<VyoraLogoIntroProps> = ({
                   initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0 }}
                   animate={{ scaleX: 1, opacity: 1 }}
                   transition={{ duration: prefersReducedMotion ? 0 : 0.55, delay: prefersReducedMotion ? 0 : 0.56, ease: VYORA_EASE }}
-                  className="mx-auto w-24 h-px origin-center bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"
+                  className="mx-auto w-24 h-px origin-center bg-[#C9A24B]/70"
                 />
                 <motion.p
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}

@@ -34,7 +34,7 @@ export const OrderConfirmationPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-7 sm:py-9">
       <CinematicReveal immediate variant="scale-in">
       <div className="bg-white rounded-2xl border border-[#EBE4DD] p-5 sm:p-10 shadow-lg text-center space-y-6">
         
@@ -43,7 +43,7 @@ export const OrderConfirmationPage: React.FC = () => {
           initial={{ scale: 0.72, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ duration: 0.52, delay: 0.08, ease: VYORA_EASE }}
-          className={`vyora-gold-breathe w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
+          className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto shadow-xs ${
             currentOrder.paymentStatus === 'Pending'
               ? 'bg-amber-100 text-amber-700'
               : 'bg-emerald-100 text-emerald-700'
@@ -105,6 +105,7 @@ export const OrderConfirmationPage: React.FC = () => {
         </div>
 
         {/* Order Identifier Strip */}
+        <CinematicReveal immediate variant="slide-left" delay={0.12}>
         <div className="bg-[#FAF7F5] p-4 rounded-xl border border-[#EBE4DD] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono tabular-nums text-left sm:text-center">
           <div className="min-w-0">
             <span className="typo-label text-neutral-500 block">Order Identifier</span>
@@ -133,8 +134,10 @@ export const OrderConfirmationPage: React.FC = () => {
             <span className="font-bold text-[#4A0E17] text-sm">₹{currentOrder.total.toLocaleString('en-IN')}</span>
           </div>
         </div>
+        </CinematicReveal>
 
         {/* Item preview */}
+        <CinematicReveal immediate variant="slide-right" delay={0.18}>
         <div className="border-t border-b border-[#F3ECE7] py-4 text-left space-y-3">
           <h2 className="typo-eyebrow text-neutral-700">
             Package Contents ({currentOrder.items.length})
@@ -170,8 +173,10 @@ export const OrderConfirmationPage: React.FC = () => {
             })}
           </div>
         </div>
+        </CinematicReveal>
 
         {/* Delivery Address Details */}
+        <CinematicReveal immediate variant="slide-left" delay={0.24}>
         <div className="text-left typo-body-sm bg-[#FAF7F5] p-4 rounded-xl border border-[#EBE4DD] space-y-1">
           <p className="typo-h6 text-neutral-900">Delivering to</p>
           <p className="text-neutral-700 font-medium">
@@ -190,8 +195,10 @@ export const OrderConfirmationPage: React.FC = () => {
               : ''}
           </p>
         </div>
+        </CinematicReveal>
 
         {/* Action Buttons */}
+        <CinematicReveal immediate variant="fade-up" delay={0.3}>
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
             onClick={() => trackOrder(currentOrder.id)}
@@ -214,6 +221,7 @@ export const OrderConfirmationPage: React.FC = () => {
             Continue Shopping
           </button>
         </div>
+        </CinematicReveal>
       </div>
       </CinematicReveal>
     </div>

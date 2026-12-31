@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -19,6 +19,11 @@ export const CollectionFanCarousel: React.FC = () => {
   const { categories, products, openCategoryPage } = useStore();
   const prefersReducedMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [isInViewport, setIsInViewport] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+  const sectionRef = useRef<HTMLElement>(null);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
@@ -88,20 +93,60 @@ export const CollectionFanCarousel: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setIsInViewport(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setIsInViewport(entry.isIntersecting),
+      { threshold: 0.2 }
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (isPaused || !isInViewport || prefersReducedMotion || total < 3) return;
+    if (typeof window === 'undefined') return;
+    if (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      window.matchMedia('(max-width: 639px)').matches
+    ) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      if (!document.hidden) {
+        setActiveIndex((prev) => (prev + 1) % total);
+      }
+    }, 4500);
+    return () => window.clearInterval(id);
+  }, [isPaused, isInViewport, prefersReducedMotion, total]);
+
   const activeItem = items[safeActive];
 
   return (
     <section
+      ref={sectionRef}
       aria-roledescription="carousel"
       aria-label="Interactive 3D collection showcase"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="relative overflow-x-clip py-11 sm:py-14 bg-gradient-to-b from-[#FAF7F5] via-[#F4EAE0]/75 to-[#FAF7F5] border-y border-[#EAE0D6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocusCapture={() => setIsPaused(true)}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsPaused(false);
+        }
+      }}
+      className="relative overflow-x-clip py-7 sm:py-9 bg-gradient-to-b from-[#FAF7F5] via-[#F4EAE0]/75 to-[#FAF7F5] border-y border-[#EAE0D6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Heading + Controls */}
         <CinematicReveal>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-9">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5 sm:mb-6">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2 typo-eyebrow text-[#7A1438]">
                 <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -145,7 +190,7 @@ export const CollectionFanCarousel: React.FC = () => {
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="relative h-[370px] sm:h-[430px] lg:h-[470px] w-full flex items-center justify-center touch-pan-y select-none"
+          className="relative h-[340px] sm:h-[395px] lg:h-[430px] w-full flex items-center justify-center touch-pan-y select-none"
           style={prefersReducedMotion ? undefined : { perspective: '1300px' }}
         >
           {items.map((item, idx) => {
@@ -195,7 +240,7 @@ export const CollectionFanCarousel: React.FC = () => {
                 }}
                 className={`group absolute w-[240px] sm:w-[290px] lg:w-[325px] aspect-3/4 rounded-2xl overflow-hidden text-left border cursor-pointer transition-shadow duration-300 ${
                   isCenter
-                    ? 'border-[#D4AF37] shadow-[0_28px_60px_-14px_rgba(45,7,15,0.38),0_12px_26px_-10px_rgba(212,175,55,0.28)]'
+                    ? 'border-[#C9A24B] shadow-[0_24px_50px_-14px_rgba(28,25,23,0.34)]'
                     : 'border-[#E2D4C6] shadow-[0_18px_36px_-16px_rgba(45,7,15,0.24)]'
                 } ${absOffset === 2 ? 'hidden sm:block' : 'block'}`}
               >
@@ -205,7 +250,9 @@ export const CollectionFanCarousel: React.FC = () => {
                   category={item.id}
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                  className={`w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105 ${
+                    isCenter ? 'vyora-editorial-pan' : ''
+                  }`}
                 />
                 <div
                   className={`absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/30 to-transparent transition-opacity duration-300 ${
@@ -241,7 +288,7 @@ export const CollectionFanCarousel: React.FC = () => {
         </div>
 
         {/* Accessible Dots & Active CTA Bar */}
-        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
+        <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-3.5">
           <div className="flex items-center gap-1.5" role="tablist" aria-label="Collection slides">
             {items.map((item, idx) => {
               const selected = idx === safeActive;
@@ -269,7 +316,7 @@ export const CollectionFanCarousel: React.FC = () => {
           <button
             type="button"
             onClick={() => openCategoryPage(activeItem.id, null)}
-            className="vyora-btn-press vyora-gold-cta-sheen inline-flex items-center gap-2 py-2 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-[#FAF7F5] text-xs font-semibold shadow-sm cursor-pointer"
+            className="vyora-btn-press inline-flex items-center gap-2 py-2 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-[#FAF7F5] text-xs font-semibold shadow-sm cursor-pointer"
           >
             <span>Open {activeItem.title}</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />

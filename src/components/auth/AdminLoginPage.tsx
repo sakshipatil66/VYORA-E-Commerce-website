@@ -30,9 +30,7 @@ const VyoraMonogramCrest: React.FC<{
 
   return (
     <div
-      className={`relative flex ${frameSize} shrink-0 items-center justify-center overflow-hidden border border-[#D4AF37]/45 bg-[#5B112B] shadow-[0_6px_18px_-6px_rgba(212,175,55,0.45)] ${
-        prefersReducedMotion ? '' : 'vyora-gold-sweep vyora-admin-crest-sweep'
-      }`}
+      className={`relative flex ${frameSize} shrink-0 items-center justify-center overflow-hidden border border-[#C9A24B]/45 bg-[#5B112B] shadow-sm`}
     >
       <svg
         viewBox="0 0 40 40"
@@ -224,7 +222,7 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   const inputClassName =
-    'w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-3 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#D4AF37] focus:bg-[#FFFDF9] focus:shadow-[0_0_0_3px_rgba(212,175,55,0.14)] focus-visible:outline-none';
+    'w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-3 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#C9A24B] focus:bg-[#FFFDF9] focus-visible:outline-none';
 
   const baseFieldDelay = hasEnteredRef.current ? 0.02 : 0.24;
 
@@ -246,25 +244,14 @@ export const AdminLoginPage: React.FC = () => {
           initial={{ opacity: 0.62 }}
           animate={{ opacity: 0 }}
           transition={{ duration: 0.56, ease: VYORA_EASE }}
-          className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(circle_at_50%_40%,#4A1023_0%,#240710_65%,#19040A_100%)]"
+          className="pointer-events-none fixed inset-0 z-30 bg-[#240710]"
         />
       )}
 
-      {/* Subtle Ambient Gold & Burgundy Atmospheric Glow */}
+      {/* Subtle Editorial Top/Bottom Gold Accent Hairlines */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div
-          className={`absolute -left-24 -top-24 h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.16)_0%,rgba(212,175,55,0.04)_45%,transparent_72%)] ${
-            prefersReducedMotion ? '' : 'vyora-admin-ambient'
-          }`}
-        />
-        <div
-          className={`absolute -bottom-28 -right-24 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(91,17,43,0.12)_0%,rgba(212,175,55,0.06)_48%,transparent_74%)] ${
-            prefersReducedMotion ? '' : 'vyora-admin-ambient'
-          }`}
-          style={prefersReducedMotion ? undefined : { animationDelay: '-6s' }}
-        />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/35 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/25 to-transparent" />
+        <div className="absolute inset-x-0 top-0 h-px bg-[#C9A24B]/30" />
+        <div className="absolute inset-x-0 bottom-0 h-px bg-[#C9A24B]/20" />
       </div>
 
       {/* Main Editorial Portal Card with Directional Curtain / Mask Reveal */}
@@ -277,7 +264,7 @@ export const AdminLoginPage: React.FC = () => {
         }
         animate={{ opacity: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)', y: 0 }}
         transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.62, delay: 0.04, ease: VYORA_EASE }}
-        className="relative z-10 grid w-full max-w-[460px] overflow-hidden rounded-2xl border border-[#DFD0C1] bg-[#FAF7F5] shadow-[0_28px_70px_-24px_rgba(50,16,30,0.28),0_12px_28px_-14px_rgba(212,175,55,0.16)] lg:max-w-[920px] lg:grid-cols-12"
+        className="relative z-10 grid w-full max-w-[460px] overflow-hidden rounded-2xl border border-[#DFD0C1] bg-[#FAF7F5] shadow-[0_24px_60px_-24px_rgba(28,25,23,0.22)] lg:max-w-[920px] lg:grid-cols-12"
       >
         {/* Left Editorial Brand Showcase (Desktop Split / Compact Mobile-Tablet Header) */}
         <aside className="relative flex flex-col justify-between overflow-hidden bg-[#32101E] px-6 py-6 text-white sm:px-7 sm:py-7 lg:col-span-5 lg:px-9 lg:py-10">
@@ -297,12 +284,6 @@ export const AdminLoginPage: React.FC = () => {
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#2A0B17]/88 via-[#32101E]/78 to-[#220712]/94 lg:from-[#260914]/82 lg:via-[#32101E]/68 lg:to-[#1E060F]/95"
-          />
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_22%,rgba(228,201,134,0.2)_0%,transparent_58%)] ${
-              prefersReducedMotion ? '' : 'vyora-silk-sheen'
-            }`}
           />
 
           {/* Top Brand Header */}
@@ -589,7 +570,7 @@ export const AdminLoginPage: React.FC = () => {
                     }
                     required
                     minLength={mode === 'admin_setup' ? 10 : undefined}
-                    className="w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-11 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#D4AF37] focus:bg-[#FFFDF9] focus:shadow-[0_0_0_3px_rgba(212,175,55,0.14)] focus-visible:outline-none"
+                    className="w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-11 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#C9A24B] focus:bg-[#FFFDF9] focus-visible:outline-none"
                   />
                   <button
                     type="button"
@@ -664,7 +645,7 @@ export const AdminLoginPage: React.FC = () => {
                   type="submit"
                   disabled={isSubmitting}
                   data-testid={`admin-auth-submit-${mode}`}
-                  className={`vyora-btn-press vyora-gold-cta-sheen group relative flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-lg border border-[#D4AF37]/30 bg-[#32101E] px-4 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(50,16,30,0.55)] hover:-translate-y-[1px] hover:border-[#D4AF37]/55 hover:bg-[#4B1026] hover:shadow-[0_14px_30px_-12px_rgba(50,16,30,0.6),0_0_0_1px_rgba(212,175,55,0.2)] disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 cursor-pointer ${
+                  className={`vyora-btn-press group relative flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-lg border border-[#C9A24B]/30 bg-[#32101E] px-4 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(28,25,23,0.45)] hover:-translate-y-[1px] hover:border-[#C9A24B]/55 hover:bg-[#4B1026] hover:shadow-md disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 cursor-pointer ${
                     isSubmitting ? 'vyora-admin-loading-bar' : ''
                   }`}
                 >

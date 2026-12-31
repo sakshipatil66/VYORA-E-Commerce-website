@@ -45,7 +45,7 @@ export const FlashSaleSection: React.FC = () => {
   if (flashProducts.length === 0) return null;
 
   return (
-    <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-9 sm:py-11">
+    <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-6 sm:py-8">
       <CinematicAtmosphere preset="home" intensity="medium" particles={true} />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header & Tabular Countdown */}
@@ -55,7 +55,7 @@ export const FlashSaleSection: React.FC = () => {
         >
           <div>
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] vyora-sparkle-twinkle" />
+              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Seasonal Guild Privileges</span>
               <span aria-hidden="true">·</span>
               <span>Up to 44% Off</span>
@@ -69,7 +69,7 @@ export const FlashSaleSection: React.FC = () => {
           </div>
 
           {/* Tabular Countdown Clock */}
-          <div className="vyora-gold-breathe flex items-center gap-3 bg-white px-4 py-3 rounded-xl border border-[#D4AF37]/45 shadow-2xs shrink-0 self-start md:self-auto">
+          <div className="flex items-center gap-3 bg-white px-4 py-3 rounded-xl border border-[#C9A24B]/45 shadow-2xs shrink-0 self-start md:self-auto">
             <div className="flex items-center gap-1.5 text-xs text-neutral-600 font-medium">
               <Timer className="w-4 h-4 text-[#7A1438]" />
               <span>Window closes in</span>
@@ -108,7 +108,7 @@ export const FlashSaleSection: React.FC = () => {
           </div>
         </div>
         </CinematicReveal>
-        <CinematicLightTrail className="mb-6" />
+        <CinematicLightTrail className="mb-4" />
 
         {/* Product Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
@@ -127,11 +127,11 @@ export const FlashSaleSection: React.FC = () => {
         </div>
 
         {/* View All Deals & Offers CTAs */}
-        <CinematicReveal variant="fade-up" delay={0.14} className="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <CinematicReveal variant="fade-up" delay={0.14} className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 })}
-            className="vyora-btn-press vyora-gold-cta-sheen inline-flex items-center gap-2 py-3 px-7 text-xs sm:text-sm font-semibold text-white bg-[#4A0E17] hover:bg-[#380811] rounded-full shadow-sm transition-all duration-300 cursor-pointer"
+            className="vyora-btn-press inline-flex items-center gap-2 py-3 px-7 text-xs sm:text-sm font-semibold text-white bg-[#4A0E17] hover:bg-[#380811] rounded-full shadow-sm transition-all duration-300 cursor-pointer"
           >
             <span>Shop All Vault Deals (30%+ Off)</span>
             <ArrowRight className="w-4 h-4 text-[#D4AF37]" />

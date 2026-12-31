@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Mail, MapPin, Clock, Send, CheckCircle2, Truck, ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { formatLocationLabel } from '../../data/locations';
@@ -10,9 +11,10 @@ import { ProductImage } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicKenBurnsFrame,
-  CinematicMaskReveal,
   CinematicReveal,
-  CinematicTextReveal
+  CinematicScrollAperture,
+  CinematicTextReveal,
+  VYORA_EASE
 } from '../common/CinematicMotion';
 import heroAyurveda from '../../assets/images/hero_ayurveda_atelier_1793696297589.jpg';
 import heroAyurvedaWebp from '../../assets/images/hero_ayurveda_atelier_1793696297589.webp';
@@ -30,6 +32,7 @@ export const ContactPage: React.FC = () => {
     openCategoryPage
   } = useStore();
   const cmsContent = useCmsContent();
+  const prefersReducedMotion = useReducedMotion();
 
   const atelierPicks = useMemo(() => {
     const picks: typeof products = [];
@@ -121,7 +124,7 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-9">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-7">
       {/* Distinct Editorial Concierge Split Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center rounded-2xl overflow-hidden bg-gradient-to-br from-[#2B0A12] via-[#3F101A] to-[#23060C] text-white border border-[#D4AF37]/30 shadow-lg p-6 sm:p-8">
         <div className="lg:col-span-7 space-y-3.5">
@@ -151,7 +154,7 @@ export const ContactPage: React.FC = () => {
         </div>
 
         <div className="lg:col-span-5">
-          <CinematicMaskReveal className="relative rounded-xl overflow-hidden aspect-[16/10] border border-[#D4AF37]/35 shadow-md">
+          <CinematicScrollAperture direction="up" zoomFrom={1.11} shiftY={16} className="rounded-xl aspect-[16/10] border border-[#D4AF37]/35 shadow-md">
             <CinematicKenBurnsFrame duration={21} maxScale={1.06} className="w-full h-full">
               <picture className="block w-full h-full">
                 <source srcSet={heroAyurvedaWebp} type="image/webp" />
@@ -162,7 +165,7 @@ export const ContactPage: React.FC = () => {
                 />
               </picture>
             </CinematicKenBurnsFrame>
-          </CinematicMaskReveal>
+          </CinematicScrollAperture>
         </div>
       </section>
 
@@ -433,10 +436,18 @@ export const ContactPage: React.FC = () => {
               </button>
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {atelierPicks.map((item) => (
-                <button
+              {atelierPicks.map((item, idx) => (
+                <motion.button
                   key={item.id}
                   type="button"
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.985 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 'some' }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0.1 : 0.36,
+                    delay: prefersReducedMotion ? 0 : idx * 0.055,
+                    ease: VYORA_EASE
+                  }}
                   onClick={() => openProductDetail(item.id)}
                   className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col"
                 >
@@ -459,7 +470,7 @@ export const ContactPage: React.FC = () => {
                       ₹{item.discountPrice.toLocaleString('en-IN')}
                     </p>
                   </div>
-                </button>
+                </motion.button>
               ))}
             </div>
           </section>
