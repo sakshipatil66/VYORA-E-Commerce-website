@@ -393,7 +393,7 @@ export const ProductDetailPage: React.FC = () => {
       >
         <CinematicAtmosphere preset="grid-minimal" />
       </div>
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:pb-8">
+      <div className="relative z-10 max-w-7xl mx-auto pl-4 sm:pl-6 lg:pl-8 pr-4 sm:max-md:pr-6 md:max-[1400px]:pr-14 min-[1400px]:pr-8 pt-4 pb-24 md:pb-8">
       {/* Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 mb-3.5 font-medium">
         <button onClick={() => setActivePage('home')} className="hover:text-neutral-900 cursor-pointer">

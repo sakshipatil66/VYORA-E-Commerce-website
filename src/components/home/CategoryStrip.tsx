@@ -210,7 +210,9 @@ export const CategoryStrip: React.FC = () => {
                 category={cat.id}
                 loading="lazy"
                 decoding="async"
-                className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-108"
+                className={`w-full h-full object-cover ${
+                  cat.id === 'fashion' ? 'object-[78%_18%]' : 'object-center'
+                } transition-transform duration-700 ease-out group-hover:scale-108`}
               />
             </CinematicCurtainFrame>
 
