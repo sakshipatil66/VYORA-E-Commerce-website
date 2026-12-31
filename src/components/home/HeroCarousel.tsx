@@ -616,11 +616,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         </motion.div>
 
         {/* Visible Three.js / 2D Golden Atmospheric Particles */}
-        <HeroParticlesErrorBoundary>
-          <Suspense fallback={null}>
-            <GoldenParticlesLayer className="z-[5]" count={48} />
-          </Suspense>
-        </HeroParticlesErrorBoundary>
+        {!prefersReducedMotion && (
+          <HeroParticlesErrorBoundary>
+            <Suspense fallback={null}>
+              <GoldenParticlesLayer className="z-[5]" count={48} />
+            </Suspense>
+          </HeroParticlesErrorBoundary>
+        )}
 
         {/* Editorial Foreground Copy with Clean Exit + RiverSmile-Inspired Left-to-Right Clip-Path Reveal */}
         <motion.div

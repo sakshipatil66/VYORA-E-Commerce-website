@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { VYORA_EASE } from '../common/CinematicMotion';
-import * as THREE from 'three';
+import type * as THREE_NS from 'three';
 import type { OrbitControls as OrbitControlsType } from 'three/addons/controls/OrbitControls.js';
 import {
   Box,
@@ -41,6 +41,7 @@ type ViewerMode = 'studio' | 'angles' | '3d';
 
 type ModelErrorCategory =
   | 'webgl'
+  | 'reduced_motion'
   | 'not_found'
   | 'unauthorized'
   | 'forbidden'
@@ -56,9 +57,8 @@ interface ModelErrorState {
   canRetry: boolean;
 }
 
-const DEFAULT_CAM_POS = new THREE.Vector3(0, 0.35, 3.25);
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0, 0);
-const _zoomDir = new THREE.Vector3();
+const DEFAULT_CAM_POS = { x: 0, y: 0.35, z: 3.25 };
+const DEFAULT_CAM_TARGET = { x: 0, y: 0, z: 0 };
 
 function isCrossOriginUrl(url: string): boolean {
   if (typeof window === 'undefined') return false;
@@ -194,10 +194,10 @@ function classifyModelLoadError(err: unknown, url: string): ModelErrorState {
   };
 }
 
-function disposeObject3D(root: THREE.Object3D): void {
-  const disposedGeometries = new Set<THREE.BufferGeometry>();
-  const disposedMaterials = new Set<THREE.Material>();
-  const disposedTextures = new Set<THREE.Texture>();
+function disposeObject3D(root: THREE_NS.Object3D, THREE: typeof THREE_NS): void {
+  const disposedGeometries = new Set<THREE_NS.BufferGeometry>();
+  const disposedMaterials = new Set<THREE_NS.Material>();
+  const disposedTextures = new Set<THREE_NS.Texture>();
 
   root.traverse((child) => {
     if (child instanceof THREE.Mesh) {
@@ -268,11 +268,13 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
   // 3D Viewer state (used only when verified model3dUrl is configured)
   const canvasHostRef = useRef<HTMLDivElement>(null);
+  const threeRef = useRef<typeof THREE_NS | null>(null);
   const controlsRef = useRef<OrbitControlsType | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const defaultCamPosRef = useRef<THREE.Vector3>(DEFAULT_CAM_POS.clone());
-  const desiredCamPosRef = useRef<THREE.Vector3 | null>(null);
-  const desiredTargetRef = useRef<THREE.Vector3 | null>(null);
+  const cameraRef = useRef<THREE_NS.PerspectiveCamera | null>(null);
+  const defaultCamPosRef = useRef<THREE_NS.Vector3 | null>(null);
+  const desiredCamPosRef = useRef<THREE_NS.Vector3 | null>(null);
+  const desiredTargetRef = useRef<THREE_NS.Vector3 | null>(null);
+  const zoomDirRef = useRef<THREE_NS.Vector3 | null>(null);
   const isSoftwareGlRef = useRef(false);
   const [modelLoading, setModelLoading] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
@@ -326,6 +328,18 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     const host = canvasHostRef.current;
     if (!host) return;
 
+    if (getPrefersReducedMotion()) {
+      setModelLoading(false);
+      setModelError({
+        category: 'reduced_motion',
+        title: 'Reduced Motion Enabled',
+        message:
+          'Interactive 3D rendering is paused to respect your reduced-motion preference. Showing studio photography instead.',
+        canRetry: false
+      });
+      return;
+    }
+
     const caps = detectWebGLCapabilities();
     isSoftwareGlRef.current = caps.isSoftwareGl;
     if (!caps.supported) {
@@ -335,24 +349,6 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         title: 'WebGL Unavailable',
         message: 'WebGL is unavailable on this browser. Showing studio photography instead.',
         canRetry: false
-      });
-      return;
-    }
-
-    let renderer: THREE.WebGLRenderer | null = null;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !caps.isSoftwareGl,
-        alpha: true,
-        powerPreference: 'high-performance'
-      });
-    } catch {
-      setModelLoading(false);
-      setModelError({
-        category: 'webgl',
-        title: '3D Viewer Unavailable',
-        message: 'The 3D viewer could not initialize on this device.',
-        canRetry: true
       });
       return;
     }
@@ -367,309 +363,340 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
     desiredCamPosRef.current = null;
     desiredTargetRef.current = null;
 
-    let lastWidth = Math.max(Math.round(host.clientWidth || 560), 280);
-    let lastHeight = Math.max(Math.round(host.clientHeight || 640), 320);
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 2));
-    renderer.setSize(lastWidth, lastHeight);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-
-    const canvas = renderer.domElement;
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.display = 'block';
-    host.innerHTML = '';
-    host.appendChild(canvas);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf5efea);
-
-    const camera = new THREE.PerspectiveCamera(38, lastWidth / lastHeight, 0.1, 100);
-    camera.position.copy(DEFAULT_CAM_POS);
-    cameraRef.current = camera;
-
-    let pmrem: THREE.PMREMGenerator | null = null;
-    let envTarget: THREE.WebGLRenderTarget | null = null;
+    let renderer: THREE_NS.WebGLRenderer | null = null;
+    let scene: THREE_NS.Scene | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+    let pmrem: THREE_NS.PMREMGenerator | null = null;
+    let envTarget: THREE_NS.WebGLRenderTarget | null = null;
     let cleanupScene: (() => void) | null = null;
 
     Promise.all([
+      import('three'),
       import('three/addons/controls/OrbitControls.js'),
       import('three/addons/environments/RoomEnvironment.js'),
       import('three/addons/loaders/GLTFLoader.js')
     ])
-      .then(([{ OrbitControls }, { RoomEnvironment }, { GLTFLoader }]) => {
-        if (disposed || !renderer) return;
+      .then(([THREE, { OrbitControls }, { RoomEnvironment }, { GLTFLoader }]) => {
+        if (disposed) return;
+
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: !caps.isSoftwareGl,
+            alpha: true,
+            powerPreference: 'high-performance'
+          });
+        } catch {
+          if (disposed) return;
+          setModelLoading(false);
+          setModelError({
+            category: 'webgl',
+            title: '3D Viewer Unavailable',
+            message: 'The 3D viewer could not initialize on this device.',
+            canRetry: true
+          });
+          return;
+        }
+
+        threeRef.current = THREE;
+        defaultCamPosRef.current = new THREE.Vector3(
+          DEFAULT_CAM_POS.x,
+          DEFAULT_CAM_POS.y,
+          DEFAULT_CAM_POS.z
+        );
+
+        let lastWidth = Math.max(Math.round(host.clientWidth || 560), 280);
+        let lastHeight = Math.max(Math.round(host.clientHeight || 640), 320);
+
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 2));
+        renderer.setSize(lastWidth, lastHeight);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+
+        canvas = renderer.domElement;
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.display = 'block';
+        host.innerHTML = '';
+        host.appendChild(canvas);
+
+        const activeScene = new THREE.Scene();
+        activeScene.background = new THREE.Color(0xf5efea);
+        scene = activeScene;
+
+        const camera = new THREE.PerspectiveCamera(38, lastWidth / lastHeight, 0.1, 100);
+        camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
+        cameraRef.current = camera;
 
         const setupEnvironment = () => {
-          if (!renderer) return;
+          if (!renderer || disposed) return;
           try {
             envTarget?.dispose();
             pmrem?.dispose();
             pmrem = new THREE.PMREMGenerator(renderer);
             const roomEnv = new RoomEnvironment();
             envTarget = pmrem.fromScene(roomEnv, 0.04);
-            scene.environment = envTarget.texture;
+            activeScene.environment = envTarget.texture;
             roomEnv.dispose();
           } catch {
-            scene.environment = null;
+            activeScene.environment = null;
           }
         };
         setupEnvironment();
 
-    const hemi = new THREE.HemisphereLight(0xfff7ee, 0x3b0b16, 0.72);
-    const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
-    key.position.set(3, 5, 4);
-    const fill = new THREE.DirectionalLight(0xd4af37, 0.85);
-    fill.position.set(-4, 2, -2);
-    const rim = new THREE.DirectionalLight(0xfaf7f5, 0.55);
-    rim.position.set(0, 3, -4);
-    scene.add(hemi, key, fill, rim);
+        const hemi = new THREE.HemisphereLight(0xfff7ee, 0x3b0b16, 0.72);
+        const key = new THREE.DirectionalLight(0xfff1d6, 2.1);
+        key.position.set(3, 5, 4);
+        const fill = new THREE.DirectionalLight(0xd4af37, 0.85);
+        fill.position.set(-4, 2, -2);
+        const rim = new THREE.DirectionalLight(0xfaf7f5, 0.55);
+        rim.position.set(0, 3, -4);
+        activeScene.add(hemi, key, fill, rim);
 
-    // Subtle procedural contact shadow grounding (zero external asset dependency)
-    const shadowTexture = new THREE.CanvasTexture(createContactShadowTexture());
-    const shadowGeo = new THREE.PlaneGeometry(2.4, 2.4);
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTexture,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.72
-    });
-    const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = -0.94;
-    scene.add(shadowPlane);
-
-    const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = !caps.isSoftwareGl;
-    controls.dampingFactor = 0.05;
-    controls.enablePan = false;
-    controls.rotateSpeed = 0.72;
-    controls.zoomSpeed = 0.85;
-    controls.minDistance = 1.45;
-    controls.maxDistance = 6.2;
-    controls.minPolarAngle = Math.PI * 0.16;
-    controls.maxPolarAngle = Math.PI * 0.72;
-    controls.autoRotate = !caps.isSoftwareGl && autoRotate3D;
-    controls.autoRotateSpeed = 1.2;
-    const handleControlsStart = () => {
-      desiredCamPosRef.current = null;
-      desiredTargetRef.current = null;
-    };
-    controls.addEventListener('start', handleControlsStart);
-    controlsRef.current = controls;
-
-    let lastDraw = performance.now();
-    const minFrameMs = caps.isSoftwareGl ? 1000 / 24 : 0;
-    let loadFailed = false;
-
-    const stopLoop = () => {
-      if (rafId !== 0) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    };
-
-    const animate = (now: number) => {
-      rafId = 0;
-      if (disposed || contextLost || loadFailed || !renderer) return;
-      if (document.visibilityState === 'hidden') return;
-      rafId = window.requestAnimationFrame(animate);
-      if (minFrameMs > 0 && now - lastDraw < minFrameMs) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastDraw) / 1000));
-      lastDraw = now;
-
-      // Exponentially damped camera preset / zoom transition
-      const dPos = desiredCamPosRef.current;
-      const dTarget = desiredTargetRef.current;
-      if (dPos) {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, dPos.x, 7, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, dPos.y, 7, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, dPos.z, 7, dt);
-        if (camera.position.distanceTo(dPos) < 0.01) {
-          camera.position.copy(dPos);
-          desiredCamPosRef.current = null;
-        }
-      }
-      if (dTarget) {
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, dTarget.x, 7, dt);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, dTarget.y, 7, dt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, dTarget.z, 7, dt);
-        if (controls.target.distanceTo(dTarget) < 0.01) {
-          controls.target.copy(dTarget);
-          desiredTargetRef.current = null;
-        }
-      }
-
-      controls.update();
-      renderer.render(scene, camera);
-    };
-
-    const startLoop = () => {
-      if (disposed || contextLost || loadFailed || !renderer || rafId !== 0) return;
-      if (document.visibilityState === 'hidden') return;
-      lastDraw = performance.now();
-      rafId = window.requestAnimationFrame(animate);
-    };
-
-    const handleResize = (entryWidth?: number, entryHeight?: number) => {
-      if (disposed || !renderer || !host) return;
-      const rawW = entryWidth ?? host.clientWidth;
-      const rawH = entryHeight ?? host.clientHeight;
-      if (rawW <= 0 || rawH <= 0) return;
-      const w = Math.max(Math.round(rawW), 280);
-      const h = Math.max(Math.round(rawH), 320);
-      if (w === lastWidth && h === lastHeight) return;
-      lastWidth = w;
-      lastHeight = h;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        handleResize(entry.contentRect.width, entry.contentRect.height);
-      });
-      resizeObserver.observe(host);
-    }
-    const onWindowResize = () => handleResize();
-    if (!resizeObserver) {
-      window.addEventListener('resize', onWindowResize);
-    }
-
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      contextLost = true;
-      stopLoop();
-    };
-
-    const handleContextRestored = () => {
-      if (disposed || !renderer) return;
-      contextLost = false;
-      setupEnvironment();
-      handleResize();
-      controls.update();
-      startLoop();
-    };
-
-    const handleVisibilityChange = () => {
-      if (disposed) return;
-      if (document.visibilityState === 'hidden') {
-        stopLoop();
-      } else {
-        startLoop();
-      }
-    };
-
-    canvas.addEventListener('webglcontextlost', handleContextLost);
-    canvas.addEventListener('webglcontextrestored', handleContextRestored);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    let loadedRoot: THREE.Object3D | null = null;
-    const manager = new THREE.LoadingManager();
-    manager.onProgress = (_url, loaded, total) => {
-      if (!disposed && total > 0) {
-        setModelProgress(Math.min(100, Math.max(0, Math.round((loaded / total) * 100))));
-      }
-    };
-
-    const loader = new GLTFLoader(manager);
-    loader.load(
-      model3dUrl,
-      (gltf) => {
-        if (disposed) {
-          if (gltf?.scene) disposeObject3D(gltf.scene);
-          return;
-        }
-        const root = gltf?.scene;
-        let meshCount = 0;
-        root?.traverse((child) => {
-          if (child instanceof THREE.Mesh) meshCount += 1;
+        // Subtle procedural contact shadow grounding (zero external asset dependency)
+        const shadowTexture = new THREE.CanvasTexture(createContactShadowTexture());
+        const shadowGeo = new THREE.PlaneGeometry(2.4, 2.4);
+        const shadowMat = new THREE.MeshBasicMaterial({
+          map: shadowTexture,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.72
         });
-        if (!root || meshCount === 0) {
-          if (root) disposeObject3D(root);
-          loadFailed = true;
-          stopLoop();
-          setModelLoading(false);
-          setModelError({
-            category: 'invalid_model',
-            title: 'Invalid 3D Model File',
-            message: 'The loaded GLB/GLTF file contains no renderable 3D mesh geometry.',
-            canRetry: true
+        const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
+        shadowPlane.rotation.x = -Math.PI / 2;
+        shadowPlane.position.y = -0.94;
+        activeScene.add(shadowPlane);
+
+        const controls = new OrbitControls(camera, canvas);
+        controls.enableDamping = !caps.isSoftwareGl;
+        controls.dampingFactor = 0.05;
+        controls.enablePan = false;
+        controls.rotateSpeed = 0.72;
+        controls.zoomSpeed = 0.85;
+        controls.minDistance = 1.45;
+        controls.maxDistance = 6.2;
+        controls.minPolarAngle = Math.PI * 0.16;
+        controls.maxPolarAngle = Math.PI * 0.72;
+        controls.autoRotate = !caps.isSoftwareGl && autoRotate3D;
+        controls.autoRotateSpeed = 1.2;
+        const handleControlsStart = () => {
+          desiredCamPosRef.current = null;
+          desiredTargetRef.current = null;
+        };
+        controls.addEventListener('start', handleControlsStart);
+        controlsRef.current = controls;
+
+        let lastDraw = performance.now();
+        const minFrameMs = caps.isSoftwareGl ? 1000 / 24 : 0;
+        let loadFailed = false;
+
+        const stopLoop = () => {
+          if (rafId !== 0) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        };
+
+        const animate = (now: number) => {
+          rafId = 0;
+          if (disposed || contextLost || loadFailed || !renderer) return;
+          if (document.visibilityState === 'hidden') return;
+          rafId = window.requestAnimationFrame(animate);
+          if (minFrameMs > 0 && now - lastDraw < minFrameMs) return;
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastDraw) / 1000));
+          lastDraw = now;
+
+          // Exponentially damped camera preset / zoom transition
+          const dPos = desiredCamPosRef.current;
+          const dTarget = desiredTargetRef.current;
+          if (dPos) {
+            camera.position.x = THREE.MathUtils.damp(camera.position.x, dPos.x, 7, dt);
+            camera.position.y = THREE.MathUtils.damp(camera.position.y, dPos.y, 7, dt);
+            camera.position.z = THREE.MathUtils.damp(camera.position.z, dPos.z, 7, dt);
+            if (camera.position.distanceTo(dPos) < 0.01) {
+              camera.position.copy(dPos);
+              desiredCamPosRef.current = null;
+            }
+          }
+          if (dTarget) {
+            controls.target.x = THREE.MathUtils.damp(controls.target.x, dTarget.x, 7, dt);
+            controls.target.y = THREE.MathUtils.damp(controls.target.y, dTarget.y, 7, dt);
+            controls.target.z = THREE.MathUtils.damp(controls.target.z, dTarget.z, 7, dt);
+            if (controls.target.distanceTo(dTarget) < 0.01) {
+              controls.target.copy(dTarget);
+              desiredTargetRef.current = null;
+            }
+          }
+
+          controls.update();
+          renderer.render(activeScene, camera);
+        };
+
+        const startLoop = () => {
+          if (disposed || contextLost || loadFailed || !renderer || rafId !== 0) return;
+          if (document.visibilityState === 'hidden') return;
+          lastDraw = performance.now();
+          rafId = window.requestAnimationFrame(animate);
+        };
+
+        const handleResize = (entryWidth?: number, entryHeight?: number) => {
+          if (disposed || !renderer || !host) return;
+          const rawW = entryWidth ?? host.clientWidth;
+          const rawH = entryHeight ?? host.clientHeight;
+          if (rawW <= 0 || rawH <= 0) return;
+          const w = Math.max(Math.round(rawW), 280);
+          const h = Math.max(Math.round(rawH), 320);
+          if (w === lastWidth && h === lastHeight) return;
+          lastWidth = w;
+          lastHeight = h;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        };
+
+        let resizeObserver: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            handleResize(entry.contentRect.width, entry.contentRect.height);
           });
-          return;
+          resizeObserver.observe(host);
+        }
+        const onWindowResize = () => handleResize();
+        if (!resizeObserver) {
+          window.addEventListener('resize', onWindowResize);
         }
 
-        const box = new THREE.Box3().setFromObject(root);
-        const center = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const normScale = 1.85 / maxDim;
-        root.position.sub(center.multiplyScalar(normScale));
-        root.scale.setScalar(normScale);
-        // Seat the procedural contact shadow flush beneath the normalized model bottom
-        const groundedBox = new THREE.Box3().setFromObject(root);
-        shadowPlane.position.y = groundedBox.min.y - 0.02;
-        scene.add(root);
-        loadedRoot = root;
+        const handleContextLost = (e: Event) => {
+          e.preventDefault();
+          contextLost = true;
+          stopLoop();
+        };
 
-        // Frame model comfortably inside current viewport aspect (both 4:5 desktop and mobile)
-        const gSize = groundedBox.getSize(new THREE.Vector3());
-        const vFovRad = THREE.MathUtils.degToRad(camera.fov);
-        const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * Math.max(camera.aspect, 0.45));
-        const fitHeightDist = (gSize.y * 0.5) / Math.tan(vFovRad / 2);
-        const fitWidthDist = (Math.max(gSize.x, gSize.z) * 0.55) / Math.tan(hFovRad / 2);
-        const fitDist = Math.max(fitHeightDist, fitWidthDist, 1.55) * 1.48;
-        const heroDir = new THREE.Vector3(0.46, 0.34, 0.82).normalize();
-        const fittedPos = heroDir.multiplyScalar(fitDist);
-        controls.minDistance = Math.max(1.2, fitDist * 0.42);
-        controls.maxDistance = Math.max(6.2, fitDist * 2.2);
-        camera.position.copy(fittedPos);
-        controls.target.copy(DEFAULT_CAM_TARGET);
-        controls.update();
-        defaultCamPosRef.current.copy(fittedPos);
+        const handleContextRestored = () => {
+          if (disposed || !renderer) return;
+          contextLost = false;
+          setupEnvironment();
+          handleResize();
+          controls.update();
+          startLoop();
+        };
 
-        setModelLoading(false);
+        const handleVisibilityChange = () => {
+          if (disposed) return;
+          if (document.visibilityState === 'hidden') {
+            stopLoop();
+          } else {
+            startLoop();
+          }
+        };
+
+        const activeCanvas = canvas;
+        activeCanvas.addEventListener('webglcontextlost', handleContextLost);
+        activeCanvas.addEventListener('webglcontextrestored', handleContextRestored);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        let loadedRoot: THREE_NS.Object3D | null = null;
+        const manager = new THREE.LoadingManager();
+        manager.onProgress = (_url, loaded, total) => {
+          if (!disposed && total > 0) {
+            setModelProgress(Math.min(100, Math.max(0, Math.round((loaded / total) * 100))));
+          }
+        };
+
+        const loader = new GLTFLoader(manager);
+        loader.load(
+          model3dUrl,
+          (gltf) => {
+            if (disposed) {
+              if (gltf?.scene) disposeObject3D(gltf.scene, THREE);
+              return;
+            }
+            const root = gltf?.scene;
+            let meshCount = 0;
+            root?.traverse((child) => {
+              if (child instanceof THREE.Mesh) meshCount += 1;
+            });
+            if (!root || meshCount === 0) {
+              if (root) disposeObject3D(root, THREE);
+              loadFailed = true;
+              stopLoop();
+              setModelLoading(false);
+              setModelError({
+                category: 'invalid_model',
+                title: 'Invalid 3D Model File',
+                message: 'The loaded GLB/GLTF file contains no renderable 3D mesh geometry.',
+                canRetry: true
+              });
+              return;
+            }
+
+            const box = new THREE.Box3().setFromObject(root);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const normScale = 1.85 / maxDim;
+            root.position.sub(center.multiplyScalar(normScale));
+            root.scale.setScalar(normScale);
+            // Seat the procedural contact shadow flush beneath the normalized model bottom
+            const groundedBox = new THREE.Box3().setFromObject(root);
+            shadowPlane.position.y = groundedBox.min.y - 0.02;
+            activeScene.add(root);
+            loadedRoot = root;
+
+            // Frame model comfortably inside current viewport aspect (both 4:5 desktop and mobile)
+            const gSize = groundedBox.getSize(new THREE.Vector3());
+            const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+            const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * Math.max(camera.aspect, 0.45));
+            const fitHeightDist = (gSize.y * 0.5) / Math.tan(vFovRad / 2);
+            const fitWidthDist = (Math.max(gSize.x, gSize.z) * 0.55) / Math.tan(hFovRad / 2);
+            const fitDist = Math.max(fitHeightDist, fitWidthDist, 1.55) * 1.48;
+            const heroDir = new THREE.Vector3(0.46, 0.34, 0.82).normalize();
+            const fittedPos = heroDir.multiplyScalar(fitDist);
+            controls.minDistance = Math.max(1.2, fitDist * 0.42);
+            controls.maxDistance = Math.max(6.2, fitDist * 2.2);
+            camera.position.copy(fittedPos);
+            controls.target.set(DEFAULT_CAM_TARGET.x, DEFAULT_CAM_TARGET.y, DEFAULT_CAM_TARGET.z);
+            controls.update();
+            defaultCamPosRef.current = fittedPos.clone();
+
+            setModelLoading(false);
+            startLoop();
+          },
+          undefined,
+          (err) => {
+            if (disposed) return;
+            loadFailed = true;
+            stopLoop();
+            setModelLoading(false);
+            setModelError(classifyModelLoadError(err, model3dUrl));
+          }
+        );
+
         startLoop();
-      },
-      undefined,
-      (err) => {
-        if (disposed) return;
-        loadFailed = true;
-        stopLoop();
-        setModelLoading(false);
-        setModelError(classifyModelLoadError(err, model3dUrl));
-      }
-    );
 
-    startLoop();
+        cleanupScene = () => {
+          stopLoop();
+          resizeObserver?.disconnect();
+          resizeObserver = null;
+          window.removeEventListener('resize', onWindowResize);
+          activeCanvas.removeEventListener('webglcontextlost', handleContextLost);
+          activeCanvas.removeEventListener('webglcontextrestored', handleContextRestored);
+          document.removeEventListener('visibilitychange', handleVisibilityChange);
+          controls.removeEventListener('start', handleControlsStart);
+          controls.dispose();
+          controlsRef.current = null;
 
-    cleanupScene = () => {
-      stopLoop();
-      resizeObserver?.disconnect();
-      resizeObserver = null;
-      window.removeEventListener('resize', onWindowResize);
-      canvas.removeEventListener('webglcontextlost', handleContextLost);
-      canvas.removeEventListener('webglcontextrestored', handleContextRestored);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      controls.removeEventListener('start', handleControlsStart);
-      controls.dispose();
-      controlsRef.current = null;
-
-      if (loadedRoot) {
-        scene.remove(loadedRoot);
-        disposeObject3D(loadedRoot);
-        loadedRoot = null;
-      }
-      shadowGeo.dispose();
-      shadowMat.dispose();
-      shadowTexture.dispose();
-    };
+          if (loadedRoot) {
+            activeScene.remove(loadedRoot);
+            disposeObject3D(loadedRoot, THREE);
+            loadedRoot = null;
+          }
+          shadowGeo.dispose();
+          shadowMat.dispose();
+          shadowTexture.dispose();
+        };
       })
       .catch((err) => {
         if (disposed) return;
@@ -679,24 +706,40 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
     return () => {
       disposed = true;
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       cleanupScene?.();
       cleanupScene = null;
       controlsRef.current = null;
       cameraRef.current = null;
+      defaultCamPosRef.current = null;
       desiredCamPosRef.current = null;
       desiredTargetRef.current = null;
+      zoomDirRef.current = null;
+      threeRef.current = null;
 
-      scene.environment = null;
-      scene.clear();
+      if (scene) {
+        scene.environment = null;
+        scene.clear();
+        scene = null;
+      }
       envTarget?.dispose();
       envTarget = null;
       pmrem?.dispose();
       pmrem = null;
-      renderer?.dispose();
-      if (host.contains(canvas)) {
+      if (renderer) {
+        renderer.dispose();
+        try {
+          renderer.forceContextLoss();
+        } catch {}
+        renderer = null;
+      }
+      if (canvas && host.contains(canvas)) {
         host.removeChild(canvas);
       }
-      renderer = null;
+      canvas = null;
     };
   }, [mode, hasModel3D, model3dUrl, retryNonce]);
 
@@ -714,29 +757,40 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
   };
 
   const handleReset3DView = () => {
-    if (cameraRef.current && controlsRef.current) {
-      const targetPos = defaultCamPosRef.current;
+    const THREE = threeRef.current;
+    const targetPos = defaultCamPosRef.current;
+    if (THREE && cameraRef.current && controlsRef.current && targetPos) {
       if (prefersReducedMotion) {
         cameraRef.current.position.copy(targetPos);
-        controlsRef.current.target.copy(DEFAULT_CAM_TARGET);
+        controlsRef.current.target.set(
+          DEFAULT_CAM_TARGET.x,
+          DEFAULT_CAM_TARGET.y,
+          DEFAULT_CAM_TARGET.z
+        );
         controlsRef.current.update();
       } else {
         desiredCamPosRef.current = targetPos.clone();
-        desiredTargetRef.current = DEFAULT_CAM_TARGET.clone();
+        desiredTargetRef.current = new THREE.Vector3(
+          DEFAULT_CAM_TARGET.x,
+          DEFAULT_CAM_TARGET.y,
+          DEFAULT_CAM_TARGET.z
+        );
       }
     }
   };
 
   const handleStepZoom3D = (factor: number) => {
+    const THREE = threeRef.current;
     const camera = cameraRef.current;
     const controls = controlsRef.current;
-    if (!camera || !controls) return;
+    if (!THREE || !camera || !controls) return;
     const basePos = desiredCamPosRef.current ?? camera.position;
-    _zoomDir.subVectors(basePos, controls.target);
-    const currentDist = _zoomDir.length();
+    const zoomDir = zoomDirRef.current ?? (zoomDirRef.current = new THREE.Vector3());
+    zoomDir.subVectors(basePos, controls.target);
+    const currentDist = zoomDir.length();
     if (currentDist <= 0.001) return;
     const nextDist = Math.min(controls.maxDistance, Math.max(controls.minDistance, currentDist * factor));
-    const nextPos = controls.target.clone().add(_zoomDir.normalize().multiplyScalar(nextDist));
+    const nextPos = controls.target.clone().add(zoomDir.normalize().multiplyScalar(nextDist));
     if (prefersReducedMotion) {
       camera.position.copy(nextPos);
       controls.update();

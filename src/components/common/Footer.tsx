@@ -12,7 +12,7 @@ import {
   Sparkles,
   LoaderCircle
 } from 'lucide-react';
-import { useStore } from '../../context/StoreContext';
+import { pageToPath, useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
@@ -171,6 +171,17 @@ export const Footer: React.FC = () => {
       leftHome: startingOffHome
     };
 
+    const homePath = pageToPath('home');
+    const targetHash = `#${sectionId}`;
+    const targetUrl = `${homePath}${targetHash}`;
+
+    if (typeof window !== 'undefined') {
+      const normalizedCurrentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (normalizedCurrentPath !== homePath || window.location.hash !== targetHash) {
+        window.history.pushState({}, '', targetUrl);
+      }
+    }
+
     if (startingOffHome) {
       setActivePage('home');
     }
@@ -201,6 +212,9 @@ export const Footer: React.FC = () => {
       if (Date.now() >= pending.deadline) {
         const fallback = pending.fallbackCategory;
         cancelPendingJump();
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, '', pageToPath('shop'));
+        }
         openCategoryPage(fallback, null);
         return;
       }

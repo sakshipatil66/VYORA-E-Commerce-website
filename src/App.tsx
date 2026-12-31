@@ -1627,10 +1627,16 @@ const MainLayout: React.FC = () => {
   }, [showAdminIntro, adminIntroMounted, isAdminRoute, currentUser?.role, prefersReducedMotion]);
 
   // Smooth scroll restoration on route transitions (skips initial mount and admin workspace)
+  const pendingHashScrollRef = useRef<string | null>(null);
+  const lastHandledInitialHashRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (lastScrolledPageRef.current === activePage) return;
     lastScrolledPageRef.current = activePage;
     if (!isAdminRoute && typeof window !== 'undefined') {
+      if (activePage === 'home' && window.location.hash) {
+        return;
+      }
       window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   }, [activePage, isAdminRoute, prefersReducedMotion]);
@@ -1735,9 +1741,81 @@ const MainLayout: React.FC = () => {
     }
   }, [currentUser, isAuthLoading, activePage]);
 
+  const scrollToHomeHash = useCallback(
+    (rawHash: string) => {
+      if (typeof window === 'undefined') return () => {};
+      const sectionId = decodeURIComponent(rawHash.replace(/^#/, '')).trim();
+      if (!sectionId) return () => {};
+      let rafId: number | null = null;
+      let cancelled = false;
+      const deadline = Date.now() + 900;
+
+      const attempt = () => {
+        if (cancelled) return;
+        const target = document.getElementById(sectionId);
+        if (target) {
+          target.scrollIntoView({
+            behavior: prefersReducedMotion ? 'auto' : 'smooth',
+            block: 'start'
+          });
+          return;
+        }
+        if (Date.now() < deadline) {
+          rafId = window.requestAnimationFrame(attempt);
+        }
+      };
+
+      rafId = window.requestAnimationFrame(attempt);
+      return () => {
+        cancelled = true;
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+      };
+    },
+    [prefersReducedMotion]
+  );
+
+  useEffect(() => {
+    if (
+      isAuthLoading ||
+      !currentUser ||
+      currentUser.role === 'admin' ||
+      activePage !== 'home' ||
+      showRoyalEntrance ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+
+    const pendingHash = pendingHashScrollRef.current;
+    if (pendingHash) {
+      pendingHashScrollRef.current = null;
+      lastHandledInitialHashRef.current = pendingHash;
+      return scrollToHomeHash(pendingHash);
+    }
+
+    const currentHash = window.location.hash;
+    if (currentHash && lastHandledInitialHashRef.current !== currentHash) {
+      lastHandledInitialHashRef.current = currentHash;
+      return scrollToHomeHash(currentHash);
+    }
+  }, [activePage, currentUser, isAuthLoading, showRoyalEntrance, scrollToHomeHash]);
+
   useEffect(() => {
     const handlePopState = () => {
-      setActivePage(resolvePageFromPath(window.location.pathname));
+      const nextPage = resolvePageFromPath(window.location.pathname);
+      if (nextPage === 'home' && window.location.hash) {
+        pendingHashScrollRef.current = window.location.hash;
+      } else {
+        pendingHashScrollRef.current = null;
+      }
+      setActivePage(nextPage);
+      if (nextPage === 'home' && activePage === 'home' && window.location.hash && currentUser && currentUser.role !== 'admin') {
+        pendingHashScrollRef.current = null;
+        lastHandledInitialHashRef.current = window.location.hash;
+        scrollToHomeHash(window.location.hash);
+      }
     };
     window.addEventListener('popstate', handlePopState);
     const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
@@ -1775,7 +1853,7 @@ const MainLayout: React.FC = () => {
     }
 
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [activePage, currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute, setActivePage]);
+  }, [activePage, currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute, setActivePage, scrollToHomeHash]);
 
   useEffect(() => {
     if (isAuthLoading) return;

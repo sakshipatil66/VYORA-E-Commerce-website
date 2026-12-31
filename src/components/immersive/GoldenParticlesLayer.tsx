@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import * as THREE from 'three';
 import {
   createRadialGlowTexture,
   detectWebGLCapabilities,
@@ -144,175 +143,189 @@ export const GoldenParticlesLayer: React.FC<GoldenParticlesLayerProps> = ({
       };
     }
 
-    let renderer: THREE.WebGLRenderer | null = null;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: false,
-        alpha: true,
-        powerPreference: 'default'
-      });
-    } catch {
-      return;
-    }
-
     let disposed = false;
-    let contextLost = false;
-    let inViewport = true;
-    let rafId = 0;
+    let cleanupWebgl: (() => void) | null = null;
 
-    const width = Math.max(container.clientWidth || 960, 320);
-    const height = Math.max(container.clientHeight || 540, 240);
+    import('three')
+      .then((THREE) => {
+        if (disposed || !hostRef.current) return;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 1.5));
-    renderer.setSize(width, height);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    const canvas = renderer.domElement;
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.display = 'block';
-    container.innerHTML = '';
-    container.appendChild(canvas);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 30);
-    camera.position.z = 7;
-
-    const particleCount = caps.isSoftwareGl ? Math.min(24, count) : count;
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(particleCount * 3);
-    const drifts = new Float32Array(particleCount);
-    for (let i = 0; i < particleCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 14;
-      positions[i * 3 + 1] = (Math.random() - 0.5) * 7;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 3;
-      drifts[i] = 0.25 + Math.random() * 0.6;
-    }
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-    const texture = new THREE.CanvasTexture(createRadialGlowTexture());
-    texture.colorSpace = THREE.SRGBColorSpace;
-
-    const material = new THREE.PointsMaterial({
-      size: 0.26,
-      map: texture,
-      transparent: true,
-      opacity: 0.86,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-
-    const points = new THREE.Points(geometry, material);
-    scene.add(points);
-
-    const start = performance.now();
-    let lastDraw = 0;
-    const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 40;
-
-    const canRun = () =>
-      !disposed && !contextLost && Boolean(renderer) && inViewport && document.visibilityState !== 'hidden';
-
-    const stopLoop = () => {
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    };
-
-    const tick = (now: number) => {
-      rafId = 0;
-      if (!canRun() || !renderer) return;
-      if (now - lastDraw >= minFrameMs) {
-        lastDraw = now;
-
-        const t = (now - start) * 0.001;
-        const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < particleCount; i++) {
-          let y = attr.getY(i) + 0.0045 * drifts[i];
-          if (y > 3.6) y = -3.6;
-          attr.setY(i, y);
+        let renderer: InstanceType<typeof THREE.WebGLRenderer> | null = null;
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: false,
+            alpha: true,
+            powerPreference: 'default'
+          });
+        } catch {
+          return;
         }
-        attr.needsUpdate = true;
-        points.rotation.y = Math.sin(t * 0.2) * 0.08;
 
-        renderer.render(scene, camera);
-      }
-      if (canRun()) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
+        let contextLost = false;
+        let inViewport = true;
+        let rafId = 0;
 
-    const startLoop = () => {
-      if (!rafId && canRun()) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
+        const width = Math.max(container.clientWidth || 960, 320);
+        const height = Math.max(container.clientHeight || 540, 240);
 
-    const onResize = () => {
-      if (disposed || !renderer || !container) return;
-      const w = Math.max(container.clientWidth || 960, 320);
-      const h = Math.max(container.clientHeight || 540, 240);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 1.5));
+        renderer.setSize(width, height);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      contextLost = true;
-      stopLoop();
-    };
+        const canvas = renderer.domElement;
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.display = 'block';
+        container.innerHTML = '';
+        container.appendChild(canvas);
 
-    const onContextRestored = () => {
-      contextLost = false;
-      startLoop();
-    };
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 30);
+        camera.position.z = 7;
 
-    const onVisibilityChange = () => {
-      if (canRun()) {
+        const particleCount = caps.isSoftwareGl ? Math.min(24, count) : count;
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(particleCount * 3);
+        const drifts = new Float32Array(particleCount);
+        for (let i = 0; i < particleCount; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * 14;
+          positions[i * 3 + 1] = (Math.random() - 0.5) * 7;
+          positions[i * 3 + 2] = (Math.random() - 0.5) * 3;
+          drifts[i] = 0.25 + Math.random() * 0.6;
+        }
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        const texture = new THREE.CanvasTexture(createRadialGlowTexture());
+        texture.colorSpace = THREE.SRGBColorSpace;
+
+        const material = new THREE.PointsMaterial({
+          size: 0.26,
+          map: texture,
+          transparent: true,
+          opacity: 0.86,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+
+        const points = new THREE.Points(geometry, material);
+        scene.add(points);
+
+        const start = performance.now();
+        let lastDraw = 0;
+        const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 40;
+
+        const canRun = () =>
+          !disposed && !contextLost && Boolean(renderer) && inViewport && document.visibilityState !== 'hidden';
+
+        const stopLoop = () => {
+          if (rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        };
+
+        const tick = (now: number) => {
+          rafId = 0;
+          if (!canRun() || !renderer) return;
+          if (now - lastDraw >= minFrameMs) {
+            lastDraw = now;
+
+            const t = (now - start) * 0.001;
+            const attr = geometry.getAttribute('position') as InstanceType<typeof THREE.BufferAttribute>;
+            for (let i = 0; i < particleCount; i++) {
+              let y = attr.getY(i) + 0.0045 * drifts[i];
+              if (y > 3.6) y = -3.6;
+              attr.setY(i, y);
+            }
+            attr.needsUpdate = true;
+            points.rotation.y = Math.sin(t * 0.2) * 0.08;
+
+            renderer.render(scene, camera);
+          }
+          if (canRun()) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        };
+
+        const startLoop = () => {
+          if (!rafId && canRun()) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        };
+
+        const onResize = () => {
+          if (disposed || !renderer || !container) return;
+          const w = Math.max(container.clientWidth || 960, 320);
+          const h = Math.max(container.clientHeight || 540, 240);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        };
+
+        const onContextLost = (e: Event) => {
+          e.preventDefault();
+          contextLost = true;
+          stopLoop();
+        };
+
+        const onContextRestored = () => {
+          contextLost = false;
+          startLoop();
+        };
+
+        const onVisibilityChange = () => {
+          if (canRun()) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        };
+
+        const observer =
+          typeof IntersectionObserver !== 'undefined'
+            ? new IntersectionObserver(
+                (entries) => {
+                  const entry = entries[0];
+                  if (!entry) return;
+                  inViewport = entry.isIntersecting;
+                  if (canRun()) {
+                    startLoop();
+                  } else {
+                    stopLoop();
+                  }
+                },
+                { rootMargin: '120px 0px', threshold: 0.01 }
+              )
+            : null;
+
+        window.addEventListener('resize', onResize);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        canvas.addEventListener('webglcontextlost', onContextLost);
+        canvas.addEventListener('webglcontextrestored', onContextRestored);
+        observer?.observe(container);
+
         startLoop();
-      } else {
-        stopLoop();
-      }
-    };
 
-    const observer =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(
-            (entries) => {
-              const entry = entries[0];
-              if (!entry) return;
-              inViewport = entry.isIntersecting;
-              if (canRun()) {
-                startLoop();
-              } else {
-                stopLoop();
-              }
-            },
-            { rootMargin: '120px 0px', threshold: 0.01 }
-          )
-        : null;
-
-    window.addEventListener('resize', onResize);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    canvas.addEventListener('webglcontextlost', onContextLost);
-    canvas.addEventListener('webglcontextrestored', onContextRestored);
-    observer?.observe(container);
-
-    startLoop();
+        cleanupWebgl = () => {
+          stopLoop();
+          observer?.disconnect();
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          window.removeEventListener('resize', onResize);
+          canvas.removeEventListener('webglcontextlost', onContextLost);
+          canvas.removeEventListener('webglcontextrestored', onContextRestored);
+          geometry.dispose();
+          material.dispose();
+          texture.dispose();
+          renderer?.dispose();
+        };
+      })
+      .catch(() => {
+        // Leave particles empty if Three.js chunk cannot be loaded
+      });
 
     return () => {
       disposed = true;
-      stopLoop();
-      observer?.disconnect();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('resize', onResize);
-      canvas.removeEventListener('webglcontextlost', onContextLost);
-      canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      geometry.dispose();
-      material.dispose();
-      texture.dispose();
-      renderer?.dispose();
+      cleanupWebgl?.();
     };
   }, [count]);
 

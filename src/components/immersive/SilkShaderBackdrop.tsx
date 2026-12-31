@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
 import { detectWebGLCapabilities, getPrefersReducedMotion } from './webglUtils';
 
 interface SilkShaderBackdropProps {
@@ -81,191 +80,207 @@ export const SilkShaderBackdrop: React.FC<SilkShaderBackdropProps> = ({
       return;
     }
 
-    let renderer: THREE.WebGLRenderer | null = null;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: false,
-        alpha: true,
-        powerPreference: 'default'
-      });
-    } catch {
-      setWebglActive(false);
-      return;
-    }
-
     let disposed = false;
-    let contextLost = false;
-    let inViewport = true;
-    let rafId = 0;
+    let cleanupWebgl: (() => void) | null = null;
 
-    const width = Math.max(container.clientWidth || 640, 240);
-    const height = Math.max(container.clientHeight || 360, 180);
+    import('three')
+      .then((THREE) => {
+        if (disposed || !hostRef.current) return;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 1.5));
-    renderer.setSize(width, height);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+        let renderer: InstanceType<typeof THREE.WebGLRenderer> | null = null;
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: false,
+            alpha: true,
+            powerPreference: 'default'
+          });
+        } catch {
+          setWebglActive(false);
+          return;
+        }
 
-    const canvas = renderer.domElement;
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.display = 'block';
-    container.innerHTML = '';
-    container.appendChild(canvas);
-    setWebglActive(true);
+        let contextLost = false;
+        let inViewport = true;
+        let rafId = 0;
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        const width = Math.max(container.clientWidth || 640, 240);
+        const height = Math.max(container.clientHeight || 360, 180);
 
-    const uniforms = {
-      uTime: { value: 0 },
-      uMouse: { value: new THREE.Vector2(0.5, 0.5) },
-      uIntensity: { value: intensity }
-    };
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, caps.isSoftwareGl ? 1 : 1.5));
+        renderer.setSize(width, height);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    const geometry = new THREE.PlaneGeometry(2, 2);
-    const material = new THREE.ShaderMaterial({
-      vertexShader: SILK_VERTEX_SHADER,
-      fragmentShader: SILK_FRAGMENT_SHADER,
-      uniforms,
-      transparent: true,
-      depthWrite: false
-    });
+        const canvas = renderer.domElement;
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.display = 'block';
+        container.innerHTML = '';
+        container.appendChild(canvas);
+        setWebglActive(true);
 
-    const mesh = new THREE.Mesh(geometry, material);
-    scene.add(mesh);
+        const scene = new THREE.Scene();
+        const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    const pointerHost = wrapper?.parentElement ?? container;
-    let cachedRect: DOMRect | null = null;
-    const invalidateRect = () => {
-      cachedRect = null;
-    };
+        const uniforms = {
+          uTime: { value: 0 },
+          uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+          uIntensity: { value: intensity }
+        };
 
-    const onPointerEnter = () => {
-      if (!inViewport) return;
-      cachedRect = pointerHost.getBoundingClientRect();
-    };
+        const geometry = new THREE.PlaneGeometry(2, 2);
+        const material = new THREE.ShaderMaterial({
+          vertexShader: SILK_VERTEX_SHADER,
+          fragmentShader: SILK_FRAGMENT_SHADER,
+          uniforms,
+          transparent: true,
+          depthWrite: false
+        });
 
-    const onPointerMove = (e: PointerEvent) => {
-      if (!inViewport || e.pointerType === 'touch') return;
-      if (!cachedRect) {
-        cachedRect = pointerHost.getBoundingClientRect();
-      }
-      if (cachedRect.width <= 0 || cachedRect.height <= 0) return;
-      uniforms.uMouse.value.x = THREE.MathUtils.clamp((e.clientX - cachedRect.left) / cachedRect.width, 0, 1);
-      uniforms.uMouse.value.y = THREE.MathUtils.clamp(1 - (e.clientY - cachedRect.top) / cachedRect.height, 0, 1);
-    };
+        const mesh = new THREE.Mesh(geometry, material);
+        scene.add(mesh);
 
-    const onPointerLeave = () => {
-      invalidateRect();
-    };
+        const pointerHost = wrapper?.parentElement ?? container;
+        let cachedRect: DOMRect | null = null;
+        const invalidateRect = () => {
+          cachedRect = null;
+        };
 
-    const start = performance.now();
-    let lastDraw = 0;
-    const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 45;
+        const onPointerEnter = () => {
+          if (!inViewport) return;
+          cachedRect = pointerHost.getBoundingClientRect();
+        };
 
-    const canRun = () =>
-      !disposed && !contextLost && Boolean(renderer) && inViewport && document.visibilityState !== 'hidden';
+        const onPointerMove = (e: PointerEvent) => {
+          if (!inViewport || e.pointerType === 'touch') return;
+          if (!cachedRect) {
+            cachedRect = pointerHost.getBoundingClientRect();
+          }
+          if (cachedRect.width <= 0 || cachedRect.height <= 0) return;
+          uniforms.uMouse.value.x = THREE.MathUtils.clamp((e.clientX - cachedRect.left) / cachedRect.width, 0, 1);
+          uniforms.uMouse.value.y = THREE.MathUtils.clamp(1 - (e.clientY - cachedRect.top) / cachedRect.height, 0, 1);
+        };
 
-    const stopLoop = () => {
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    };
+        const onPointerLeave = () => {
+          invalidateRect();
+        };
 
-    const tick = (now: number) => {
-      rafId = 0;
-      if (!canRun() || !renderer) return;
-      if (now - lastDraw >= minFrameMs) {
-        lastDraw = now;
-        uniforms.uTime.value = (now - start) * 0.001;
-        renderer.render(scene, camera);
-      }
-      if (canRun()) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
+        const start = performance.now();
+        let lastDraw = 0;
+        const minFrameMs = caps.isSoftwareGl ? 1000 / 20 : 1000 / 45;
 
-    const startLoop = () => {
-      if (!rafId && canRun()) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
+        const canRun = () =>
+          !disposed && !contextLost && Boolean(renderer) && inViewport && document.visibilityState !== 'hidden';
 
-    const onResize = () => {
-      invalidateRect();
-      if (disposed || !renderer || !container) return;
-      const w = Math.max(container.clientWidth || 640, 240);
-      const h = Math.max(container.clientHeight || 360, 180);
-      renderer.setSize(w, h);
-    };
+        const stopLoop = () => {
+          if (rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        };
 
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      contextLost = true;
-      stopLoop();
-    };
+        const tick = (now: number) => {
+          rafId = 0;
+          if (!canRun() || !renderer) return;
+          if (now - lastDraw >= minFrameMs) {
+            lastDraw = now;
+            uniforms.uTime.value = (now - start) * 0.001;
+            renderer.render(scene, camera);
+          }
+          if (canRun()) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        };
 
-    const onContextRestored = () => {
-      contextLost = false;
-      startLoop();
-    };
+        const startLoop = () => {
+          if (!rafId && canRun()) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        };
 
-    const onVisibilityChange = () => {
-      if (canRun()) {
+        const onResize = () => {
+          invalidateRect();
+          if (disposed || !renderer || !container) return;
+          const w = Math.max(container.clientWidth || 640, 240);
+          const h = Math.max(container.clientHeight || 360, 180);
+          renderer.setSize(w, h);
+        };
+
+        const onContextLost = (e: Event) => {
+          e.preventDefault();
+          contextLost = true;
+          stopLoop();
+        };
+
+        const onContextRestored = () => {
+          contextLost = false;
+          startLoop();
+        };
+
+        const onVisibilityChange = () => {
+          if (canRun()) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        };
+
+        const observer =
+          typeof IntersectionObserver !== 'undefined'
+            ? new IntersectionObserver(
+                (entries) => {
+                  const entry = entries[0];
+                  if (!entry) return;
+                  inViewport = entry.isIntersecting;
+                  invalidateRect();
+                  if (canRun()) {
+                    startLoop();
+                  } else {
+                    stopLoop();
+                  }
+                },
+                { rootMargin: '120px 0px', threshold: 0.01 }
+              )
+            : null;
+
+        pointerHost.addEventListener('pointerenter', onPointerEnter, { passive: true });
+        pointerHost.addEventListener('pointermove', onPointerMove, { passive: true });
+        pointerHost.addEventListener('pointerleave', onPointerLeave, { passive: true });
+        pointerHost.addEventListener('pointercancel', onPointerLeave, { passive: true });
+        window.addEventListener('resize', onResize);
+        window.addEventListener('scroll', invalidateRect, { passive: true });
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        canvas.addEventListener('webglcontextlost', onContextLost);
+        canvas.addEventListener('webglcontextrestored', onContextRestored);
+        observer?.observe(wrapper ?? container);
+
         startLoop();
-      } else {
-        stopLoop();
-      }
-    };
 
-    const observer =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(
-            (entries) => {
-              const entry = entries[0];
-              if (!entry) return;
-              inViewport = entry.isIntersecting;
-              invalidateRect();
-              if (canRun()) {
-                startLoop();
-              } else {
-                stopLoop();
-              }
-            },
-            { rootMargin: '120px 0px', threshold: 0.01 }
-          )
-        : null;
-
-    pointerHost.addEventListener('pointerenter', onPointerEnter, { passive: true });
-    pointerHost.addEventListener('pointermove', onPointerMove, { passive: true });
-    pointerHost.addEventListener('pointerleave', onPointerLeave, { passive: true });
-    pointerHost.addEventListener('pointercancel', onPointerLeave, { passive: true });
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', invalidateRect, { passive: true });
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    canvas.addEventListener('webglcontextlost', onContextLost);
-    canvas.addEventListener('webglcontextrestored', onContextRestored);
-    observer?.observe(wrapper ?? container);
-
-    startLoop();
+        cleanupWebgl = () => {
+          stopLoop();
+          observer?.disconnect();
+          pointerHost.removeEventListener('pointerenter', onPointerEnter);
+          pointerHost.removeEventListener('pointermove', onPointerMove);
+          pointerHost.removeEventListener('pointerleave', onPointerLeave);
+          pointerHost.removeEventListener('pointercancel', onPointerLeave);
+          window.removeEventListener('resize', onResize);
+          window.removeEventListener('scroll', invalidateRect);
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          canvas.removeEventListener('webglcontextlost', onContextLost);
+          canvas.removeEventListener('webglcontextrestored', onContextRestored);
+          geometry.dispose();
+          material.dispose();
+          renderer?.dispose();
+        };
+      })
+      .catch(() => {
+        if (!disposed) {
+          setWebglActive(false);
+        }
+      });
 
     return () => {
       disposed = true;
-      stopLoop();
-      observer?.disconnect();
-      pointerHost.removeEventListener('pointerenter', onPointerEnter);
-      pointerHost.removeEventListener('pointermove', onPointerMove);
-      pointerHost.removeEventListener('pointerleave', onPointerLeave);
-      pointerHost.removeEventListener('pointercancel', onPointerLeave);
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', invalidateRect);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      canvas.removeEventListener('webglcontextlost', onContextLost);
-      canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      geometry.dispose();
-      material.dispose();
-      renderer?.dispose();
+      cleanupWebgl?.();
     };
   }, [intensity]);
 

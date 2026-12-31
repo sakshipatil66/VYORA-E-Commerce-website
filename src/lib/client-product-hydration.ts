@@ -81,19 +81,73 @@ export function needsBaselineEnrichment(serverProduct: Product): boolean {
   );
 }
 
+const VERIFIED_HONEY_FALLBACK_URL =
+  'https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200';
+
+const BROKEN_PRODUCT_IMAGE_REPLACEMENTS: Record<string, string> = {
+  'https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-04_4602ac68-f194-44a2-87fa-927d7ffc7719.jpg?width=1200':
+    VERIFIED_HONEY_FALLBACK_URL,
+  'https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-02.jpg?width=1200':
+    VERIFIED_HONEY_FALLBACK_URL
+};
+
+function sanitizeKnownBrokenImageUrl(url: string): string {
+  return BROKEN_PRODUCT_IMAGE_REPLACEMENTS[url] || url;
+}
+
+function dedupeImageList(urls: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const url of urls) {
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    result.push(url);
+  }
+  return result;
+}
+
 export function normalizeProductImages(serverProduct: Product): Product {
   const { currentPrimary, currentImages } = readCleanImageFields(serverProduct);
-  const primaryImage = currentPrimary || currentImages[0] || '';
-  const images = currentImages.length > 0 ? currentImages : primaryImage ? [primaryImage] : [];
+  const sanitizedPrimary = currentPrimary ? sanitizeKnownBrokenImageUrl(currentPrimary) : '';
+  const sanitizedImages = dedupeImageList(currentImages.map(sanitizeKnownBrokenImageUrl));
+  const primaryImage = sanitizedPrimary || sanitizedImages[0] || '';
+  const images = sanitizedImages.length > 0 ? sanitizedImages : primaryImage ? [primaryImage] : [];
+  const rawSecondary =
+    typeof serverProduct.secondaryImage === 'string' ? serverProduct.secondaryImage.trim() : '';
   const secondaryImage =
-    (typeof serverProduct.secondaryImage === 'string' && serverProduct.secondaryImage.trim()) ||
+    (rawSecondary ? sanitizeKnownBrokenImageUrl(rawSecondary) : '') ||
     images[1] ||
     undefined;
+  const colorHoverImages = serverProduct.colorHoverImages
+    ? Object.fromEntries(
+        Object.entries(serverProduct.colorHoverImages).map(([key, value]) => [
+          key,
+          typeof value === 'string' ? sanitizeKnownBrokenImageUrl(value.trim()) : value
+        ])
+      )
+    : undefined;
+  const colorGalleries = serverProduct.colorGalleries
+    ? Object.fromEntries(
+        Object.entries(serverProduct.colorGalleries).map(([key, value]) => [
+          key,
+          Array.isArray(value)
+            ? dedupeImageList(
+                value
+                  .filter((img): img is string => typeof img === 'string' && img.trim().length > 0)
+                  .map((img) => sanitizeKnownBrokenImageUrl(img.trim()))
+              )
+            : value
+        ])
+      )
+    : undefined;
+
   return {
     ...serverProduct,
     primaryImage,
     secondaryImage,
-    images
+    images,
+    ...(colorHoverImages ? { colorHoverImages } : {}),
+    ...(colorGalleries ? { colorGalleries } : {})
   };
 }
 
@@ -115,7 +169,7 @@ function enrichProductWithBaseline(serverProduct: Product, baseline?: Product): 
 
   if (!isLegacySingleBanner && currentPrimary) {
     const images = currentImages.length > 0 ? currentImages : baseline.images;
-    return {
+    return normalizeProductImages({
       ...serverProduct,
       images,
       primaryImage: currentPrimary,
@@ -124,10 +178,10 @@ function enrichProductWithBaseline(serverProduct: Product, baseline?: Product): 
       colorHoverImages: serverProduct.colorHoverImages ?? baseline.colorHoverImages,
       colorGalleries: serverProduct.colorGalleries ?? baseline.colorGalleries,
       colors: enrichedColors ?? serverProduct.colors
-    };
+    });
   }
 
-  return {
+  return normalizeProductImages({
     ...serverProduct,
     images: baseline.images,
     primaryImage: baseline.primaryImage,
@@ -136,7 +190,7 @@ function enrichProductWithBaseline(serverProduct: Product, baseline?: Product): 
     colorHoverImages: baseline.colorHoverImages ?? serverProduct.colorHoverImages,
     colorGalleries: baseline.colorGalleries ?? serverProduct.colorGalleries,
     colors: enrichedColors ?? serverProduct.colors
-  };
+  });
 }
 
 export function normalizeCartItems(items: CartItem[]): CartItem[] {

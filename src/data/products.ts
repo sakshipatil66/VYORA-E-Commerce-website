@@ -5260,24 +5260,20 @@ export const INITIAL_PRODUCTS: Product[] = [
     "reviewCount": 162,
     "images": [
       "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Ingredients.jpg?width=1200",
-      "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-04_4602ac68-f194-44a2-87fa-927d7ffc7719.jpg?width=1200",
-      "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200",
-      "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-02.jpg?width=1200"
+      "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200"
     ],
     "primaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Ingredients.jpg?width=1200",
-    "secondaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-04_4602ac68-f194-44a2-87fa-927d7ffc7719.jpg?width=1200",
+    "secondaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200",
     "colorImages": {
       "Wildflower Amber": "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Ingredients.jpg?width=1200"
     },
     "colorHoverImages": {
-      "Wildflower Amber": "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-04_4602ac68-f194-44a2-87fa-927d7ffc7719.jpg?width=1200"
+      "Wildflower Amber": "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200"
     },
     "colorGalleries": {
       "Wildflower Amber": [
         "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Ingredients.jpg?width=1200",
-        "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-04_4602ac68-f194-44a2-87fa-927d7ffc7719.jpg?width=1200",
-        "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200",
-        "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-02.jpg?width=1200"
+        "https://cdn.shopify.com/s/files/1/2598/1404/files/Forest_Honey_Listing_TBIF_DOM-01.jpg?width=1200"
       ]
     },
     "badge": "NMR Purity Tested",
