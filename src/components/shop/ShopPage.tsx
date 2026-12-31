@@ -647,7 +647,7 @@ export const ShopPage: React.FC = () => {
                           alt={menHeroProduct ? `${pageTitle} — ${menHeroProduct.name}` : pageTitle}
                           decoding="async"
                           referrerPolicy="no-referrer"
-                          className={`w-full h-full object-cover ${heroFocalClass} opacity-95`}
+                          className={`w-full h-full object-contain bg-[#160307] ${heroFocalClass} opacity-95`}
                         />
                       )}
                     </CinematicDollyFrame>
@@ -864,17 +864,13 @@ export const ShopPage: React.FC = () => {
                 Explore Complete Grid
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {curatorsTrio.map((item, idx) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => openProductDetail(item.id)}
-                  className={`group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs ${
-                    idx === 0
-                      ? 'md:col-span-6 h-[230px] sm:h-[260px] md:h-[285px] lg:h-[315px]'
-                      : 'md:col-span-3 h-[215px] sm:h-[240px] md:h-[285px] lg:h-[315px]'
-                  }`}
+                  className="group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs aspect-[4/3] sm:aspect-[5/4] md:aspect-auto md:h-[320px] lg:h-[345px]"
                 >
                   <CinematicKenBurnsFrame
                     direction={idx === 0 ? 'pan-right' : idx === 1 ? 'drift-up' : 'pan-left'}
@@ -894,7 +890,7 @@ export const ShopPage: React.FC = () => {
                     <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                       {item.brand} · {item.subCategory || sectionDisplayLabel}
                     </p>
-                    <h3 className={`font-serif font-bold leading-snug line-clamp-1 ${idx === 0 ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'}`}>
+                    <h3 className="font-serif font-bold leading-snug line-clamp-1 text-base sm:text-lg">
                       {item.name}
                     </h3>
                     <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">

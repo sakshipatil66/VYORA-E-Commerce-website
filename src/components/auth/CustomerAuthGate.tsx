@@ -385,7 +385,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                       <button
                         type="button"
                         onClick={() => switchMode('forgot_password')}
-                        className="inline-flex min-h-6 items-center px-1 text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                        className="inline-flex min-h-[40px] items-center px-2 text-[11px] font-semibold text-[#7A1438] hover:underline cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -409,7 +409,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                       type="button"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       onClick={() => setShowPassword((visible) => !visible)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex min-h-7 min-w-7 items-center justify-center rounded p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md text-neutral-400 hover:text-neutral-700 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -470,7 +470,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className="ml-1 inline-flex min-h-6 items-center px-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                    className="ml-1 inline-flex min-h-[40px] items-center px-2 font-semibold text-[#7A1438] hover:underline cursor-pointer"
                   >
                     Back to Sign in
                   </button>
@@ -481,7 +481,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                   <button
                     type="button"
                     onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                    className="ml-1 inline-flex min-h-6 items-center px-1 font-semibold text-[#7A1438] hover:underline cursor-pointer"
+                    className="ml-1 inline-flex min-h-[40px] items-center px-2 font-semibold text-[#7A1438] hover:underline cursor-pointer"
                   >
                     {mode === 'signin' ? 'Create an account' : 'Sign in'}
                   </button>

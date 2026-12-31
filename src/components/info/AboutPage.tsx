@@ -268,12 +268,14 @@ export const AboutPage: React.FC = () => {
                       <p className="font-serif text-sm font-semibold text-[#6D3D40]">{milestone.year}</p>
                       <div>
                         {milestone.image && (
-                          <img
-                            src={milestone.image}
-                            alt={milestone.imageAlt || milestone.title}
-                            loading="lazy"
-                            className="mb-3 max-h-56 w-full rounded-xl object-cover"
-                          />
+                          <div className="mb-3 flex h-[240px] w-full max-w-md items-center justify-center overflow-hidden rounded-xl border border-[#E6D9CC] bg-[#F4ECE3] sm:h-[260px]">
+                            <img
+                              src={milestone.image}
+                              alt={milestone.imageAlt || milestone.title}
+                              loading="lazy"
+                              className="h-full w-full object-contain"
+                            />
+                          </div>
                         )}
                         <h3 className="font-serif text-lg font-semibold text-neutral-900">{milestone.title}</h3>
                         <p className="mt-1 text-sm leading-6 text-neutral-600">{milestone.description}</p>
@@ -287,33 +289,10 @@ export const AboutPage: React.FC = () => {
         </CinematicReveal>
       )}
 
-      {/* 2. Secondary Full-Bleed Silk Loom Film & Parallax Editorial Banner */}
+      {/* 2. Secondary Silk Loom Film & Parallax Editorial Split Banner */}
       <CinematicReveal variant="scale-in">
-        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] sm:aspect-[2/1] lg:max-h-[320px] bg-[#24050B] border border-[#DFD1C2] shadow-lg">
-          <div className="absolute inset-0">
-            <CinematicParallax offset={46} className="w-full h-full">
-              <picture className="block w-full h-full">
-                <source srcSet={editorialSilkLoomWebp} type="image/webp" />
-                <img
-                  src={editorialSilkLoom}
-                  alt="Traditional Indian silk loom weaving heritage"
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover object-[50%_24%]"
-                />
-              </picture>
-            </CinematicParallax>
-          </div>
-          <CinematicVideoBackground
-            src={VYORA_VIDEO_ASSETS.maisonSilk.desktop}
-            poster={editorialSilkLoomWebp}
-            lazy
-            preload="none"
-            objectPositionClass="object-center"
-            opacityClass="opacity-85"
-            exclusiveGroup="editorial-flow"
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0307]/88 via-[#2D070F]/60 to-transparent flex items-center p-5 sm:p-8">
+        <div className="relative rounded-2xl overflow-hidden bg-[#24050B] border border-[#DFD1C2] shadow-lg grid grid-cols-1 md:grid-cols-12 items-stretch">
+          <div className="relative md:col-span-7 flex items-center p-5 sm:p-8 bg-gradient-to-r from-[#1A0307] via-[#2D070F] to-[#24050B]">
             <CinematicAtmosphere preset="fashion" variant="wine" intensity="medium" />
             <CinematicCounterTrackHeading
               shiftX={9}
@@ -337,6 +316,31 @@ export const AboutPage: React.FC = () => {
                 </CinematicMaskLine>
               }
             />
+          </div>
+          <div className="relative md:col-span-5 aspect-[4/5] sm:aspect-[4/4] md:aspect-auto md:min-h-[300px] md:max-h-[380px] overflow-hidden bg-[#1A0307]">
+            <CinematicParallax offset={28} className="w-full h-full">
+              <picture className="block w-full h-full">
+                <source srcSet={editorialSilkLoomWebp} type="image/webp" />
+                <img
+                  src={editorialSilkLoom}
+                  alt="Traditional Indian silk loom weaving heritage"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover object-[50%_20%]"
+                />
+              </picture>
+            </CinematicParallax>
+            <CinematicVideoBackground
+              src={VYORA_VIDEO_ASSETS.maisonSilk.desktop}
+              poster={editorialSilkLoomWebp}
+              lazy
+              preload="none"
+              objectPositionClass="object-center"
+              opacityClass="opacity-85"
+              exclusiveGroup="editorial-flow"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-[#24050B]/55 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/30" />
           </div>
         </div>
       </CinematicReveal>
@@ -476,12 +480,14 @@ export const AboutPage: React.FC = () => {
                     className="group w-full h-full text-left p-4 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37] transition-[border-color,box-shadow] space-y-2 shadow-2xs hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer flex flex-col"
                   >
                     {preview && (
-                      <div className="relative aspect-[16/10] w-full rounded-lg overflow-hidden bg-[#F5EDE4] border border-[#EDE2D7]">
+                      <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-[#F5EDE4] border border-[#EDE2D7]">
                         <ProductImage
                           src={preview.images?.[0]}
                           alt={`${cluster.region} craft preview`}
                           category={preview.category}
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className={`w-full h-full object-cover ${
+                            preview.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
+                          } transition-transform duration-500 group-hover:scale-105`}
                         />
                         <span className="absolute top-2.5 left-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#F3D77D] bg-[#1E040A]/75 px-2 py-0.5 border-l-2 border-[#C9A24B]">
                           0{idx + 1}

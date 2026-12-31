@@ -220,7 +220,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
     return (
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
-          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[225px] sm:min-h-[250px] ${styles.container}`}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[290px] sm:min-h-[340px] lg:min-h-[400px] ${styles.container}`}>
             <CinematicDollyFrame mode="out" panX={26} panY={22} tiltDeg={1.6} className="absolute inset-0 w-full h-full">
               <picture className="block w-full h-full">
                 {webp && <source srcSet={webp} type="image/webp" />}

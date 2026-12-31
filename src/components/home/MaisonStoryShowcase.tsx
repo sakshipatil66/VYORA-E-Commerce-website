@@ -321,7 +321,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
               {/* Left Visual Portrait with continuous scroll-linked aperture crop */}
-              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 aspect-[16/10] lg:aspect-auto lg:min-h-[300px] lg:max-h-[380px] bg-[#160307]">
+              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 aspect-[4/3] sm:aspect-[5/4] lg:aspect-auto lg:min-h-[320px] lg:max-h-[400px] bg-[#160307]">
                 <div className="absolute inset-0">
                   <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
                     <CinematicKenBurnsFrame

@@ -18,7 +18,7 @@ export const AnnouncementBar: React.FC = () => {
       initial={prefersReducedMotion ? false : { opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: VYORA_EASE }}
-      className="relative overflow-hidden bg-[#380811] text-[#FAF6F2] text-[11px] sm:text-xs py-2 px-4 border-b border-[#D4AF37]/20 transition-all duration-200"
+      className="relative overflow-hidden bg-[#380811] text-[#FAF6F2] text-[11px] sm:text-xs py-1 px-4 border-b border-[#D4AF37]/20 transition-all duration-200"
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
         <div className="hidden lg:flex items-center gap-3 text-[11px] text-rose-200/85 shrink-0">
@@ -60,19 +60,19 @@ export const AnnouncementBar: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => setActivePage('offers')}
-            className="text-[11px] uppercase tracking-wider text-[#D4AF37] hover:text-white font-semibold transition-colors cursor-pointer"
+            className="inline-flex min-h-[36px] items-center px-2 text-[11px] uppercase tracking-wider text-[#D4AF37] hover:text-white font-semibold transition-colors cursor-pointer"
           >
             Privileges
           </button>
           <button
             onClick={() => setIsVisible(false)}
             aria-label="Dismiss announcement"
-            className="text-rose-300/80 hover:text-white p-0.5 rounded transition-colors cursor-pointer"
+            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center text-rose-300/80 hover:text-white rounded transition-colors cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>

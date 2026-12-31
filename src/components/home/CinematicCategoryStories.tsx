@@ -137,7 +137,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-[#2D0A11]',
     descClass: 'text-[#5E4D43]',
     ctaClass: 'text-[#7A1438]',
-    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#D4AF37]/35 -rotate-[0.6deg] group-hover:rotate-0 transition-transform duration-500',
+    imageFrameClass: 'aspect-[4/3] rounded-xl border border-[#D4AF37]/35 -rotate-[0.6deg] group-hover:rotate-0 transition-transform duration-500',
     spanClass: 'lg:col-span-3',
     dark: false
   },
@@ -217,7 +217,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-white',
     descClass: 'text-rose-100/84',
     ctaClass: 'text-[#F3D77D]',
-    imageFrameClass: 'aspect-[2/1] rounded-xl border border-[#C9A24B]/45',
+    imageFrameClass: 'aspect-[4/3] rounded-xl border border-[#C9A24B]/45',
     spanClass: 'sm:col-span-2 lg:col-span-7',
     dark: true,
     atmospherePreset: 'gifting'

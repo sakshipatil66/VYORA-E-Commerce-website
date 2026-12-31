@@ -641,7 +641,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   } = useStore();
   const [activeTab, setActiveTab] = useState<TrendingTabId>('all');
   const [activePavilionId, setActivePavilionId] = useState<CategoryId>('fashion');
-  const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(true);
+  const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(false);
   const [promoBannerFeedback, setPromoBannerFeedback] = useState<{
     message: string;
     tone: 'info' | 'warning';

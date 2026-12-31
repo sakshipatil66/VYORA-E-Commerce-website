@@ -159,7 +159,7 @@ export const CategoryStrip: React.FC = () => {
 
         <button
           onClick={() => handleSelect('all')}
-          className="vyora-gold-underline inline-flex items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer shrink-0 self-start sm:self-end"
+          className="vyora-gold-underline inline-flex min-h-[40px] items-center gap-1.5 pb-1 typo-btn-sm text-[#5B112B] hover:text-[#380811] group cursor-pointer shrink-0 self-start sm:self-end"
         >
           <span>Browse Complete Catalog</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
@@ -181,7 +181,7 @@ export const CategoryStrip: React.FC = () => {
             key={item.label}
             type="button"
             onClick={item.onClick}
-            className="vyora-gold-underline pb-1 text-xs font-semibold text-[#4A0E17] hover:text-[#7A1438] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] rounded-xs cursor-pointer"
+            className="vyora-gold-underline inline-flex min-h-[40px] items-center pb-1 text-xs font-semibold text-[#4A0E17] hover:text-[#7A1438] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] rounded-xs cursor-pointer"
           >
             {item.label}
           </button>
@@ -195,7 +195,7 @@ export const CategoryStrip: React.FC = () => {
           <button
             key={cat.id}
             onClick={() => handleSelect(cat.id)}
-            className="vyora-luxury-card group relative aspect-3/4 rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]"
+            className="vyora-luxury-card group relative aspect-square rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]"
           >
             {/* Category Photography with Alternating Shutter Curtain Reveal */}
             <CinematicCurtainFrame

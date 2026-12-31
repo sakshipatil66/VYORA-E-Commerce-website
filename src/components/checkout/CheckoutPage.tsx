@@ -671,7 +671,7 @@ export const CheckoutPage: React.FC = () => {
                 transition={{ duration: prefersReducedMotion ? 0.08 : 0.24, ease: VYORA_EASE }}
               >
               {/* Add New Address Form */}
-              <form onSubmit={handleSaveNewAddress} className="space-y-3 pt-2">
+              <form onSubmit={handleSaveNewAddress} noValidate className="space-y-3 pt-2">
                 <div className="p-3 bg-[#FAF7F5] rounded-lg border border-[#E5D9CE] space-y-1.5">
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-[#7A1438] flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5" />
@@ -821,7 +821,8 @@ export const CheckoutPage: React.FC = () => {
                 {addressFormError && (
                   <p
                     role="alert"
-                    className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2"
+                    aria-live="assertive"
+                    className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 flex items-start gap-2"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
                     <span>{addressFormError}</span>
@@ -833,14 +834,14 @@ export const CheckoutPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setIsAddingNewAddress(false)}
-                      className="py-2 px-4 text-xs text-neutral-600 hover:text-neutral-900 cursor-pointer"
+                      className="min-h-[44px] px-4 text-xs text-neutral-600 hover:text-neutral-900 cursor-pointer"
                     >
                       Cancel
                     </button>
                   )}
                   <button
                     type="submit"
-                    className="py-2 px-5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md cursor-pointer"
+                    className="min-h-[44px] px-5 text-xs font-semibold text-white bg-[#5B112B] hover:bg-[#430C1F] rounded-md cursor-pointer"
                   >
                     Save & Deliver Here
                   </button>

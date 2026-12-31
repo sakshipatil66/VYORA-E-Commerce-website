@@ -131,7 +131,7 @@ export const OffersPage: React.FC = () => {
           </CinematicChapterParallax>
 
           {/* Right Paired Editorial Diptych */}
-          <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 h-[195px] sm:h-[225px] lg:h-auto lg:min-h-[245px] lg:max-h-[330px]">
+          <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 h-[175px] sm:h-[210px] lg:h-[235px] lg:self-center lg:rounded-l-xl lg:my-4 lg:mr-4 lg:rounded-xl overflow-hidden">
             <div className="relative h-full overflow-hidden rounded-l-lg">
               <div className="absolute inset-0">
                 <CinematicScrollAperture direction="left" zoomFrom={1.18} shiftY={28} shiftX={-12} className="w-full h-full">

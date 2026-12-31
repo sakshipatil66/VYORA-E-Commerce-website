@@ -403,12 +403,12 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       {/* Main Hero Canvas */}
       <div
         ref={heroCanvasRef}
-        className="relative min-h-[390px] sm:min-h-[455px] lg:min-h-[495px] xl:min-h-[520px] flex items-center"
+        className="relative flex flex-col sm:flex-row sm:items-center min-h-0 sm:min-h-[455px] lg:min-h-[495px] xl:min-h-[520px]"
       >
-        {/* Persistently Mounted Background Slides: Steady During Text Reveal, Smooth Wipe + Fade + Subtle Zoom Only on Slide Change */}
+        {/* Persistently Mounted Background Slides: Top 16:10 cinema stage on mobile, full-bleed backdrop on sm+ */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: bgDepthY }}
-          className="absolute -inset-y-[6%] inset-x-0 bg-[#22050B] overflow-hidden will-change-transform"
+          className="relative aspect-[16/10] w-full shrink-0 sm:aspect-auto sm:absolute sm:-inset-y-[6%] sm:inset-x-0 bg-[#22050B] overflow-hidden will-change-transform"
           aria-hidden="true"
         >
           {slides.map((s, idx) => {
@@ -578,9 +578,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
               </motion.div>
             );
           })}
-          {/* Measured Luxury Contrast Scrim */}
-          <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-r from-[#1E040A]/94 via-[#2A0710]/72 to-[#1E040A]/24" />
-          <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#1E040A]/84 via-transparent to-transparent" />
+          {/* Measured Luxury Contrast Scrim (horizontal scrim on sm+ only so mobile photo stays crisp) */}
+          <div className="hidden sm:block pointer-events-none absolute inset-0 z-[3] bg-gradient-to-r from-[#1E040A]/94 via-[#2A0710]/72 to-[#1E040A]/24" />
+          <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#22050B] via-transparent to-transparent sm:from-[#1E040A]/84" />
           {/* Restrained cinema vignette edges */}
           <div className="pointer-events-none absolute inset-0 z-[3] shadow-[inset_0_0_120px_rgba(18,2,5,0.42)]" />
         </motion.div>
@@ -588,9 +588,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         {/* Editorial Foreground Copy with Clean Exit + RiverSmile-Inspired Left-to-Right Clip-Path Reveal */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: copyDepthY }}
-          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 lg:py-12 w-full"
+          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-9 lg:py-12 w-full bg-[#22050B] sm:bg-transparent"
         >
-          <div className="min-h-[235px] sm:min-h-[255px] lg:min-h-[275px] flex flex-col justify-center">
+          <div className="min-h-[210px] sm:min-h-[255px] lg:min-h-[275px] flex flex-col justify-center">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`hero-copy-${slide.id}-${slideIndex}`}
