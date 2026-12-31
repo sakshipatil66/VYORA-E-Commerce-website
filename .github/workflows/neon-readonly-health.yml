@@ -1,0 +1,90 @@
+name: VYORA Neon Read-Only Health Check
+
+# Manual-only trigger keeps GitHub Actions free-tier usage minimal and avoids
+# waking serverless Neon compute on every push, PR, or schedule.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-readonly-health-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  neon-readonly-health:
+    name: Read-Only Production Neon Health & Migration Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Pre-check NEON_READONLY_DATABASE_URL (no secret output)
+        shell: bash
+        env:
+          NEON_READONLY_DATABASE_URL: ${{ secrets.NEON_READONLY_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const raw = (process.env.NEON_READONLY_DATABASE_URL ?? "").trim();
+            if (!raw) {
+              console.error("::error::Missing repository secret NEON_READONLY_DATABASE_URL.");
+              process.exit(1);
+            }
+            let parsed;
+            try {
+              parsed = new URL(raw);
+            } catch {
+              console.error("::error::NEON_READONLY_DATABASE_URL is not a valid URI.");
+              process.exit(1);
+            }
+            if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+              console.error("::error::NEON_READONLY_DATABASE_URL must use postgres:// or postgresql://.");
+              process.exit(1);
+            }
+            if (!parsed.hostname) {
+              console.error("::error::NEON_READONLY_DATABASE_URL is missing a hostname.");
+              process.exit(1);
+            }
+            const getParam = (name) => {
+              const target = name.toLowerCase();
+              for (const [k, v] of parsed.searchParams.entries()) {
+                if (k.toLowerCase() === target) return v.trim().toLowerCase();
+              }
+              return "";
+            };
+            const sslmode = getParam("sslmode");
+            const ssl = getParam("ssl");
+            const insecureModes = new Set(["disable", "allow", "prefer", "no-verify"]);
+            const insecureSsl = new Set(["0", "false", "off", "disable", "no-verify"]);
+            if (insecureModes.has(sslmode) || insecureSsl.has(ssl)) {
+              console.error("::error::NEON_READONLY_DATABASE_URL must not disable or downgrade TLS verification.");
+              process.exit(1);
+            }
+            console.log("Pre-check passed: secret present, PostgreSQL protocol valid, TLS downgrade absent.");
+          '
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Run existing read-only db:health validation
+        shell: bash
+        env:
+          # Scoped only to this step; never written to GITHUB_ENV or logged.
+          DATABASE_URL: ${{ secrets.NEON_READONLY_DATABASE_URL }}
+          DATABASE_SSL_MODE: require
+          DATABASE_POOL_MAX: "1"
+        run: |
+          set -euo pipefail
+          npm run db:health
