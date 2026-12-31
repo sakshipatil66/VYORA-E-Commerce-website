@@ -289,7 +289,9 @@ export const FeaturedCollections: React.FC = () => {
                               alt={sample.name}
                               category={sample.category}
                               compact
-                              className="w-full h-full object-cover object-top"
+                              className={`w-full h-full object-cover ${
+                                sample.category === 'fashion' ? 'object-top' : 'object-center'
+                              }`}
                             />
                           </div>
                         ))}
@@ -310,7 +312,9 @@ export const FeaturedCollections: React.FC = () => {
                           alt={sample.name}
                           category={sample.category}
                           compact
-                          className="w-full h-full object-cover object-top"
+                          className={`w-full h-full object-cover ${
+                            sample.category === 'fashion' ? 'object-top' : 'object-center'
+                          }`}
                         />
                       </div>
                     ))}
@@ -370,7 +374,9 @@ export const FeaturedCollections: React.FC = () => {
                         alt={thumb.name}
                         category={thumb.category}
                         compact
-                        className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-106"
+                        className={`w-full h-full object-cover ${
+                          thumb.category === 'fashion' ? 'object-top' : 'object-center'
+                        } transition-transform duration-500 group-hover:scale-106`}
                       />
                     </div>
                   ))}

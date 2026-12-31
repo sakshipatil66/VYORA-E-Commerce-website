@@ -305,7 +305,9 @@ export const NewsletterSection: React.FC = () => {
                       alt={item.name}
                       category={item.category}
                       compact
-                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-108"
+                      className={`w-full h-full object-cover ${
+                        item.category === 'fashion' ? 'object-top' : 'object-center'
+                      } transition-transform duration-500 group-hover:scale-108`}
                     />
                   </button>
                 ))}

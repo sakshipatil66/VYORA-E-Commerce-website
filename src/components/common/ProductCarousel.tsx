@@ -352,12 +352,12 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
       <div className="relative">
         <div
           ref={trackRef}
-          tabIndex={totalSlides > 1 ? 0 : undefined}
-          role="region"
-          aria-roledescription="carousel"
+          tabIndex={activeProducts.length > 4 && totalSlides > 1 ? 0 : undefined}
+          role={activeProducts.length > 4 ? 'region' : undefined}
+          aria-roledescription={activeProducts.length > 4 ? 'carousel' : undefined}
           aria-label={title}
           onKeyDown={(e) => {
-            if (totalSlides <= 1) return;
+            if (activeProducts.length <= 4 || totalSlides <= 1) return;
             if (e.key === 'ArrowRight') {
               e.preventDefault();
               scrollBySlide(1);
@@ -366,14 +366,26 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
               scrollBySlide(-1);
             }
           }}
-          className={`flex min-w-0 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-            density === 'dense' ? 'gap-3 sm:gap-3.5' : 'gap-4 sm:gap-5'
-          }`}
+          className={
+            activeProducts.length <= 4
+              ? `grid min-w-0 ${
+                  activeProducts.length === 1
+                    ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
+                    : activeProducts.length === 2
+                    ? 'grid-cols-2'
+                    : activeProducts.length === 3
+                    ? 'grid-cols-2 sm:grid-cols-3'
+                    : 'grid-cols-2 md:grid-cols-4'
+                } ${density === 'dense' ? 'gap-3 sm:gap-4' : 'gap-4 sm:gap-5'} pb-2`
+              : `flex min-w-0 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                  density === 'dense' ? 'gap-3 sm:gap-3.5' : 'gap-4 sm:gap-5'
+                }`
+          }
         >
           {activeProducts.map((prod, idx) => (
             <motion.div
               key={prod.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, x: 26, y: 14, scale: 0.96 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, x: activeProducts.length <= 4 ? 0 : 26, y: 14, scale: 0.96 }}
               whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               viewport={{ once: true, amount: 'some' }}
               transition={{
@@ -382,7 +394,9 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
                 ease: VYORA_EASE
               }}
               className={
-                density === 'dense'
+                activeProducts.length <= 4
+                  ? 'h-full min-w-0'
+                  : density === 'dense'
                   ? 'w-[46.5%] sm:w-[31.2%] md:w-[23.4%] xl:w-[19%] shrink-0 snap-start'
                   : 'w-[47.5%] sm:w-[46.5%] md:w-[31.5%] lg:w-[23.6%] shrink-0 snap-start'
               }

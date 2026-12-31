@@ -158,7 +158,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}
           decoding="async"
-          className={`w-full h-full object-cover object-top transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`w-full h-full object-cover ${
+            product.category === 'fashion' ? 'object-top' : 'object-center'
+          } transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             canShowHoverSwap
               ? showHoverImage
                 ? 'opacity-0 scale-104 -translate-x-1.5'
@@ -190,7 +192,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
               loading={isHovered ? 'eager' : 'lazy'}
               decoding="async"
               onError={() => setHoverImgFailed(true)}
-              className={`w-full h-full object-cover object-top transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`w-full h-full object-cover ${
+                product.category === 'fashion' ? 'object-top' : 'object-center'
+              } transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 showHoverImage ? 'scale-100 translate-x-0' : 'scale-105 translate-x-2'
               }`}
             />

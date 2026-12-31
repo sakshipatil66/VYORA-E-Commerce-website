@@ -804,7 +804,9 @@ export const ShopPage: React.FC = () => {
                       alt={item.name}
                       category={item.category}
                       label={item.brand}
-                      className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+                      className={`w-full h-full object-cover ${
+                        item.category === 'fashion' ? 'object-top' : 'object-center'
+                      } transition-transform duration-700 ease-out group-hover:scale-105`}
                     />
                   </CinematicKenBurnsFrame>
                   <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
@@ -1292,7 +1294,15 @@ export const ShopPage: React.FC = () => {
                   animate={{ opacity: 1, y: 0 }}
                   exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -4 }}
                   transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: VYORA_EASE }}
-                  className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-3.5"
+                  className={`grid ${
+                    visibleSlice.length === 1
+                      ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
+                      : visibleSlice.length === 2
+                      ? 'grid-cols-2'
+                      : visibleSlice.length === 3
+                      ? 'grid-cols-2 md:grid-cols-3'
+                      : 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4'
+                  } gap-3 sm:gap-3.5`}
                 >
                   {visibleSlice.map((prod, idx) => (
                     <motion.div

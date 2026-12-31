@@ -156,7 +156,7 @@ export const OffersPage: React.FC = () => {
                     alt="Royal couture festive edit"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-[86%_top]"
+                    className="w-full h-full object-cover object-[78%_18%]"
                   />
                 </picture>
                 <CinematicVideoBackground

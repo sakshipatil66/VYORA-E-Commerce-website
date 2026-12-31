@@ -35,6 +35,7 @@ interface DenseProductGridSectionProps {
   viewAllLabel?: string;
   onViewAll?: () => void;
   tabs?: DiscoveryFilterTab[];
+  defaultTabId?: string;
   tabLayoutId?: string;
 }
 
@@ -151,10 +152,11 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
   viewAllLabel,
   onViewAll,
   tabs,
+  defaultTabId,
   tabLayoutId
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [activeTabId, setActiveTabId] = useState<string>(tabs?.[0]?.id || 'all');
+  const [userTabId, setUserTabId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(initialCount);
 
   const activeProducts = useMemo(
@@ -162,18 +164,33 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
     [products]
   );
 
-  const currentTab = tabs?.find((t) => t.id === activeTabId) || tabs?.[0];
+  const resolvedTabId = userTabId || defaultTabId || tabs?.[0]?.id || 'all';
+  const currentTab = tabs?.find((t) => t.id === resolvedTabId) || tabs?.[0];
 
   const filteredProducts = useMemo(() => {
     if (!currentTab) return activeProducts;
-    return activeProducts.filter(currentTab.predicate);
-  }, [activeProducts, currentTab]);
+    const matched = activeProducts.filter(currentTab.predicate);
+    if (matched.length === 0 && !userTabId && tabs && tabs.length > 0) {
+      return activeProducts;
+    }
+    return matched;
+  }, [activeProducts, currentTab, userTabId, tabs]);
 
   if (activeProducts.length === 0) return null;
 
   const styles = SURFACE_CLASSES[surface];
   const shown = filteredProducts.slice(0, visibleCount);
   const remaining = Math.max(0, filteredProducts.length - shown.length);
+  const adaptiveGridCols =
+    shown.length === 1
+      ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
+      : shown.length === 2
+      ? 'grid-cols-2'
+      : shown.length === 3
+      ? 'grid-cols-2 sm:grid-cols-3'
+      : shown.length === 4
+      ? 'grid-cols-2 md:grid-cols-4'
+      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
   return (
     <section
@@ -247,7 +264,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => {
-                      setActiveTabId(tab.id);
+                      setUserTabId(tab.id);
                       setVisibleCount(initialCount);
                     }}
                     className={`relative vyora-btn-press px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
@@ -281,7 +298,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.78, y: -6 }}
             transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: VYORA_EASE }}
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
+            className={`grid ${adaptiveGridCols} gap-3 sm:gap-4`}
           >
             {shown.map((prod, idx) => (
               <motion.div

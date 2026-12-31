@@ -208,7 +208,17 @@ export const CatalogExplorerGrid: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.78, y: -6 }}
           transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: VYORA_EASE }}
-          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
+          className={`grid ${
+            displayedProducts.length === 1
+              ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
+              : displayedProducts.length === 2
+              ? 'grid-cols-2'
+              : displayedProducts.length === 3
+              ? 'grid-cols-2 sm:grid-cols-3'
+              : displayedProducts.length === 4
+              ? 'grid-cols-2 md:grid-cols-4'
+              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+          } gap-3 sm:gap-4`}
         >
           {displayedProducts.map((prod, idx) => (
             <motion.div

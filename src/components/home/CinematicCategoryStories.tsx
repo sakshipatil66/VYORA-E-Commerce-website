@@ -360,7 +360,9 @@ export const CinematicCategoryStories: React.FC = () => {
                             compact
                             loading="lazy"
                             decoding="async"
-                            className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                            className={`w-full h-full object-cover ${
+                              prod.category === 'fashion' ? 'object-top' : 'object-center'
+                            } transition-transform duration-700 ease-out group-hover:scale-106`}
                           />
                         </CinematicKenBurnsFrame>
                       ) : (
@@ -371,7 +373,9 @@ export const CinematicCategoryStories: React.FC = () => {
                           compact
                           loading="lazy"
                           decoding="async"
-                          className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                          className={`w-full h-full object-cover ${
+                            prod.category === 'fashion' ? 'object-top' : 'object-center'
+                          } transition-transform duration-700 ease-out group-hover:scale-106`}
                         />
                       )}
                       {story.id === 'story-fashion' && (

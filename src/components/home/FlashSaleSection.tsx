@@ -84,11 +84,38 @@ const FlashSaleCountdown: React.FC = React.memo(() => {
 export const FlashSaleSection: React.FC = () => {
   const { products, setActivePage, setSelectedCategory, openCategoryPage } = useStore();
 
-  const flashProducts = products
-    .filter((p) => p.isActive !== false && (p.isFlashSale || p.discountPercent >= 38))
-    .slice(0, 10);
+  const activeCatalog = products.filter((p) => p.isActive !== false);
+  const primaryFlash = activeCatalog.filter(
+    (p) => p.isFlashSale || p.discountPercent >= 38
+  );
+  const flashPool =
+    primaryFlash.length >= 5
+      ? primaryFlash
+      : [
+          ...primaryFlash,
+          ...activeCatalog
+            .filter(
+              (p) =>
+                !primaryFlash.some((x) => x.id === p.id) &&
+                p.discountPercent >= 30
+            )
+            .sort((a, b) => b.discountPercent - a.discountPercent || b.rating - a.rating)
+        ];
+  const flashProducts = flashPool.slice(0, 10);
 
   if (flashProducts.length === 0) return null;
+
+  const maxDiscount = Math.max(...flashProducts.map((p) => p.discountPercent || 0));
+  const flashGridCols =
+    flashProducts.length === 1
+      ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
+      : flashProducts.length === 2
+      ? 'grid-cols-2'
+      : flashProducts.length === 3
+      ? 'grid-cols-2 sm:grid-cols-3'
+      : flashProducts.length === 4
+      ? 'grid-cols-2 md:grid-cols-4'
+      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
   return (
     <section className="relative overflow-hidden vyora-bg-cream border-y border-[#E2D0BC] py-5 sm:py-6">
@@ -104,7 +131,7 @@ export const FlashSaleSection: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>Seasonal Guild Privileges</span>
                 <span aria-hidden="true">·</span>
-                <span>Up to 44% Off</span>
+                <span>Up to {maxDiscount}% Off</span>
               </div>
             }
             heading={
@@ -127,7 +154,7 @@ export const FlashSaleSection: React.FC = () => {
         <CinematicLightTrail className="mb-4" />
 
         {/* Product Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+        <div className={`grid ${flashGridCols} gap-3 sm:gap-4`}>
           {flashProducts.map((prod, idx) => (
             <CinematicReveal
               key={prod.id}
