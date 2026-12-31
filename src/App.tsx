@@ -178,6 +178,9 @@ const CinematicCategoryStories = lazy(() =>
 const DenseProductGridSection = lazy(() =>
   import('./components/home/MarketplaceDiscoverySections').then((module) => ({ default: module.DenseProductGridSection }))
 );
+const PriceTierDiscoverySection = lazy(() =>
+  import('./components/home/PriceTierDiscoverySection').then((module) => ({ default: module.PriceTierDiscoverySection }))
+);
 
 const SectionSuspenseFallback: React.FC<{ minHeight?: string }> = ({ minHeight = 'min-h-[180px]' }) => (
   <div aria-hidden="true" className={`w-full ${minHeight}`} />
@@ -638,7 +641,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   } = useStore();
   const [activeTab, setActiveTab] = useState<TrendingTabId>('all');
   const [activePavilionId, setActivePavilionId] = useState<CategoryId>('fashion');
-  const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(false);
+  const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(true);
   const [promoBannerFeedback, setPromoBannerFeedback] = useState<{
     message: string;
     tone: 'info' | 'warning';
@@ -653,14 +656,45 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
     [products]
   );
 
-  // Strictly disjoint cross-section priority allocator (no duplicate recycling across Home rails)
+  // Disjoint cross-section priority allocator with Featured Products reservation
+  // so Trending, Best Sellers and New Arrivals do not starve the Featured rail.
   const curatedSlices = useMemo(() => {
+    const railLimit = activeCatalog.length <= 40 ? 10 : 15;
     const usedIds = new Set<string>();
-    const claim = (candidates: Product[], limit: number) => {
-      const picked = candidates.filter((p) => !usedIds.has(p.id)).slice(0, limit);
+    const claim = (candidates: Product[], limit: number, deferIds?: Set<string>) => {
+      const picked: Product[] = [];
+      const seenLocal = new Set<string>();
+      const addCandidate = (p: Product) => {
+        if (picked.length >= limit || usedIds.has(p.id) || seenLocal.has(p.id)) return;
+        picked.push(p);
+        seenLocal.add(p.id);
+      };
+      for (const p of candidates) {
+        if (deferIds && deferIds.has(p.id)) continue;
+        addCandidate(p);
+      }
+      if (picked.length < limit && deferIds) {
+        for (const p of candidates) addCandidate(p);
+      }
       picked.forEach((p) => usedIds.add(p.id));
       return picked;
     };
+
+    const featuredCandidates = [...activeCatalog]
+      .filter((p) => p.featured)
+      .sort(
+        (a, b) =>
+          getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+          b.rating - a.rating ||
+          b.reviewCount - a.reviewCount
+      );
+    const minFeaturedReserve = Math.min(
+      featuredCandidates.length,
+      activeCatalog.length <= 40 ? 6 : 10
+    );
+    const reservedFeaturedIds = new Set(
+      featuredCandidates.slice(0, minFeaturedReserve).map((p) => p.id)
+    );
 
     const trendingCandidates = [...activeCatalog]
       .filter((p) => p.isTrending)
@@ -671,7 +705,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       );
     const trendingAll = claim(
       trendingCandidates.length >= 6 ? trendingCandidates : activeCatalog,
-      activeCatalog.length <= 40 ? 10 : 15
+      railLimit,
+      reservedFeaturedIds
     );
 
     const bestSellerCandidates = [...activeCatalog]
@@ -682,22 +717,29 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           b.reviewCount - a.reviewCount ||
           b.rating - a.rating
       );
-    const bestSellers = claim(
-      bestSellerCandidates,
-      activeCatalog.length <= 40 ? 10 : 15
-    );
+    const bestSellers = claim(bestSellerCandidates, railLimit, reservedFeaturedIds);
 
-    const newArrivalCandidates = [...activeCatalog].filter((p) => p.isNewArrival);
-    const newArrivals = claim(
-      newArrivalCandidates,
-      activeCatalog.length <= 40 ? 10 : 15
-    );
+    const newArrivalCandidates = [...activeCatalog]
+      .filter((p) => p.isNewArrival)
+      .sort(
+        (a, b) =>
+          getCuratedShowcaseTier(a.category) - getCuratedShowcaseTier(b.category) ||
+          b.reviewCount - a.reviewCount ||
+          b.rating - a.rating
+      );
+    const newArrivals = claim(newArrivalCandidates, railLimit, reservedFeaturedIds);
 
-    const featuredCandidates = [...activeCatalog].filter((p) => p.featured);
-    const featured = claim(
-      featuredCandidates,
-      activeCatalog.length <= 40 ? 10 : 15
-    );
+    const featured = claim(featuredCandidates, railLimit);
+    if (featured.length < minFeaturedReserve) {
+      const seen = new Set(featured.map((p) => p.id));
+      for (const p of featuredCandidates) {
+        if (featured.length >= minFeaturedReserve) break;
+        if (!seen.has(p.id)) {
+          featured.push(p);
+          seen.add(p.id);
+        }
+      }
+    }
 
     return { trendingAll, bestSellers, newArrivals, featured };
   }, [activeCatalog]);
@@ -1082,6 +1124,11 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           />
         </LazySectionSlot>
       )}
+
+      {/* 7c. Shop by Value & Price Edit (4 real catalogue price tiers) */}
+      <LazySectionSlot label="price tier discovery section" minHeight="min-h-[260px]">
+        <PriceTierDiscoverySection />
+      </LazySectionSlot>
 
       {/* 7d. Film Interlude 2: The Everyday Edit (Editorial / Ivory) */}
       <LazySectionSlot label="The Everyday Edit interlude" minHeight="min-h-[200px]">

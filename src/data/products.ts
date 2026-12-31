@@ -6270,24 +6270,20 @@ export const INITIAL_PRODUCTS: Product[] = [
     "rating": 4.95,
     "reviewCount": 78,
     "images": [
-      "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_2kg_Ingredients_a6c4038e-1784-4d28-a96d-5f3092713cc6.jpg?width=1200",
       "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200",
-      "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing-06.jpg?width=1200",
       "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing-04.jpg?width=1200"
     ],
-    "primaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_2kg_Ingredients_a6c4038e-1784-4d28-a96d-5f3092713cc6.jpg?width=1200",
-    "secondaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200",
+    "primaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200",
+    "secondaryImage": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing-04.jpg?width=1200",
     "colorImages": {
-      "Ivory Grain": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_2kg_Ingredients_a6c4038e-1784-4d28-a96d-5f3092713cc6.jpg?width=1200"
+      "Ivory Grain": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200"
     },
     "colorHoverImages": {
-      "Ivory Grain": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200"
+      "Ivory Grain": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing-04.jpg?width=1200"
     },
     "colorGalleries": {
       "Ivory Grain": [
-        "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_2kg_Ingredients_a6c4038e-1784-4d28-a96d-5f3092713cc6.jpg?width=1200",
         "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200",
-        "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing-06.jpg?width=1200",
         "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing-04.jpg?width=1200"
       ]
     },
@@ -6299,7 +6295,7 @@ export const INITIAL_PRODUCTS: Product[] = [
       {
         "name": "Ivory Grain",
         "hex": "#F5F5F4",
-        "image": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_2kg_Ingredients_a6c4038e-1784-4d28-a96d-5f3092713cc6.jpg?width=1200"
+        "image": "https://cdn.shopify.com/s/files/1/2598/1404/files/Low_GI_Rice_Listing_Low_GI_Rice_2kg_Claims.jpg?width=1200"
       }
     ],
     "inStock": true,
