@@ -58,7 +58,7 @@ export const LoginSelectionPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF7F5] text-[#1c1917] overflow-x-clip">
+    <div className="min-h-screen flex flex-col vyora-surface-auth text-[#1c1917] overflow-x-clip">
       {/* Top Maison Strip matching AnnouncementBar */}
       <div className="bg-[#380811] text-[#FAF6F2] text-[11px] sm:text-xs py-2 px-4 border-b border-[#D4AF37]/20">
         <div className="max-w-7xl mx-auto flex items-center justify-center sm:justify-between gap-3">
@@ -85,8 +85,8 @@ export const LoginSelectionPage: React.FC = () => {
       </div>
 
       {/* Signature VYORA Brand Bar */}
-      <div className="bg-[#FAF7F5]/95 border-b border-[#E6DBD1]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-19 flex items-center justify-between gap-4">
+      <div className="bg-[#FAF7F5] border-b border-[#DFD2C5]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-15 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-gradient-to-br from-[#5B112B] to-[#380811] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] font-serif text-lg sm:text-xl font-bold shadow-xs shrink-0">
               V
@@ -112,16 +112,16 @@ export const LoginSelectionPage: React.FC = () => {
       {/* Main Editorial Showcase + Portal Selection Split */}
       <main
         aria-labelledby="login-selection-title"
-        className="flex-1 flex items-center py-5 sm:py-7 lg:py-8 px-4 sm:px-6 lg:px-8"
+        className="flex-1 flex items-center py-2.5 sm:py-3.5 lg:py-3 px-4 sm:px-6 lg:px-8"
       >
-        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-stretch">
+        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-5 items-stretch">
           {/* Left Editorial Showcase (7 Columns on Desktop) */}
           <motion.section
             initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: prefersReducedMotion ? 0 : 0.62, ease: VYORA_EASE }}
             aria-label="VYORA Maison Showcase"
-            className="lg:col-span-7 relative overflow-hidden rounded-2xl bg-[#22050B] border border-[#D4AF37]/30 shadow-[0_24px_60px_rgba(34,5,11,0.2)] flex flex-col justify-between min-h-[260px] sm:min-h-[340px] lg:min-h-[500px]"
+            className="lg:col-span-7 relative overflow-hidden rounded-2xl bg-[#22050B] border border-[#D4AF37]/30 shadow-[0_20px_48px_rgba(34,5,11,0.18)] flex flex-col justify-between min-h-[185px] sm:min-h-[250px] lg:min-h-[380px]"
           >
             {/* Full-bleed Curated Photography with Paused Drift */}
             <div className="absolute inset-0">
@@ -154,7 +154,7 @@ export const LoginSelectionPage: React.FC = () => {
             </div>
 
             {/* Top Row: Editorial Kicker + Atelier Lookbook Inset */}
-            <div className="relative z-10 p-6 sm:p-8 lg:p-10 flex items-start justify-between gap-4">
+            <div className="relative z-10 p-4 sm:p-5 lg:p-6 flex items-start justify-between gap-4">
               <div className="inline-flex items-center gap-2 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>2026 Grand Edit · 12 Curated Pavilions</span>
@@ -162,7 +162,7 @@ export const LoginSelectionPage: React.FC = () => {
 
               {/* Dual Framed Atelier Thumbnails (Tablet & Desktop) */}
               <div className="hidden sm:flex items-center gap-2.5 shrink-0">
-                <div className="w-16 h-16 rounded-xl overflow-hidden border border-[#D4AF37]/50 bg-[#22050B] shadow-lg">
+                <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl overflow-hidden border border-[#D4AF37]/50 bg-[#22050B] shadow-lg">
                   <picture className="block w-full h-full">
                     <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
                     <img
@@ -172,7 +172,7 @@ export const LoginSelectionPage: React.FC = () => {
                     />
                   </picture>
                 </div>
-                <div className="w-16 h-16 rounded-xl overflow-hidden border border-[#D4AF37]/50 bg-[#22050B] shadow-lg">
+                <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl overflow-hidden border border-[#D4AF37]/50 bg-[#22050B] shadow-lg">
                   <picture className="block w-full h-full">
                     <source srcSet={editorialSilkLoomWebp} type="image/webp" />
                     <img
@@ -186,11 +186,11 @@ export const LoginSelectionPage: React.FC = () => {
             </div>
 
             {/* Middle & Bottom Editorial Copy + Provenance Highlights */}
-            <div className="relative z-10 p-6 sm:p-8 lg:p-10 pt-2 space-y-5 sm:space-y-6">
-              <div className="max-w-xl space-y-3.5 sm:space-y-4">
+            <div className="relative z-10 p-4 sm:p-5 lg:p-6 pt-1 space-y-2.5 sm:space-y-3">
+              <div className="max-w-xl space-y-2.5 sm:space-y-3">
                 <h1
                   id="login-selection-title"
-                  className="font-serif text-2xl sm:text-4xl lg:text-[2.5rem] font-bold text-white tracking-tight leading-[1.1] text-balance"
+                  className="font-serif text-2xl sm:text-3xl lg:text-[2.25rem] font-bold text-white tracking-tight leading-[1.1] text-balance"
                 >
                   <CinematicTextReveal
                     text="The Royal Opulence of Indian Craft, Curated for You"
@@ -202,14 +202,14 @@ export const LoginSelectionPage: React.FC = () => {
                 <CinematicLightTrail className="w-24" />
 
                 <CinematicMaskLine immediate delay={0.14} direction="up">
-                  <p className="text-xs sm:text-sm lg:text-[15px] text-rose-100/88 leading-relaxed font-light">
+                  <p className="text-xs sm:text-sm text-rose-100/88 leading-relaxed font-light">
                     Enter the VYORA Maison to explore pure Katan Banarasi silks, hallmarked Polki heirlooms, Kannauj attars, and acoustic craft—or sign in to the store management console.
                   </p>
                 </CinematicMaskLine>
               </div>
 
               {/* Provenance Bar inside Showcase */}
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-3 border-t border-white/15">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-2.5 border-t border-white/15">
                 <div className="min-w-0">
                   <span className="block font-serif text-base sm:text-xl font-bold text-[#D4AF37] tabular-nums">
                     12
@@ -239,27 +239,27 @@ export const LoginSelectionPage: React.FC = () => {
           </motion.section>
 
           {/* Right Portal Selection Column (5 Columns on Desktop) */}
-          <CinematicReveal immediate variant="slide-right" delay={0.06} className="lg:col-span-5 flex flex-col justify-between gap-5">
-            <div className="space-y-1.5 px-0.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
+          <CinematicReveal immediate variant="slide-right" delay={0.06} className="lg:col-span-5 flex flex-col justify-between gap-2.5">
+            <div className="space-y-0.5 px-0.5">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
                 Select Access Portal
               </p>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11] tracking-tight">
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#2D0A11] tracking-tight">
                 <CinematicLetterReveal text="Welcome to VYORA" immediate stagger={0.025} />
               </h2>
               <CinematicMaskLine immediate delay={0.12} direction="up">
-                <p className="text-xs sm:text-sm text-[#5A473E] leading-relaxed">
+                <p className="text-xs text-[#5A473E] leading-snug">
                   Choose your portal below to continue with your registered customer or administrator account.
                 </p>
               </CinematicMaskLine>
             </div>
 
-            <div className="flex-1 flex flex-col justify-center gap-4">
+            <div className="flex-1 flex flex-col justify-center gap-2.5">
               {/* Customer Login Card */}
               <CinematicDepthReveal immediate tiltAxis="x" delay={0.1}>
               <section
                 aria-labelledby="customer-portal-heading"
-                className="group rounded-2xl border border-[#E5D8CC] bg-white p-5 sm:p-6 shadow-[0_12px_32px_rgba(45,10,17,0.06)] transition-[border-color,box-shadow] duration-300 hover:border-[#7A1438]/50 hover:shadow-[0_18px_40px_rgba(74,14,23,0.12)]"
+                className="group rounded-2xl border border-[#DFD2C5] bg-[#FFFDFB] p-3.5 sm:p-4 shadow-[0_10px_28px_rgba(45,10,17,0.06)] transition-[border-color,box-shadow] duration-300 hover:border-[#7A1438]/50 hover:shadow-[0_14px_34px_rgba(74,14,23,0.1)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -280,11 +280,11 @@ export const LoginSelectionPage: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="mt-3.5 text-xs sm:text-sm leading-relaxed text-neutral-600">
-                  Enter the VYORA marketplace to browse curated collections, manage wishlists, checkout securely, and track orders.
+                <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                  Browse curated collections, manage wishlists, checkout securely, and track orders.
                 </p>
 
-                <ul className="mt-3.5 space-y-1.5 text-xs text-[#4A3E39]">
+                <ul className="mt-2 space-y-1 text-[11.5px] text-[#4A3E39]">
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#7A1438]" />
                     <span>Sign in with email or mobile, or create a patron account</span>
@@ -295,7 +295,7 @@ export const LoginSelectionPage: React.FC = () => {
                   </li>
                 </ul>
 
-                <div className="mt-5">
+                <div className="mt-3">
                   <button
                     type="button"
                     data-testid="select-customer-login"
@@ -303,7 +303,7 @@ export const LoginSelectionPage: React.FC = () => {
                       setSelectedPortal('customer');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-[#4A0E17] hover:bg-[#5B112B] px-5 py-3 text-xs sm:text-sm font-semibold text-[#FAF7F5] shadow-md transition-[background-color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus-visible:ring-offset-2 cursor-pointer"
+                    className="flex w-full min-h-10 items-center justify-center gap-2 rounded-full bg-[#4A0E17] hover:bg-[#5B112B] px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#FAF7F5] shadow-md transition-[background-color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] focus-visible:ring-offset-2 cursor-pointer"
                   >
                     <UserRound className="h-4 w-4 text-[#D4AF37]" />
                     <span>Customer Login</span>
@@ -317,7 +317,7 @@ export const LoginSelectionPage: React.FC = () => {
               <CinematicDepthReveal immediate tiltAxis="x" delay={0.18}>
               <section
                 aria-labelledby="admin-portal-heading"
-                className="group rounded-2xl border border-[#D4AF37]/35 bg-gradient-to-br from-[#2B060D] via-[#380811] to-[#22050B] p-5 sm:p-6 text-white shadow-[0_16px_38px_rgba(34,5,11,0.18)] transition-[border-color,box-shadow] duration-300 hover:border-[#D4AF37]/65"
+                className="group rounded-2xl border border-[#D4AF37]/40 bg-[#320711] p-3.5 sm:p-4 text-white shadow-[0_14px_34px_rgba(34,5,11,0.16)] transition-[border-color,box-shadow] duration-300 hover:border-[#D4AF37]/70"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -338,16 +338,16 @@ export const LoginSelectionPage: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="mt-3.5 text-xs sm:text-sm leading-relaxed text-rose-100/82 font-light">
+                <p className="mt-2 text-xs leading-relaxed text-rose-100/82 font-light">
                   Authorized administrators and store staff sign in here to manage products, orders, inventory, analytics, and CMS settings.
                 </p>
 
-                <div className="mt-5">
+                <div className="mt-3">
                   <a
                     href="/admin/login"
                     data-testid="select-admin-login"
                     onClick={handleSelectAdmin}
-                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-[#FAF7F5] hover:bg-[#D4AF37] px-5 py-3 text-xs sm:text-sm font-semibold text-[#22050B] shadow-md transition-[background-color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2B060D] cursor-pointer"
+                    className="flex w-full min-h-10 items-center justify-center gap-2 rounded-full bg-[#FAF7F5] hover:bg-[#D4AF37] px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#22050B] shadow-md transition-[background-color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2B060D] cursor-pointer"
                   >
                     <ShieldCheck className="h-4 w-4 text-[#5B112B]" />
                     <span>Admin Login</span>
@@ -358,7 +358,7 @@ export const LoginSelectionPage: React.FC = () => {
               </CinematicDepthReveal>
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-[#E5D8CC] pt-3.5 text-[11px] text-[#6B5A50]">
+            <div className="flex items-center justify-between gap-3 border-t border-[#DCD0C3] pt-2.5 text-[11px] text-[#6B5A50]">
               <span className="inline-flex items-center gap-1.5">
                 <LockKeyhole className="h-3.5 w-3.5 text-[#7A1438] shrink-0" />
                 <span>Server-side session &amp; role separation enforced</span>
@@ -371,7 +371,7 @@ export const LoginSelectionPage: React.FC = () => {
 
       {/* Bottom Provenance Strip matching HeroCarousel */}
       <footer className="bg-[#180308] border-t border-[#4A0E17]/80 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-[11px] sm:text-xs tabular-nums">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 text-[11px] sm:text-xs tabular-nums">
           <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span className="text-rose-100/80 truncate">

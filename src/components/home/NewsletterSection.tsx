@@ -60,7 +60,8 @@ export const NewsletterSection: React.FC = () => {
   }, [products]);
 
   const nowMs = Date.now();
-  const activeCouponCount = coupons.filter((coupon) => {
+  const safeCoupons = Array.isArray(coupons) ? coupons : [];
+  const activeCouponCount = safeCoupons.filter((coupon) => {
     if (coupon.isActive === false) return false;
     if (coupon.startsAt) {
       const startsMs = Date.parse(coupon.startsAt);

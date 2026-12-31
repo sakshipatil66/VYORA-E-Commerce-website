@@ -49,11 +49,11 @@ export const WhatsAppFloatButton: React.FC = () => {
 
   const isPdp = activePage === 'pdp';
   const positionClass = isPdp
-    ? 'fixed bottom-36 right-3 z-40 flex flex-col items-end gap-2.5 md:bottom-[56px] md:right-1 min-[1400px]:bottom-[68px] min-[1400px]:right-4'
+    ? 'fixed bottom-[126px] right-2.5 z-40 flex flex-col items-end gap-2.5 md:bottom-[56px] md:right-1 min-[1400px]:bottom-[68px] min-[1400px]:right-4'
     : 'fixed bottom-[58px] right-1.5 z-40 flex flex-col items-end gap-2.5 sm:bottom-[68px] sm:right-3 min-[1560px]:bottom-[84px]! min-[1560px]:right-6!';
 
   const buttonClass = isPdp
-    ? 'group inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] px-3 py-2.5 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 md:p-0 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer'
+    ? 'group inline-flex h-10 w-10 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer'
     : 'group inline-flex h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto! min-[1560px]:w-auto! items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 min-[1560px]:px-3.5! min-[1560px]:py-2.5! text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer';
 
   return (

@@ -10,7 +10,7 @@ import {
   ArrowRight,
   Sparkles
 } from 'lucide-react';
-import { useStore } from '../../context/StoreContext';
+import { pageToPath, useStore } from '../../context/StoreContext';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 import { useCmsContent } from '../../hooks/useCmsContent';
 import {
@@ -228,6 +228,12 @@ export const PolicyPage: React.FC<{ policyType: PolicyType }> = ({ policyType })
 
   const switchPolicy = (next: PolicyType, shouldScroll = true) => {
     setActivePage(next);
+    if (typeof window !== 'undefined') {
+      const targetUrl = pageToPath(next);
+      if (window.location.pathname.replace(/\/+$/, '').toLowerCase() !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+    }
     if (shouldScroll) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }

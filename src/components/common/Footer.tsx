@@ -125,6 +125,13 @@ export const Footer: React.FC = () => {
       openCategoryPage(category, subCategory ?? null);
     } else {
       setActivePage(page);
+      if (typeof window !== 'undefined') {
+        const targetUrl = pageToPath(page);
+        const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+        if (currentPath !== targetUrl && ['privacy', 'terms', 'shipping', 'returns'].includes(page)) {
+          window.history.pushState({}, '', targetUrl);
+        }
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -255,7 +262,7 @@ export const Footer: React.FC = () => {
       <CinematicLightTrail className="absolute inset-x-0 top-0 z-10" />
       {/* Top 4 Luxury Assurance Pillars */}
       <div className="relative z-10 border-b border-[#D4AF37]/15 bg-[#1D040A]/45 backdrop-blur-[1px]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           <CinematicReveal variant="fade-up" delay={0} duration={0.48}>
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#4A0E17] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 text-[#D4AF37]">
@@ -333,7 +340,7 @@ export const Footer: React.FC = () => {
       {/* Luxury Newsletter & Private Dispatch Strip */}
       <div className="relative z-10 border-b border-[#D4AF37]/15 bg-gradient-to-r from-[#21040B]/48 via-[#440B1C]/44 to-[#21040B]/48">
         <CinematicLightTrail className="absolute inset-x-0 top-0" delay={0.08} />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <CinematicCounterTrackHeading
             shiftX={6}
             shiftY={4}
@@ -414,15 +421,15 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Main Multi-Column Footer */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 sm:gap-7 lg:gap-8">
           {/* Column 1: Brand Identity, Pune Location & Social Channels (4 Cols) */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.56, ease: VYORA_EASE }}
-            className="lg:col-span-4 space-y-5"
+            className="lg:col-span-4 space-y-3.5 sm:space-y-5"
           >
             <button
               type="button"
@@ -447,7 +454,7 @@ export const Footer: React.FC = () => {
             </p>
 
             {/* Verified Location & Concierge Details */}
-            <div className="space-y-2.5 text-xs text-rose-100/85 bg-[#28060E] border border-[#4A0E17] rounded-xl p-4 max-w-sm">
+            <div className="space-y-2 sm:space-y-2.5 text-xs text-rose-100/85 bg-[#28060E] border border-[#4A0E17] rounded-xl p-3 sm:p-4 max-w-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
@@ -572,12 +579,12 @@ export const Footer: React.FC = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.54, delay: 0.08, ease: VYORA_EASE }}
-            className="lg:col-span-3 space-y-3"
+            className="lg:col-span-3 space-y-2 sm:space-y-3"
           >
             <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Shop by Category
             </h5>
-            <ul className="space-y-2 text-xs text-rose-100/75">
+            <ul className="space-y-1.5 sm:space-y-2 text-xs text-rose-100/75">
               <li>
                 <button type="button" onClick={() => handleNav('shop', 'fashion', '__women__')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Women’s Designer Fashion
@@ -647,12 +654,12 @@ export const Footer: React.FC = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.54, delay: 0.16, ease: VYORA_EASE }}
-            className="lg:col-span-3 space-y-3"
+            className="lg:col-span-3 space-y-2 sm:space-y-3"
           >
             <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Popular & Collections
             </h5>
-            <ul className="space-y-2 text-xs text-rose-100/75">
+            <ul className="space-y-1.5 sm:space-y-2 text-xs text-rose-100/75">
               <li>
                 <button
                   type="button"
@@ -717,12 +724,12 @@ export const Footer: React.FC = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.54, delay: 0.24, ease: VYORA_EASE }}
-            className="lg:col-span-2 space-y-3"
+            className="lg:col-span-2 space-y-2 sm:space-y-3"
           >
             <h5 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Support & Policies
             </h5>
-            <ul className="space-y-2 text-xs text-rose-100/75">
+            <ul className="space-y-1.5 sm:space-y-2 text-xs text-rose-100/75">
               <li>
                 <button type="button" onClick={() => handleNav('contact')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Customer Support
@@ -817,12 +824,12 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Cinematic Closing Scene Crest */}
-        <CinematicReveal variant="fade-up" duration={0.65} className="mt-5 text-center space-y-2">
-          <CinematicChapterParallax offsetY={20} className="inline-flex flex-col items-center gap-1.5">
-            <span className="text-[10px] uppercase tracking-[0.34em] text-[#E5CE94]/80 font-semibold">
+        <CinematicReveal variant="fade-up" duration={0.65} className="mt-3.5 sm:mt-5 text-center space-y-2">
+          <CinematicChapterParallax offsetY={20} className="text-center">
+            <span className="block text-[9.5px] sm:text-[10px] uppercase tracking-[0.18em] sm:tracking-[0.32em] text-[#E5CE94]/80 font-semibold leading-snug mb-1.5">
               Crafted Across India · Curated in Pune
             </span>
-            <span className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.22em] pl-[0.22em] text-[#E5CE94]">
+            <span className="block font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-[0.22em] pl-[0.22em] text-[#E5CE94]">
               VYORA
             </span>
           </CinematicChapterParallax>
@@ -830,24 +837,21 @@ export const Footer: React.FC = () => {
         </CinematicReveal>
 
         {/* Bottom Copyright, Location & Payment Method Icons Bar */}
-        <CinematicReveal variant="fade-in" duration={0.55} className="pt-5 flex flex-col lg:flex-row items-center justify-between gap-4 text-xs text-rose-200/70">
-          <div className="text-center lg:text-left space-y-1">
+        <CinematicReveal variant="fade-in" duration={0.55} className="pt-3.5 sm:pt-5 flex flex-col lg:flex-row items-center justify-between gap-2.5 sm:gap-4 text-xs text-rose-200/70">
+          <div className="text-center lg:text-left space-y-1.5">
             <p className="text-rose-100/90 font-medium">
               © {new Date().getFullYear()} VYORA — Modern Indian Marketplace · Pune, Maharashtra, India. All rights reserved.
             </p>
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-[11px] text-rose-200/60">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-3.5 gap-y-1 text-[11px] text-rose-200/60">
               <button type="button" onClick={() => handleNav('privacy')} className="hover:text-white cursor-pointer">
                 Privacy Policy
               </button>
-              <span aria-hidden="true">·</span>
               <button type="button" onClick={() => handleNav('terms')} className="hover:text-white cursor-pointer">
                 Terms & Conditions
               </button>
-              <span aria-hidden="true">·</span>
               <button type="button" onClick={() => handleNav('shipping')} className="hover:text-white cursor-pointer">
                 Shipping & Delivery
               </button>
-              <span aria-hidden="true">·</span>
               <button type="button" onClick={() => handleNav('returns')} className="hover:text-white cursor-pointer">
                 Returns & Refunds
               </button>

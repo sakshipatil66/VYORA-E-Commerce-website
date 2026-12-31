@@ -322,7 +322,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           </div>
 
           {/* Product Name */}
-          <h3 className={`font-semibold text-neutral-900 group-hover:text-[#7A1438] transition-colors mt-0.5 ${compact ? 'text-xs sm:text-[13px] leading-snug line-clamp-2 min-h-[2.1em]' : 'text-[15px] line-clamp-1 mt-1'}`}>
+          <h3 className={`font-semibold text-neutral-900 group-hover:text-[#7A1438] transition-colors mt-0.5 ${compact ? 'text-xs sm:text-[13px] leading-snug line-clamp-2 min-h-[2.75em]' : 'text-[15px] line-clamp-1 mt-1'}`}>
             <button
               type="button"
               onClick={(e) => {
@@ -369,7 +369,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         </div>
 
         {/* Aligned Tabular Price & Rating Baseline */}
-        <div className={`border-t border-[#F3ECE7] flex items-baseline justify-between gap-1.5 mt-auto ${compact ? 'pt-2' : 'pt-2.5 gap-2'}`}>
+        <div className={`border-t border-[#F3ECE7] flex items-baseline justify-between mt-auto ${compact ? 'pt-2 flex-wrap gap-x-1 gap-y-0.5' : 'pt-2.5 gap-2'}`}>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 tabular-nums min-w-0">
             <span className={`font-bold text-[#4A0E17] ${compact ? 'text-[13px] sm:text-sm' : 'text-[15px] sm:text-base'}`}>
               ₹{product.discountPrice.toLocaleString('en-IN')}

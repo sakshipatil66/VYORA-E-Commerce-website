@@ -44,6 +44,7 @@ import {
 export const ProductDetailPage: React.FC = () => {
   const {
     products,
+    isProductsLoading,
     categories,
     selectedProductId,
     addToCart,
@@ -65,7 +66,9 @@ export const ProductDetailPage: React.FC = () => {
   } = useStore();
   const prefersReducedMotion = useReducedMotion();
 
-  const product = products.find((p) => p.id === selectedProductId) || products[0];
+  const product = selectedProductId
+    ? products.find((p) => p.id === selectedProductId)
+    : products[0];
 
   const [selectedSize, setSelectedSize] = useState<string>(
     product?.sizes && product.sizes.length > 0 ? product.sizes[0] : ''
@@ -164,17 +167,62 @@ export const ProductDetailPage: React.FC = () => {
     }
   }, [isWriteReviewOpen, currentUser?.name]);
 
+  if (!product && selectedProductId && isProductsLoading) {
+    return (
+      <div className="min-h-[55vh] flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7A1438] border-t-transparent" />
+        <p className="font-serif text-lg text-[#380811]">Loading creation details…</p>
+        <p className="text-xs text-[#6B5A52]">Fetching live availability from the VYORA archive.</p>
+      </div>
+    );
+  }
+
   if (!product) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-20 text-center">
-        <h2 className="font-serif text-2xl font-bold">Product not found</h2>
-        <button
-          onClick={() => openCategoryPage('all', null)}
-          className="mt-4 px-6 py-2.5 bg-[#5B112B] text-white rounded-md text-xs font-semibold cursor-pointer"
-        >
-          Return to Catalog
-        </button>
-      </div>
+      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+        <div className="relative overflow-hidden rounded-2xl border border-[#D4AF37]/35 bg-[#FFFFFF] p-7 sm:p-10 text-center shadow-[0_18px_40px_-24px_rgba(45,7,15,0.22)]">
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-[#D4AF37]/45 bg-[#FAF7F5] text-[#4A0E17]">
+            <ShoppingBag className="h-6 w-6 text-[#7A1438]" />
+          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A1438] mb-2">
+            VYORA Archive Notice
+          </p>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#380811]">
+            Product Not Found
+          </h1>
+          <p className="mt-3 text-sm text-[#5C493E] max-w-md mx-auto leading-relaxed">
+            The creation you requested is unavailable or its link may be incorrect. Please browse our curated collections to continue exploring VYORA.
+          </p>
+          {selectedProductId && (
+            <p className="mt-3 inline-block rounded-full border border-[#EBE4DD] bg-[#FAF7F5] px-3.5 py-1 text-[11px] font-mono text-[#6B5A52] break-all max-w-full">
+              Reference: {selectedProductId}
+            </p>
+          )}
+          <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => openCategoryPage('all', null)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#4A0E17] hover:bg-[#380811] px-6 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
+            >
+              <span>Browse Shop</span>
+              <ArrowRight className="h-4 w-4 text-[#D4AF37]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActivePage('home');
+                if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+                  window.history.pushState({}, '', '/');
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full border border-[#D4AF37]/60 bg-[#FAF7F5] hover:bg-[#F3ECE4] px-6 py-2.5 text-xs sm:text-sm font-semibold text-[#380811] transition-colors cursor-pointer"
+            >
+              Return Home
+            </button>
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -363,7 +411,7 @@ export const ProductDetailPage: React.FC = () => {
       </nav>
 
       {/* Main PDP Grid: Gallery Left, Contiguous Purchase Module Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
         {/* Left Column: Gallery & Interactive Inspection (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
           <ProductMedia3DViewer
@@ -411,7 +459,7 @@ export const ProductDetailPage: React.FC = () => {
         </div>
 
         {/* Right Column: Contiguous Purchase Module (5 cols sticky) */}
-        <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-6">
+        <div className="lg:col-span-5 lg:sticky lg:top-32 space-y-4 sm:space-y-5">
           {/* Header & Title */}
           <CinematicReveal immediate variant="fade-up" duration={0.42} className="space-y-2 pb-4">
             <div className="flex items-center justify-between gap-2">
@@ -1198,15 +1246,15 @@ export const ProductDetailPage: React.FC = () => {
       </div>
 
       {/* Compact Sticky Mobile Purchase Bar */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5D9CE] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(34,5,11,0.08)]">
-        <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5D9CE] px-2.5 sm:px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(34,5,11,0.08)]">
+        <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
           <div className="min-w-0">
             <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
-              <span className="text-base font-bold text-[#4A0E17]">
+              <span className="text-[15px] sm:text-base font-bold text-[#4A0E17] whitespace-nowrap">
                 ₹{product.discountPrice.toLocaleString('en-IN')}
               </span>
               {product.originalPrice > product.discountPrice && (
-                <span className="text-[11px] text-neutral-400 line-through">
+                <span className="text-[10px] sm:text-[11px] text-neutral-400 line-through whitespace-nowrap">
                   ₹{product.originalPrice.toLocaleString('en-IN')}
                 </span>
               )}
@@ -1221,7 +1269,7 @@ export const ProductDetailPage: React.FC = () => {
               type="button"
               disabled={isOutOfStock}
               onClick={handleAddToCart}
-              className="min-h-[42px] px-3 py-2 text-xs font-semibold text-[#4A0E17] bg-white border border-[#5B112B] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50"
+              className="min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#4A0E17] bg-white border border-[#5B112B] rounded-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50"
             >
               {isOutOfStock ? 'Sold Out' : 'Add to Bag'}
             </button>
@@ -1229,7 +1277,7 @@ export const ProductDetailPage: React.FC = () => {
               type="button"
               disabled={isOutOfStock}
               onClick={handleBuyNow}
-              className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-[#5B112B] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50"
+              className="min-h-[40px] px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-[#5B112B] rounded-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer disabled:opacity-50"
             >
               Buy Now
             </button>

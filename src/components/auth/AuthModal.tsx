@@ -329,35 +329,35 @@ export const AuthModal: React.FC = () => {
         aria-labelledby="auth-title"
         className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] shadow-2xl focus:outline-none"
       >
-        <div className="relative bg-[#4A0E17] px-7 pb-7 pt-8 text-white">
+        <div className="relative bg-[#380811] px-5 pb-4 pt-5 text-white border-b border-[#C9A24B]/30">
           <button
             type="button"
             onClick={closeAuthModal}
             aria-label="Close sign in"
-            className="absolute right-4 top-4 rounded-full p-2 text-rose-200 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+            className="absolute right-3.5 top-3.5 rounded-full p-1.5 text-rose-200 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
-          <div className="mb-6 flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5B112B] font-serif text-lg font-bold text-[#D4AF37]">V</div>
-            <span className="font-serif text-lg font-bold tracking-tight">VYORA</span>
+          <div className="mb-3 flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#5B112B] font-serif text-base font-bold text-[#D4AF37]">V</div>
+            <span className="font-serif text-base font-bold tracking-tight">VYORA</span>
           </div>
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E4C986]">
+          <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E4C986]">
             {mode === 'admin_setup'
               ? 'First-Run Store Setup'
               : mode === 'forgot_password'
                 ? 'Account Recovery'
                 : 'Your private atelier'}
           </p>
-          <h2 id="auth-title" className="font-serif text-2xl font-bold">
+          <h2 id="auth-title" className="font-serif text-xl font-bold leading-snug">
             {titleText}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-rose-100/80">
+          <p className="mt-1 text-xs leading-relaxed text-rose-100/82">
             {subtitleText}
           </p>
         </div>
 
-        <form key={mode} onSubmit={handleSubmit} noValidate className="space-y-4 p-7">
+        <form key={mode} onSubmit={handleSubmit} noValidate className="space-y-3 p-5">
           {setupStatusError && mode !== 'admin_setup' && (
             <div role="status" aria-live="polite" className="rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-3 text-xs text-[#4A0E17]">
               <div className="flex items-start justify-between gap-3">
@@ -403,7 +403,7 @@ export const AuthModal: React.FC = () => {
 
           {(mode === 'signup' || mode === 'admin_setup') && (
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Full name</span>
+              <span className="mb-1 block text-xs font-semibold text-neutral-700">Full name</span>
               <span className="relative block">
                 <UserRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
@@ -417,14 +417,14 @@ export const AuthModal: React.FC = () => {
                   required
                   minLength={2}
                   maxLength={100}
-                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
             </label>
           )}
 
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-neutral-700">
+            <span className="mb-1 block text-xs font-semibold text-neutral-700">
               {mode === 'admin_setup'
                 ? 'Super Admin email (Admin ID)'
                 : mode === 'signin' || mode === 'forgot_password'
@@ -445,7 +445,7 @@ export const AuthModal: React.FC = () => {
                 onChange={(event) => setIdentity(event.target.value)}
                 placeholder={mode === 'admin_setup' ? 'admin@yourstore.com' : 'name@example.com or phone'}
                 required
-                className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10 disabled:bg-neutral-100"
+                className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10 disabled:bg-neutral-100"
               />
             </span>
             {mode === 'admin_setup' && setupStatus?.restrictedToConfiguredEmail && (
@@ -457,7 +457,7 @@ export const AuthModal: React.FC = () => {
 
           {mode === 'admin_setup' && (
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Mobile number (optional)</span>
+              <span className="mb-1 block text-xs font-semibold text-neutral-700">Mobile number (optional)</span>
               <span className="relative block">
                 <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
@@ -468,7 +468,7 @@ export const AuthModal: React.FC = () => {
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
                   placeholder="Optional 10–15 digit phone number"
-                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
             </label>
@@ -489,7 +489,7 @@ export const AuthModal: React.FC = () => {
               </div>
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">6-digit verification code</span>
+                <span className="mb-1 block text-xs font-semibold text-neutral-700">6-digit verification code</span>
                 <span className="relative block">
                   <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                   <input
@@ -501,7 +501,7 @@ export const AuthModal: React.FC = () => {
                     onChange={(event) => setResetCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="Enter 6-digit code"
                     required
-                    className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 font-mono text-sm tracking-widest outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                    className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-3 font-mono text-sm tracking-widest outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                   />
                 </span>
               </label>
@@ -542,7 +542,7 @@ export const AuthModal: React.FC = () => {
                   }
                   required
                   minLength={mode === 'admin_setup' ? 10 : mode === 'signup' || mode === 'forgot_password' ? 8 : undefined}
-                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
                 <button
                   type="button"
@@ -558,7 +558,7 @@ export const AuthModal: React.FC = () => {
 
           {(mode === 'admin_setup' || (mode === 'forgot_password' && resetStep === 'verify')) && (
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-neutral-700">
+              <span className="mb-1 block text-xs font-semibold text-neutral-700">
                 {mode === 'forgot_password' ? 'Confirm new password' : 'Confirm password'}
               </span>
               <span className="relative block">
@@ -573,7 +573,7 @@ export const AuthModal: React.FC = () => {
                   placeholder={mode === 'forgot_password' ? 'Re-enter your new password' : 'Re-enter your Super Admin password'}
                   required
                   minLength={mode === 'admin_setup' ? 10 : 8}
-                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
             </label>
@@ -581,7 +581,7 @@ export const AuthModal: React.FC = () => {
 
           {mode === 'admin_setup' && setupStatus?.setupTokenRequired && (
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Administrator setup token</span>
+              <span className="mb-1 block text-xs font-semibold text-neutral-700">Administrator setup token</span>
               <span className="relative block">
                 <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                 <input
@@ -593,7 +593,7 @@ export const AuthModal: React.FC = () => {
                   onChange={(event) => setSetupToken(event.target.value)}
                   placeholder="Enter configured ADMIN_SETUP_TOKEN"
                   required
-                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                  className="w-full rounded-lg border border-[#EBE4DD] bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                 />
               </span>
             </label>
@@ -608,13 +608,13 @@ export const AuthModal: React.FC = () => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5B112B] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#430C1F] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+            className="flex min-h-10.5 w-full items-center justify-center gap-2 rounded-lg bg-[#5B112B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#430C1F] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
           >
             <span>
               {isSubmitting
                 ? 'Please wait…'
                 : mode === 'admin_setup'
-                  ? 'Initialize Super Admin & Open Panel'
+                  ? 'Initialize Super Admin'
                   : mode === 'forgot_password'
                     ? resetStep === 'request'
                       ? 'Send Verification Code'
@@ -627,21 +627,21 @@ export const AuthModal: React.FC = () => {
           </button>
 
           {mode === 'forgot_password' ? (
-            <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+            <p className="border-t border-[#E4D8CC] pt-3 text-center text-xs sm:text-sm text-neutral-600">
               Remember your password?
               <button type="button" onClick={() => switchMode('signin')} className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer">
                 Back to Sign in
               </button>
             </p>
           ) : mode === 'admin_setup' ? (
-            <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+            <p className="border-t border-[#E4D8CC] pt-3 text-center text-xs sm:text-sm text-neutral-600">
               Already have an account?
               <button type="button" onClick={() => switchMode('signin')} className="ml-1 font-semibold text-[#7A1438] hover:underline cursor-pointer">
                 Sign in
               </button>
             </p>
           ) : (
-            <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+            <p className="border-t border-[#E4D8CC] pt-3 text-center text-xs sm:text-sm text-neutral-600">
               {mode === 'signin' ? 'New to VYORA?' : 'Already have an account?'}
               <button
                 type="button"
@@ -652,7 +652,7 @@ export const AuthModal: React.FC = () => {
               </button>
             </p>
           )}
-          <p className="text-center text-[11px] leading-relaxed text-neutral-400">
+          <p className="text-center text-[10.5px] leading-snug text-neutral-500">
             Your account is protected with a secure server-side session. Passwords are never stored as plain text.
           </p>
         </form>

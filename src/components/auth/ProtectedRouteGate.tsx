@@ -26,10 +26,10 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
 
   if (!currentUser) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-10 sm:py-14">
-        <div className="bg-white rounded-2xl border border-[#E5D9CE] shadow-lg overflow-hidden">
-          <div className="bg-gradient-to-r from-[#380811] via-[#4A0E17] to-[#5B112B] px-6 py-7 text-center text-white space-y-2">
-            <div className="w-12 h-12 rounded-full bg-white/10 border border-[#D4AF37]/40 flex items-center justify-center mx-auto text-[#D4AF37]">
+      <div className="max-w-lg mx-auto px-4 py-6 sm:py-10">
+        <div className="bg-[#FFFDFB] rounded-2xl border border-[#DFD2C5] shadow-md overflow-hidden">
+          <div className="bg-[#380811] px-5 py-5 text-center text-white space-y-1.5 border-b border-[#C9A24B]/30">
+            <div className="w-11 h-11 rounded-full bg-white/10 border border-[#D4AF37]/45 flex items-center justify-center mx-auto text-[#D4AF37]">
               <Lock className="w-5 h-5" />
             </div>
             <p className="typo-eyebrow text-[#D4AF37]">
@@ -38,7 +38,7 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
             <h1 className="typo-h2 text-white">{title}</h1>
           </div>
 
-          <div className="p-6 sm:p-8 text-center space-y-5">
+          <div className="p-5 sm:p-6 text-center space-y-4">
             <p className="typo-body text-neutral-600">{description}</p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
@@ -82,8 +82,8 @@ export const ProtectedRouteGate: React.FC<ProtectedRouteGateProps> = ({
 
   if (requireAdmin && currentUser.role !== 'admin') {
     return (
-      <div className="max-w-lg mx-auto px-4 py-10 sm:py-14">
-        <div className="bg-white rounded-2xl border border-[#E5D9CE] p-6 sm:p-8 text-center space-y-4 shadow-md">
+      <div className="max-w-lg mx-auto px-4 py-6 sm:py-10">
+        <div className="bg-[#FFFDFB] rounded-2xl border border-[#DFD2C5] p-5 sm:p-6 text-center space-y-3.5 shadow-md">
           <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-700 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-6 h-6" />
           </div>

@@ -141,7 +141,7 @@ export const CatalogExplorerGrid: React.FC = () => {
         <div
           role="tablist"
           aria-label="Filter discovery feed by category"
-          className="flex items-center gap-1.5 overflow-x-auto pb-4 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <button
             type="button"

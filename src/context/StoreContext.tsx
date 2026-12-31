@@ -69,6 +69,7 @@ export interface ShopNavigationPreset {
 
 interface StoreContextType {
   products: Product[];
+  isProductsLoading: boolean;
   categories: StoreCategory[];
   saveCategory: (category: StoreCategory, isNew: boolean) => Promise<boolean>;
   removeCategory: (id: string) => Promise<boolean>;
@@ -210,21 +211,47 @@ interface StoreContextType {
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
+export const resolveProductIdFromPath = (pathname: string): string | null => {
+  const normalized = pathname.replace(/\/+$/, '');
+  const match = normalized.match(/^\/product\/([^/]+)$/i);
+  if (!match) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]).trim();
+    return decoded || null;
+  } catch {
+    return null;
+  }
+};
+
+export const resolveSearchQueryFromUrl = (search: string): string => {
+  try {
+    return (new URLSearchParams(search).get('q') || '').trim();
+  } catch {
+    return '';
+  }
+};
+
 export const resolvePageFromPath = (pathname: string): string => {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
   if (normalized === '/admin/login') return 'admin_login';
   if (normalized === '/admin') return 'admin';
   if (normalized === '/login') return 'login';
-  if (normalized === '/products' || normalized === '/shop') return 'shop';
+  if (normalized === '/products' || normalized === '/shop' || normalized === '/categories') return 'shop';
+  if (normalized === '/search') return 'search';
+  if (resolveProductIdFromPath(pathname)) return 'pdp';
   if (normalized === '/wishlist') return 'wishlist';
   if (normalized === '/orders' || normalized === '/my-orders') return 'my_orders';
-  if (normalized === '/order-tracking') return 'order_tracking';
+  if (normalized === '/order-tracking' || normalized === '/tracking') return 'order_tracking';
   if (normalized === '/checkout') return 'checkout';
   if (normalized === '/offers') return 'offers';
   if (normalized === '/about') return 'about';
   if (normalized === '/contact') return 'contact';
   if (normalized === '/faq') return 'faq';
   if (normalized === '/profile') return 'profile';
+  if (normalized === '/privacy') return 'privacy';
+  if (normalized === '/terms') return 'terms';
+  if (normalized === '/shipping') return 'shipping';
+  if (normalized === '/returns') return 'returns';
   return 'home';
 };
 
@@ -237,6 +264,10 @@ export const pageToPath = (page: string): string => {
     case 'login':
       return '/';
     case 'shop':
+      return '/shop';
+    case 'search':
+      return '/search';
+    case 'pdp':
       return '/shop';
     case 'wishlist':
       return '/wishlist';
@@ -256,6 +287,14 @@ export const pageToPath = (page: string): string => {
       return '/faq';
     case 'profile':
       return '/profile';
+    case 'privacy':
+      return '/privacy';
+    case 'terms':
+      return '/terms';
+    case 'shipping':
+      return '/shipping';
+    case 'returns':
+      return '/returns';
     default:
       return '/';
   }
@@ -263,12 +302,15 @@ export const pageToPath = (page: string): string => {
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [products, setProducts] = useState<Product[]>([]);
+  const [isProductsLoading, setIsProductsLoading] = useState<boolean>(true);
   const [categories, setCategories] = useState<StoreCategory[]>(DEFAULT_CATEGORIES_INITIAL);
 
   const [activePage, setActivePage] = useState<string>(() =>
     typeof window !== 'undefined' ? resolvePageFromPath(window.location.pathname) : 'home'
   );
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? resolveProductIdFromPath(window.location.pathname) : null
+  );
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
   const [shopPreset, setShopPreset] = useState<ShopNavigationPreset | null>(null);
@@ -304,7 +346,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [compareList, setCompareList] = useState<string[]>([]);
 
   // Search
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState<string>(() =>
+    typeof window !== 'undefined' && resolvePageFromPath(window.location.pathname) === 'search'
+      ? resolveSearchQueryFromUrl(window.location.search)
+      : ''
+  );
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
   // Coupons
@@ -366,6 +412,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     let active = true;
+    setIsProductsLoading(true);
     setIsCouponsLoading(true);
     Promise.all([
       api.products(),
@@ -373,7 +420,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       api.coupons()
     ]).then(([serverProducts, { categories: serverCategories }, { coupons: serverCoupons }]) => {
       if (!active) return;
-      applyHydratedProducts(serverProducts, () => active);
+      void applyHydratedProducts(serverProducts, () => active).finally(() => {
+        if (active) setIsProductsLoading(false);
+      });
 
       const mergedCategories = serverCategories.map((category) => {
         const fallback = CATEGORY_METADATA[category.id];
@@ -398,6 +447,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCoupons(serverCoupons);
     }).catch((error: Error) => {
       if (!active) return;
+      setIsProductsLoading(false);
       addToast(`Could not load store catalog: ${error.message}`, 'warning');
     }).finally(() => {
       if (active) setIsCouponsLoading(false);
@@ -409,14 +459,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const applyHydratedProducts = (
     serverProducts: Product[],
     shouldApply: () => boolean = () => true
-  ) => {
+  ): Promise<void> => {
     if (!serverProducts.some(needsBaselineEnrichment)) {
       if (shouldApply()) {
         setProducts(serverProducts.map(normalizeProductImages));
       }
-      return;
+      return Promise.resolve();
     }
-    void enrichProductsWithLazyBaseline(serverProducts).then((hydrated) => {
+    return enrichProductsWithLazyBaseline(serverProducts).then((hydrated) => {
       if (shouldApply()) {
         setProducts(hydrated);
       }
@@ -607,6 +657,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setSearchQuery(trimmed);
     setIsSearchModalOpen(false);
     setActivePage('search');
+    if (typeof window !== 'undefined') {
+      const targetUrl = trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search';
+      if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -622,6 +678,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setShopPreset(preset ? { ...preset, signal: Date.now() } : null);
     setIsSearchModalOpen(false);
     setActivePage('shop');
+    if (typeof window !== 'undefined') {
+      const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+      if (normalizedPath !== '/shop' && normalizedPath !== '/categories' && normalizedPath !== '/products') {
+        window.history.pushState({}, '', '/shop');
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -658,6 +720,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addToRecentlyViewed(id);
     setIsSearchModalOpen(false);
     setActivePage('pdp');
+    if (typeof window !== 'undefined') {
+      const targetUrl = `/product/${encodeURIComponent(id)}`;
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -987,6 +1055,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await refreshOrder(orderId);
       setActivePage('order_tracking');
+      if (typeof window !== 'undefined') {
+        const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+        if (normalizedPath !== '/order-tracking' && normalizedPath !== '/tracking') {
+          window.history.pushState({}, '', '/order-tracking');
+        }
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       addToast(`Could not load order details: ${(error as Error).message}`, 'warning');
@@ -1105,8 +1179,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const nextPage = result.user.role === 'admin' ? 'admin' : targetCustomerPage;
     setActivePage(nextPage);
     if (typeof window !== 'undefined') {
-      const targetUrl = pageToPath(nextPage);
-      if (window.location.pathname !== targetUrl) {
+      let targetUrl = pageToPath(nextPage);
+      if (nextPage === 'pdp' && selectedProductId) {
+        targetUrl = `/product/${encodeURIComponent(selectedProductId)}`;
+      } else if (nextPage === 'search') {
+        const q = resolveSearchQueryFromUrl(window.location.search) || searchQuery.trim();
+        targetUrl = q ? `/search?q=${encodeURIComponent(q)}` : '/search';
+      } else if (nextPage === 'shop' && window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/categories') {
+        targetUrl = '/categories';
+      } else if (nextPage === 'order_tracking' && window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/tracking') {
+        targetUrl = '/tracking';
+      }
+      if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
         window.history.replaceState({}, '', targetUrl);
       }
     }
@@ -1271,6 +1355,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <StoreContext.Provider
       value={{
         products,
+        isProductsLoading,
         categories,
         saveCategory,
         removeCategory,

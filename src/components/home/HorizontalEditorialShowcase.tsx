@@ -346,13 +346,13 @@ export const HorizontalEditorialShowcase: React.FC = () => {
                 <p className="text-xs text-rose-100/82 leading-relaxed line-clamp-2">
                   {plate.caption}
                 </p>
-                <div className="pt-2 flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-2 font-semibold text-[#F3D77D]">
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#F3D77D] whitespace-nowrap">
                     <span>{plate.cta}</span>
-                    <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+                    <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
                   </span>
                   {stat && stat.count > 0 && (
-                    <span className="font-mono tabular-nums text-[11px] text-rose-100/80">
+                    <span className="font-mono tabular-nums text-[11px] text-rose-100/80 whitespace-nowrap">
                       {stat.count} items · from ₹{stat.minPrice.toLocaleString('en-IN')}
                     </span>
                   )}

@@ -433,7 +433,7 @@ export const ShopPage: React.FC = () => {
   }, [categoryPool, selectedCategory]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
       {/* 1. Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-medium">
         <button
@@ -482,7 +482,7 @@ export const ShopPage: React.FC = () => {
       <section className="relative rounded-2xl overflow-hidden bg-[#24050B] border border-[#D4AF37]/30 shadow-lg">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Typography & Department Dossier (7 cols) */}
-          <CinematicChapterParallax offsetY={16} className="lg:col-span-7 p-5 sm:p-6 lg:p-7 flex flex-col justify-between gap-4 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
+          <CinematicChapterParallax offsetY={16} className="lg:col-span-7 p-4 sm:p-6 lg:p-7 flex flex-col justify-between gap-3 sm:gap-4 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
             <CinematicCounterTrackHeading
               shiftX={8}
               shiftY={6}
@@ -559,7 +559,7 @@ export const ShopPage: React.FC = () => {
           </CinematicChapterParallax>
 
           {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion) or Photographic Dolly Motion */}
-          <div className="lg:col-span-5 relative min-h-[175px] sm:min-h-[215px] lg:min-h-[250px] bg-[#160307] overflow-hidden">
+          <div className="lg:col-span-5 relative min-h-[185px] sm:min-h-[225px] lg:min-h-[265px] bg-[#160307] overflow-hidden">
             {(() => {
               const localBanner = LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
               const useCoutureVideo = selectedCategory === 'all' || selectedCategory === 'fashion';
@@ -760,7 +760,7 @@ export const ShopPage: React.FC = () => {
       {/* 3b. Curator's Trio Asymmetric Spotlight Interlude */}
       {curatorsTrio.length === 3 && !hasActiveFilters && (
         <CinematicReveal>
-          <section className="space-y-4">
+          <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="typo-eyebrow text-[#7A1438]">Atelier Lookbook</p>
@@ -783,7 +783,7 @@ export const ShopPage: React.FC = () => {
                   type="button"
                   onClick={() => openProductDetail(item.id)}
                   className={`group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs ${
-                    idx === 0 ? 'md:col-span-6 aspect-[16/11] md:aspect-auto md:min-h-[245px]' : 'md:col-span-3 aspect-[4/5] md:aspect-auto md:min-h-[245px]'
+                    idx === 0 ? 'md:col-span-6 aspect-[16/10] md:aspect-auto md:min-h-[245px]' : 'md:col-span-3 aspect-[4/3] sm:aspect-[4/5] md:aspect-auto md:min-h-[245px]'
                   }`}
                 >
                   <CinematicKenBurnsFrame
@@ -826,7 +826,7 @@ export const ShopPage: React.FC = () => {
 
       {/* 4. Multi-Slide Horizontal Carousels Strictly Scoped to Selected Category */}
       {categoryPool.length >= 5 && !hasActiveFilters && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           <ProductCarousel
             eyebrow={`${activeMeta.shortLabel} · Slide Rail 01`}
             title={`Trending & Best Sellers in ${activeMeta.shortLabel}`}
@@ -854,7 +854,7 @@ export const ShopPage: React.FC = () => {
       )}
 
       {/* 5. Main Layout: Faceted Filters Sidebar + Complete Category Product Grid */}
-      <div id="complete-category-catalog" className="scroll-mt-32 grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+      <div id="complete-category-catalog" className="scroll-mt-32 grid grid-cols-1 lg:grid-cols-4 gap-5 lg:gap-7 items-start">
         {/* Mobile Filter & Sort Bar */}
         <div className="lg:hidden flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-[#EBE4DD]">
           <button
@@ -1116,7 +1116,7 @@ export const ShopPage: React.FC = () => {
         </aside>
 
         {/* Product Grid + Toolbar + Pagination / Load More */}
-        <div className="lg:col-span-3 space-y-5">
+        <div className="lg:col-span-3 space-y-4">
           {/* Desktop Sort & Count Toolbar */}
           <div className="hidden lg:flex items-center justify-between bg-white px-5 py-3.5 rounded-xl border border-[#EBE4DD] shadow-2xs">
             <p className="text-xs text-neutral-600 font-medium">

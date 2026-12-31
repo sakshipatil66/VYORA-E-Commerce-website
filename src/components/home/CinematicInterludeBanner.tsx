@@ -140,13 +140,13 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
 
   const renderProductStrip = (maxWidthClass = 'max-w-lg') =>
     validProducts.length > 0 && onProductClick ? (
-      <div className={`grid grid-cols-3 gap-2 ${maxWidthClass}`}>
+      <div className={`grid grid-cols-3 gap-1.5 sm:gap-2 ${maxWidthClass}`}>
         {validProducts.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => onProductClick(item.id)}
-            className={`group flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 rounded-lg border p-1.5 text-left transition-colors cursor-pointer ${styles.thumbCard}`}
+            className={`group flex flex-col sm:flex-row items-center gap-1 sm:gap-2 rounded-lg border p-1 sm:p-1.5 text-left transition-colors cursor-pointer ${styles.thumbCard}`}
           >
             <ProductImage
               src={item.primaryImage}
@@ -218,7 +218,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
     return (
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
         <CinematicReveal variant="scale-in" duration={0.62}>
-          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[210px] sm:min-h-[235px] ${styles.container}`}>
+          <div className={`relative overflow-hidden rounded-2xl border shadow-md min-h-[225px] sm:min-h-[250px] ${styles.container}`}>
             <CinematicDollyFrame mode="out" panX={26} panY={22} tiltDeg={1.6} className="absolute inset-0 w-full h-full">
               <picture className="block w-full h-full">
                 {webp && <source srcSet={webp} type="image/webp" />}
@@ -348,7 +348,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                   orientation="vertical"
                   tone={styles.isDark ? 'wine' : 'ivory'}
                   duration={0.86}
-                  className="w-full max-w-[230px] aspect-[4/3] md:aspect-[4/4] rounded-2xl border border-[#C9A24B]/45 shadow-md"
+                  className="w-full max-w-[280px] aspect-[4/3] md:aspect-square rounded-2xl border border-[#C9A24B]/45 shadow-md"
                 >
                   <picture className="block w-full h-full">
                     {webp && <source srcSet={webp} type="image/webp" />}
@@ -398,7 +398,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
 
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-stretch">
             <div
-              className={`${isShowcase ? 'md:col-span-6' : 'md:col-span-5'} relative min-h-[175px] sm:min-h-[205px] md:min-h-[220px] overflow-hidden ${
+              className={`${isShowcase ? 'md:col-span-6 min-h-[210px] sm:min-h-[250px] md:min-h-[290px]' : 'md:col-span-5 min-h-[200px] sm:min-h-[230px] md:min-h-[255px]'} relative overflow-hidden ${
                 reverse ? 'md:order-2' : 'md:order-1'
               }`}
             >

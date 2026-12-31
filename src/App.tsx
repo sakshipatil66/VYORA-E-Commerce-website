@@ -1,6 +1,6 @@
 import React, { useCallback, useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { motion, MotionConfig, AnimatePresence, useReducedMotion } from 'motion/react';
-import { StoreProvider, resolvePageFromPath, useStore } from './context/StoreContext';
+import { StoreProvider, resolvePageFromPath, resolveProductIdFromPath, resolveSearchQueryFromUrl, useStore } from './context/StoreContext';
 import { AnnouncementBar } from './components/common/AnnouncementBar';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
@@ -1641,6 +1641,8 @@ const MainLayout: React.FC = () => {
     currentUser,
     isAuthLoading,
     setActivePage,
+    setSelectedProductId,
+    setSearchQuery,
     addToast,
     isSearchModalOpen,
     setIsSearchModalOpen,
@@ -1886,6 +1888,11 @@ const MainLayout: React.FC = () => {
   useEffect(() => {
     const handlePopState = () => {
       const nextPage = resolvePageFromPath(window.location.pathname);
+      if (nextPage === 'pdp') {
+        setSelectedProductId(resolveProductIdFromPath(window.location.pathname));
+      } else if (nextPage === 'search') {
+        setSearchQuery(resolveSearchQueryFromUrl(window.location.search));
+      }
       if (nextPage === 'home' && window.location.hash) {
         pendingHashScrollRef.current = window.location.hash;
       } else {
@@ -1903,7 +1910,12 @@ const MainLayout: React.FC = () => {
 
     if (!routeInitialized.current) {
       routeInitialized.current = true;
-      const initialPage = resolvePageFromPath(currentPath);
+      const initialPage = resolvePageFromPath(window.location.pathname);
+      if (initialPage === 'pdp') {
+        setSelectedProductId(resolveProductIdFromPath(window.location.pathname));
+      } else if (initialPage === 'search') {
+        setSearchQuery(resolveSearchQueryFromUrl(window.location.search));
+      }
       if (initialPage !== activePage) {
         setActivePage(initialPage);
       }
@@ -1934,7 +1946,7 @@ const MainLayout: React.FC = () => {
     }
 
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [activePage, currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute, setActivePage, scrollToHomeHash]);
+  }, [activePage, currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute, setActivePage, setSelectedProductId, setSearchQuery, scrollToHomeHash]);
 
   useEffect(() => {
     if (isAuthLoading) return;
@@ -2209,7 +2221,7 @@ const MainLayout: React.FC = () => {
           </PageErrorBoundary>
         </div>
       ) : (
-        <main className="flex-1">
+        <main className={`flex-1 ${activePage === 'home' ? 'bg-[#FAF7F5]' : 'vyora-surface-linen'}`}>
           <PageErrorBoundary resetKey={`${activePage}:${currentUser?.id || 'guest'}`} onReturnHome={() => setActivePage('home')}>
             <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-[#88786e]">Loading VYORA...</div>}>
               <AnimatePresence mode="wait" initial={false}>

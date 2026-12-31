@@ -316,7 +316,7 @@ export const OrderTrackingPage: React.FC = () => {
                         {ev.shipmentStatus.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
                       </span>
                       {ev.courierName && <span className="text-neutral-600"> · {ev.courierName}</span>}
-                      {ev.trackingNumber && <span className="font-mono text-neutral-600 break-all"> ({ev.trackingNumber})</span>}
+                      {ev.trackingNumber && <span className="inline-block font-mono text-neutral-600 whitespace-nowrap"> ({ev.trackingNumber})</span>}
                       {ev.notes && <p className="typo-caption text-neutral-500 mt-0.5">{ev.notes}</p>}
                     </div>
                     <span className="typo-caption typo-num font-mono text-neutral-500 shrink-0">

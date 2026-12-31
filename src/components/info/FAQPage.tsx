@@ -98,7 +98,7 @@ export const FAQPage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
       {/* 1. Distinct Calm Sunlit Ivory Split Editorial Header */}
-      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+      <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F4E9DD] p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-center">
         <CinematicChapterParallax offsetY={18} className="md:col-span-7 space-y-2.5">
           <CinematicCounterTrackHeading
             shiftX={7}
@@ -186,7 +186,7 @@ export const FAQPage: React.FC = () => {
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggle(idx)}
-                  className="w-full text-left p-5 flex items-center justify-between gap-4 hover:bg-[#FAF7F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C9A24B] cursor-pointer"
+                  className="w-full text-left p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 hover:bg-[#FAF7F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C9A24B] cursor-pointer"
                 >
                   <div className="min-w-0">
                     <span className="text-[10px] uppercase font-bold tracking-[0.16em] text-[#7A1438] block mb-1">
@@ -276,7 +276,7 @@ export const FAQPage: React.FC = () => {
 
       {/* 4. Concierge & Policy Quick-Links */}
       <CinematicReveal>
-        <div className="rounded-2xl bg-[#4A0E17] text-white p-6 sm:p-9 border border-[#D4AF37]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="rounded-2xl bg-[#4A0E17] text-white p-5 sm:p-7 border border-[#D4AF37]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div className="space-y-1.5 max-w-lg">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
               Personal Assistance

@@ -52,7 +52,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-white',
     descClass: 'text-rose-100/82',
     ctaClass: 'text-[#F3D77D]',
-    imageFrameClass: 'aspect-[4/5] rounded-xl border border-[#D4AF37]/35',
+    imageFrameClass: 'aspect-[4/3] sm:aspect-[16/10] lg:aspect-[4/5] rounded-xl border border-[#D4AF37]/35',
     spanClass: 'sm:col-span-2 lg:col-span-4 lg:row-span-2',
     dark: true,
     atmospherePreset: 'fashion'
@@ -201,7 +201,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-[#1C1917]',
     descClass: 'text-[#5C4E45]',
     ctaClass: 'text-[#4A0E17]',
-    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#E5D9CA]',
+    imageFrameClass: 'aspect-[4/3] rounded-xl border border-[#E5D9CA]',
     spanClass: 'lg:col-span-5',
     dark: false
   },
@@ -217,7 +217,7 @@ const DEPARTMENT_STORIES: DepartmentStorySpec[] = [
     titleClass: 'text-white',
     descClass: 'text-rose-100/84',
     ctaClass: 'text-[#F3D77D]',
-    imageFrameClass: 'aspect-[16/10] rounded-xl border border-[#C9A24B]/45',
+    imageFrameClass: 'aspect-[2/1] rounded-xl border border-[#C9A24B]/45',
     spanClass: 'sm:col-span-2 lg:col-span-7',
     dark: true,
     atmospherePreset: 'gifting'

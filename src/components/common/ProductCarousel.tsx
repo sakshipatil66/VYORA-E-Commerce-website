@@ -291,7 +291,7 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
     >
       {/* Carousel Header */}
       <div
-        className={`mb-4 sm:mb-5 min-w-0 ${
+        className={`mb-3.5 sm:mb-4 min-w-0 ${
           stackedHeader
             ? 'flex flex-col gap-3.5'
             : 'flex flex-col lg:flex-row lg:items-end justify-between gap-4'
@@ -346,7 +346,7 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
         )}
       </div>
 
-      <CinematicLightTrail className="mb-5" delay={0.06} />
+      <CinematicLightTrail className="mb-3.5 sm:mb-4" delay={0.06} />
 
       {/* Smooth Horizontal Sliding Product Track */}
       <div className="relative">

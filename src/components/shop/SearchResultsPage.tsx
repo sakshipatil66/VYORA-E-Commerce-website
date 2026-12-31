@@ -245,17 +245,17 @@ export const SearchResultsPage: React.FC = () => {
 
       {/* Sunlit Ivory Archival Search Hero (distinct from Shop dark split hero) */}
       <CinematicReveal immediate variant="slide-left">
-      <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-5 sm:p-6 space-y-4">
+      <section className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] border border-[#E2D3C3] shadow-sm p-4 sm:p-5 space-y-3">
         <CinematicLightTrail className="absolute inset-x-0 top-0" />
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-4">
           <CinematicChapterParallax offsetY={16} className="space-y-2 min-w-0">
             <CinematicCounterTrackHeading
               shiftX={7}
               shiftY={5}
               className="space-y-2"
               eyebrow={
-                <p className="typo-eyebrow text-[#7A1438] flex flex-wrap items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E]" />
+                <p className="typo-eyebrow text-[#7A1438] flex items-start gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E] mt-0.5" />
                   <span>VYORA Archive Search · {activeCatalogCount} Indexed Creations</span>
                 </p>
               }
@@ -271,17 +271,17 @@ export const SearchResultsPage: React.FC = () => {
               }
               subtitle={
                 <CinematicMaskLine immediate delay={0.12} direction="up">
-                  <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-2">
+                  <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
                       {displayedProducts.length}{' '}
                       {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
                       {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
                     </span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="hidden sm:inline">·</span>
                     <button
                       type="button"
                       onClick={requestLocationPicker}
-                      className="inline-flex items-center gap-1.5 text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-left text-[#5A463B] hover:text-[#5B112B] transition-colors cursor-pointer"
                     >
                       <Truck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
                       <span>Delivering to {locationLabel} · Est. {estDate}</span>
@@ -335,7 +335,7 @@ export const SearchResultsPage: React.FC = () => {
 
         {/* Category Facet Filter Row when results exist */}
         {rawMatchedProducts.length > 0 && (
-          <div className="space-y-3 pt-4 border-t border-[#E5D7C8]">
+          <div className="space-y-2.5 pt-3 border-t border-[#E5D7C8]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button

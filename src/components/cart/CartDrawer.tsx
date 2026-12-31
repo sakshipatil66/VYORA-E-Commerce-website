@@ -293,15 +293,19 @@ export const CartDrawer: React.FC = () => {
                       </div>
 
                       {/* Variant metadata (Zero-Pill discipline: unboxed text) */}
-                      <div className="flex items-center gap-2 text-[11px] text-[#8C7A70] mt-1">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#8C7A70] mt-1">
                         {item.selectedSize && <span>Size: {item.selectedSize}</span>}
-                        {item.selectedSize && item.selectedColor && <span>·</span>}
-                        {item.selectedColor && <span>{item.selectedColor}</span>}
+                        {item.selectedColor && (
+                          <span>
+                            {item.selectedSize ? '· ' : ''}
+                            {item.selectedColor}
+                          </span>
+                        )}
                       </div>
                     </div>
 
                       {/* Quantity Stepper & Price */}
-                      <div className="flex items-center justify-between pt-2 border-t border-[#F5EFEA]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 mt-1.5 border-t border-[#F5EFEA]">
                         <div className="flex items-center border border-[#EBE4DD] rounded-md bg-[#FAF7F5] overflow-hidden">
                           <button
                             type="button"
@@ -335,11 +339,11 @@ export const CartDrawer: React.FC = () => {
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5 ml-auto">
                           <button
                             type="button"
                             onClick={() => saveForLater(item.id)}
-                            className="text-[10px] text-neutral-500 hover:text-[#7A1438] underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer"
+                            className="text-[10px] text-neutral-500 hover:text-[#7A1438] underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer whitespace-nowrap"
                           >
                             Save for later
                           </button>

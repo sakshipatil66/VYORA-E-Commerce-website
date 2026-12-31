@@ -49,7 +49,7 @@ export const EditorialSection: React.FC = () => {
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
   const pinnedMedia = (
-    <div className="relative w-full h-full min-h-[220px] sm:min-h-[270px] lg:min-h-[340px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
+    <div className="relative w-full h-full min-h-[240px] sm:min-h-[280px] lg:min-h-[340px] bg-[#22050B] overflow-hidden rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl">
       <CinematicKenBurnsFrame direction="drift-up" duration={17} className="w-full h-full">
         <picture className="block w-full h-full">
           <source srcSet={editorialSilkLoomWebp} type="image/webp" />
@@ -128,7 +128,7 @@ export const EditorialSection: React.FC = () => {
                 <CinematicCounterTrackHeading
                   shiftX={10}
                   shiftY={6}
-                  className="space-y-4"
+                  className="space-y-3"
                   eyebrow={
                     <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
                       <Sparkles className="w-3.5 h-3.5" />
@@ -143,7 +143,7 @@ export const EditorialSection: React.FC = () => {
                     </h2>
                   }
                   subtitle={
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <CinematicLightTrail className="w-28" delay={0.18} />
                       <CinematicMaskLine direction="up" delay={0.16} duration={0.58}>
                         <p className="text-sm sm:text-[15px] text-rose-100/85 leading-relaxed font-light">

@@ -106,7 +106,7 @@ export const CheckoutPage: React.FC = () => {
   } = useStore();
 
   const prefersReducedMotion = useReducedMotion();
-  const savedAddresses: Address[] = currentUser?.addresses || [];
+  const savedAddresses: Address[] = Array.isArray(currentUser?.addresses) ? currentUser.addresses : [];
 
   const initialAddr =
     savedAddresses.find(
@@ -119,7 +119,7 @@ export const CheckoutPage: React.FC = () => {
   const [deliverySpeed, setDeliverySpeed] = useState<'standard' | 'express'>('standard');
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Card' | 'Netbanking' | 'Wallet' | 'COD'>('COD');
   const checkoutRequestId = useRef(crypto.randomUUID());
-  const [isAddingNewAddress, setIsAddingNewAddress] = useState(!currentUser?.addresses.length);
+  const [isAddingNewAddress, setIsAddingNewAddress] = useState(!savedAddresses.length);
   const [isGiftWrap, setIsGiftWrap] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [addressFormError, setAddressFormError] = useState('');

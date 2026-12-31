@@ -293,20 +293,10 @@ export const MyOrdersPage: React.FC = () => {
                           <div>
                             <h2 className="typo-h5 text-neutral-900">{it.name}</h2>
                             {/* Zero-Pill discipline: unboxed metadata */}
-                            <div className="typo-caption flex flex-wrap items-center gap-2 text-neutral-500 mt-1">
+                            <div className="typo-caption flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-neutral-500 mt-1">
                               <span>Qty: {it.quantity}</span>
-                              {it.size && (
-                                <>
-                                  <span>·</span>
-                                  <span>Size: {it.size}</span>
-                                </>
-                              )}
-                              {it.color && (
-                                <>
-                                  <span>·</span>
-                                  <span>Color: {it.color}</span>
-                                </>
-                              )}
+                              {it.size && <span>· Size: {it.size}</span>}
+                              {it.color && <span>· Color: {it.color}</span>}
                             </div>
                             {ord.status === 'cancelled' ? (
                               <p className="text-xs text-rose-700 font-medium mt-1">

@@ -7,6 +7,8 @@
 
     /* Refreshed VYORA Luxury Palette Tokens */
     --vyora-ivory: #FAF7F5;
+    --vyora-canvas: #F3ECE3;
+    --vyora-auth-canvas: #EFE7DD;
     --vyora-porcelain: #FFFDFB;
     --vyora-beige: #F2EAE2;
     --vyora-beige-deep: #E5D9CE;
@@ -542,25 +544,33 @@
   }
 }
 
-/* Clean Editorial Section Surfaces (no radial-gradient spotlights or glow) */
+/* Clean Static Editorial Section & Page Surfaces (no spotlights, glow, or artificial lighting) */
+.vyora-surface-linen {
+  background-color: var(--vyora-canvas);
+}
+
+.vyora-surface-auth {
+  background-color: var(--vyora-auth-canvas);
+}
+
 .vyora-bg-wine {
-  background: linear-gradient(160deg, #21040B 0%, #3E0A18 52%, #26060F 100%);
+  background-color: #2E0711;
 }
 
 .vyora-bg-plum {
-  background: linear-gradient(155deg, #1E0714 0%, #360D25 52%, #1D0612 100%);
+  background-color: #27091B;
 }
 
 .vyora-bg-cream {
-  background: linear-gradient(180deg, #FDF8F2 0%, #F5EBE0 100%);
+  background-color: #FAF5EE;
 }
 
 .vyora-bg-rose {
-  background: linear-gradient(180deg, #FAF1F0 0%, #F2E3E1 100%);
+  background-color: #F4E6E4;
 }
 
 .vyora-bg-silk {
-  background: linear-gradient(180deg, #FBF6EE 0%, #F2E7D9 100%);
+  background-color: #F1E6D8;
 }
 
 /* Tactile film grain overlay (pure SVG data URI, zero network requests) */

@@ -218,7 +218,7 @@ export const CollectionFanCarousel: React.FC = () => {
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="relative h-[295px] sm:h-[340px] lg:h-[370px] w-full flex items-center justify-center touch-pan-y select-none"
+          className="relative h-[340px] sm:h-[400px] lg:h-[445px] w-full flex items-center justify-center touch-pan-y select-none"
           style={prefersReducedMotion ? undefined : { perspective: '1300px' }}
         >
           {items.map((item, idx) => {
@@ -266,7 +266,7 @@ export const CollectionFanCarousel: React.FC = () => {
                   zIndex,
                   transformStyle: prefersReducedMotion ? undefined : 'preserve-3d'
                 }}
-                className={`group absolute w-[240px] sm:w-[290px] lg:w-[325px] aspect-3/4 rounded-2xl overflow-hidden text-left border cursor-pointer transition-shadow duration-300 ${
+                className={`group absolute w-[228px] sm:w-[270px] lg:w-[300px] aspect-3/4 rounded-2xl overflow-hidden text-left border cursor-pointer transition-shadow duration-300 ${
                   isCenter
                     ? 'border-[#C9A24B] shadow-[0_24px_50px_-14px_rgba(28,25,23,0.34)]'
                     : 'border-[#E2D4C6] shadow-[0_18px_36px_-16px_rgba(45,7,15,0.24)]'
@@ -318,7 +318,7 @@ export const CollectionFanCarousel: React.FC = () => {
         </div>
 
         {/* Active Pavilion Editorial Caption Strip */}
-        <div className="mt-4 min-h-[2.5rem] flex items-center justify-center px-2">
+        <div className="mt-3.5 min-h-[2.5rem] flex items-center justify-center px-2">
           <AnimatePresence mode="wait" initial={false}>
             <motion.p
               key={activeItem.id}
@@ -326,7 +326,7 @@ export const CollectionFanCarousel: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: VYORA_EASE }}
-              className="text-center text-xs sm:text-sm text-[#5C493E] max-w-xl"
+              className="text-center text-xs sm:text-sm text-[#5C493E] max-w-xl line-clamp-2 sm:line-clamp-none"
             >
               <span className="font-serif font-semibold text-[#380811]">{activeItem.title}</span>
               <span aria-hidden="true" className="mx-2 text-[#C9A24B]">·</span>

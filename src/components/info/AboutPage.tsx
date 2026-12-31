@@ -229,7 +229,7 @@ export const AboutPage: React.FC = () => {
 
       {brandStory && (brandStory.mission || brandStory.vision || brandStory.values.length > 0 || brandStory.milestones.length > 0) && (
         <CinematicReveal>
-          <section className="space-y-8 rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] p-6 sm:p-10">
+          <section className="space-y-5 rounded-2xl border border-[#EBE4DD] bg-[#FAF7F5] p-5 sm:p-7">
             {(brandStory.mission || brandStory.vision) && (
               <div className="grid gap-5 md:grid-cols-2">
                 {brandStory.mission && (

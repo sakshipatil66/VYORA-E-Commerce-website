@@ -251,7 +251,7 @@ export const UserProfilePage: React.FC = () => {
       <div
         role="tablist"
         aria-label="Account profile sections"
-        className="flex flex-wrap items-center gap-2 border-b border-[#EBE4DD] mb-6"
+        className="flex flex-nowrap items-center gap-1 sm:gap-2 overflow-x-auto border-b border-[#EBE4DD] mb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {([
           { id: 'profile', label: 'Account Overview' },
@@ -273,7 +273,7 @@ export const UserProfilePage: React.FC = () => {
               tabIndex={isActive ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleProfileTabKeyDown(e, idx)}
-              className={`relative py-2.5 px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
+              className={`relative shrink-0 whitespace-nowrap py-2.5 px-3 sm:px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1438] cursor-pointer ${
                 isActive ? 'text-[#7A1438]' : 'text-neutral-500 hover:text-black'
               }`}
             >

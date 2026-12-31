@@ -92,7 +92,7 @@ const WORLDS: CollectionWorld[] = [
     category: 'home',
     accentCategories: ['home', 'gifting', 'stationery'],
     cta: 'Shop Living & Gifting',
-    spanClass: 'lg:col-span-12 min-h-[170px] sm:min-h-[185px]'
+    spanClass: 'lg:col-span-12 min-h-[200px] sm:min-h-[225px] lg:min-h-[245px]'
   }
 ];
 

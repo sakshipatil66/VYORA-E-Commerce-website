@@ -182,37 +182,43 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
         : 'Sign in with your VYORA patron credentials to enter the marketplace.';
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] px-4 py-8 sm:px-6 lg:px-8 flex items-center justify-center">
-      <div className="w-full max-w-5xl overflow-hidden rounded-3xl border border-[#E5D8CC] bg-white shadow-[0_24px_60px_rgba(45,10,17,0.12)] grid lg:grid-cols-12">
-        <aside className="lg:col-span-5 bg-gradient-to-br from-[#2B060D] via-[#4A0E17] to-[#5B112B] p-8 sm:p-10 text-white flex flex-col justify-between gap-8">
-          <div className="space-y-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D4AF37]/45 bg-[#5B112B] font-serif text-xl font-bold text-[#D4AF37] shadow-sm">
-                V
+    <div className="min-h-screen vyora-surface-auth px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8 flex items-center justify-center">
+      <div className="w-full max-w-[920px] overflow-hidden rounded-2xl border border-[#DFD0C1] bg-[#FAF7F5] shadow-[0_20px_50px_-20px_rgba(45,10,17,0.18)] grid lg:grid-cols-12">
+        <aside className="lg:col-span-5 bg-[#380811] px-5 py-4 sm:px-6 sm:py-5 lg:p-7 text-white flex flex-col justify-between gap-4 lg:gap-6 border-b border-[#C9A24B]/30 lg:border-b-0 lg:border-r">
+          <div className="space-y-3 lg:space-y-5">
+            <div className="flex items-center justify-between lg:justify-start gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D4AF37]/45 bg-[#5B112B] font-serif text-lg font-bold text-[#D4AF37] shadow-xs">
+                  V
+                </div>
+                <div>
+                  <p className="font-serif text-lg font-bold tracking-[0.12em] text-white leading-none">VYORA</p>
+                  <p className="mt-0.5 text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#E4C986]">
+                    Indian Luxury Maison
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="font-serif text-xl font-bold tracking-[0.14em] text-white">VYORA</p>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E4C986]">
-                  Indian Luxury Maison
-                </p>
-              </div>
+              <span className="lg:hidden inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/40 bg-[#22050B]/60 px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#E4C986]">
+                <Sparkles className="h-3 w-3 shrink-0" />
+                Patron Access
+              </span>
             </div>
 
-            <div className="space-y-3 pt-2">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]">
+            <div className="hidden lg:block space-y-2.5 pt-1">
+              <p className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Private Patron Access</span>
               </p>
-              <h1 className="font-serif text-3xl sm:text-4xl font-bold leading-tight text-white">
+              <h1 className="font-serif text-3xl font-bold leading-tight text-white">
                 Authentic Craft. Curated Access.
               </h1>
-              <p className="text-sm leading-relaxed text-rose-100/85 font-light">
+              <p className="text-[13.5px] leading-relaxed text-rose-100/85 font-light">
                 Sign in or create a customer account to explore our private collections, curated editions, and personalised concierge services.
               </p>
             </div>
           </div>
 
-          <div className="space-y-3 border-t border-white/15 pt-6 text-xs text-rose-100/85">
+          <div className="hidden lg:block space-y-2.5 border-t border-white/15 pt-4 text-xs text-rose-100/85">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#D4AF37]" />
               <span>Protected patron session with encrypted credential storage</span>
@@ -226,9 +232,9 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
 
         <section
           aria-labelledby="customer-auth-title"
-          className="lg:col-span-7 bg-[#FAF7F5] p-7 sm:p-10 flex flex-col justify-center"
+          className="lg:col-span-7 bg-[#FAF7F5] px-5 py-5 sm:px-7 sm:py-6 lg:px-9 lg:py-7 flex flex-col justify-center"
         >
-          <div className="mx-auto w-full max-w-md space-y-6">
+          <div className="mx-auto w-full max-w-md space-y-4">
             {onBackToSelection && (
               <div>
                 <button
@@ -253,7 +259,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                   role="tab"
                   aria-selected={mode === 'signin'}
                   onClick={() => switchMode('signin')}
-                  className={`rounded-lg py-2.5 text-xs font-semibold transition cursor-pointer ${
+                  className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
                     mode === 'signin'
                       ? 'bg-[#4A0E17] text-white shadow-xs'
                       : 'text-[#5A473E] hover:text-[#2D0A11]'
@@ -266,7 +272,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                   role="tab"
                   aria-selected={mode === 'signup'}
                   onClick={() => switchMode('signup')}
-                  className={`rounded-lg py-2.5 text-xs font-semibold transition cursor-pointer ${
+                  className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
                     mode === 'signup'
                       ? 'bg-[#4A0E17] text-white shadow-xs'
                       : 'text-[#5A473E] hover:text-[#2D0A11]'
@@ -281,18 +287,18 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
               <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A1438]">
                 {mode === 'forgot_password' ? 'Account Recovery' : 'Customer Portal'}
               </p>
-              <h2 id="customer-auth-title" className="mt-1 font-serif text-2xl sm:text-3xl font-bold text-[#2D0A11]">
+              <h2 id="customer-auth-title" className="mt-0.5 font-serif text-xl sm:text-2xl font-bold text-[#2D0A11]">
                 {heading}
               </h2>
-              <p className="mt-1.5 text-xs sm:text-sm text-neutral-600 leading-relaxed">
+              <p className="mt-1 text-xs sm:text-[13px] text-neutral-600 leading-relaxed">
                 {subtitle}
               </p>
             </div>
 
-            <form key={mode} onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form key={mode} onSubmit={handleSubmit} noValidate className="space-y-3">
               {mode === 'signup' && (
                 <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Full name</span>
+                  <span className="mb-1 block text-xs font-semibold text-neutral-700">Full name</span>
                   <span className="relative block">
                     <UserRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                     <input
@@ -306,14 +312,14 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                       required
                       minLength={2}
                       maxLength={100}
-                      className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                      className="w-full rounded-lg border border-[#DFD2C5] bg-[#FFFDFB] py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                     />
                   </span>
                 </label>
               )}
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">
+                <span className="mb-1 block text-xs font-semibold text-neutral-700">
                   Email address or phone number
                 </span>
                 <span className="relative block">
@@ -328,9 +334,9 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                     value={identity}
                     disabled={mode === 'forgot_password' && resetStep === 'verify'}
                     onChange={(event) => setIdentity(event.target.value)}
-                    placeholder="name@example.com or 10-digit mobile"
+                    placeholder="Email or 10-digit mobile"
                     required
-                    className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10 disabled:bg-neutral-100"
+                    className="w-full rounded-lg border border-[#DFD2C5] bg-[#FFFDFB] py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10 disabled:bg-neutral-100"
                   />
                 </span>
               </label>
@@ -371,7 +377,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
 
               {(mode !== 'forgot_password' || resetStep === 'verify') && (
                 <div className="block">
-                  <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-neutral-700">
+                  <div className="mb-1 flex items-center justify-between text-xs font-semibold text-neutral-700">
                     <label htmlFor={`customer-auth-password-${mode}`}>
                       {mode === 'forgot_password' ? 'New password' : 'Password'}
                     </label>
@@ -397,13 +403,13 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                       placeholder={mode === 'signin' ? 'Enter your password' : 'At least 8 characters'}
                       required
                       minLength={mode === 'signin' ? undefined : 8}
-                      className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                      className="w-full rounded-lg border border-[#DFD2C5] bg-[#FFFDFB] py-2.5 pl-10 pr-11 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                     />
                     <button
                       type="button"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       onClick={() => setShowPassword((visible) => !visible)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex min-h-6 min-w-6 items-center justify-center p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex min-h-7 min-w-7 items-center justify-center rounded p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -413,7 +419,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
 
               {mode === 'forgot_password' && resetStep === 'verify' && (
                 <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Confirm new password</span>
+                  <span className="mb-1 block text-xs font-semibold text-neutral-700">Confirm new password</span>
                   <span className="relative block">
                     <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                     <input
@@ -426,7 +432,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                       placeholder="Re-enter your new password"
                       required
                       minLength={8}
-                      className="w-full rounded-lg border border-[#EBE4DD] bg-white py-3 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
+                      className="w-full rounded-lg border border-[#DFD2C5] bg-[#FFFDFB] py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-[#7A1438] focus:ring-2 focus:ring-[#7A1438]/10"
                     />
                   </span>
                 </label>
@@ -442,7 +448,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                 type="submit"
                 disabled={isSubmitting}
                 data-testid={`customer-auth-submit-${mode}`}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5B112B] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#430C1F] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                className="flex min-h-10.5 w-full items-center justify-center gap-2 rounded-lg bg-[#5B112B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#430C1F] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
               >
                 <span>
                   {isSubmitting
@@ -459,7 +465,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
               </button>
 
               {mode === 'forgot_password' ? (
-                <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+                <p className="border-t border-[#E4D8CC] pt-3 text-center text-xs sm:text-sm text-neutral-600">
                   Remember your password?
                   <button
                     type="button"
@@ -470,7 +476,7 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                   </button>
                 </p>
               ) : (
-                <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+                <p className="border-t border-[#E4D8CC] pt-3 text-center text-xs sm:text-sm text-neutral-600">
                   {mode === 'signin' ? 'New to VYORA?' : 'Already have a customer account?'}
                   <button
                     type="button"
@@ -482,11 +488,11 @@ export const CustomerAuthGate: React.FC<CustomerAuthGateProps> = ({ onBackToSele
                 </p>
               )}
 
-              <p className="text-center text-[11px] leading-relaxed text-neutral-400">
+              <p className="text-center text-[10.5px] leading-snug text-neutral-500">
                 Protected by a secure server-side session. Customer self-registration provisions standard patron permissions only.
               </p>
 
-              <div className="border-t border-[#EBE4DD] pt-4 flex items-center justify-between gap-3 text-xs text-neutral-600">
+              <div className="border-t border-[#E4D8CC] pt-3 flex items-center justify-between gap-3 text-xs text-neutral-600">
                 <span>Store administrator?</span>
                 <a
                   href="/admin/login"

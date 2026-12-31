@@ -1141,7 +1141,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
 
       {/* Mode Switcher Bar + Thumbnails */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 rounded-full bg-[#EFE6DD] p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 max-w-full rounded-2xl sm:rounded-full bg-[#EFE6DD] p-1">
           <button
             type="button"
             aria-pressed={mode === 'studio'}
@@ -1149,7 +1149,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
               setMode('studio');
               setAutoSpinAngles(false);
             }}
-            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`rounded-full px-2.5 sm:px-3 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'studio'
                 ? 'bg-white text-[#4A0E17] shadow-2xs'
                 : 'text-[#5C493E] hover:text-[#2D0A11]'
@@ -1166,13 +1166,13 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 setMode('angles');
                 setZoomed(false);
               }}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 sm:px-3 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'angles'
                   ? 'bg-white text-[#4A0E17] shadow-2xs'
                   : 'text-[#5C493E] hover:text-[#2D0A11]'
               }`}
             >
-              <RotateCw className="w-3 h-3" />
+              <RotateCw className="w-3 h-3 shrink-0" />
               <span>360° Angles ({safeImages.length})</span>
             </button>
           )}
@@ -1185,7 +1185,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 setMode('3d');
                 setZoomed(false);
               }}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 sm:px-3 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 mode === '3d'
                   ? 'bg-[#5B112B] text-white shadow-2xs'
                   : 'text-[#5C493E] hover:text-[#2D0A11]'

@@ -403,7 +403,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       {/* Main Hero Canvas */}
       <div
         ref={heroCanvasRef}
-        className="relative min-h-[430px] sm:min-h-[480px] lg:min-h-[515px] xl:min-h-[540px] flex items-center"
+        className="relative min-h-[390px] sm:min-h-[455px] lg:min-h-[495px] xl:min-h-[520px] flex items-center"
       >
         {/* Persistently Mounted Background Slides: Steady During Text Reveal, Smooth Wipe + Fade + Subtle Zoom Only on Slide Change */}
         <motion.div
@@ -588,9 +588,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
         {/* Editorial Foreground Copy with Clean Exit + RiverSmile-Inspired Left-to-Right Clip-Path Reveal */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: copyDepthY }}
-          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-11 lg:py-14 w-full"
+          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 lg:py-12 w-full"
         >
-          <div className="min-h-[250px] sm:min-h-[265px] lg:min-h-[285px] flex flex-col justify-center">
+          <div className="min-h-[235px] sm:min-h-[255px] lg:min-h-[275px] flex flex-col justify-center">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`hero-copy-${slide.id}-${slideIndex}`}
@@ -607,7 +607,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                 }
                 aria-live={isAutoplayPaused ? 'polite' : 'off'}
                 aria-atomic="true"
-                className="max-w-2xl space-y-4 sm:space-y-5"
+                className="max-w-2xl space-y-3 sm:space-y-4"
               >
                 {/* Luxury Eyebrow Above Headline with Scroll Counter-Track */}
                 <motion.div
@@ -620,10 +620,10 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
                     ease: VYORA_EASE
                   }}
                 >
-                  <span className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[#D4AF37]/45 bg-[#1E040A]/70 backdrop-blur-xs px-3.5 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E8C96A] shadow-sm">
-                    <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 sm:gap-2 rounded-xl sm:rounded-full border border-[#D4AF37]/45 bg-[#1E040A]/70 backdrop-blur-xs px-3 sm:px-3.5 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-[#E8C96A] shadow-sm">
+                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D4AF37] shrink-0" />
                     <span>{slide.kicker}</span>
-                    <span aria-hidden="true" className="text-rose-200/45">
+                    <span aria-hidden="true" className="hidden sm:inline text-rose-200/45">
                       ·
                     </span>
                     <span className="text-rose-100/90">{slide.edition}</span>
@@ -758,7 +758,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           </div>
 
           {/* Bottom Interactive Slide Progress Indicators */}
-          <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="mt-5 sm:mt-6 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-1" role="tablist" aria-label="Hero campaign slides">
               {slides.map((s, idx) => {
                 const active = idx === slideIndex;
@@ -889,7 +889,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
 
       {/* 4-Column Marketplace Provenance Strip */}
       <div className="bg-[#180308] border-t border-[#4A0E17]/80 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs tabular-nums">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2 sm:gap-4 text-[11px] sm:text-xs tabular-nums">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span className="text-rose-100/80">

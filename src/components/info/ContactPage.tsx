@@ -434,7 +434,7 @@ export const ContactPage: React.FC = () => {
       {atelierPicks.length > 0 && (
         <CinematicReveal className="space-y-5">
           <CinematicAmbientDivider />
-          <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] p-6 sm:p-8 space-y-5">
+          <section className="rounded-2xl border border-[#E5D8CA] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4EC] to-[#F3E7DA] p-5 sm:p-7 space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="typo-eyebrow text-[#7A1438]">While You Connect</p>

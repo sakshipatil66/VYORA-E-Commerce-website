@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, Award, MapPin, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
-import { useStore } from '../../context/StoreContext';
+import { pageToPath, useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
 import {
   CinematicChapterParallax,
@@ -64,6 +64,13 @@ export const AtelierPromiseSection: React.FC = () => {
 
   const go = (page: string) => {
     setActivePage(page);
+    if (typeof window !== 'undefined') {
+      const targetUrl = pageToPath(page);
+      const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+      if (currentPath !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

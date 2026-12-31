@@ -222,7 +222,7 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   const inputClassName =
-    'w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-3 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#C9A24B] focus:bg-[#FFFDF9] focus-visible:outline-none';
+    'w-full rounded-lg border border-[#DFD2C5] bg-[#FFFDFB] py-2 pl-9 pr-3 text-[13.5px] text-[#1c1917] placeholder:text-neutral-400 outline-none transition-colors duration-200 focus:border-[#C9A24B] focus:bg-white focus-visible:outline-none';
 
   const baseFieldDelay = hasEnteredRef.current ? 0.02 : 0.24;
 
@@ -236,7 +236,7 @@ export const AdminLoginPage: React.FC = () => {
         };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-x-clip bg-[#f8f4ef] px-4 py-8 sm:px-6 sm:py-10">
+    <div className="relative flex min-h-screen items-center justify-center overflow-x-clip vyora-surface-auth px-3.5 py-3.5 sm:px-6 sm:py-5">
       {/* Opening Dark-to-Ivory Cinematic Veil */}
       {!prefersReducedMotion && (
         <motion.div
@@ -267,7 +267,7 @@ export const AdminLoginPage: React.FC = () => {
         className="relative z-10 grid w-full max-w-[460px] overflow-hidden rounded-2xl border border-[#DFD0C1] bg-[#FAF7F5] shadow-[0_24px_60px_-24px_rgba(28,25,23,0.22)] lg:max-w-[920px] lg:grid-cols-12"
       >
         {/* Left Editorial Brand Showcase (Desktop Split / Compact Mobile-Tablet Header) */}
-        <aside className="relative flex flex-col justify-between overflow-hidden bg-[#32101E] px-6 py-6 text-white sm:px-7 sm:py-7 lg:col-span-5 lg:px-9 lg:py-10">
+        <aside className="relative flex flex-col justify-between overflow-hidden bg-[#32101E] px-5 py-3.5 text-white sm:px-6 sm:py-4 lg:col-span-5 lg:px-7 lg:py-7">
           {/* Genuine VYORA Couture Background Asset */}
           <picture aria-hidden="true" className="pointer-events-none absolute inset-0">
             <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
@@ -375,16 +375,16 @@ export const AdminLoginPage: React.FC = () => {
         </aside>
 
         {/* Right Ivory Form Panel */}
-        <div className="flex flex-col justify-center bg-[#FAF7F5] px-6 py-7 sm:px-8 sm:py-8 lg:col-span-7 lg:px-11 lg:py-10">
+        <div className="flex flex-col justify-center bg-[#FAF7F5] px-5 py-4 sm:px-6 sm:py-5 lg:col-span-7 lg:px-8 lg:py-6">
           {/* Heading Block */}
-          <div className="mb-6">
+          <div className="mb-3.5">
             <motion.p
               {...revealItem(0.24)}
-              className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#7A1438]"
+              className="mb-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#7A1438]"
             >
               {mode === 'admin_setup' ? 'First-Run Store Setup' : 'Restricted Store Management'}
             </motion.p>
-            <h1 id="auth-title" className="font-serif text-[26px] font-bold leading-tight text-[#32101E] sm:text-[30px]">
+            <h1 id="auth-title" className="font-serif text-[23px] font-bold leading-tight text-[#32101E] sm:text-[26px]">
               <CinematicTextReveal
                 key={mode}
                 text={mode === 'admin_setup' ? 'Initialize Super Admin' : 'Administrator Sign In'}
@@ -395,10 +395,10 @@ export const AdminLoginPage: React.FC = () => {
             </h1>
             <motion.p
               {...revealItem(0.38)}
-              className="mt-2 text-sm leading-relaxed text-neutral-600"
+              className="mt-1 text-xs sm:text-[13px] leading-snug text-neutral-600"
             >
               {mode === 'admin_setup'
-                ? 'No store administrator exists yet. Set up your initial Super Admin credentials to unlock the Admin Console.'
+                ? 'Set up your initial Super Admin credentials to unlock the Admin Console.'
                 : 'Sign in with an authorized VYORA administrator or staff account to access the 25-module management console.'}
             </motion.p>
             <motion.div
@@ -406,7 +406,7 @@ export const AdminLoginPage: React.FC = () => {
               initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0.2 }}
               animate={{ scaleX: 1, opacity: 1 }}
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.72, delay: 0.4, ease: VYORA_EASE }}
-              className="mt-4 h-px w-full origin-left bg-gradient-to-r from-[#D4AF37]/75 via-[#D4AF37]/30 to-transparent"
+              className="mt-2.5 h-px w-full origin-left bg-gradient-to-r from-[#D4AF37]/75 via-[#D4AF37]/30 to-transparent"
             />
           </div>
 
@@ -419,7 +419,7 @@ export const AdminLoginPage: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: VYORA_EASE }}
-              className="space-y-4"
+              className="space-y-2.5"
             >
               <AnimatePresence initial={false}>
                 {setupStatusError && mode !== 'admin_setup' && (
@@ -484,7 +484,7 @@ export const AdminLoginPage: React.FC = () => {
 
               {mode === 'admin_setup' && (
                 <motion.label {...revealItem(baseFieldDelay)} className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Full name</span>
+                  <span className="mb-1 block text-xs font-semibold text-neutral-700">Full name</span>
                   <span className="vyora-admin-field group relative block">
                     <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400 transition-colors duration-300 group-focus-within:text-[#7A1438]" />
                     <input
@@ -494,7 +494,7 @@ export const AdminLoginPage: React.FC = () => {
                       autoComplete="name"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
-                      placeholder="Store owner or administrator name"
+                      placeholder="Your full name"
                       required
                       minLength={2}
                       maxLength={100}
@@ -505,7 +505,7 @@ export const AdminLoginPage: React.FC = () => {
               )}
 
               <motion.label {...revealItem(mode === 'admin_setup' ? baseFieldDelay + 0.04 : baseFieldDelay)} className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">
+                <span className="mb-1 block text-xs font-semibold text-neutral-700">
                   {mode === 'admin_setup' ? 'Super Admin email (Admin ID)' : 'Administrator email or phone'}
                 </span>
                 <span className="vyora-admin-field group relative block">
@@ -517,7 +517,7 @@ export const AdminLoginPage: React.FC = () => {
                     autoComplete={mode === 'admin_signin' ? 'username' : 'email'}
                     value={identity}
                     onChange={(event) => setIdentity(event.target.value)}
-                    placeholder={mode === 'admin_setup' ? 'admin@yourstore.com' : 'admin@yourstore.com'}
+                    placeholder="admin@yourstore.com"
                     required
                     className={inputClassName}
                   />
@@ -531,7 +531,7 @@ export const AdminLoginPage: React.FC = () => {
 
               {mode === 'admin_setup' && (
                 <motion.label {...revealItem(baseFieldDelay + 0.08)} className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Mobile number (optional)</span>
+                  <span className="mb-1 block text-xs font-semibold text-neutral-700">Mobile number (optional)</span>
                   <span className="vyora-admin-field group relative block">
                     <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400 transition-colors duration-300 group-focus-within:text-[#7A1438]" />
                     <input
@@ -541,7 +541,7 @@ export const AdminLoginPage: React.FC = () => {
                       autoComplete="tel"
                       value={phone}
                       onChange={(event) => setPhone(event.target.value)}
-                      placeholder="Optional 10–15 digit phone number"
+                      placeholder="10–15 digit phone (optional)"
                       className={inputClassName}
                     />
                   </span>
@@ -549,7 +549,7 @@ export const AdminLoginPage: React.FC = () => {
               )}
 
               <motion.div {...revealItem(mode === 'admin_setup' ? baseFieldDelay + 0.12 : baseFieldDelay + 0.05)} className="block">
-                <label htmlFor="auth-password-input" className="mb-1.5 block text-xs font-semibold text-neutral-700">
+                <label htmlFor="auth-password-input" className="mb-1 block text-xs font-semibold text-neutral-700">
                   Password
                 </label>
                 <span className="vyora-admin-field group relative block">
@@ -570,13 +570,13 @@ export const AdminLoginPage: React.FC = () => {
                     }
                     required
                     minLength={mode === 'admin_setup' ? 10 : undefined}
-                    className="w-full rounded-lg border border-[#E6DCD1] bg-white py-3 pl-10 pr-11 text-sm text-[#1c1917] placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-[#C9A24B] focus:bg-[#FFFDF9] focus-visible:outline-none"
+                    className="w-full rounded-lg border border-[#DFD2C5] bg-[#FFFDFB] py-2 pl-9 pr-11 text-[13.5px] text-[#1c1917] placeholder:text-neutral-400 outline-none transition-colors duration-200 focus:border-[#C9A24B] focus:bg-white focus-visible:outline-none"
                   />
                   <button
                     type="button"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword((visible) => !visible)}
-                    className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-neutral-400 transition-colors duration-200 hover:bg-[#F5EBE1]/70 hover:text-[#5B112B] cursor-pointer"
+                    className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-neutral-400 transition-colors duration-200 hover:bg-[#F5EBE1]/70 hover:text-[#5B112B] cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -585,7 +585,7 @@ export const AdminLoginPage: React.FC = () => {
 
               {mode === 'admin_setup' && (
                 <motion.label {...revealItem(baseFieldDelay + 0.16)} className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Confirm password</span>
+                  <span className="mb-1 block text-xs font-semibold text-neutral-700">Confirm password</span>
                   <span className="vyora-admin-field group relative block">
                     <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400 transition-colors duration-300 group-focus-within:text-[#7A1438]" />
                     <input
@@ -595,7 +595,7 @@ export const AdminLoginPage: React.FC = () => {
                       autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(event) => setConfirmPassword(event.target.value)}
-                      placeholder="Re-enter your Super Admin password"
+                      placeholder="Re-enter password"
                       required
                       minLength={10}
                       className={inputClassName}
@@ -640,23 +640,23 @@ export const AdminLoginPage: React.FC = () => {
                 )}
               </AnimatePresence>
 
-              <motion.div {...revealItem(mode === 'admin_setup' ? baseFieldDelay + 0.22 : baseFieldDelay + 0.1)} className="pt-1">
+              <motion.div {...revealItem(mode === 'admin_setup' ? baseFieldDelay + 0.22 : baseFieldDelay + 0.1)} className="pt-0.5">
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   data-testid={`admin-auth-submit-${mode}`}
-                  className={`vyora-btn-press group relative flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-lg border border-[#C9A24B]/30 bg-[#32101E] px-4 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(28,25,23,0.45)] hover:-translate-y-[1px] hover:border-[#C9A24B]/55 hover:bg-[#4B1026] hover:shadow-md disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 cursor-pointer ${
+                  className={`vyora-btn-press group relative flex min-h-10.5 w-full items-center justify-center gap-2 overflow-hidden rounded-lg border border-[#C9A24B]/30 bg-[#32101E] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-10px_rgba(28,25,23,0.42)] hover:border-[#C9A24B]/55 hover:bg-[#4B1026] disabled:cursor-wait disabled:opacity-75 cursor-pointer ${
                     isSubmitting ? 'vyora-admin-loading-bar' : ''
                   }`}
                 >
                   {isSubmitting && (
                     <Loader2 className="h-4 w-4 animate-spin text-[#E4C986]" aria-hidden="true" />
                   )}
-                  <span className="relative z-10">
+                  <span className="relative z-10 whitespace-nowrap">
                     {isSubmitting
                       ? 'Please wait…'
                       : mode === 'admin_setup'
-                        ? 'Initialize Super Admin & Open Panel'
+                        ? 'Initialize Super Admin'
                         : 'Sign in to Admin Console'}
                   </span>
                   {!isSubmitting && (
@@ -666,7 +666,7 @@ export const AdminLoginPage: React.FC = () => {
               </motion.div>
 
               {mode === 'admin_setup' && (
-                <p className="border-t border-[#EBE4DD] pt-4 text-center text-sm text-neutral-600">
+                <p className="border-t border-[#E4D8CC] pt-2.5 text-center text-xs sm:text-sm text-neutral-600">
                   Already have an administrator account?
                   <button
                     type="button"
@@ -680,7 +680,7 @@ export const AdminLoginPage: React.FC = () => {
 
               <motion.div
                 {...revealItem(baseFieldDelay + 0.16)}
-                className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EBE4DD] pt-4 text-xs text-neutral-500"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4D8CC] pt-2.5 text-xs text-neutral-500"
               >
                 <button
                   type="button"

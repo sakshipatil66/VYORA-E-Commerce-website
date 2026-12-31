@@ -18,10 +18,10 @@ interface CinematicSceneTransitionProps {
 }
 
 const GRADIENT_MAP: Record<SceneTransitionTone, string> = {
-  'wine-to-ivory': 'linear-gradient(180deg, #24050D 0%, #4A1021 38%, #E7D5C4 78%, #FAF7F5 100%)',
-  'ivory-to-wine': 'linear-gradient(180deg, #FAF7F5 0%, #E7D5C4 22%, #4A1021 62%, #24050D 100%)',
-  'plum-to-cream': 'linear-gradient(180deg, #1E0714 0%, #3E122B 40%, #EDE0D2 80%, #FDF8F2 100%)',
-  'cream-to-plum': 'linear-gradient(180deg, #FDF8F2 0%, #EDE0D2 20%, #3E122B 60%, #1E0714 100%)',
+  'wine-to-ivory': 'linear-gradient(180deg, #24050D 0%, #4A1021 52%, #E7D5C4 84%, #FAF7F5 100%)',
+  'ivory-to-wine': 'linear-gradient(180deg, #FAF7F5 0%, #E7D5C4 16%, #4A1021 48%, #24050D 100%)',
+  'plum-to-cream': 'linear-gradient(180deg, #1E0714 0%, #3E122B 52%, #EDE0D2 84%, #FDF8F2 100%)',
+  'cream-to-plum': 'linear-gradient(180deg, #FDF8F2 0%, #EDE0D2 16%, #3E122B 48%, #1E0714 100%)',
   'champagne-veil': 'linear-gradient(180deg, transparent 0%, rgba(201, 162, 75, 0.08) 50%, transparent 100%)'
 };
 

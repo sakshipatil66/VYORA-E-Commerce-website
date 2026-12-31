@@ -321,7 +321,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
             >
               {/* Left Visual Portrait with continuous scroll-linked aperture crop */}
-              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 min-h-[210px] sm:min-h-[250px] lg:min-h-[275px] bg-[#160307]">
+              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 aspect-[16/10] lg:aspect-auto lg:min-h-[300px] bg-[#160307]">
                 <CinematicScrollAperture direction="left" zoomFrom={1.1} shiftY={16} className="w-full h-full">
                   <CinematicKenBurnsFrame
                     direction={
@@ -367,7 +367,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
               </div>
 
               {/* Right Story Copy & Live Curated Pieces */}
-              <div className="lg:col-span-7 flex flex-col justify-between gap-5">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-4">
                 <motion.div
                   key={`maison-rule-${activeChapter.id}`}
                   aria-hidden="true"

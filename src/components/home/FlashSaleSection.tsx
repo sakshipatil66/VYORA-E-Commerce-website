@@ -41,7 +41,7 @@ const FlashSaleCountdown: React.FC = React.memo(() => {
   }, []);
 
   return (
-    <div className="flex items-center gap-3 bg-white px-4 py-3 rounded-xl border border-[#C9A24B]/45 shadow-2xs shrink-0 self-start md:self-auto">
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 bg-white px-3 sm:px-4 py-2.5 rounded-xl border border-[#C9A24B]/45 shadow-2xs shrink-0 self-start md:self-auto max-w-full">
       <div className="flex items-center gap-1.5 text-xs text-neutral-600 font-medium">
         <Timer className="w-4 h-4 text-[#7A1438]" />
         <span>Window closes in</span>

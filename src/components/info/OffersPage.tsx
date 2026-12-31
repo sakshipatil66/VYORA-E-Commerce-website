@@ -220,7 +220,7 @@ export const OffersPage: React.FC = () => {
             )}
           </div>
         ) : (
-          <CinematicStagger className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <CinematicStagger className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {coupons.map((coupon, cIdx) => {
               const categoryNames = (coupon.applicableCategories || [])
                 .map((catId) => categoryLabelMap.get(catId) || catId);
@@ -232,7 +232,7 @@ export const OffersPage: React.FC = () => {
               return (
                 <CinematicStaggerItem key={coupon.code} direction={cIdx % 2 === 0 ? 'left' : 'right'}>
                   <CinematicTiltSurface maxTilt={2.5} liftY={3} className="h-full rounded-2xl">
-                  <div className="group h-full p-6 rounded-2xl border border-[#D9C3AE] border-l-4 border-l-[#7A1438] bg-gradient-to-br from-[#FFFDFB] via-[#FAF5EF] to-[#F4E9DF] shadow-2xs hover:shadow-md relative overflow-hidden flex flex-col justify-between transition-[box-shadow,border-color]">
+                  <div className="group h-full p-4 sm:p-5 rounded-2xl border border-[#D9C3AE] border-l-4 border-l-[#7A1438] bg-gradient-to-br from-[#FFFDFB] via-[#FAF5EF] to-[#F4E9DF] shadow-2xs hover:shadow-md relative overflow-hidden flex flex-col justify-between transition-[box-shadow,border-color]">
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"
@@ -274,7 +274,7 @@ export const OffersPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="pt-6 mt-4 border-t border-[#F3ECE7] flex items-center justify-between">
+                    <div className="pt-3.5 mt-3 border-t border-[#F3ECE7] flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => void handleApplyAndCopy(coupon.code)}
