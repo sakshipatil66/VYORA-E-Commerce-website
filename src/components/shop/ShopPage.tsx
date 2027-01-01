@@ -666,7 +666,7 @@ export const ShopPage: React.FC = () => {
           </CinematicChapterParallax>
 
           {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion/Women) or Uncropped Real Catalog/Banner Photo */}
-          <div className="lg:col-span-5 relative h-[280px] sm:h-[320px] lg:h-auto lg:min-h-[300px] lg:max-h-[380px] bg-[#160307] overflow-hidden">
+          <div className="lg:col-span-5 relative h-[320px] sm:h-[360px] lg:h-auto lg:min-h-[320px] lg:max-h-[420px] bg-[#160307] overflow-hidden">
             {(() => {
               const localBanner = isMenView || isKidsView ? undefined : LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
               const useCoutureVideo =
@@ -700,7 +700,7 @@ export const ShopPage: React.FC = () => {
                         initial={prefersReducedMotion ? false : { opacity: 0.85, scale: 1 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ duration: prefersReducedMotion ? 0 : 0.65, ease: VYORA_EASE }}
-                        className="w-full h-full flex items-center justify-center p-4 sm:p-5 bg-[#1D0409]"
+                        className="w-full h-full flex items-center justify-center px-6 pt-6 pb-16 lg:px-7 lg:py-7 bg-[#1D0409]"
                       >
                         <img
                           src={heroImgSrc}
@@ -727,8 +727,8 @@ export const ShopPage: React.FC = () => {
                 </>
               );
             })()}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/65 via-transparent to-transparent lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/45" />
-            <div className="pointer-events-none absolute inset-3 sm:inset-4 rounded-xl border border-[#D4AF37]/30" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/55 via-transparent to-transparent lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/35" />
+            <div className="pointer-events-none absolute inset-2.5 sm:inset-3 rounded-xl border border-[#D4AF37]/30" />
             <button
               type="button"
               onClick={scrollToFullCatalog}
@@ -947,7 +947,7 @@ export const ShopPage: React.FC = () => {
                   transition={{ duration: 0.58, delay: idx * 0.08, ease: VYORA_EASE }}
                   className="vyora-luxury-card group flex flex-col overflow-hidden rounded-2xl border border-[#E5D9CE] hover:border-[#D4AF37]/80 bg-[#FCFBF9] text-left cursor-pointer shadow-xs"
                 >
-                  <div className="relative w-full aspect-[3/4] max-h-[380px] overflow-hidden bg-[#FCFBF9] flex items-center justify-center p-2.5 sm:p-3">
+                  <div className="relative w-full aspect-[3/4] max-h-[420px] overflow-hidden bg-[#FCFBF9] flex items-center justify-center p-3 sm:p-4">
                     <ProductImage
                       src={item.primaryImage}
                       alt={item.name}

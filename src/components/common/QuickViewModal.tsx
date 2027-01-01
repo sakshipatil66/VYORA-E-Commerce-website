@@ -160,90 +160,99 @@ export const QuickViewModal: React.FC = () => {
 
             {/* Gallery Preview Left (5 cols) */}
             <div className="md:w-1/2 bg-[#FAF7F5] p-4 sm:p-6 flex flex-col justify-between gap-3">
-              <div
-                onTouchStart={(e) => {
-                  if (galleryImages.length <= 1) return;
-                  touchStartXRef.current = e.touches[0]?.clientX ?? null;
-                }}
-                onTouchEnd={(e) => {
-                  if (galleryImages.length <= 1 || touchStartXRef.current === null) return;
-                  const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
-                  const delta = endX - touchStartXRef.current;
-                  touchStartXRef.current = null;
-                  if (Math.abs(delta) >= 40) {
-                    stepGallery(delta < 0 ? 1 : -1);
-                  }
-                }}
-                className="relative aspect-square md:aspect-4/5 rounded-xl overflow-hidden border border-[#EBE4DD] bg-white touch-pan-y"
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={currentImg}
-                    initial={
-                      reduceMotion
-                        ? { opacity: 1 }
-                        : {
-                            opacity: 0.3,
-                            scale: 1.045,
-                            clipPath:
-                              slideDir === 1
-                                ? 'inset(0% 0% 0% 12%)'
-                                : 'inset(0% 12% 0% 0%)'
-                          }
-                    }
-                    animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
-                    exit={
-                      reduceMotion
-                        ? { opacity: 0 }
-                        : {
-                            opacity: 0,
-                            clipPath:
-                              slideDir === 1
-                                ? 'inset(0% 12% 0% 0%)'
-                                : 'inset(0% 0% 0% 12%)'
-                          }
-                    }
-                    transition={{ duration: reduceMotion ? 0 : 0.34, ease: VYORA_EASE }}
-                    className="w-full h-full"
-                  >
-                    <ProductImage
-                      src={currentImg}
-                      alt={currentColor ? `${quickViewProduct.name} (${currentColor})` : quickViewProduct.name}
-                      category={quickViewProduct.category}
-                      label={quickViewProduct.brand}
-                      className="w-full h-full object-contain object-center p-2 bg-[#FCFBF9]"
-                    />
-                  </motion.div>
-                </AnimatePresence>
-                <div aria-hidden="true" className="pointer-events-none absolute inset-2 rounded-lg border border-[#D4AF37]/25" />
-                {quickViewProduct.badge && (
-                  <span className="absolute top-3 left-3 bg-[#5B112B] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-xs">
-                    {quickViewProduct.badge}
-                  </span>
+              <div className="rounded-xl border border-[#EBE4DD] bg-[#FCFBF9] overflow-hidden flex flex-col">
+                {(quickViewProduct.badge || galleryImages.length > 1) && (
+                  <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1.5 bg-[#FCFBF9]">
+                    <div>
+                      {quickViewProduct.badge && (
+                        <span className="inline-block bg-[#5B112B] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-2xs">
+                          {quickViewProduct.badge}
+                        </span>
+                      )}
+                    </div>
+                    {galleryImages.length > 1 && (
+                      <span className="bg-[#24050B]/88 text-[#F3D77D] border border-[#D4AF37]/35 font-mono tabular-nums text-[10px] font-semibold px-2 py-0.5 rounded">
+                        {String(activeGalleryIndex + 1).padStart(2, '0')} / {String(galleryImages.length).padStart(2, '0')}
+                      </span>
+                    )}
+                  </div>
                 )}
-                {galleryImages.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => stepGallery(-1)}
-                      aria-label="Previous product angle"
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#5B112B] text-[#380811] hover:text-white border border-[#D4AF37]/40 flex items-center justify-center shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                <div
+                  onTouchStart={(e) => {
+                    if (galleryImages.length <= 1) return;
+                    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (galleryImages.length <= 1 || touchStartXRef.current === null) return;
+                    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                    const delta = endX - touchStartXRef.current;
+                    touchStartXRef.current = null;
+                    if (Math.abs(delta) >= 40) {
+                      stepGallery(delta < 0 ? 1 : -1);
+                    }
+                  }}
+                  className="relative aspect-[3/4] md:aspect-4/5 bg-[#FCFBF9] overflow-hidden touch-pan-y"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={currentImg}
+                      initial={
+                        reduceMotion
+                          ? { opacity: 1 }
+                          : {
+                              opacity: 0.35,
+                              scale: 1,
+                              clipPath:
+                                slideDir === 1
+                                  ? 'inset(0% 0% 0% 12%)'
+                                  : 'inset(0% 12% 0% 0%)'
+                            }
+                      }
+                      animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
+                      exit={
+                        reduceMotion
+                          ? { opacity: 0 }
+                          : {
+                              opacity: 0,
+                              clipPath:
+                                slideDir === 1
+                                  ? 'inset(0% 12% 0% 0%)'
+                                  : 'inset(0% 0% 0% 12%)'
+                            }
+                      }
+                      transition={{ duration: reduceMotion ? 0 : 0.34, ease: VYORA_EASE }}
+                      className="w-full h-full"
                     >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => stepGallery(1)}
-                      aria-label="Next product angle"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-[#5B112B] text-[#380811] hover:text-white border border-[#D4AF37]/40 flex items-center justify-center shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                    <span className="absolute bottom-3 right-3 bg-[#24050B]/85 text-[#F3D77D] border border-[#D4AF37]/35 font-mono tabular-nums text-[10px] font-semibold px-2 py-0.5 rounded">
-                      {String(activeGalleryIndex + 1).padStart(2, '0')} / {String(galleryImages.length).padStart(2, '0')}
-                    </span>
-                  </>
-                )}
+                      <ProductImage
+                        src={currentImg}
+                        alt={currentColor ? `${quickViewProduct.name} (${currentColor})` : quickViewProduct.name}
+                        category={quickViewProduct.category}
+                        label={quickViewProduct.brand}
+                        className="w-full h-full object-contain object-center p-3 sm:p-4 bg-[#FCFBF9]"
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+                  {galleryImages.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => stepGallery(-1)}
+                        aria-label="Previous product angle"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-[#5B112B] text-[#380811] hover:text-white border border-[#D4AF37]/40 flex items-center justify-center shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepGallery(1)}
+                        aria-label="Next product angle"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-[#5B112B] text-[#380811] hover:text-white border border-[#D4AF37]/40 flex items-center justify-center shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
           {/* Multi-angle thumbnails */}

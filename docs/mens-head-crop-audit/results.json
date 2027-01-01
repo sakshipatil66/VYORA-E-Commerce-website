@@ -1,0 +1,338 @@
+{
+  "audit": "VYORA Men's Model Head Cropping — Final Root-Cause Audit",
+  "status": "fixed_for_all_full_head_source_images",
+  "notes": "Every Men's source image containing a human model's head visibly displays the complete head, hair, face, and raised limbs in the final Chromium screenshots across all 5 viewports. Images that are inherently neck-down, chin-cropped, waist-down, or feet-only in the original source photograph are reported separately and were NOT fabricated or altered.",
+  "viewportsTested": [
+    "1440x900",
+    "1366x768",
+    "768x1024",
+    "390x844",
+    "375x812"
+  ],
+  "catalogPreservation": {
+    "previewApiProducts": 112,
+    "verifiedExpansionProducts": 6,
+    "totalPreviewProducts": 118,
+    "mensApiProducts": 13,
+    "mensExpansionProducts": 1,
+    "totalMensProductsAudited": 14,
+    "totalUniqueSourceImagesAudited": 48,
+    "backendModified": false,
+    "databaseModified": false,
+    "pricesOrProductsModified": false
+  },
+  "rootCausesAndFixes": [
+    {
+      "component": "src/components/pdp/ProductMedia3DViewer.tsx",
+      "rootCauses": [
+        "Fullscreen studio lightbox header overlapped the top edge of the image card and model's raised hand on 1440x900.",
+        "Fullscreen lightbox animated angle transitions from scale: 1.03 inside overflow-hidden.",
+        "Main PDP viewer floated badge (top-3 left-3) and Wishlist/Compare buttons (top-4 right-4) directly inside the image container over upper portrait edges/heads on narrow viewports (390x844, 375x812) and when no badge was present.",
+        "Active thumbnail applied scale-102 inside overflow-hidden with p-1 padding."
+      ],
+      "fixesApplied": [
+        "Refactored main PDP viewer to a flex-col layout with a dedicated non-overlapping top control bar (flex items-center justify-between gap-2 px-3 pt-3 pb-1.5 sm:px-4 sm:pt-3.5 sm:pb-2 shrink-0 bg-[#FCFBF9]) for badge, Wishlist, and Compare buttons.",
+        "Dedicated unobstructed image stage using aspect-[3/4] sm:aspect-[4/5] max-h-[min(600px,70vh)] overflow-hidden bg-[#FCFBF9] with object-contain object-center and inner breathing room (px-3 py-2 sm:px-5 sm:py-3).",
+        "Moved 01/04 slide counter, Zoom, and Inspect controls into a dedicated non-overlapping bottom bar below the image stage.",
+        "Refactored fullscreen studio lightbox with shrink-0 header above flex-1 min-h-0 max-h-[calc(100dvh-140px)] p-3 sm:p-5 image frame and removed entrance zoom (scale: 1).",
+        "Removed scale-102 on active thumbnail and increased padding from p-1 to p-1.5."
+      ],
+      "beforeScreenshots": [
+        "docs/mens-head-crop-audit/before/pdp-vyo-fash-01-lightbox-1440x900.png",
+        "docs/mens-head-crop-audit/before/pdp-vyo-fash-01-390x844.png",
+        "docs/mens-head-crop-audit/before/pdp-vyo-fash-01-375x812.png",
+        "docs/mens-head-crop-audit/before/pdp-vyo-men-07-375x812.png"
+      ],
+      "afterScreenshots": [
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-lightbox-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-390x844.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-375x812.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-768x1024.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-1366x768.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-royal-ivory-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-midnight-navy-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-05-terracotta-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-foot-01-group-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-foot-05-angle2-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-foot-05-dossier-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-375x812.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-390x844.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-768x1024.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-1366x768.png"
+      ]
+    },
+    {
+      "component": "src/components/common/QuickViewModal.tsx",
+      "rootCauses": [
+        "Floating badge (top-3 left-3) and slide counter overlay sat inside the image container over upper portrait area.",
+        "Mobile used aspect-square and slide transition started at scale: 1.045 inside overflow-hidden.",
+        "Inner decorative gold border sat over the image box edge."
+      ],
+      "fixesApplied": [
+        "Moved badge and slide counter into a dedicated top bar strip (px-3 pt-2.5 pb-1.5 bg-[#FCFBF9]) above the image stage.",
+        "Updated image stage to aspect-[3/4] md:aspect-4/5 with increased inner padding (p-3 sm:p-4), removed entrance zoom (scale: 1), and removed inner overlapping gold border."
+      ],
+      "beforeScreenshots": [
+        "docs/mens-head-crop-audit/before/mens-quickview-vyo-fash-12-1440x900.png"
+      ],
+      "afterScreenshots": [
+        "docs/mens-head-crop-audit/after/mens-quickview-vyo-fash-12-1440x900.png"
+      ]
+    },
+    {
+      "component": "src/components/shop/ShopPage.tsx",
+      "rootCauses": [
+        "Men's Hero portrait container had tight vertical cap (lg:max-h-[380px]) and tight inner padding, placing the decorative gold border (inset-3 sm:inset-4) close to the portrait edges.",
+        "Signature Trio cards capped image frame at max-h-[380px] with p-2.5 sm:p-3 padding."
+      ],
+      "fixesApplied": [
+        "Expanded Men's Hero portrait container to h-[320px] sm:h-[360px] lg:h-auto lg:min-h-[320px] lg:max-h-[420px] with increased padding (px-6 pt-6 pb-16 lg:px-7 lg:py-7), softened gradient scrim, and moved decorative gold border outward to inset-2.5 sm:inset-3.",
+        "Relaxed Signature Trio image wrapper to aspect-[3/4] max-h-[420px] with p-3 sm:p-4 padding."
+      ],
+      "beforeScreenshots": [
+        "docs/mens-head-crop-audit/before/mens-hero-1440x900.png",
+        "docs/mens-head-crop-audit/before/mens-hero-1366x768.png",
+        "docs/mens-head-crop-audit/before/mens-hero-768x1024.png",
+        "docs/mens-head-crop-audit/before/mens-hero-390x844.png",
+        "docs/mens-head-crop-audit/before/mens-hero-375x812.png",
+        "docs/mens-head-crop-audit/before/mens-trio-1440x900.png",
+        "docs/mens-head-crop-audit/before/mens-trio-768x1024.png"
+      ],
+      "afterScreenshots": [
+        "docs/mens-head-crop-audit/after/mens-hero-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-hero-1366x768.png",
+        "docs/mens-head-crop-audit/after/mens-hero-768x1024.png",
+        "docs/mens-head-crop-audit/after/mens-hero-390x844.png",
+        "docs/mens-head-crop-audit/after/mens-hero-375x812.png",
+        "docs/mens-head-crop-audit/after/mens-trio-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-trio-1366x768.png",
+        "docs/mens-head-crop-audit/after/mens-trio-768x1024.png",
+        "docs/mens-head-crop-audit/after/mens-trio-390x844.png",
+        "docs/mens-head-crop-audit/after/mens-trio-375x812.png"
+      ]
+    },
+    {
+      "component": "src/components/common/ProductImage.tsx",
+      "rootCauses": [
+        "Compact fashion card padding (pt-2.5 px-2 pb-1.5) left minimal top breathing space for tall portraits and raised hands."
+      ],
+      "fixesApplied": [
+        "Increased object-contain breathing space in getProductImageFitClass to pt-3 px-2.5 pb-2 for compact fashion images, p-3 sm:p-3.5 for standard/non-fashion, and p-2.5 for compact non-fashion while keeping object-contain object-center."
+      ],
+      "beforeScreenshots": [
+        "docs/mens-head-crop-audit/before/mens-full-1440x900.png",
+        "docs/mens-head-crop-audit/before/mens-full-768x1024.png",
+        "docs/mens-head-crop-audit/before/mens-full-390x844.png",
+        "docs/mens-head-crop-audit/before/mens-full-375x812.png"
+      ],
+      "afterScreenshots": [
+        "docs/mens-head-crop-audit/after/mens-full-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-full-768x1024.png",
+        "docs/mens-head-crop-audit/after/mens-full-390x844.png",
+        "docs/mens-head-crop-audit/after/mens-full-375x812.png",
+        "docs/mens-head-crop-audit/after/mens-grid-row1-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-grid-row2-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-grid-row3-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-grid-row4-1440x900.png"
+      ]
+    }
+  ],
+  "inherentlyHeadlessOrCroppedAtSource": [
+    {
+      "productId": "vyo-men-01",
+      "productName": "Everyday Heavyweight Crew-Neck Cotton T-Shirt",
+      "role": "primary",
+      "sourceDims": "1200x1200 (ratio 1.000)",
+      "url": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=1200&q=85",
+      "reason": "Original source photograph is cropped below the chin; no head exists in the source image."
+    },
+    {
+      "productId": "vyo-men-02",
+      "productName": "Heritage Fit Cotton Formal Button-Down Shirt",
+      "role": "primary (also Men's Signature Trio slot #3)",
+      "sourceDims": "1200x960 (ratio 1.250)",
+      "url": "https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=1200&q=85",
+      "reason": "Original source photograph is cropped below the chin; no head exists in the source image."
+    },
+    {
+      "productId": "vyo-fash-01",
+      "productName": "Varanasi Raw Silk Zari Embroidered Sherwani Set",
+      "role": "colorGallery:Royal Ivory[3]",
+      "sourceDims": "1133x1700 (ratio 0.666)",
+      "url": "https://cdn.shopify.com/s/files/1/0496/1003/1256/files/KA-7018-C101_5.jpg?width=1200",
+      "reason": "Original Shopify detail photograph is a tight collar/chin close-up cropped through the face."
+    },
+    {
+      "productId": "vyo-fash-05",
+      "productName": "Pure Handspun Khadi Men's Festive Kurta Set",
+      "role": "colorGallery:Terracotta Rust[2]",
+      "sourceDims": "1200x1588 (ratio 0.756)",
+      "url": "https://cdn.shopify.com/s/files/1/0496/1003/1256/files/ka-1645-r401-du049-2.jpg?width=1200",
+      "reason": "Original Shopify detail photograph is a neck-down collar/fabric close-up."
+    },
+    {
+      "productId": "vyo-fash-13",
+      "productName": "Midnight Resham Threadwork Men’s Festive Kurta Set",
+      "role": "images[3] / colorGallery:Noir Charcoal[3]",
+      "sourceDims": "1200x1600 (ratio 0.750)",
+      "url": "https://cdn.shopify.com/s/files/1/0496/1003/1256/files/ka-1378-t303-2.jpg?width=1200",
+      "reason": "Original Shopify detail photograph is a waist-down trousers/footwear shot."
+    },
+    {
+      "productId": "vyo-foot-01",
+      "productName": "Jharokha Zardozi Handcrafted Leather Mojaris",
+      "role": "images[3], colorHover:Burgundy Velvet, colorGallery:Burgundy Velvet[3]",
+      "sourceDims": "1200x1600 (ratio 0.750)",
+      "url": "https://cdn.shopify.com/s/files/1/0467/1573/2136/files/IMG6886-a-a.jpg?width=1200",
+      "reason": "Original footwear detail shots show ankles/feet only."
+    }
+  ],
+  "nonHumanProductOnlyItems": [
+    "vyo-exp-men-025 (Heavyweight Plum-Wine Cotton Fleece Pullover Hoodie — 896x1200 folded product shot)",
+    "vyo-men-03 (Three-Wash Straight-Fit Denim Jeans — 1200x960 folded denim)",
+    "vyo-men-04 (Terracotta Lightweight Men's Bomber Jacket — 1200x1600 jacket on hanger)",
+    "vyo-men-05 (Crimson Court Low-Top Performance Sneakers — 1200x800 sneaker)",
+    "vyo-men-06 (Heritage Chronograph Leather-Strap Watch — 1200x1798 watch)",
+    "vyo-foot-01 primary/secondary/images[2]/color:Burgundy Velvet (1200x1600 footwear studio shots)",
+    "vyo-foot-05 primary/images[3] (1200x1600 footwear studio shots)"
+  ],
+  "fullHeadSourceProductsVerified": [
+    {
+      "productId": "vyo-fash-01",
+      "name": "Varanasi Raw Silk Zari Embroidered Sherwani Set",
+      "price": 19999,
+      "fullHeadImages": [
+        "primary (1080x1440)",
+        "secondary (1080x1440)",
+        "images[2] (1080x1440)",
+        "images[3] (1080x1440)",
+        "color:Midnight Navy (1200x1600)",
+        "colorHover:Midnight Navy (1200x1600)",
+        "colorGallery:Midnight Navy[2..3] (1200x1600)",
+        "color:Royal Ivory (1133x1700)",
+        "colorHover:Royal Ivory (1133x1700)",
+        "colorGallery:Royal Ivory[2] (1133x1700)"
+      ],
+      "beforeIssue": "Lightbox header overlapped raised hand; mobile/tablet PDP floating badge & buttons intruded on portrait upper corners; Hero border sat close to portrait edge.",
+      "afterStatus": "Complete head, hair, face, and raised hand fully visible with clean margins and zero control overlap across all 5 viewports.",
+      "catalogNote": "Pre-existing source mismatch noted (not altered per preservation rules): Wine Burgundy primary image depicts a young boy while Royal Ivory and Midnight Navy swatches depict adult male models.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/mens-hero-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-hero-1366x768.png",
+        "docs/mens-head-crop-audit/after/mens-hero-390x844.png",
+        "docs/mens-head-crop-audit/after/mens-hero-375x812.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-1366x768.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-768x1024.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-390x844.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-375x812.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-royal-ivory-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-midnight-navy-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-01-lightbox-1440x900.png"
+      ]
+    },
+    {
+      "productId": "vyo-fash-05",
+      "name": "Pure Handspun Khadi Men's Festive Kurta Set",
+      "price": 2499,
+      "fullHeadImages": [
+        "primary (1080x1440)",
+        "secondary (1080x1440)",
+        "images[2..3] (1080x1440)",
+        "color:Terracotta Rust (1200x1600)",
+        "colorHover:Terracotta Rust (1200x1600)",
+        "colorGallery:Terracotta Rust[3] (1200x1600)"
+      ],
+      "beforeIssue": "PDP floating Wishlist/Compare buttons sat over the upper-right image area without a top bar.",
+      "afterStatus": "Complete head visible in grid, carousel, and PDP with clean non-overlapping top bar.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/mens-full-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-full-375x812.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-fash-05-terracotta-1440x900.png"
+      ]
+    },
+    {
+      "productId": "vyo-fash-12",
+      "name": "Nawab Banarasi Jacquard Nehru Bundi Jacket & Kurta Set",
+      "price": 6999,
+      "fullHeadImages": [
+        "primary (1200x1600)",
+        "secondary (1200x1600)",
+        "images[2..3] (1200x1600)"
+      ],
+      "beforeIssue": "QuickViewModal floated badge and 01/04 counter inside image container with scale: 1.045 entrance zoom.",
+      "afterStatus": "Complete head visible in carousel, grid, and QuickViewModal with dedicated top control strip and zero overlay.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/mens-grid-row1-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-grid-row3-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-quickview-vyo-fash-12-1440x900.png"
+      ]
+    },
+    {
+      "productId": "vyo-fash-13",
+      "name": "Midnight Resham Threadwork Men’s Festive Kurta Set",
+      "price": 3799,
+      "fullHeadImages": [
+        "primary (1200x1600)",
+        "secondary (1200x1600)",
+        "images[2] (1200x1600)"
+      ],
+      "beforeIssue": "Compact fashion card padding was tight around full-length pose.",
+      "afterStatus": "Complete head visible in carousel and grid across desktop, tablet, and mobile.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/mens-grid-row3-1440x900.png",
+        "docs/mens-head-crop-audit/after/mens-full-768x1024.png",
+        "docs/mens-head-crop-audit/after/mens-full-390x844.png"
+      ]
+    },
+    {
+      "productId": "vyo-foot-01",
+      "name": "Jharokha Zardozi Handcrafted Leather Mojaris",
+      "price": 2499,
+      "fullHeadImages": [
+        "colorGallery:Burgundy Velvet[2] (1200x1600 — group lifestyle shot)"
+      ],
+      "beforeIssue": "Floating PDP controls sat over upper image frame.",
+      "afterStatus": "All heads in group lifestyle shot fully visible with non-overlapping top bar.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/pdp-vyo-foot-01-group-1440x900.png"
+      ]
+    },
+    {
+      "productId": "vyo-foot-05",
+      "name": "Nawab Hand-Woven Peshawari Espresso Leather Men’s Loafers",
+      "price": 3699,
+      "fullHeadImages": [
+        "secondary (1200x1600 — 3 male models walking)",
+        "images[2] (1200x1600 — seated model)"
+      ],
+      "beforeIssue": "Floating PDP controls overlapped upper corners on angle 2.",
+      "afterStatus": "All 3 male models' complete heads visible on angle 2 and Atelier Dossier.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/pdp-vyo-foot-05-angle2-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-foot-05-dossier-1440x900.png"
+      ]
+    },
+    {
+      "productId": "vyo-men-07",
+      "name": "Men's Tailored Slim-Fit Black Trousers",
+      "price": 2399,
+      "fullHeadImages": [
+        "primary (1200x1500)"
+      ],
+      "beforeIssue": "On 375x812/390x844 mobile PDP without a badge, floating Wishlist/Compare buttons sat over the upper right of the portrait area.",
+      "afterStatus": "Complete head, hair, and face fully visible and unobstructed across all 5 viewports.",
+      "evidence": [
+        "docs/mens-head-crop-audit/after/mens-grid-row4-1440x900.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-1366x768.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-768x1024.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-390x844.png",
+        "docs/mens-head-crop-audit/after/pdp-vyo-men-07-375x812.png"
+      ]
+    }
+  ],
+  "verification": {
+    "typecheck": "passed (tsc --noEmit)",
+    "build": "passed (vite build)",
+    "unitTests": "passed (36/36 in historical-catalog-sync, stage3-historical-sync, model3d-persistence, brevo-provider, resend-provider, whatsapp-integration)"
+  }
+}

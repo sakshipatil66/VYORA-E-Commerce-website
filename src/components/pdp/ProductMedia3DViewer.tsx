@@ -903,7 +903,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           handleScrubEnd();
           if (zoomed) setZoomed(false);
         }}
-        className={`relative aspect-[3/4] sm:aspect-[4/5] max-h-[min(680px,78vh)] w-full bg-[#FCFBF9] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
+        className={`relative flex flex-col w-full bg-[#FCFBF9] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
           mode === 'angles'
             ? 'cursor-ew-resize touch-pan-y select-none [&_img]:pointer-events-none [&_img]:select-none'
             : mode === 'studio' && zoomed
@@ -913,187 +913,192 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 : ''
         }`}
       >
-        {mode === '3d' && hasModel3D ? (
-          <div className="relative w-full h-full">
-            <div ref={canvasHostRef} className="w-full h-full" />
-            {modelLoading && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#F5EFEA]/90 text-[#4A0E17] text-xs font-medium">
-                <LoaderCircle className="w-6 h-6 animate-spin text-[#7A1438]" />
-                <span>Loading 3D Inspection ({modelProgress}%)…</span>
-              </div>
-            )}
-            {modelError && (
-              <div
-                role="alert"
-                data-error-category={modelError.category}
-                className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#F5EFEA] p-6 text-center"
-              >
-                <p className="text-sm font-serif font-bold text-[#4A0E17]">{modelError.title}</p>
-                <p className="max-w-xs text-xs text-[#5C493E] leading-relaxed">
-                  {modelError.message}
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {modelError.canRetry && (
-                    <button
-                      type="button"
-                      onClick={handleRetry3D}
-                      className="vyora-btn-press inline-flex items-center gap-1.5 rounded-full border border-[#5B112B] bg-white px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Retry</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setMode('studio')}
-                    className="vyora-btn-press rounded-full bg-[#5B112B] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
-                  >
-                    Return to Studio View
-                  </button>
-                </div>
-              </div>
-            )}
-            {/* 3D Orbit Toolbar (solid surface, zero backdrop-blur over WebGL) */}
-            {!modelError && (
-              <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-full bg-white border border-[#E5D9CE] px-2 py-1 shadow-md text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setAutoRotate3D((prev) => !prev)}
-                  className={`vyora-btn-press px-2.5 py-1 rounded-full font-semibold cursor-pointer ${
-                    autoRotate3D ? 'bg-[#5B112B] text-white' : 'text-[#4A0E17] hover:bg-[#FAF7F5]'
-                  }`}
-                >
-                  {autoRotate3D ? 'Auto-Spin On' : 'Auto-Spin Off'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStepZoom3D(0.78)}
-                  aria-label="Zoom in 3D view"
-                  title="Zoom in"
-                  className="vyora-btn-press p-1 rounded-full text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStepZoom3D(1.25)}
-                  aria-label="Zoom out 3D view"
-                  title="Zoom out"
-                  className="vyora-btn-press p-1 rounded-full text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReset3DView}
-                  className="vyora-btn-press px-2.5 py-1 rounded-full font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
-                >
-                  Reset
-                </button>
+        {/* Dedicated Top Bar: Badge + Wishlist & Compare Actions (never overlaps model heads/faces at any viewport) */}
+        <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1.5 sm:px-4 sm:pt-3.5 sm:pb-2 shrink-0 bg-[#FCFBF9]">
+          <div className="min-w-0">
+            {badge && (
+              <div className="inline-block bg-white text-[#5B112B] text-[11px] font-semibold tracking-wider uppercase px-2.5 py-1 rounded-sm shadow-2xs border border-[#EBE4DD]">
+                {badge}
               </div>
             )}
           </div>
-        ) : (
-          <div style={hasMultipleAngles && !prefersReducedMotion ? { perspective: 1100 } : undefined} className="w-full h-full">
-            <AnimatePresence mode="wait" initial={false} custom={slideDir}>
-              <motion.div
-                key={activeImage}
-                custom={slideDir}
-                initial={
-                  prefersReducedMotion
-                    ? false
-                    : hasMultipleAngles
-                      ? { opacity: 0.65, x: slideDir * 24, rotateY: slideDir * 4, scale: 1 }
-                      : { opacity: 0.72, scale: 1 }
-                }
-                animate={{ opacity: 1, x: 0, rotateY: 0, scale: 1 }}
-                exit={
-                  prefersReducedMotion
-                    ? undefined
-                    : hasMultipleAngles
-                      ? { opacity: 0.6, x: slideDir * -20, rotateY: slideDir * -3, scale: 1 }
-                      : { opacity: 0.72, scale: 1 }
-                }
-                transition={{ duration: prefersReducedMotion ? 0 : 0.44, ease: VYORA_EASE }}
-                onClick={() => {
-                  if (mode === 'studio') setZoomed((prev) => !prev);
-                }}
-                className="w-full h-full will-change-transform"
-              >
-                <ProductImage
-                  src={activeImage}
-                  alt={displayAlt}
-                  category={category}
-                  label={brand}
-                  className={`w-full h-full object-contain object-center px-4 sm:px-6 pb-14 bg-[#FCFBF9] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    badge ? 'pt-12 sm:pt-14' : 'pt-4 sm:pt-6'
-                  } ${
-                    mode === 'studio' && zoomed ? 'scale-190' : 'scale-100'
-                  }`}
-                  style={
-                    mode === 'studio' && zoomed
-                      ? { transformOrigin: 'var(--vyora-zoom-x, 50%) var(--vyora-zoom-y, 40%)' }
-                      : undefined
-                  }
-                />
-              </motion.div>
-            </AnimatePresence>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setHeartFeedbackKey((k) => k + 1);
+                onToggleWishlist();
+              }}
+              aria-pressed={isWishlisted}
+              aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-[#EBE4DD] flex items-center justify-center text-neutral-700 hover:text-[#BE185D] hover:border-[#BE185D]/40 active:scale-92 transition-[transform,color,background-color,border-color] shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+            >
+              <Heart
+                key={heartFeedbackKey}
+                className={`w-4 h-4 sm:w-5 sm:h-5 transition-colors ${
+                  isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : ''
+                } ${heartFeedbackKey > 0 ? (isWishlisted ? 'vyora-heart-pop' : 'vyora-heart-settle') : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleCompare}
+              aria-pressed={isCompared}
+              title={isCompared ? 'Remove from comparison' : 'Compare creation'}
+              aria-label={isCompared ? `Remove ${productName} from comparison` : `Compare ${productName}`}
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border flex items-center justify-center active:scale-92 transition-[transform,background-color,color,border-color] shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
+                isCompared
+                  ? 'bg-[#5B112B] border-[#5B112B] text-white'
+                  : 'bg-white border-[#EBE4DD] text-neutral-700 hover:border-[#5B112B]/40'
+              }`}
+            >
+              <Scale className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
           </div>
-        )}
-
-        {/* Product Badge (sits inside dedicated top padding zone, never over model head or raised hand) */}
-        {badge && (
-          <div className="pointer-events-none absolute top-3 left-3 sm:top-3.5 sm:left-4 z-10 bg-white/95 text-[#5B112B] text-[11px] font-semibold tracking-wider uppercase px-2.5 py-1 rounded-sm shadow-xs border border-[#EBE4DD]">
-            {badge}
-          </div>
-        )}
-
-        {/* Top-Right Wishlist & Compare Actions */}
-        <div className="absolute top-4 right-4 flex flex-col gap-2 z-10">
-          <button
-            type="button"
-            onClick={() => {
-              setHeartFeedbackKey((k) => k + 1);
-              onToggleWishlist();
-            }}
-            aria-pressed={isWishlisted}
-            aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center text-neutral-700 hover:text-[#BE185D] hover:scale-108 active:scale-92 transition-[transform,color,background-color] shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
-          >
-            <Heart
-              key={heartFeedbackKey}
-              className={`w-5 h-5 transition-colors ${
-                isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : ''
-              } ${heartFeedbackKey > 0 ? (isWishlisted ? 'vyora-heart-pop' : 'vyora-heart-settle') : ''}`}
-            />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleCompare}
-            aria-pressed={isCompared}
-            title={isCompared ? 'Remove from comparison' : 'Compare creation'}
-            aria-label={isCompared ? `Remove ${productName} from comparison` : `Compare ${productName}`}
-            className={`w-10 h-10 rounded-full flex items-center justify-center hover:scale-108 active:scale-92 transition-[transform,background-color,color] shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
-              isCompared ? 'bg-[#5B112B] text-white' : 'bg-white/95 text-neutral-700'
-            }`}
-          >
-            <Scale className="w-5 h-5" />
-          </button>
         </div>
 
-        {/* Bottom Inspection Controls & Angle Scrubber Hint (non-overlapping on mobile) */}
+        {/* Unobstructed Studio Media Stage */}
+        <div className="relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[min(600px,70vh)] overflow-hidden bg-[#FCFBF9]">
+          {mode === '3d' && hasModel3D ? (
+            <div className="relative w-full h-full">
+              <div ref={canvasHostRef} className="w-full h-full" />
+              {modelLoading && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#F5EFEA]/90 text-[#4A0E17] text-xs font-medium">
+                  <LoaderCircle className="w-6 h-6 animate-spin text-[#7A1438]" />
+                  <span>Loading 3D Inspection ({modelProgress}%)…</span>
+                </div>
+              )}
+              {modelError && (
+                <div
+                  role="alert"
+                  data-error-category={modelError.category}
+                  className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#F5EFEA] p-6 text-center"
+                >
+                  <p className="text-sm font-serif font-bold text-[#4A0E17]">{modelError.title}</p>
+                  <p className="max-w-xs text-xs text-[#5C493E] leading-relaxed">
+                    {modelError.message}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {modelError.canRetry && (
+                      <button
+                        type="button"
+                        onClick={handleRetry3D}
+                        className="vyora-btn-press inline-flex items-center gap-1.5 rounded-full border border-[#5B112B] bg-white px-4 py-2 text-xs font-semibold text-[#5B112B] hover:bg-[#FAF7F5] cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Retry</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setMode('studio')}
+                      className="vyora-btn-press rounded-full bg-[#5B112B] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      Return to Studio View
+                    </button>
+                  </div>
+                </div>
+              )}
+              {/* 3D Orbit Toolbar (solid surface, zero backdrop-blur over WebGL) */}
+              {!modelError && (
+                <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-full bg-white border border-[#E5D9CE] px-2 py-1 shadow-md text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setAutoRotate3D((prev) => !prev)}
+                    className={`vyora-btn-press px-2.5 py-1 rounded-full font-semibold cursor-pointer ${
+                      autoRotate3D ? 'bg-[#5B112B] text-white' : 'text-[#4A0E17] hover:bg-[#FAF7F5]'
+                    }`}
+                  >
+                    {autoRotate3D ? 'Auto-Spin On' : 'Auto-Spin Off'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStepZoom3D(0.78)}
+                    aria-label="Zoom in 3D view"
+                    title="Zoom in"
+                    className="vyora-btn-press p-1 rounded-full text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStepZoom3D(1.25)}
+                    aria-label="Zoom out 3D view"
+                    title="Zoom out"
+                    className="vyora-btn-press p-1 rounded-full text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                  >
+                    <ZoomOut className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReset3DView}
+                    className="vyora-btn-press px-2.5 py-1 rounded-full font-semibold text-[#4A0E17] hover:bg-[#FAF7F5] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={hasMultipleAngles && !prefersReducedMotion ? { perspective: 1100 } : undefined} className="w-full h-full">
+              <AnimatePresence mode="wait" initial={false} custom={slideDir}>
+                <motion.div
+                  key={activeImage}
+                  custom={slideDir}
+                  initial={
+                    prefersReducedMotion
+                      ? false
+                      : hasMultipleAngles
+                        ? { opacity: 0.65, x: slideDir * 24, rotateY: slideDir * 4, scale: 1 }
+                        : { opacity: 0.72, scale: 1 }
+                  }
+                  animate={{ opacity: 1, x: 0, rotateY: 0, scale: 1 }}
+                  exit={
+                    prefersReducedMotion
+                      ? undefined
+                      : hasMultipleAngles
+                        ? { opacity: 0.6, x: slideDir * -20, rotateY: slideDir * -3, scale: 1 }
+                        : { opacity: 0.72, scale: 1 }
+                  }
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.44, ease: VYORA_EASE }}
+                  onClick={() => {
+                    if (mode === 'studio') setZoomed((prev) => !prev);
+                  }}
+                  className="w-full h-full will-change-transform"
+                >
+                  <ProductImage
+                    src={activeImage}
+                    alt={displayAlt}
+                    category={category}
+                    label={brand}
+                    className={`w-full h-full object-contain object-center px-3 py-2 sm:px-5 sm:py-3 bg-[#FCFBF9] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      mode === 'studio' && zoomed ? 'scale-190' : 'scale-100'
+                    }`}
+                    style={
+                      mode === 'studio' && zoomed
+                        ? { transformOrigin: 'var(--vyora-zoom-x, 50%) var(--vyora-zoom-y, 40%)' }
+                        : undefined
+                    }
+                  />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+
+        {/* Dedicated Bottom Bar: Counter & Inspection Controls (never overlaps feet or bottom edge) */}
         <div
-          className={`absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2 ${
+          className={`px-3 pt-2 pb-3 sm:px-4 sm:pt-2.5 sm:pb-3.5 shrink-0 bg-[#FCFBF9] flex flex-wrap items-center gap-2 ${
             hasMultipleAngles && mode !== '3d' ? 'justify-between' : 'justify-end'
           }`}
         >
           {mode === 'angles' && hasMultipleAngles && (
-            <div className="pointer-events-none rounded-full bg-[#22050B]/85 text-[#F3D77D] px-3 py-1 text-[11px] font-medium whitespace-nowrap">
+            <div className="pointer-events-none rounded-full bg-[#22050B]/88 text-[#F3D77D] px-3 py-1 text-[11px] font-medium whitespace-nowrap">
               Drag to rotate · Angle {activeIdx + 1} / {safeImages.length}
             </div>
           )}
           {mode === 'studio' && hasMultipleAngles && (
-            <div className="pointer-events-none bg-[#22050B]/82 text-[#F3D77D] border border-[#C9A24B]/35 px-2.5 py-1 text-[10px] font-mono tabular-nums tracking-[0.14em] rounded">
+            <div className="pointer-events-none bg-[#22050B]/85 text-[#F3D77D] border border-[#C9A24B]/35 px-2.5 py-1 text-[10px] font-mono tabular-nums tracking-[0.14em] rounded">
               {String(activeIdx + 1).padStart(2, '0')} / {String(safeImages.length).padStart(2, '0')}
             </div>
           )}
@@ -1104,7 +1109,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 type="button"
                 onClick={() => setZoomed((prev) => !prev)}
                 aria-label={zoomed ? 'Reset zoom' : 'Zoom image'}
-                className="inline-flex items-center gap-1 rounded-full bg-white/95 hover:bg-[#5B112B] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-white hover:bg-[#5B112B] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer"
               >
                 {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
                 <span>{zoomed ? '1x View' : 'Zoom'}</span>
@@ -1115,10 +1120,10 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
               <button
                 type="button"
                 onClick={() => setAutoSpinAngles((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer ${
                   autoSpinAngles
                     ? 'bg-[#5B112B] text-white border-[#5B112B]'
-                    : 'bg-white/95 text-[#4A0E17] border-[#E5D9CE] hover:bg-[#FAF7F5]'
+                    : 'bg-white text-[#4A0E17] border-[#E5D9CE] hover:bg-[#FAF7F5]'
                 }`}
               >
                 <RotateCw className="w-3.5 h-3.5" />
@@ -1131,7 +1136,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 type="button"
                 onClick={() => setIsLightboxOpen(true)}
                 aria-label="Open full-screen inspection"
-                className="inline-flex items-center gap-1 rounded-full bg-white/95 hover:bg-[#4A0E17] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-white hover:bg-[#4A0E17] text-[#4A0E17] hover:text-white border border-[#E5D9CE] px-3 py-1.5 text-[11px] font-semibold shadow-2xs transition-colors cursor-pointer"
               >
                 <Expand className="w-3.5 h-3.5" />
                 <span>Inspect</span>
@@ -1223,9 +1228,9 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 onSelectImage(img);
                 if (mode === '3d') setMode('studio');
               }}
-              className={`w-20 h-24 rounded-lg overflow-hidden border-2 transition-[border-color,transform] shrink-0 bg-[#F5EFEA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
+              className={`w-20 h-24 rounded-lg overflow-hidden border-2 transition-[border-color] shrink-0 bg-[#FCFBF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
                 activeImage === img
-                  ? 'border-[#7A1438] shadow-sm scale-102'
+                  ? 'border-[#7A1438] shadow-sm'
                   : 'border-[#EBE4DD] hover:border-neutral-400'
               }`}
             >
@@ -1234,7 +1239,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 alt={`${productName} angle ${i + 1}`}
                 category={category}
                 compact
-                className="w-full h-full object-contain object-center p-1 bg-[#FCFBF9]"
+                className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9]"
               />
             </button>
           ))}
@@ -1268,30 +1273,30 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                     onSelectImage(safeImages[(activeIdx - 1 + safeImages.length) % safeImages.length]);
                   }
                 }}
-                className="fixed inset-0 z-[90] bg-[#140206]/96 flex flex-col items-center justify-center p-4 sm:p-8 focus:outline-none"
+                className="fixed inset-0 z-[90] bg-[#140206]/96 flex flex-col items-center justify-center gap-4 p-4 sm:p-6 focus:outline-none"
               >
-                <div className="w-full max-w-4xl flex items-center justify-between text-white mb-3">
-                  <div>
+                <div className="w-full max-w-4xl flex items-center justify-between gap-4 text-white shrink-0">
+                  <div className="min-w-0">
                     <p className="text-[11px] uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
                       {brand} · Detail Inspection
                       {safeImages.length > 1 ? ` (${activeIdx + 1} / ${safeImages.length})` : ''}
                     </p>
-                    <h3 className="font-serif text-lg sm:text-xl font-bold">{productName}</h3>
+                    <h3 className="font-serif text-lg sm:text-xl font-bold truncate">{productName}</h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsLightboxOpen(false)}
                     aria-label="Close fullscreen inspection"
-                    className="vyora-btn-press rounded-full bg-white/15 hover:bg-white/25 p-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                    className="vyora-btn-press rounded-full bg-white/15 hover:bg-white/25 p-2 text-white shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
                 <motion.div
-                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.98, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.97, y: 8 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.98, y: 6 }}
                   transition={{ duration: 0.3, ease: VYORA_EASE }}
                   onTouchStart={(e) => {
                     if (!hasMultipleAngles) return;
@@ -1307,7 +1312,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                       onSelectImage(safeImages[(activeIdx + step + safeImages.length) % safeImages.length]);
                     }
                   }}
-                  className="relative w-full max-w-3xl aspect-4/5 max-h-[76dvh] bg-[#22050B] rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-2xl touch-pan-y"
+                  className="relative w-full max-w-3xl flex-1 min-h-0 max-h-[calc(100dvh-140px)] bg-[#FAF7F5] rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-2xl touch-pan-y flex items-center justify-center p-3 sm:p-5"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
@@ -1317,7 +1322,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                           ? false
                           : {
                               opacity: 0.55,
-                              scale: 1.03,
+                              scale: 1,
                               clipPath:
                                 slideDir >= 0
                                   ? 'inset(0% 0% 0% 10%)'
@@ -1337,13 +1342,13 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                             }
                       }
                       transition={{ duration: prefersReducedMotion ? 0 : 0.3, ease: VYORA_EASE }}
-                      className="w-full h-full will-change-[clip-path,transform,opacity]"
+                      className="w-full h-full will-change-[clip-path,opacity] flex items-center justify-center"
                     >
                       <ProductImage
                         src={activeImage}
                         alt={displayAlt}
                         category={category}
-                        className="w-full h-full object-contain bg-[#FAF7F5]"
+                        className="w-full h-full max-h-full object-contain object-center bg-[#FAF7F5]"
                       />
                     </motion.div>
                   </AnimatePresence>
