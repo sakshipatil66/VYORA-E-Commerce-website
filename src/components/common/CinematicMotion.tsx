@@ -1028,6 +1028,7 @@ const CinematicScrollApertureMotion: React.FC<CinematicScrollApertureProps> = ({
     offset: ['start end', 'end start']
   });
 
+  const uncropped = zoomFrom <= 1 && shiftX === 0 && shiftY === 0;
   const clipFrom =
     direction === 'left'
       ? 'inset(0% 20% 0% 0%)'
@@ -1047,6 +1048,22 @@ const CinematicScrollApertureMotion: React.FC<CinematicScrollApertureProps> = ({
   const scale = useTransform(scrollYProgress, [0, 0.5, 1], [Math.max(zoomFrom, safeEndScale + 0.08), safeEndScale + 0.02, safeEndScale]);
   const y = useTransform(scrollYProgress, [0, 1], [-shiftY, shiftY]);
   const x = useTransform(scrollYProgress, [0, 1], [-shiftX, shiftX]);
+
+  if (uncropped) {
+    return (
+      <div ref={ref} className={`relative overflow-hidden ${className}`}>
+        <motion.div
+          initial={{ opacity: 0.78 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 0.55, ease: VYORA_EASE }}
+          className="w-full h-full"
+        >
+          {children}
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div ref={ref} className={`relative overflow-hidden ${className}`}>

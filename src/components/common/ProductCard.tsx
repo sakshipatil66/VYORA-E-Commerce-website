@@ -151,8 +151,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       }}
     >
       <article className="vyora-luxury-card group relative flex flex-col h-full bg-white rounded-xl border border-[#E8DDD3] hover:border-[#D4AF37]/80 overflow-hidden cursor-pointer shadow-2xs">
-      {/* 4:5 Studio Image Container with Smooth Dual-Angle Crossfade & Category-Safe Framing */}
-      <div className={`relative aspect-4/5 w-full overflow-hidden ${getProductImageSurfaceClass(product.category)}`}>
+      {/* 3:4 Studio Image Container with Smooth Dual-Angle Crossfade & Zero-Crop Framing */}
+      <div className={`relative aspect-[3/4] w-full overflow-hidden ${getProductImageSurfaceClass(product.category)}`}>
         {/* Primary Angle */}
         <ProductImage
           key={baseImage}
@@ -166,9 +166,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           className={`w-full h-full ${getProductImageFitClass(product.category, { compact })} transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             canShowHoverSwap
               ? showHoverImage
-                ? 'opacity-0 scale-104 -translate-x-1.5'
-                : 'opacity-100 scale-100 translate-x-0 group-active:scale-103'
-              : 'group-hover:scale-104 group-active:scale-103'
+                ? 'opacity-0 -translate-x-1'
+                : 'opacity-100 translate-x-0'
+              : ''
           }`}
         />
 
@@ -195,19 +195,10 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
               loading={isHovered ? 'eager' : 'lazy'}
               decoding="async"
               onError={() => setHoverImgFailed(true)}
-              className={`w-full h-full ${getProductImageFitClass(product.category, { compact })} transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                showHoverImage ? 'scale-100 translate-x-0' : 'scale-104 translate-x-2'
+              className={`w-full h-full ${getProductImageFitClass(product.category, { compact })} transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                showHoverImage ? 'translate-x-0' : 'translate-x-1.5'
               }`}
             />
-          </div>
-        )}
-
-        {/* Single Subtle Craft Tag (Top Left) */}
-        {primaryTag && (
-          <div className={`absolute z-10 ${compact ? 'top-2 left-2' : 'top-3 left-3'}`}>
-            <span className={`inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] font-medium tracking-wider uppercase rounded-sm border border-[#D4AF37]/30 ${compact ? 'text-[10px] px-2 py-0.5' : 'text-[10px] px-2.5 py-1'}`}>
-              {primaryTag}
-            </span>
           </div>
         )}
 
@@ -232,50 +223,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           </div>
         )}
 
-        {/* Top-Right Action Stack */}
-        <div className={`absolute flex flex-col gap-1 z-10 ${compact ? 'top-2 right-2' : 'top-3 right-3 sm:gap-1.5'}`}>
-          <button
-            type="button"
-            onClick={handleWishlistToggle}
-            aria-pressed={isWishlisted}
-            aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#BE185D] hover:scale-110 active:scale-92 transition-[transform,color,background-color] duration-200 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
-          >
-            <Heart
-              key={heartPopKey}
-              className={`transition-colors duration-200 ${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} ${
-                isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : 'text-neutral-600'
-              } ${heartPopKey > 0 ? (isWishlisted ? 'vyora-heart-pop' : 'vyora-heart-settle') : ''}`}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleQuickView}
-            title="Quick View"
-            aria-label={`Quick view ${product.name}`}
-            className="w-8 h-8 rounded-full bg-white/92 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#7A1438] hover:scale-110 active:scale-92 transition-[transform,opacity,color] shadow-xs opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0 duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
-          >
-            <Eye className="w-3.5 h-3.5" />
-          </button>
-
-          {!compact && (
-            <button
-              type="button"
-              onClick={handleCompareToggle}
-              aria-pressed={isCompared}
-              title={isCompared ? 'Remove from comparison' : 'Compare creation'}
-              aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
-              className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center hover:scale-110 active:scale-92 transition-[transform,opacity,background-color,color] shadow-xs duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
-                isCompared
-                  ? 'bg-[#5B112B] text-white opacity-100 translate-x-0'
-                  : 'bg-white/92 text-neutral-600 hover:text-[#7A1438] opacity-100 sm:opacity-0 sm:translate-x-1 sm:group-hover:opacity-100 sm:group-hover:translate-x-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-x-0'
-              }`}
-            >
-              <Scale className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {/* Action buttons moved below the image frame to guarantee unobstructed heads and faces */}
 
         {/* Slide-Up Quick Add Bar */}
         <div className={`absolute inset-x-2 bottom-2 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 sm:group-focus-within:translate-y-0 transition-[opacity,transform] duration-300 ease-out z-10 ${compact ? 'hidden sm:block' : 'opacity-95'}`}>
@@ -315,6 +263,57 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       {/* Clean Product Metadata Module */}
       <div className={`flex flex-col flex-1 justify-between ${compact ? 'p-2.5 sm:p-3 gap-1.5' : 'p-4 gap-2'}`}>
         <div>
+          {/* Unboxed Craft Tag + Unobtrusive Card Actions (never covers model heads or raised hands) */}
+          <div className={`flex items-center justify-between gap-1.5 ${compact ? 'min-h-[24px] mb-0.5' : 'min-h-[28px] mb-1'}`}>
+            <div className="min-w-0 flex-1">
+              {primaryTag && (
+                <span className="inline-block text-[10px] font-semibold tracking-[0.12em] uppercase text-[#7A1438] truncate max-w-full">
+                  {primaryTag}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleQuickView}
+                title="Quick View"
+                aria-label={`Quick view ${product.name}`}
+                className={`${compact ? 'w-6 h-6 sm:w-7 sm:h-7' : 'w-7 h-7'} rounded-full bg-[#FAF5EF] hover:bg-[#F1E6D8] flex items-center justify-center text-neutral-600 hover:text-[#7A1438] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer`}
+              >
+                <Eye className={compact ? 'w-3 h-3 sm:w-3.5 sm:h-3.5' : 'w-3.5 h-3.5'} />
+              </button>
+              {!compact && (
+                <button
+                  type="button"
+                  onClick={handleCompareToggle}
+                  aria-pressed={isCompared}
+                  title={isCompared ? 'Remove from comparison' : 'Compare creation'}
+                  aria-label={isCompared ? `Remove ${product.name} from comparison` : `Compare ${product.name}`}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer ${
+                    isCompared
+                      ? 'bg-[#5B112B] text-white'
+                      : 'bg-[#FAF5EF] text-neutral-600 hover:bg-[#F1E6D8] hover:text-[#7A1438]'
+                  }`}
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleWishlistToggle}
+                aria-pressed={isWishlisted}
+                aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+                className={`${compact ? 'w-6 h-6 sm:w-7 sm:h-7' : 'w-7 h-7'} rounded-full bg-[#FAF5EF] hover:bg-[#F7ECEE] flex items-center justify-center text-neutral-600 hover:text-[#BE185D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer`}
+              >
+                <Heart
+                  key={heartPopKey}
+                  className={`transition-colors duration-200 ${compact ? 'w-3 h-3 sm:w-3.5 sm:h-3.5' : 'w-3.5 h-3.5'} ${
+                    isWishlisted ? 'fill-[#BE185D] text-[#BE185D]' : 'text-neutral-600'
+                  } ${heartPopKey > 0 ? (isWishlisted ? 'vyora-heart-pop' : 'vyora-heart-settle') : ''}`}
+                />
+              </button>
+            </div>
+          </div>
           {/* Unboxed Brand · Subcategory */}
           <div className={`flex items-center gap-1 text-[#8C7567] uppercase tracking-wider font-medium truncate ${compact ? 'text-[10px]' : 'text-[11px] gap-1.5'}`}>
             <span className="truncate">{product.brand}</span>

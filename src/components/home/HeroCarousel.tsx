@@ -103,7 +103,7 @@ const SLIDES: Slide[] = [
     ctaText: 'Explore Couture & Sarees',
     secondaryCta: 'Shop All 12 Departments',
     secondaryCategory: 'all',
-    objectPositionClass: 'object-[76%_24%] md:object-[78%_28%]',
+    objectPositionClass: 'object-[76%_12%] md:object-[78%_12%]',
     kenBurnsScale: [1.06, 1.135, 1.09],
     kenBurnsX: ['0.8%', '-2.2%', '-0.4%'],
     kenBurnsY: ['0.6%', '-1.0%', '0%']

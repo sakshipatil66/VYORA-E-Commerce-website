@@ -50,10 +50,10 @@ export function getProductImageFitClass(
   options?: { compact?: boolean; paddingClass?: string }
 ): string {
   if (isEditorialPortraitCategory(category)) {
-    const padding = options?.paddingClass ?? (options?.compact ? 'p-1' : 'p-1.5 sm:p-2');
+    const padding = options?.paddingClass ?? (options?.compact ? 'pt-2.5 px-2 pb-1.5' : 'p-2.5 sm:p-3');
     return `object-contain object-center ${padding}`;
   }
-  const padding = options?.paddingClass ?? (options?.compact ? 'p-1.5' : 'p-2.5 sm:p-3');
+  const padding = options?.paddingClass ?? (options?.compact ? 'p-2' : 'p-2.5 sm:p-3');
   return `object-contain object-center ${padding}`;
 }
 

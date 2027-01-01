@@ -345,39 +345,17 @@ export const CinematicCategoryStories: React.FC = () => {
                   {story.samples.map((prod) => (
                     <div
                       key={prod.id}
-                      className={`relative overflow-hidden bg-black/10 ${story.imageFrameClass}`}
+                      className={`relative overflow-hidden bg-[#FAF5EF] ${story.imageFrameClass}`}
                     >
-                      {story.id === 'story-fashion' || story.id === 'story-gifting' ? (
-                        <CinematicKenBurnsFrame
-                          direction={story.id === 'story-fashion' ? 'drift-up' : 'pan-left'}
-                          duration={story.id === 'story-fashion' ? 16 : 18}
-                          className="w-full h-full"
-                        >
-                          <ProductImage
-                            src={prod.primaryImage}
-                            alt={prod.name}
-                            category={prod.category}
-                            compact
-                            loading="lazy"
-                            decoding="async"
-                            className={`w-full h-full object-cover ${
-                              prod.category === 'fashion' ? 'object-top' : 'object-center'
-                            } transition-transform duration-700 ease-out group-hover:scale-106`}
-                          />
-                        </CinematicKenBurnsFrame>
-                      ) : (
-                        <ProductImage
-                          src={prod.primaryImage}
-                          alt={prod.name}
-                          category={prod.category}
-                          compact
-                          loading="lazy"
-                          decoding="async"
-                          className={`w-full h-full object-cover ${
-                            prod.category === 'fashion' ? 'object-top' : 'object-center'
-                          } transition-transform duration-700 ease-out group-hover:scale-106`}
-                        />
-                      )}
+                      <ProductImage
+                        src={prod.primaryImage}
+                        alt={prod.name}
+                        category={prod.category}
+                        compact
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-contain object-center p-1.5"
+                      />
                       {story.id === 'story-fashion' && (
                         <CinematicVideoBackground
                           src={VYORA_VIDEO_ASSETS.maisonSilk.editorial}

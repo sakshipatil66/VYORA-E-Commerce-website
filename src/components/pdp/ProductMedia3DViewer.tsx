@@ -903,7 +903,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           handleScrubEnd();
           if (zoomed) setZoomed(false);
         }}
-        className={`relative aspect-4/5 max-h-[min(680px,78vh)] w-full bg-[#F5EFEA] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
+        className={`relative aspect-[3/4] sm:aspect-[4/5] max-h-[min(680px,78vh)] w-full bg-[#FCFBF9] rounded-2xl overflow-hidden border border-[#EBE4DD] shadow-xs group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/70 ${
           mode === 'angles'
             ? 'cursor-ew-resize touch-pan-y select-none [&_img]:pointer-events-none [&_img]:select-none'
             : mode === 'studio' && zoomed
@@ -1003,16 +1003,16 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   prefersReducedMotion
                     ? false
                     : hasMultipleAngles
-                      ? { opacity: 0.65, x: slideDir * 36, rotateY: slideDir * 6.5, scale: 1.055 }
-                      : { opacity: 0.72, scale: 1.015 }
+                      ? { opacity: 0.65, x: slideDir * 24, rotateY: slideDir * 4, scale: 1 }
+                      : { opacity: 0.72, scale: 1 }
                 }
                 animate={{ opacity: 1, x: 0, rotateY: 0, scale: 1 }}
                 exit={
                   prefersReducedMotion
                     ? undefined
                     : hasMultipleAngles
-                      ? { opacity: 0.6, x: slideDir * -28, rotateY: slideDir * -4.5, scale: 0.96 }
-                      : { opacity: 0.72, scale: 0.99 }
+                      ? { opacity: 0.6, x: slideDir * -20, rotateY: slideDir * -3, scale: 1 }
+                      : { opacity: 0.72, scale: 1 }
                 }
                 transition={{ duration: prefersReducedMotion ? 0 : 0.44, ease: VYORA_EASE }}
                 onClick={() => {
@@ -1025,8 +1025,10 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   alt={displayAlt}
                   category={category}
                   label={brand}
-                  className={`w-full h-full object-contain object-center p-2 sm:p-3 bg-[#FCFBF9] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-103'
+                  className={`w-full h-full object-contain object-center px-4 sm:px-6 pb-14 bg-[#FCFBF9] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    badge ? 'pt-12 sm:pt-14' : 'pt-4 sm:pt-6'
+                  } ${
+                    mode === 'studio' && zoomed ? 'scale-190' : 'scale-100'
                   }`}
                   style={
                     mode === 'studio' && zoomed
@@ -1039,9 +1041,9 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
           </div>
         )}
 
-        {/* Product Badge */}
+        {/* Product Badge (sits inside dedicated top padding zone, never over model head or raised hand) */}
         {badge && (
-          <div className="absolute top-4 left-4 bg-white/95 text-[#5B112B] text-xs font-semibold tracking-wider uppercase px-2.5 py-1 rounded-sm shadow-xs border border-[#EBE4DD]">
+          <div className="pointer-events-none absolute top-3 left-3 sm:top-3.5 sm:left-4 z-10 bg-white/95 text-[#5B112B] text-[11px] font-semibold tracking-wider uppercase px-2.5 py-1 rounded-sm shadow-xs border border-[#EBE4DD]">
             {badge}
           </div>
         )}

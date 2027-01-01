@@ -677,13 +677,13 @@ export const ShopPage: React.FC = () => {
               const heroFocalClass = customHeroProduct
                 ? getEditorialFocalClass(customHeroProduct)
                 : activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
-                  ? 'object-[78%_18%]'
+                  ? 'object-[78%_10%]'
                   : 'object-center';
               return (
                 <>
                   <div className="absolute inset-0">
                     {localBanner ? (
-                      <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
+                      <CinematicDollyFrame mode="out" panX={8} panY={0} tiltDeg={0.8} className="w-full h-full">
                         <picture className="block w-full h-full">
                           <source srcSet={localBanner.webp} type="image/webp" />
                           <img
@@ -697,10 +697,10 @@ export const ShopPage: React.FC = () => {
                       </CinematicDollyFrame>
                     ) : (
                       <motion.div
-                        initial={prefersReducedMotion ? false : { opacity: 0.85, scale: 1.03 }}
+                        initial={prefersReducedMotion ? false : { opacity: 0.85, scale: 1 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: VYORA_EASE }}
-                        className="w-full h-full flex items-center justify-center p-3 sm:p-4 bg-[#1D0409]"
+                        transition={{ duration: prefersReducedMotion ? 0 : 0.65, ease: VYORA_EASE }}
+                        className="w-full h-full flex items-center justify-center p-4 sm:p-5 bg-[#1D0409]"
                       >
                         <img
                           src={heroImgSrc}
@@ -727,7 +727,7 @@ export const ShopPage: React.FC = () => {
                 </>
               );
             })()}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/75 via-transparent to-[#1B0308]/20 lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/65" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1B0308]/65 via-transparent to-transparent lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-[#2D070F]/45" />
             <div className="pointer-events-none absolute inset-3 sm:inset-4 rounded-xl border border-[#D4AF37]/30" />
             <button
               type="button"
@@ -947,13 +947,13 @@ export const ShopPage: React.FC = () => {
                   transition={{ duration: 0.58, delay: idx * 0.08, ease: VYORA_EASE }}
                   className="vyora-luxury-card group flex flex-col overflow-hidden rounded-2xl border border-[#E5D9CE] hover:border-[#D4AF37]/80 bg-[#FCFBF9] text-left cursor-pointer shadow-xs"
                 >
-                  <div className="relative w-full aspect-[4/4] sm:aspect-[4/3] md:aspect-[4/4] max-h-[300px] overflow-hidden bg-[#FCFBF9] flex items-center justify-center p-2.5 sm:p-3">
+                  <div className="relative w-full aspect-[3/4] max-h-[380px] overflow-hidden bg-[#FCFBF9] flex items-center justify-center p-2.5 sm:p-3">
                     <ProductImage
                       src={item.primaryImage}
                       alt={item.name}
                       category={item.category}
                       label={item.brand}
-                      className="w-full h-full object-contain object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+                      className="w-full h-full object-contain object-center"
                     />
                   </div>
                   <div className="w-full bg-[#24050B] px-4 py-3 text-white space-y-1 border-t border-[#D4AF37]/25">
