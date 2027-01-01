@@ -427,7 +427,11 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                           alt={item.name}
                           category={item.category}
                           compact
-                          className="w-11 h-12 rounded-lg object-cover shrink-0 bg-[#2E0710]"
+                          className={`w-11 h-12 rounded-lg shrink-0 ${
+                            item.category === 'fashion'
+                              ? 'object-cover object-top bg-[#2E0710]'
+                              : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
+                          }`}
                         />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-semibold text-white group-hover:text-[#F3D77D] truncate">

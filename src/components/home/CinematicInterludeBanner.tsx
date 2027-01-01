@@ -155,9 +155,11 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               compact
               loading="lazy"
               decoding="async"
-              className={`w-full sm:w-10 h-14 sm:h-11 rounded-md object-cover ${
-                item.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
-              } shrink-0`}
+              className={`w-full sm:w-10 h-14 sm:h-11 rounded-md shrink-0 ${
+                item.category === 'fashion'
+                  ? 'object-cover object-[50%_18%]'
+                  : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
+              }`}
             />
             <div className="min-w-0 w-full flex-1 text-center sm:text-left">
               <p className={`text-[10px] sm:text-[11px] font-semibold truncate ${styles.thumbName}`}>

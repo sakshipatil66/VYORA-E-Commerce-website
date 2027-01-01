@@ -211,7 +211,7 @@ export const QuickViewModal: React.FC = () => {
                       alt={currentColor ? `${quickViewProduct.name} (${currentColor})` : quickViewProduct.name}
                       category={quickViewProduct.category}
                       label={quickViewProduct.brand}
-                      className="w-full h-full object-cover object-top"
+                      className="w-full h-full object-contain object-center p-2 bg-[#FCFBF9]"
                     />
                   </motion.div>
                 </AnimatePresence>
@@ -267,7 +267,7 @@ export const QuickViewModal: React.FC = () => {
                     alt={`${quickViewProduct.name} view ${idx + 1}`}
                     category={quickViewProduct.category}
                     compact
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain object-center p-0.5 bg-[#FCFBF9]"
                   />
                 </button>
               ))}

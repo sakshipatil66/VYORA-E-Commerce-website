@@ -289,8 +289,10 @@ export const FeaturedCollections: React.FC = () => {
                               alt={sample.name}
                               category={sample.category}
                               compact
-                              className={`w-full h-full object-cover ${
-                                sample.category === 'fashion' ? 'object-top' : 'object-center'
+                              className={`w-full h-full ${
+                                sample.category === 'fashion'
+                                  ? 'object-cover object-top'
+                                  : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
                               }`}
                             />
                           </div>
@@ -312,8 +314,10 @@ export const FeaturedCollections: React.FC = () => {
                           alt={sample.name}
                           category={sample.category}
                           compact
-                          className={`w-full h-full object-cover ${
-                            sample.category === 'fashion' ? 'object-top' : 'object-center'
+                          className={`w-full h-full ${
+                            sample.category === 'fashion'
+                              ? 'object-cover object-top'
+                              : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
                           }`}
                         />
                       </div>
@@ -374,9 +378,11 @@ export const FeaturedCollections: React.FC = () => {
                         alt={thumb.name}
                         category={thumb.category}
                         compact
-                        className={`w-full h-full object-cover ${
-                          thumb.category === 'fashion' ? 'object-top' : 'object-center'
-                        } transition-transform duration-500 group-hover:scale-106`}
+                        className={`w-full h-full ${
+                          thumb.category === 'fashion'
+                            ? 'object-cover object-top'
+                            : 'object-contain object-center p-1 bg-[#FCFBF9]'
+                        } transition-transform duration-500 group-hover:scale-105`}
                       />
                     </div>
                   ))}

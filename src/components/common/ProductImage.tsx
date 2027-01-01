@@ -37,6 +37,34 @@ export function getVariantProductImage(product: Product, selectedColor?: string)
   return product.primaryImage;
 }
 
+/**
+ * Apparel & model-driven categories use full-bleed portrait framing on compact cards;
+ * all studio/object categories use object-contain so product edges and labels stay uncropped.
+ */
+export function isEditorialPortraitCategory(category?: CategoryId | string): boolean {
+  return category === 'fashion';
+}
+
+export function getProductImageFitClass(
+  category?: CategoryId | string,
+  options?: { compact?: boolean; paddingClass?: string }
+): string {
+  if (isEditorialPortraitCategory(category)) {
+    return 'object-cover object-top';
+  }
+  const padding = options?.paddingClass ?? (options?.compact ? 'p-1.5' : 'p-2.5 sm:p-3');
+  return `object-contain object-center ${padding}`;
+}
+
+export function getProductImageSurfaceClass(category?: CategoryId | string): string {
+  return isEditorialPortraitCategory(category) ? 'bg-[#F5EFEA]' : 'bg-[#FCFBF9]';
+}
+
+export function getProductPdpFitClass(options?: { paddingClass?: string }): string {
+  const padding = options?.paddingClass ?? 'p-2 sm:p-3';
+  return `object-contain object-center ${padding}`;
+}
+
 interface ProductImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   src: string;
   alt: string;

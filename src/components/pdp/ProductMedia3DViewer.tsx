@@ -1025,10 +1025,8 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                   alt={displayAlt}
                   category={category}
                   label={brand}
-                  className={`w-full h-full object-cover ${
-                    category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
-                  } transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-104'
+                  className={`w-full h-full object-contain object-center p-2 sm:p-3 bg-[#FCFBF9] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    mode === 'studio' && zoomed ? 'scale-190' : 'group-hover:scale-103'
                   }`}
                   style={
                     mode === 'studio' && zoomed
@@ -1234,7 +1232,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
                 alt={`${productName} angle ${i + 1}`}
                 category={category}
                 compact
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain object-center p-1 bg-[#FCFBF9]"
               />
             </button>
           ))}

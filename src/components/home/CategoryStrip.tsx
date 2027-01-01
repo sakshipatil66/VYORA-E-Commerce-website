@@ -139,7 +139,7 @@ export const CategoryStrip: React.FC = () => {
           shiftX={6}
           shiftY={4}
           eyebrow={
-            <p className="typo-eyebrow text-[#7A1438]">
+            <p className="typo-eyebrow text-[#7A1438] pl-0.5">
               {categories.length} Curated Pavilions
             </p>
           }
@@ -191,13 +191,13 @@ export const CategoryStrip: React.FC = () => {
       </nav>
       </CinematicReveal>
 
-      {/* Rich Portrait Image Category Grid */}
+      {/* Rich Full-Bleed Editorial Image Category Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5 sm:gap-4">
         {categoryCards.map((cat, idx) => (
           <button
             key={cat.id}
             onClick={() => handleSelect(cat.id)}
-            className="vyora-luxury-card group relative aspect-square rounded-xl overflow-hidden bg-[#EFE6DD] border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]"
+            className="vyora-luxury-card group relative aspect-square rounded-xl overflow-hidden border border-[#E5D9CE] hover:border-[#D4AF37] shadow-2xs text-left cursor-pointer hover:-translate-y-1 transition-transform duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] bg-[#2A0710]"
           >
             {/* Category Photography with Alternating Shutter Curtain Reveal */}
             <CinematicCurtainFrame
@@ -219,7 +219,7 @@ export const CategoryStrip: React.FC = () => {
             </CinematicCurtainFrame>
 
             {/* Measured Bottom Scrim */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/35 to-transparent transition-opacity duration-300" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/36 to-transparent transition-opacity duration-300" />
 
             {/* Subtle Inner Gold Frame on Hover */}
             <div className="absolute inset-2 rounded-lg border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/45 transition-colors duration-300 pointer-events-none" />

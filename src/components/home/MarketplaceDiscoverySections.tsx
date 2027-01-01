@@ -147,7 +147,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
   subtitle,
   products,
   surface = 'ivory',
-  initialCount = 10,
+  initialCount = 5,
   loadStep = 10,
   viewAllLabel,
   onViewAll,
@@ -195,7 +195,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
   return (
     <section
       id={id}
-      className={`relative scroll-mt-32 overflow-hidden py-6 sm:py-8 ${styles.section}`}
+      className={`relative scroll-mt-32 overflow-hidden py-5 sm:py-6 ${styles.section}`}
     >
       {styles.atmosphere && (
         <CinematicAtmosphere
@@ -207,7 +207,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <CinematicReveal>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5 mb-3.5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-3">
             <CinematicCounterTrackHeading
               shiftX={7}
               shiftY={5}
@@ -288,7 +288,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
             </div>
           )}
 
-          <CinematicLightTrail className="mb-4 sm:mb-5" delay={0.05} />
+          <CinematicLightTrail className="mb-3 sm:mb-4" delay={0.05} />
         </CinematicReveal>
 
         <AnimatePresence mode="wait">

@@ -33,7 +33,7 @@ const SORT_OPTIONS: { id: ExplorerSort; label: string }[] = [
   { id: 'price-desc', label: 'Price: High to Low' }
 ];
 
-const INITIAL_BATCH = 20;
+const INITIAL_BATCH = 10;
 const LOAD_STEP = 20;
 
 export const CatalogExplorerGrid: React.FC = () => {

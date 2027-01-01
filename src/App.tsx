@@ -15,24 +15,16 @@ import { CmsStorySections } from './components/home/CmsStorySections';
 import { MarqueeBanner } from './components/home/MarqueeBanner';
 import { CategoryStrip } from './components/home/CategoryStrip';
 import { CinematicAtmosphere } from './components/common/CinematicAtmosphere';
-import { CinematicSceneTransition } from './components/common/CinematicSceneTransition';
 import { VYORA_VIDEO_ASSETS } from './components/common/CinematicVideoBackground';
 import heroRoyalCouture from './assets/images/hero_royal_couture_1793694603599.jpg';
 import heroRoyalCoutureWebp from './assets/images/hero_royal_couture_1793694603599.webp';
 import heroPolkiJewels from './assets/images/hero_polki_jewels_1793694605573.jpg';
 import heroPolkiJewelsWebp from './assets/images/hero_polki_jewels_1793694605573.webp';
-import heroAcousticTech from './assets/images/hero_acoustic_tech_1793696284624.jpg';
-import heroAcousticTechWebp from './assets/images/hero_acoustic_tech_1793696284624.webp';
-import heroAyurvedaAtelier from './assets/images/hero_ayurveda_atelier_1793696297589.jpg';
-import heroAyurvedaAtelierWebp from './assets/images/hero_ayurveda_atelier_1793696297589.webp';
-import heroBrassLiving from './assets/images/hero_brass_living_1793694607275.jpg';
-import heroBrassLivingWebp from './assets/images/hero_brass_living_1793694607275.webp';
 import {
   CinematicReveal,
   CinematicDepthReveal,
   CinematicZoomReveal,
   CinematicLightTrail,
-  CinematicTextReveal,
   CinematicAmbientDivider,
   CinematicScrollProgress,
   VYORA_EASE
@@ -151,26 +143,14 @@ const CustomerReviews = lazy(() =>
 const NewsletterSection = lazy(() =>
   import('./components/home/NewsletterSection').then((module) => ({ default: module.NewsletterSection }))
 );
-const DiscoveryMosaicSection = lazy(() =>
-  import('./components/home/DiscoveryMosaicSection').then((module) => ({ default: module.DiscoveryMosaicSection }))
-);
 const CatalogExplorerGrid = lazy(() =>
   import('./components/home/CatalogExplorerGrid').then((module) => ({ default: module.CatalogExplorerGrid }))
 );
 const AtelierPromiseSection = lazy(() =>
   import('./components/home/AtelierPromiseSection').then((module) => ({ default: module.AtelierPromiseSection }))
 );
-const CollectionFanCarousel = lazy(() =>
-  import('./components/home/CollectionFanCarousel').then((module) => ({ default: module.CollectionFanCarousel }))
-);
-const HorizontalEditorialShowcase = lazy(() =>
-  import('./components/home/HorizontalEditorialShowcase').then((module) => ({ default: module.HorizontalEditorialShowcase }))
-);
 const CinematicInterludeBanner = lazy(() =>
   import('./components/home/CinematicInterludeBanner').then((module) => ({ default: module.CinematicInterludeBanner }))
-);
-const CinematicCategoryStories = lazy(() =>
-  import('./components/home/CinematicCategoryStories').then((module) => ({ default: module.CinematicCategoryStories }))
 );
 const DenseProductGridSection = lazy(() =>
   import('./components/home/MarketplaceDiscoverySections').then((module) => ({ default: module.DenseProductGridSection }))
@@ -368,8 +348,8 @@ const AuthScreenFallback: React.FC = () => (
 
 
 
-import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight, Eye, Layers } from 'lucide-react';
-import { CategoryId, Product, StoreCategory } from './types';
+import { Sparkles, X, Gift, Tag, MapPin, Truck, ArrowRight, Eye } from 'lucide-react';
+import { CategoryId, Product } from './types';
 import { resolveCategoryMeta, getCuratedShowcaseTier } from './data/categories';
 import { formatEstimatedDate, formatLocationLabel } from './data/locations';
 import { rankCatalogRecommendations } from './lib/catalogIntelligence';
@@ -511,110 +491,6 @@ const TRENDING_TABS: { id: TrendingTabId; label: string; targetCat: CategoryId }
   { id: 'lifestyle', label: 'Home, Footwear & Bags', targetCat: 'home' }
 ];
 
-const SECONDARY_MARQUEE_ITEMS = [
-  'Silk Mark India Certified',
-  'BIS 925 Hallmarked Silver',
-  'Ayush GMP Botanicals',
-  'Bluetooth 5.3 Teak Acoustics',
-  'Jodhpur Hand-Sewn Leather',
-  'Pune, Maharashtra, India Priority Dispatch',
-  '7-Day Doorstep Reverse Pickup'
-];
-
-type CategoryCarouselTab = 'all' | 'bestsellers' | 'new';
-
-const CategoryProductSlidesBlock: React.FC<{
-  categoryId: CategoryId;
-  products: Product[];
-  categories: StoreCategory[];
-  index: number;
-  onViewAll: (catId: CategoryId) => void;
-}> = ({ categoryId, products, categories, index, onViewAll }) => {
-  const [subTab, setSubTab] = useState<CategoryCarouselTab>('all');
-  const meta = resolveCategoryMeta(categoryId, categories);
-
-  // Strictly scoped to this single category — never mixes unrelated products!
-  const categoryItems = useMemo(
-    () => products.filter((p) => p.category === categoryId),
-    [products, categoryId]
-  );
-
-  const displayedCategoryItems = useMemo(() => {
-    if (subTab === 'bestsellers') {
-      return [...categoryItems].sort(
-        (a, b) =>
-          (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0) ||
-          b.reviewCount - a.reviewCount ||
-          b.rating - a.rating
-      );
-    }
-    if (subTab === 'new') {
-      return [...categoryItems].sort(
-        (a, b) =>
-          (b.isNewArrival ? 1 : 0) - (a.isNewArrival ? 1 : 0) ||
-          (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
-          b.id.localeCompare(a.id)
-      );
-    }
-    return categoryItems;
-  }, [categoryItems, subTab]);
-
-  if (categoryItems.length === 0) return null;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 'some' }}
-      transition={{ duration: 0.45, ease: VYORA_EASE }}
-    >
-      <ProductCarousel
-        eyebrow={`${String(index + 1).padStart(2, '0')} · ${meta.eyebrow}`}
-        title={meta.label}
-        subtitle={meta.description}
-        products={displayedCategoryItems}
-        onViewAll={() => onViewAll(categoryId)}
-        viewAllLabel={`View All ${meta.shortLabel} (${categoryItems.length})`}
-        bgVariant={index % 2 === 0 ? 'card' : 'ivory'}
-        compactHeader
-        stackedHeader
-        headerRightExtra={
-          <div className="flex items-center gap-1 bg-[#EFE6DD] p-1 rounded-full">
-            {(
-              [
-                { id: 'all', label: `All (${categoryItems.length})` },
-                { id: 'bestsellers', label: 'Best Sellers' },
-                { id: 'new', label: 'New & Featured' }
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className={`relative py-1 px-2.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-                  subTab === t.id
-                    ? 'text-[#4A0E17]'
-                    : 'text-[#5C493E] hover:text-[#2D0A11]'
-                }`}
-              >
-                {subTab === t.id && (
-                  <motion.span
-                    layoutId={`vyora-cat-subtab-${categoryId}`}
-                    transition={{ duration: 0.28, ease: VYORA_EASE }}
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-white shadow-2xs"
-                  />
-                )}
-                <span className="relative z-10">{t.label}</span>
-              </button>
-            ))}
-          </div>
-        }
-      />
-    </motion.div>
-  );
-};
-
 const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?: boolean }> = ({
   onReplayEntrance,
   entranceActive = false
@@ -637,8 +513,6 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
     requestLocationPicker
   } = useStore();
   const [activeTab, setActiveTab] = useState<TrendingTabId>('all');
-  const [activePavilionId, setActivePavilionId] = useState<CategoryId>('fashion');
-  const [expandAllPavilions, setExpandAllPavilions] = useState<boolean>(false);
   const [promoBannerFeedback, setPromoBannerFeedback] = useState<{
     message: string;
     tone: 'info' | 'warning';
@@ -832,11 +706,6 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
   const recentProducts = activeCatalog
     .filter((p) => recentlyViewedIds.includes(p.id))
     .slice(0, 10);
-  const resolvedPavilionCategory =
-    categories.find((cat) => cat.id === activePavilionId) || categories[0];
-  const activePavilionIndex = resolvedPavilionCategory
-    ? Math.max(0, categories.findIndex((cat) => cat.id === resolvedPavilionCategory.id))
-    : 0;
 
   const navigateToCategory = (
     cat: CategoryId,
@@ -1061,8 +930,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </section>
       )}
 
-      {/* 6a. Film Interlude 1: Discover Your Style (Split / Burgundy) */}
-      <LazySectionSlot label="Style Atelier interlude" minHeight="min-h-[220px]">
+      {/* 6a. Editorial Interlude 1: Discover Your Style (Split / Burgundy) */}
+      <LazySectionSlot label="Style Atelier interlude" minHeight="min-h-[180px]">
         <CinematicInterludeBanner
           eyebrow="Act I · Style Atelier"
           title="Discover Your Style"
@@ -1084,29 +953,14 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      {/* 6b. Curated Occasion & Mood Visual Lookbook Mosaic */}
-      <LazySectionSlot label="curated lookbook mosaic" minHeight="min-h-[220px]">
-        <DiscoveryMosaicSection />
-      </LazySectionSlot>
-
       {/* 7. Asymmetric Multi-Category Featured Collections Lookbook */}
-      <LazySectionSlot label="featured collections" minHeight="min-h-[220px]">
+      <LazySectionSlot label="featured collections" minHeight="min-h-[180px]">
         <FeaturedCollections />
-      </LazySectionSlot>
-
-      {/* 7a. 11 Distinct Cinematic Department Stories */}
-      <LazySectionSlot label="department stories" minHeight="min-h-[220px]">
-        <CinematicCategoryStories />
-      </LazySectionSlot>
-
-      {/* 7b. Interactive 3D Fanned Collection Deck (Real Catalogue Imagery) */}
-      <LazySectionSlot label="collection fan carousel" minHeight="min-h-[220px]">
-        <CollectionFanCarousel />
       </LazySectionSlot>
 
       {/* 7b. Value Shopping — Under ₹999 (dynamically widens to Under ₹1,999 when < 4 eligible items) */}
       {valueShoppingProducts.length > 0 && (
-        <LazySectionSlot label="Value Shopping section" minHeight="min-h-[220px]">
+        <LazySectionSlot label="Value Shopping section" minHeight="min-h-[180px]">
           <DenseProductGridSection
             id="under-999-section"
             eyebrow="Value Shopping · Real Catalogue Prices"
@@ -1114,7 +968,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             subtitle={`Genuine finds priced between ₹${Math.min(...valueShoppingProducts.map((p) => p.discountPrice)).toLocaleString('en-IN')} and ₹${Math.max(...valueShoppingProducts.map((p) => p.discountPrice)).toLocaleString('en-IN')} across Ayurveda, stationery, artisanal toys, and gourmet essentials.`}
             products={valueShoppingProducts}
             surface="cream"
-            initialCount={10}
+            initialCount={5}
             loadStep={10}
             viewAllLabel="Shop Under ₹2,000"
             onViewAll={() => navigateToCategory('all', { priceRange: 'under2k', sortBy: 'price-asc' })}
@@ -1123,44 +977,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       )}
 
       {/* 7c. Shop by Value & Price Edit (4 real catalogue price tiers) */}
-      <LazySectionSlot label="price tier discovery section" minHeight="min-h-[260px]">
+      <LazySectionSlot label="price tier discovery section" minHeight="min-h-[200px]">
         <PriceTierDiscoverySection />
-      </LazySectionSlot>
-
-      {/* 7d. Film Interlude 2: The Everyday Edit (Editorial / Ivory) */}
-      <LazySectionSlot label="The Everyday Edit interlude" minHeight="min-h-[200px]">
-        <CinematicInterludeBanner
-          eyebrow="Act II · Effortless Daily Craft"
-          title="The Everyday Edit"
-          description="Breathable weaves, practical leather carry, and small-batch pantry staples elevated for daily Indian living."
-          ctaLabel="Explore Everyday Finds"
-          onCta={() => navigateToCategory('essentials')}
-          image={departmentPools.fitnessAndEssentials[0]?.primaryImage || heroBrassLiving}
-          imageAlt="Everyday curated essentials and artisanal staples"
-          variant="ivory"
-          layout="editorial"
-          products={departmentPools.fitnessAndEssentials}
-          onProductClick={openProductDetail}
-        />
-      </LazySectionSlot>
-
-      {/* 7e. Film Interlude 3: Little Luxuries (Spotlight / Plum) */}
-      <LazySectionSlot label="Little Luxuries interlude" minHeight="min-h-[200px]">
-        <CinematicInterludeBanner
-          eyebrow="Act III · Apothecary & Rituals"
-          title="Little Luxuries"
-          description="Cold-pressed saffron elixirs, copper-distilled rose mists, and small-batch scents crafted to turn daily rituals luminous."
-          ctaLabel="Shop Beauty & Perfumery"
-          onCta={() => navigateToCategory('beauty')}
-          image={heroAyurvedaAtelier}
-          webp={heroAyurvedaAtelierWebp}
-          imageAlt="VYORA Ayurvedic elixirs and fragrance apothecary"
-          variant="plum"
-          layout="spotlight"
-          reverse
-          products={departmentPools.beauty}
-          onProductClick={openProductDetail}
-        />
       </LazySectionSlot>
 
       {/* 8. Multi-Slide Carousel 3: Featured Products (Dense — hidden if disjoint pool is empty) */}
@@ -1188,27 +1006,20 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       )}
 
       {/* 9. Curator's Seasonal Vault (Flash Deals — Dense 2→5 Grid) */}
-      <LazySectionSlot label="seasonal flash deals" minHeight="min-h-[220px]">
+      <LazySectionSlot label="seasonal flash deals" minHeight="min-h-[180px]">
         <FlashSaleSection />
       </LazySectionSlot>
-
-      <CinematicSceneTransition
-        tone="ivory-to-wine"
-        variant="aperture-curtain"
-        chapterIndex="ACT IV"
-        chapterLabel="The Heirloom Archive"
-      />
 
       {/* 9b. Premium Picks (₹7,500+ Heirloom Edit — Dark Wine Cinematic Showcase) */}
       {premiumPicksProducts.length > 0 && (
         <section
           id="premium-picks-section"
-          className="relative scroll-mt-32 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-6 sm:py-9 text-white"
+          className="relative scroll-mt-32 overflow-hidden vyora-bg-wine border-y border-[#D4AF37]/30 py-5 sm:py-7 text-white"
         >
           <CinematicAtmosphere
             preset="fashion"
             variant="wine"
-            intensity="dramatic"
+            intensity="medium"
             interactive={true}
           />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1226,15 +1037,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </section>
       )}
 
-      <CinematicSceneTransition
-        tone="wine-to-ivory"
-        variant="editorial-rule"
-        chapterIndex="ARCHIVE"
-        chapterLabel="Everyday Editions"
-      />
-
-      {/* 9c. Department-Scoped Meesho-Style Discovery Sections */}
-      <LazySectionSlot label="fashion discovery section" minHeight="min-h-[220px]">
+      {/* 9c. Department-Scoped Discovery Sections (Compact 5-card default row + Load More) */}
+      <LazySectionSlot label="fashion discovery section" minHeight="min-h-[180px]">
         <DenseProductGridSection
           id="fashion-discovery-section"
           eyebrow="Fashion & Lifestyle Discovery"
@@ -1242,7 +1046,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           subtitle={`Explore our complete ${departmentPools.fashion.length}-piece fashion department with streamlined luxury cards and instant filtering.`}
           products={departmentPools.fashion}
           surface="ivory"
-          initialCount={10}
+          initialCount={5}
           loadStep={10}
           viewAllLabel="Shop All Fashion"
           onViewAll={() => navigateToCategory('fashion')}
@@ -1252,24 +1056,6 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             { id: 'sarees', label: 'Sarees & Drapes', predicate: (p) => /saree|lehenga|dupatta/i.test(`${p.name} ${p.subCategory}`) },
             { id: 'mens', label: 'Men’s Edit', predicate: (p) => /sherwani|kurta|nehru|men/i.test(`${p.name} ${p.subCategory}`) }
           ]}
-        />
-      </LazySectionSlot>
-
-      {/* Film Interlude 4: Modern Living (Widescreen Parallax / Ivory) */}
-      <LazySectionSlot label="Modern Living interlude" minHeight="min-h-[200px]">
-        <CinematicInterludeBanner
-          eyebrow="Act V · Sanctuary Interiors"
-          title="Modern Living"
-          description="Hand-hammered Moradabad brass urlis, mulmul dohars, and warm artisan lighting curated for serene Indian homes."
-          ctaLabel="Explore Home & Living"
-          onCta={() => navigateToCategory('home')}
-          image={heroBrassLiving}
-          webp={heroBrassLivingWebp}
-          imageAlt="Curated brass urli and textured Indian home living sanctuary"
-          variant="ivory"
-          layout="widescreen"
-          products={departmentPools.home}
-          onProductClick={openProductDetail}
         />
       </LazySectionSlot>
 
@@ -1297,7 +1083,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
 
       {/* Dedicated Beauty & Skincare Discovery Section */}
       {departmentPools.beauty.length > 0 && (
-        <LazySectionSlot label="beauty discovery section" minHeight="min-h-[220px]">
+        <LazySectionSlot label="beauty discovery section" minHeight="min-h-[180px]">
           <DenseProductGridSection
             id="beauty-discovery-section"
             eyebrow="Ayurvedic Botanicals & Kannauj Extraits"
@@ -1305,7 +1091,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
             subtitle={`Explore all ${departmentPools.beauty.length} small-batch saffron elixirs, hydrosols, and artisanal extraits.`}
             products={departmentPools.beauty}
             surface="rose"
-            initialCount={10}
+            initialCount={5}
             loadStep={10}
             viewAllLabel="Shop All Beauty"
             onViewAll={() => navigateToCategory('beauty')}
@@ -1313,7 +1099,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </LazySectionSlot>
       )}
 
-      <LazySectionSlot label="bags and accessories section" minHeight="min-h-[220px]">
+      <LazySectionSlot label="bags and accessories section" minHeight="min-h-[180px]">
         <DenseProductGridSection
           id="bags-accessories-section"
           eyebrow="Bags & Artisan Footwear"
@@ -1321,8 +1107,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           subtitle="Jodhpur hand-sewn leather duffles, zari potlis, and embroidered mojaris."
           products={departmentPools.bagsAndFootwear}
           surface="silk"
-          initialCount={10}
-          loadStep={8}
+          initialCount={5}
+          loadStep={10}
           viewAllLabel="Shop Bags & Footwear"
           onViewAll={() => navigateToCategory('bags')}
           defaultTabId={departmentPools.bagsOnly.length >= 4 ? 'bags' : 'all'}
@@ -1335,34 +1121,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      {/* Film Interlude 6: The Premium Collection (Showcase / Burgundy) */}
-      <LazySectionSlot label="The Premium Collection interlude" minHeight="min-h-[200px]">
-        <CinematicInterludeBanner
-          eyebrow="Act VI · Flagship Editions"
-          title="The Premium Collection"
-          description="Warm teakwood acoustics, heirloom Katan silk, and collector-grade masterpieces priced ₹7,500 and above."
-          ctaLabel="Explore Premium Picks"
-          onCta={() => navigateToCategory('all', { sortBy: 'price-desc' })}
-          image={heroAcousticTech}
-          webp={heroAcousticTechWebp}
-          imageAlt="Teakwood Bluetooth speaker and flagship VYORA collection"
-          variant="burgundy"
-          layout="showcase"
-          products={premiumPicksProducts.slice(0, 3)}
-          onProductClick={openProductDetail}
-        />
-      </LazySectionSlot>
-
-      <CinematicSceneTransition
-        tone="cream-to-plum"
-        variant="aperture-curtain"
-        chapterIndex="ACT VII"
-        chapterLabel="Design Engineering"
-      />
-
       <section
         id="electronics-discovery-section"
-        className="relative scroll-mt-32 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-6 sm:py-8 text-white"
+        className="relative scroll-mt-32 overflow-hidden vyora-bg-plum border-y border-[#D4AF37]/25 py-5 sm:py-7 text-white"
       >
         <CinematicAtmosphere preset="electronics" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1379,14 +1140,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </div>
       </section>
 
-      <CinematicSceneTransition
-        tone="plum-to-cream"
-        variant="editorial-rule"
-      />
-
       <section
         id="home-living-section"
-        className="relative overflow-hidden scroll-mt-32 vyora-bg-cream border-y border-[#E6D6C4] py-6 sm:py-8"
+        className="relative overflow-hidden scroll-mt-32 vyora-bg-cream border-y border-[#E6D6C4] py-5 sm:py-7"
       >
         <CinematicAtmosphere preset="home" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1403,10 +1159,10 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         </div>
       </section>
 
-      {/* Film Interlude: Gifts Worth Giving (Triptych / Champagne) */}
-      <LazySectionSlot label="Gifts Worth Giving interlude" minHeight="min-h-[200px]">
+      {/* Film Interlude 2: Gifts Worth Giving (Triptych / Champagne) */}
+      <LazySectionSlot label="Gifts Worth Giving interlude" minHeight="min-h-[180px]">
         <CinematicInterludeBanner
-          eyebrow="Act VIII · Heirloom Keepsakes & Shagun"
+          eyebrow="Act II · Heirloom Keepsakes & Shagun"
           title="Gifts Worth Giving"
           description="Polki accents, brass keepsake trunks, and artisanal hampers thoughtfully composed for weddings, festivals, and milestones."
           ctaLabel="Explore Royal Gifting"
@@ -1422,7 +1178,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      <LazySectionSlot label="toys and stationery section" minHeight="min-h-[220px]">
+      <LazySectionSlot label="toys and stationery section" minHeight="min-h-[180px]">
         <DenseProductGridSection
           id="toys-stationery-section"
           eyebrow="Crafted Play & Paper Goods"
@@ -1430,8 +1186,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           subtitle="Channapatna wooden heirlooms, Sheesham chess sets, and hand-bound khadi journals."
           products={departmentPools.toysAndStationery}
           surface="rose"
-          initialCount={10}
-          loadStep={8}
+          initialCount={5}
+          loadStep={10}
           viewAllLabel="Shop Toys"
           onViewAll={() => navigateToCategory('toys')}
           defaultTabId="all"
@@ -1444,7 +1200,7 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         />
       </LazySectionSlot>
 
-      <LazySectionSlot label="fitness and essentials section" minHeight="min-h-[220px]">
+      <LazySectionSlot label="fitness and essentials section" minHeight="min-h-[180px]">
         <DenseProductGridSection
           id="fitness-essentials-section"
           eyebrow="Mindful Living & Gourmet Pantry"
@@ -1452,8 +1208,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           subtitle="Organic cork yoga equipment, A2 wellness staples, and Kashmir Mongra saffron."
           products={departmentPools.fitnessAndEssentials}
           surface="cream"
-          initialCount={10}
-          loadStep={8}
+          initialCount={5}
+          loadStep={10}
           viewAllLabel="Shop Fitness"
           onViewAll={() => navigateToCategory('fitness')}
           defaultTabId="all"
@@ -1465,122 +1221,6 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
           ]}
         />
       </LazySectionSlot>
-
-      {/* 10. Shop Every Category — Interactive 12-Pavilion Spotlight + Expandable Rails */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 space-y-5 border-t border-[#EAE0D6]">
-        <CinematicLightTrail className="mb-2" />
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>{categories.length} Curated Maison Pavilions</span>
-            </div>
-            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-neutral-900">
-              <CinematicTextReveal text="Explore Every Category Slide-by-Slide" stagger={0.045} />
-            </h2>
-            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-light">
-              Switch effortlessly between all {categories.length} artisan departments below — or expand every pavilion at once — with strictly scoped product slides and instant filtering.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
-            <button
-              type="button"
-              onClick={() => setExpandAllPavilions((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 py-2.5 px-4 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Layers className="w-3.5 h-3.5 text-[#7A1438]" />
-              <span>{expandAllPavilions ? 'Single Pavilion Focus' : `Expand All ${categories.length} Pavilions`}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToCategory('all')}
-              className="inline-flex items-center gap-2 py-2.5 px-5 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <span>Open Complete {activeCatalog.length}-Item Catalog</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37]" />
-            </button>
-          </div>
-        </div>
-
-        {/* Interactive Pavilion Selector Tabs */}
-        {!expandAllPavilions && (
-          <div
-            role="tablist"
-            aria-label="Select marketplace pavilion"
-            className="flex items-center gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {categories.map((cat) => {
-              const meta = resolveCategoryMeta(cat.id, categories);
-              const count = activeCatalog.filter((p) => p.category === cat.id).length;
-              const isSelected = resolvedPavilionCategory?.id === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setActivePavilionId(cat.id)}
-                  className={`relative inline-flex items-center gap-2 py-2 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
-                    isSelected
-                      ? 'text-[#FAF7F5] border-[#4A0E17] shadow-sm'
-                      : 'bg-white text-[#4A3E39] border-[#E2D4C6] hover:border-[#7A1438] hover:text-[#4A0E17]'
-                  }`}
-                >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="vyora-pavilion-tab-pill"
-                      transition={{ duration: 0.3, ease: VYORA_EASE }}
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-full bg-[#4A0E17]"
-                    />
-                  )}
-                  <span className="relative z-10">{meta.shortLabel}</span>
-                  <span
-                    className={`relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
-                      isSelected ? 'bg-[#D4AF37] text-[#2D070F]' : 'bg-[#F3ECE5] text-[#6B584E]'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="space-y-6">
-          {expandAllPavilions
-            ? categories.map((cat, idx) => (
-                <CategoryProductSlidesBlock
-                  key={cat.id}
-                  categoryId={cat.id}
-                  products={products}
-                  categories={categories}
-                  index={idx}
-                  onViewAll={(catId) => navigateToCategory(catId)}
-                />
-              ))
-            : resolvedPavilionCategory && (
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={resolvedPavilionCategory.id}
-                    initial={{ opacity: 0.72, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0.72, y: -6 }}
-                    transition={{ duration: 0.24, ease: VYORA_EASE }}
-                  >
-                    <CategoryProductSlidesBlock
-                      categoryId={resolvedPavilionCategory.id}
-                      products={products}
-                      categories={categories}
-                      index={activePavilionIndex}
-                      onViewAll={(catId) => navigateToCategory(catId)}
-                    />
-                  </motion.div>
-                </AnimatePresence>
-              )}
-        </div>
-      </section>
 
       {/* 11. Regal Festive Privilege Promotional Banner */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
@@ -1646,18 +1286,9 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
       </LazySectionSlot>
 
       {/* 13. Multi-Category Brand Storytelling & Provenance */}
-      <LazySectionSlot label="editorial showcase" minHeight="min-h-[220px]">
+      <LazySectionSlot label="editorial showcase" minHeight="min-h-[180px]">
         <EditorialSection />
       </LazySectionSlot>
-
-      <CinematicSceneTransition tone="ivory-to-wine" chapterLabel="Campaign Archive" />
-
-      {/* 13a. Horizontal Editorial Campaign Showcase (desktop scroll-linked, mobile swipe) */}
-      <LazySectionSlot label="horizontal editorial showcase" minHeight="min-h-[220px]">
-        <HorizontalEditorialShowcase />
-      </LazySectionSlot>
-
-      <CinematicSceneTransition tone="wine-to-ivory" chapterLabel="Freshly Curated" />
 
       {/* 13. Multi-Slide Carousel 4: New Arrivals */}
       {newArrivalsShowcase.length > 0 && (
@@ -1715,11 +1346,8 @@ const HomePageContent: React.FC<{ onReplayEntrance?: () => void; entranceActive?
         <AtelierPromiseSection />
       </LazySectionSlot>
 
-      {/* 15. Secondary Warm Silk Scrolling Marquee (Opposing Flow) */}
-      <MarqueeBanner variant="light" items={SECONDARY_MARQUEE_ITEMS} reverse speed="slow" />
-
       {/* 16. Verified Multi-Category Patron Testimonials */}
-      <LazySectionSlot label="customer reviews" minHeight="min-h-[200px]">
+      <LazySectionSlot label="customer reviews" minHeight="min-h-[180px]">
         <CustomerReviews />
       </LazySectionSlot>
 

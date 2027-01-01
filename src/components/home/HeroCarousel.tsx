@@ -403,7 +403,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       {/* Main Hero Canvas */}
       <div
         ref={heroCanvasRef}
-        className="relative flex flex-col sm:flex-row sm:items-center min-h-0 sm:min-h-[455px] lg:min-h-[495px] xl:min-h-[520px]"
+        className="relative flex flex-col sm:flex-row sm:items-center min-h-0 sm:min-h-[420px] lg:min-h-[450px] xl:min-h-[475px]"
       >
         {/* Persistently Mounted Background Slides: Top 16:10 cinema stage on mobile, full-bleed backdrop on sm+ */}
         <motion.div

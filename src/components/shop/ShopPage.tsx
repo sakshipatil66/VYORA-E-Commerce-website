@@ -928,7 +928,11 @@ export const ShopPage: React.FC = () => {
                       alt={item.name}
                       category={item.category}
                       label={item.brand}
-                      className={`w-full h-full object-cover ${getEditorialFocalClass(item)} transition-transform duration-700 ease-out group-hover:scale-105`}
+                      className={`w-full h-full ${
+                        item.category === 'fashion'
+                          ? `object-cover ${getEditorialFocalClass(item)}`
+                          : 'object-contain object-center p-4 pb-16 bg-[#FCFBF9]'
+                      } transition-transform duration-700 ease-out group-hover:scale-104`}
                     />
                   </CinematicKenBurnsFrame>
                   <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
