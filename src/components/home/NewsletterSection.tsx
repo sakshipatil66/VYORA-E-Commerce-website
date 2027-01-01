@@ -298,16 +298,14 @@ export const NewsletterSection: React.FC = () => {
                     type="button"
                     aria-label={`View ${item.name}`}
                     onClick={() => openProductDetail(item.id)}
-                    className="group aspect-square rounded-xl overflow-hidden border border-[#D9C3AE] bg-white shadow-2xs cursor-pointer"
+                    className="group aspect-square rounded-xl overflow-hidden border border-[#D9C3AE] bg-[#FCFBF9] shadow-2xs cursor-pointer"
                   >
                     <ProductImage
                       src={item.primaryImage}
                       alt={item.name}
                       category={item.category}
                       compact
-                      className={`w-full h-full object-cover ${
-                        item.category === 'fashion' ? 'object-top' : 'object-center'
-                      } transition-transform duration-500 group-hover:scale-108`}
+                      className="w-full h-full object-contain object-center p-1 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                     />
                   </button>
                 ))}

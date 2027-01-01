@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   motion,
+  useInView,
   useReducedMotion,
   useScroll,
   useTransform
@@ -26,12 +27,15 @@ export const CinematicLetterReveal: React.FC<{
   className = '',
   charClassName = '',
   delay = 0.02,
-  stagger = 0.022,
-  duration = 0.42,
+  stagger = 0.015,
+  duration = 0.36,
   direction = 'up',
   immediate = false
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const wrapperRef = useRef<HTMLSpanElement>(null);
+  const isInView = useInView(wrapperRef, { once: true, amount: 'some' });
+  const shouldReveal = immediate || isInView;
 
   if (prefersReducedMotion) {
     return <span className={className}>{text}</span>;
@@ -49,7 +53,7 @@ export const CinematicLetterReveal: React.FC<{
   let globalCharIndex = 0;
 
   return (
-    <span aria-label={text} className={className}>
+    <span ref={wrapperRef} aria-label={text} className={className}>
       {words.map((word, wIdx) => {
         const chars = Array.from(word);
         return (
@@ -57,21 +61,16 @@ export const CinematicLetterReveal: React.FC<{
             <span aria-hidden="true" className="inline-block whitespace-nowrap">
               {chars.map((char, cIdx) => {
                 const idx = globalCharIndex++;
-                const charDelay = delay + Math.min(idx, 36) * stagger;
+                const charDelay = delay + Math.min(idx, 24) * stagger;
                 return (
                   <span
                     key={`${wIdx}-${cIdx}`}
-                    className="inline-block overflow-hidden align-bottom pb-[0.06em] -mb-[0.06em]"
+                    className="inline-block overflow-hidden align-bottom pb-[0.08em] -mb-[0.08em]"
                   >
                     <motion.span
                       className={`inline-block will-change-transform ${charClassName}`}
                       initial={charInitial}
-                      {...(immediate
-                        ? { animate: charTarget }
-                        : {
-                            whileInView: charTarget,
-                            viewport: { once: true, amount: 'some' }
-                          })}
+                      animate={shouldReveal ? charTarget : charInitial}
                       transition={{ duration, delay: charDelay, ease: VYORA_EASE }}
                     >
                       {char}
@@ -102,8 +101,8 @@ export const CinematicMaskLine: React.FC<{
 }> = ({
   children,
   direction = 'up',
-  delay = 0.08,
-  duration = 0.56,
+  delay = 0.06,
+  duration = 0.50,
   className = '',
   immediate = false
 }) => {
@@ -115,10 +114,10 @@ export const CinematicMaskLine: React.FC<{
 
   const initial =
     direction === 'left'
-      ? { clipPath: 'inset(0% 100% 0% 0%)', x: -10, opacity: 0.35 }
+      ? { clipPath: 'inset(0% 100% 0% 0%)', x: -16, opacity: 0 }
       : direction === 'right'
-        ? { clipPath: 'inset(0% 0% 0% 100%)', x: 10, opacity: 0.35 }
-        : { clipPath: 'inset(0% 0% 100% 0%)', y: 12, opacity: 0.35 };
+        ? { clipPath: 'inset(0% 0% 0% 100%)', x: 16, opacity: 0 }
+        : { clipPath: 'inset(0% 0% 100% 0%)', y: 18, opacity: 0 };
 
   const target = { clipPath: 'inset(0% 0% 0% 0%)', x: 0, y: 0, opacity: 1 };
 

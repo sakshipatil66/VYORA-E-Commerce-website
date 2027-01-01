@@ -457,7 +457,9 @@ export const ShopPage: React.FC = () => {
     return { avgRating, brands, minPrice };
   }, [categoryPool]);
 
-  const sectionDisplayLabel = isWomenView
+  const sectionDisplayLabel = isKidsView
+    ? 'Kids & Baby'
+    : isWomenView
     ? "Women's Collection"
     : isMenView
     ? "Men's Collection"
@@ -481,6 +483,18 @@ export const ShopPage: React.FC = () => {
       null
     );
   }, [isMenView, categoryPool]);
+
+  const kidsHeroProduct = useMemo(() => {
+    if (!isKidsView) return null;
+    return (
+      categoryPool.find((p) => p.category === 'fashion' && p.featured && p.primaryImage) ||
+      categoryPool.find((p) => p.category === 'fashion' && p.primaryImage) ||
+      categoryPool.find((p) => p.primaryImage) ||
+      null
+    );
+  }, [isKidsView, categoryPool]);
+
+  const customHeroProduct = menHeroProduct || kidsHeroProduct;
 
   const curatorsTrio = useMemo(() => {
     if (categoryPool.length < 3) return [];
@@ -563,7 +577,9 @@ export const ShopPage: React.FC = () => {
                 ? "Women's Collection"
                 : selectedSubCategory === '__men__'
                   ? "Men's Collection"
-                  : selectedSubCategory}
+                  : selectedSubCategory === '__kids__'
+                    ? 'Kids & Baby'
+                    : selectedSubCategory}
             </span>
           </>
         )}
@@ -575,9 +591,9 @@ export const ShopPage: React.FC = () => {
           {/* Left Typography & Department Dossier (7 cols) */}
           <CinematicChapterParallax offsetY={16} className="lg:col-span-7 p-4 sm:p-6 lg:p-7 flex flex-col justify-between gap-3 sm:gap-4 bg-gradient-to-br from-[#1B0308] via-[#2F0810] to-[#4A0E17]">
             <CinematicCounterTrackHeading
-              shiftX={8}
-              shiftY={6}
-              className="space-y-2.5"
+              shiftX={0}
+              shiftY={8}
+              className="space-y-2.5 min-w-0"
               eyebrow={
                 <div className="flex flex-wrap items-center gap-2 typo-eyebrow text-[#D4AF37]">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -649,23 +665,25 @@ export const ShopPage: React.FC = () => {
             </div>
           </CinematicChapterParallax>
 
-          {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion/Women) or Real Catalog/Banner Photo */}
-          <div className="lg:col-span-5 relative h-[210px] sm:h-[245px] lg:h-auto lg:min-h-[265px] lg:max-h-[340px] bg-[#160307] overflow-hidden">
+          {/* Right Framed Editorial Media with Genuine Couture Video (All/Fashion/Women) or Uncropped Real Catalog/Banner Photo */}
+          <div className="lg:col-span-5 relative h-[280px] sm:h-[320px] lg:h-auto lg:min-h-[300px] lg:max-h-[380px] bg-[#160307] overflow-hidden">
             {(() => {
-              const localBanner = isMenView ? undefined : LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
-              const useCoutureVideo = selectedCategory === 'all' || (selectedCategory === 'fashion' && !isMenView);
-              const heroImgSrc = menHeroProduct?.primaryImage || activeMeta.bannerImage;
+              const localBanner = isMenView || isKidsView ? undefined : LOCAL_HERO_BANNER_SOURCES[activeMeta.bannerImage];
+              const useCoutureVideo =
+                (selectedCategory === 'all' && !isKidsView) ||
+                (selectedCategory === 'fashion' && !isMenView && !isKidsView);
+              const heroImgSrc = customHeroProduct?.primaryImage || activeMeta.bannerImage;
               const posterSrc = localBanner ? localBanner.webp : heroImgSrc;
-              const heroFocalClass = menHeroProduct
-                ? getEditorialFocalClass(menHeroProduct)
+              const heroFocalClass = customHeroProduct
+                ? getEditorialFocalClass(customHeroProduct)
                 : activeMeta.bannerImage === HERO_BANNER_PATHS.royalCouture
                   ? 'object-[78%_18%]'
                   : 'object-center';
               return (
                 <>
                   <div className="absolute inset-0">
-                    <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
-                      {localBanner ? (
+                    {localBanner ? (
+                      <CinematicDollyFrame mode="out" panX={20} panY={18} tiltDeg={2.2} className="w-full h-full">
                         <picture className="block w-full h-full">
                           <source srcSet={localBanner.webp} type="image/webp" />
                           <img
@@ -676,16 +694,23 @@ export const ShopPage: React.FC = () => {
                             className={`w-full h-full object-cover ${heroFocalClass} opacity-95`}
                           />
                         </picture>
-                      ) : (
+                      </CinematicDollyFrame>
+                    ) : (
+                      <motion.div
+                        initial={prefersReducedMotion ? false : { opacity: 0.85, scale: 1.03 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: VYORA_EASE }}
+                        className="w-full h-full flex items-center justify-center p-3 sm:p-4 bg-[#1D0409]"
+                      >
                         <img
                           src={heroImgSrc}
-                          alt={menHeroProduct ? `${pageTitle} — ${menHeroProduct.name}` : pageTitle}
+                          alt={customHeroProduct ? `${pageTitle} — ${customHeroProduct.name}` : pageTitle}
                           decoding="async"
                           referrerPolicy="no-referrer"
-                          className={`w-full h-full object-contain bg-[#160307] ${heroFocalClass} opacity-95`}
+                          className="w-full h-full object-contain object-center rounded-lg"
                         />
-                      )}
-                    </CinematicDollyFrame>
+                      </motion.div>
+                    )}
                   </div>
                   {useCoutureVideo && (
                     <CinematicVideoBackground
@@ -912,47 +937,42 @@ export const ShopPage: React.FC = () => {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {curatorsTrio.map((item, idx) => (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
                   onClick={() => openProductDetail(item.id)}
-                  className="group relative overflow-hidden rounded-2xl border border-[#E5D9CE] bg-[#24050B] text-left cursor-pointer shadow-xs aspect-[4/3] sm:aspect-[5/4] md:aspect-auto md:h-[320px] lg:h-[345px]"
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 26, scale: 0.96 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 'some' }}
+                  transition={{ duration: 0.58, delay: idx * 0.08, ease: VYORA_EASE }}
+                  className="vyora-luxury-card group flex flex-col overflow-hidden rounded-2xl border border-[#E5D9CE] hover:border-[#D4AF37]/80 bg-[#FCFBF9] text-left cursor-pointer shadow-xs"
                 >
-                  <CinematicKenBurnsFrame
-                    direction={idx === 0 ? 'pan-right' : idx === 1 ? 'drift-up' : 'pan-left'}
-                    duration={15 + idx * 2}
-                    className="absolute inset-0 w-full h-full"
-                  >
+                  <div className="relative w-full aspect-[4/4] sm:aspect-[4/3] md:aspect-[4/4] max-h-[300px] overflow-hidden bg-[#FCFBF9] flex items-center justify-center p-2.5 sm:p-3">
                     <ProductImage
                       src={item.primaryImage}
                       alt={item.name}
                       category={item.category}
                       label={item.brand}
-                      className={`w-full h-full ${
-                        item.category === 'fashion'
-                          ? `object-cover ${getEditorialFocalClass(item)}`
-                          : 'object-contain object-center p-4 pb-16 bg-[#FCFBF9]'
-                      } transition-transform duration-700 ease-out group-hover:scale-104`}
+                      className="w-full h-full object-contain object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
                     />
-                  </CinematicKenBurnsFrame>
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#190307]/90 via-[#190307]/25 to-transparent" />
-                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white space-y-1">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                  </div>
+                  <div className="w-full bg-[#24050B] px-4 py-3 text-white space-y-1 border-t border-[#D4AF37]/25">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37] truncate">
                       {item.brand} · {item.subCategory || sectionDisplayLabel}
                     </p>
-                    <h3 className="font-serif font-bold leading-snug line-clamp-1 text-base sm:text-lg">
+                    <h3 className="font-serif font-bold leading-snug line-clamp-1 text-base sm:text-[17px]">
                       {item.name}
                     </h3>
                     <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
                       <span className="font-mono tabular-nums text-[#FAF7F5]">
                         ₹{item.discountPrice.toLocaleString('en-IN')}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[#D4AF37] font-semibold group-hover:translate-x-0.5 transition-transform">
+                      <span className="inline-flex items-center gap-1 text-[#D4AF37] font-semibold group-hover:translate-x-1 transition-transform duration-300">
                         View <ArrowUpRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
                   </div>
-                </button>
+                </motion.button>
               ))}
             </div>
             <CinematicAmbientDivider className="pt-2" />
@@ -1523,12 +1543,12 @@ export const ShopPage: React.FC = () => {
                   {visibleSlice.map((prod, idx) => (
                     <motion.div
                       key={prod.id}
-                      initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.985 }}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 28, scale: 0.95 }}
                       whileInView={{ opacity: 1, y: 0, scale: 1 }}
                       viewport={{ once: true, amount: 'some' }}
                       transition={{
-                        duration: prefersReducedMotion ? 0.08 : 0.36,
-                        delay: prefersReducedMotion ? 0 : Math.min(idx % 8, 5) * 0.035,
+                        duration: prefersReducedMotion ? 0.08 : 0.56,
+                        delay: prefersReducedMotion ? 0 : Math.min(idx % 8, 6) * 0.055,
                         ease: VYORA_EASE
                       }}
                       className="h-full"

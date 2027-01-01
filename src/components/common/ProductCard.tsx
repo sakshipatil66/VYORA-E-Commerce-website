@@ -126,8 +126,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
 
   return (
     <CinematicTiltSurface
-      maxTilt={4}
-      liftY={5}
+      maxTilt={5}
+      liftY={6}
       className="rounded-xl"
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
@@ -308,7 +308,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-500 ease-out"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-gradient-to-r from-[#C9A24B] via-[#E5CE94] to-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
         />
       </div>
 

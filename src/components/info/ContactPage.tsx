@@ -467,12 +467,12 @@ export const ContactPage: React.FC = () => {
                   onClick={() => openProductDetail(item.id)}
                   className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-md transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer flex flex-col"
                 >
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#F5EDE4]">
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#FCFBF9]">
                     <ProductImage
                       src={item.images?.[0]}
                       alt={item.name}
                       category={item.category}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                     />
                   </div>
                   <div className="p-3 space-y-0.5">

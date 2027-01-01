@@ -166,7 +166,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                     direction="left"
                     delay={(idx % 3) * 0.08}
                     duration={0.78}
-                    className={`${card.secondaryImage ? 'col-span-7' : 'col-span-12'} bg-[#F5EFEA] h-full`}
+                    className={`${card.secondaryImage ? 'col-span-7' : 'col-span-12'} bg-[#FCFBF9] h-full`}
                   >
                     <ProductImage
                       src={card.coverImage}
@@ -174,9 +174,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                       category={card.targetCategory}
                       loading="lazy"
                       decoding="async"
-                      className={`w-full h-full object-cover ${
-                        card.targetCategory === 'fashion' ? 'object-top' : 'object-center'
-                      } transition-transform duration-700 ease-out group-hover:scale-106`}
+                      className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-700 ease-out group-hover:scale-104"
                     />
                   </CinematicCurtainFrame>
                   {card.secondaryImage && (
@@ -184,7 +182,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                       direction="right"
                       delay={(idx % 3) * 0.08 + 0.08}
                       duration={0.78}
-                      className="col-span-5 bg-[#F5EFEA] h-full"
+                      className="col-span-5 bg-[#FCFBF9] h-full"
                     >
                       <ProductImage
                         src={card.secondaryImage}
@@ -192,9 +190,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                         category={card.targetCategory}
                         loading="lazy"
                         decoding="async"
-                        className={`w-full h-full object-cover ${
-                          card.targetCategory === 'fashion' ? 'object-top' : 'object-center'
-                        } transition-transform duration-700 ease-out group-hover:scale-107 group-hover:-translate-x-1`}
+                        className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-700 ease-out group-hover:scale-104"
                       />
                     </CinematicCurtainFrame>
                   )}

@@ -214,13 +214,14 @@ export const OffersPage: React.FC = () => {
                     onClick={() => openProductDetail(deal.id)}
                     aria-label={`View ${deal.name}`}
                     title={deal.name}
-                    className="group w-14 h-14 rounded-lg overflow-hidden border border-[#E2D4C6] hover:border-[#D4AF37] bg-[#F5EDE4] transition-colors cursor-pointer"
+                    className="group w-14 h-14 rounded-lg overflow-hidden border border-[#E2D4C6] hover:border-[#D4AF37] bg-[#FCFBF9] transition-colors cursor-pointer"
                   >
                     <ProductImage
                       src={deal.images?.[0]}
                       alt={deal.name}
                       category={deal.category}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      compact
+                      className="w-full h-full object-contain object-center p-0.5 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                     />
                   </button>
                 ))}

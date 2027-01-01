@@ -480,14 +480,12 @@ export const AboutPage: React.FC = () => {
                     className="group w-full h-full text-left p-4 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37] transition-[border-color,box-shadow] space-y-2 shadow-2xs hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer flex flex-col"
                   >
                     {preview && (
-                      <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-[#F5EDE4] border border-[#EDE2D7]">
+                      <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-[#FCFBF9] border border-[#EDE2D7]">
                         <ProductImage
                           src={preview.images?.[0]}
                           alt={`${cluster.region} craft preview`}
                           category={preview.category}
-                          className={`w-full h-full object-cover ${
-                            preview.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
-                          } transition-transform duration-500 group-hover:scale-105`}
+                          className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                         />
                         <span className="absolute top-2.5 left-2.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#F3D77D] bg-[#1E040A]/75 px-2 py-0.5 border-l-2 border-[#C9A24B]">
                           0{idx + 1}

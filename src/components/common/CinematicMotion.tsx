@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   motion,
+  useInView,
   useMotionValue,
   useReducedMotion,
   useScroll,
@@ -22,18 +23,18 @@ interface CinematicRevealProps {
 }
 
 const VARIANT_INITIAL: Record<RevealVariant, { opacity: number; x?: number; y?: number; scale?: number }> = {
-  'fade-up': { opacity: 0, y: 30 },
-  'fade-in': { opacity: 0, y: 10 },
-  'scale-in': { opacity: 0, scale: 0.94, y: 12 },
-  'slide-left': { opacity: 0, x: -38 },
-  'slide-right': { opacity: 0, x: 38 }
+  'fade-up': { opacity: 0, y: 40 },
+  'fade-in': { opacity: 0, y: 14 },
+  'scale-in': { opacity: 0, scale: 0.91, y: 18 },
+  'slide-left': { opacity: 0, x: -48 },
+  'slide-right': { opacity: 0, x: 48 }
 };
 
 export const CinematicReveal: React.FC<CinematicRevealProps> = ({
   children,
   variant = 'fade-up',
   delay = 0,
-  duration = 0.56,
+  duration = 0.68,
   className = '',
   immediate = false
 }) => {
@@ -82,7 +83,7 @@ interface CinematicStaggerProps {
 export const CinematicStagger: React.FC<CinematicStaggerProps> = ({
   children,
   className = '',
-  staggerDelay = 0.05,
+  staggerDelay = 0.08,
   immediate = false
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -145,10 +146,10 @@ export const CinematicStaggerItem: React.FC<CinematicStaggerItemProps> = ({
 
   const hidden =
     direction === 'left'
-      ? { opacity: 0, x: -28, y: 8 }
+      ? { opacity: 0, x: -38, y: 12 }
       : direction === 'right'
-        ? { opacity: 0, x: 28, y: 8 }
-        : { opacity: 0, y: 24, scale: 0.98 };
+        ? { opacity: 0, x: 38, y: 12 }
+        : { opacity: 0, y: 34, scale: 0.95 };
 
   return (
     <motion.div
@@ -159,7 +160,7 @@ export const CinematicStaggerItem: React.FC<CinematicStaggerItemProps> = ({
           x: 0,
           y: 0,
           scale: 1,
-          transition: { duration: 0.56, ease: VYORA_EASE }
+          transition: { duration: 0.64, ease: VYORA_EASE }
         }
       }}
       className={className}
@@ -198,7 +199,7 @@ const CinematicParallaxMotion: React.FC<CinematicParallaxProps> = ({
 
 export const CinematicParallax: React.FC<CinematicParallaxProps> = ({
   children,
-  offset = 36,
+  offset = 48,
   className = ''
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -278,11 +279,11 @@ export const CinematicGoldRule: React.FC<CinematicGoldRuleProps> = ({ className 
   return (
     <motion.div
       aria-hidden="true"
-      initial={{ scaleX: 0, opacity: 0.3 }}
+      initial={{ scaleX: 0, opacity: 0.25 }}
       whileInView={{ scaleX: 1, opacity: 1 }}
       viewport={{ once: true, amount: 'some' }}
-      transition={{ duration: 0.85, ease: VYORA_EASE }}
-      className={`h-px w-full origin-center bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent ${className}`}
+      transition={{ duration: 0.95, ease: VYORA_EASE }}
+      className={`h-[1.5px] w-full origin-center bg-gradient-to-r from-transparent via-[#D4AF37]/85 to-transparent ${className}`}
     />
   );
 };
@@ -484,11 +485,14 @@ export const CinematicTextReveal: React.FC<CinematicTextRevealProps> = ({
   text,
   className = '',
   wordClassName = '',
-  delay = 0.04,
+  delay = 0.02,
   stagger = 0.045,
   immediate = false
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const wrapperRef = useRef<HTMLSpanElement>(null);
+  const isInView = useInView(wrapperRef, { once: true, amount: 'some' });
+  const shouldReveal = immediate || isInView;
   const words = text.split(' ');
 
   if (prefersReducedMotion) {
@@ -496,25 +500,20 @@ export const CinematicTextReveal: React.FC<CinematicTextRevealProps> = ({
   }
 
   return (
-    <span aria-label={text} className={className}>
+    <span ref={wrapperRef} aria-label={text} className={className}>
       {words.map((word, idx) => (
         <span
           key={`${word}-${idx}`}
           aria-hidden="true"
-          className="inline-block overflow-hidden align-bottom pb-[0.06em] -mb-[0.06em]"
+          className="inline-block overflow-hidden align-bottom pb-[0.08em] -mb-[0.08em]"
         >
           <motion.span
             className={`inline-block ${wordClassName}`}
-            initial={{ y: '72%', opacity: 0.25 }}
-            {...(immediate
-              ? { animate: { y: '0%', opacity: 1 } }
-              : {
-                  whileInView: { y: '0%', opacity: 1 },
-                  viewport: { once: true, amount: 'some' }
-                })}
+            initial={{ y: '100%', opacity: 0 }}
+            animate={shouldReveal ? { y: '0%', opacity: 1 } : { y: '100%', opacity: 0 }}
             transition={{
               duration: 0.48,
-              delay: delay + idx * stagger,
+              delay: delay + Math.min(idx, 10) * stagger,
               ease: VYORA_EASE
             }}
           >
@@ -542,7 +541,7 @@ export const CinematicScrollProgress: React.FC<{ className?: string }> = ({ clas
     <motion.div
       aria-hidden="true"
       style={{ scaleX, transformOrigin: '0% 50%' }}
-      className={`pointer-events-none fixed top-0 left-0 right-0 z-50 h-[2px] bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] ${className}`}
+      className={`pointer-events-none fixed top-0 left-0 right-0 z-50 h-[3px] bg-gradient-to-r from-[#5B112B] via-[#D4AF37] to-[#7A1438] shadow-[0_1px_6px_rgba(212,175,55,0.4)] ${className}`}
     />
   );
 };
@@ -657,26 +656,36 @@ export const CinematicAmbientDivider: React.FC<{ className?: string }> = ({ clas
   return (
     <div aria-hidden="true" className={`flex items-center justify-center gap-3 ${className}`}>
       {prefersReducedMotion ? (
-        <div className="h-px flex-1 bg-gradient-to-r from-transparent to-[#C8A464]/55" />
+        <div className="h-[1.5px] flex-1 bg-gradient-to-r from-transparent to-[#C8A464]/75" />
       ) : (
         <motion.div
-          initial={{ scaleX: 0, opacity: 0.25 }}
+          initial={{ scaleX: 0, opacity: 0.2 }}
           whileInView={{ scaleX: 1, opacity: 1 }}
           viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.72, ease: VYORA_EASE }}
-          className="h-px flex-1 origin-right bg-gradient-to-r from-transparent to-[#C8A464]/55"
+          transition={{ duration: 0.9, ease: VYORA_EASE }}
+          className="h-[1.5px] flex-1 origin-right bg-gradient-to-r from-transparent to-[#C8A464]/80"
         />
       )}
-      <span className="h-1.5 w-1.5 rotate-45 bg-[#D4AF37]/80 shrink-0" />
       {prefersReducedMotion ? (
-        <div className="h-px flex-1 bg-gradient-to-l from-transparent to-[#C8A464]/55" />
+        <span className="h-2 w-2 rotate-45 bg-[#D4AF37] shrink-0" />
+      ) : (
+        <motion.span
+          initial={{ scale: 0, rotate: -45, opacity: 0 }}
+          whileInView={{ scale: 1, rotate: 45, opacity: 1 }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 0.52, delay: 0.12, ease: VYORA_EASE }}
+          className="h-2 w-2 bg-[#D4AF37] shrink-0"
+        />
+      )}
+      {prefersReducedMotion ? (
+        <div className="h-[1.5px] flex-1 bg-gradient-to-l from-transparent to-[#C8A464]/75" />
       ) : (
         <motion.div
-          initial={{ scaleX: 0, opacity: 0.25 }}
+          initial={{ scaleX: 0, opacity: 0.2 }}
           whileInView={{ scaleX: 1, opacity: 1 }}
           viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.72, ease: VYORA_EASE }}
-          className="h-px flex-1 origin-left bg-gradient-to-l from-transparent to-[#C8A464]/55"
+          transition={{ duration: 0.9, ease: VYORA_EASE }}
+          className="h-[1.5px] flex-1 origin-left bg-gradient-to-l from-transparent to-[#C8A464]/80"
         />
       )}
     </div>
@@ -836,19 +845,47 @@ interface CinematicLightTrailProps {
 }
 
 /**
- * Thin static gold brand accent rule (luminous streak animation removed).
+ * Scroll-triggered gold hairline draw with a single refined champagne glint sweep.
+ * Respects prefers-reduced-motion by rendering a crisp static gold divider.
  */
 export const CinematicLightTrail: React.FC<CinematicLightTrailProps> = ({
-  className = ''
+  className = '',
+  delay = 0.04
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const hasExplicitPosition = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/.test(className);
   const positionClass = hasExplicitPosition ? '' : 'relative';
+
+  if (prefersReducedMotion) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none h-[1.5px] w-full bg-gradient-to-r from-[#C9A24B]/15 via-[#D4AF37]/65 to-[#C9A24B]/15 ${positionClass} ${className}`.trim()}
+      />
+    );
+  }
 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none h-px w-full bg-[#C9A24B]/30 ${positionClass} ${className}`.trim()}
-    />
+      className={`pointer-events-none h-[1.5px] w-full overflow-hidden ${positionClass} ${className}`.trim()}
+    >
+      <motion.div
+        initial={{ scaleX: 0, opacity: 0.25 }}
+        whileInView={{ scaleX: 1, opacity: 1 }}
+        viewport={{ once: true, amount: 'some' }}
+        transition={{ duration: 0.9, delay, ease: VYORA_EASE }}
+        className="relative h-full w-full origin-left bg-gradient-to-r from-[#C9A24B]/20 via-[#D4AF37]/80 to-[#C9A24B]/25"
+      >
+        <motion.span
+          initial={{ x: '-35%', opacity: 0 }}
+          whileInView={{ x: '135%', opacity: [0, 1, 0.85, 0] }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 1.15, delay: delay + 0.16, ease: VYORA_EASE }}
+          className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#F6DF98] to-transparent"
+        />
+      </motion.div>
+    </div>
   );
 };
 

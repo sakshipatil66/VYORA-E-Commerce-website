@@ -385,12 +385,12 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
           {activeProducts.map((prod, idx) => (
             <motion.div
               key={prod.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, x: activeProducts.length <= 4 ? 0 : 26, y: 14, scale: 0.96 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, x: activeProducts.length <= 4 ? 0 : 34, y: 20, scale: 0.94 }}
               whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               viewport={{ once: true, amount: 'some' }}
               transition={{
-                duration: 0.56,
-                delay: Math.min(idx, 5) * 0.055,
+                duration: 0.64,
+                delay: Math.min(idx, 5) * 0.07,
                 ease: VYORA_EASE
               }}
               className={

@@ -155,11 +155,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
               compact
               loading="lazy"
               decoding="async"
-              className={`w-full sm:w-10 h-14 sm:h-11 rounded-md shrink-0 ${
-                item.category === 'fashion'
-                  ? 'object-cover object-[50%_18%]'
-                  : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
-              }`}
+              className="w-full sm:w-10 h-14 sm:h-11 rounded-md shrink-0 object-contain object-center p-0.5 bg-[#FCFBF9]"
             />
             <div className="min-w-0 w-full flex-1 text-center sm:text-left">
               <p className={`text-[10px] sm:text-[11px] font-semibold truncate ${styles.thumbName}`}>
@@ -305,7 +301,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                       idx === 1 ? 'sm:-translate-y-2' : ''
                     }`}
                   >
-                    <div className="relative aspect-[4/5] w-full rounded-lg overflow-hidden bg-black/5">
+                    <div className="relative aspect-[4/5] w-full rounded-lg overflow-hidden bg-[#FCFBF9]">
                       <ProductImage
                         src={item.primaryImage}
                         alt={item.name}
@@ -313,9 +309,7 @@ export const CinematicInterludeBanner: React.FC<CinematicInterludeBannerProps> =
                         compact
                         loading="lazy"
                         decoding="async"
-                        className={`w-full h-full object-cover ${
-                          item.category === 'fashion' ? 'object-[50%_18%]' : 'object-center'
-                        } transition-transform duration-700 group-hover:scale-106`}
+                        className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-700 group-hover:scale-106"
                       />
                     </div>
                     <p className={`mt-1.5 text-[10px] sm:text-[11px] font-semibold truncate px-0.5 ${styles.thumbName}`}>

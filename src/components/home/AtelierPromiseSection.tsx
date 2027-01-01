@@ -170,13 +170,13 @@ export const AtelierPromiseSection: React.FC = () => {
                     className="group vyora-luxury-card w-full h-full text-left p-3.5 rounded-xl bg-[#FFFDFB] border border-[#E6D9CC] hover:border-[#D4AF37]/80 transition-colors flex items-center gap-3 cursor-pointer"
                   >
                     {matchedProduct ? (
-                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#E5D7C9] bg-[#F5EDE4] shrink-0">
+                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#E5D7C9] bg-[#FCFBF9] shrink-0">
                         <ProductImage
                           src={matchedProduct.images[0]}
                           alt={`${cluster.region} - ${matchedProduct.name}`}
                           category={matchedProduct.category}
                           compact
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className="w-full h-full object-contain object-center p-0.5 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                         />
                       </div>
                     ) : (

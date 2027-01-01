@@ -347,12 +347,12 @@ export const CatalogExplorerGrid: React.FC = () => {
             {displayedProducts.map((prod, idx) => (
               <motion.div
                 key={prod.id}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 28, scale: 0.95 }}
                 whileInView={{ opacity: 1, y: 0, scale: 1 }}
                 viewport={{ once: true, amount: 'some' }}
                 transition={{
-                  duration: prefersReducedMotion ? 0 : 0.38,
-                  delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.04,
+                  duration: prefersReducedMotion ? 0 : 0.56,
+                  delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.055,
                   ease: VYORA_EASE
                 }}
                 className="h-full"

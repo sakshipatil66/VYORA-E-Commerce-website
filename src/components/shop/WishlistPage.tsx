@@ -142,11 +142,7 @@ export const WishlistPage: React.FC = () => {
                     src={item.images?.[0]}
                     alt={item.name}
                     category={item.category}
-                    className={`w-full h-full ${
-                      item.category === 'fashion'
-                        ? 'object-cover object-top'
-                        : 'object-contain object-center p-1.5 bg-[#FCFBF9]'
-                    } transition-transform duration-500 group-hover:scale-105`}
+                    className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                   />
                 </button>
               ))}
@@ -183,11 +179,7 @@ export const WishlistPage: React.FC = () => {
                       src={item.images?.[0]}
                       alt={item.name}
                       category={item.category}
-                      className={`w-full h-full ${
-                        item.category === 'fashion'
-                          ? 'object-cover object-top'
-                          : 'object-contain object-center p-1 bg-[#FCFBF9]'
-                      } transition-transform duration-500 group-hover:scale-105`}
+                      className="w-full h-full object-contain object-center p-1 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                     />
                   </button>
                 ))}

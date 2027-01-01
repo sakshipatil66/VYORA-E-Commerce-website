@@ -839,17 +839,13 @@ export const ProductDetailPage: React.FC = () => {
           mediaOffset={42}
           contentOffset={-28}
           media={
-            <CinematicScrollAperture direction="center" zoomFrom={1.12} shiftY={24} shiftX={10} className="rounded-2xl aspect-[4/3] bg-[#FCFBF9] border border-[#E6DAD0] shadow-md">
+            <CinematicScrollAperture direction="center" zoomFrom={1.04} shiftY={16} shiftX={6} className="rounded-2xl aspect-[4/5] sm:aspect-square lg:aspect-[5/4] max-h-[520px] bg-[#FCFBF9] border border-[#E6DAD0] shadow-md">
               <ProductImage
                 src={product.secondaryImage || product.primaryImage}
                 alt={`${product.name} — craft detail`}
                 category={product.category}
                 label={product.brand}
-                className={`w-full h-full ${
-                  product.category === 'fashion'
-                    ? 'object-cover object-[50%_18%]'
-                    : 'object-contain object-center p-4 bg-[#FCFBF9]'
-                }`}
+                className="w-full h-full object-contain object-center p-2.5 sm:p-3.5 bg-[#FCFBF9]"
               />
               <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#D4AF37]/30" />
             </CinematicScrollAperture>

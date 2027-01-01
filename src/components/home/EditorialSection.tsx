@@ -192,11 +192,7 @@ export const EditorialSection: React.FC = () => {
                         alt={item.name}
                         category={item.category}
                         compact
-                        className={`w-full aspect-[4/3] sm:w-10 sm:h-11 sm:aspect-auto rounded-lg shrink-0 ${
-                          item.category === 'fashion'
-                            ? 'object-cover object-top bg-[#22050B]'
-                            : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
-                        }`}
+                        className="w-full aspect-[4/3] sm:w-10 sm:h-11 sm:aspect-auto rounded-lg shrink-0 object-contain object-center p-0.5 bg-[#FCFBF9]"
                       />
                       <div className="min-w-0 px-0.5 sm:px-0">
                         <p className="text-[10px] sm:text-[11px] font-semibold text-white group-hover:text-[#F3D77D] truncate leading-tight">

@@ -1025,7 +1025,7 @@ export const CheckoutPage: React.FC = () => {
                     alt={item.product.name}
                     category={item.product.category}
                     compact
-                    className="w-12 h-14 object-cover rounded-md bg-[#FAF7F5] shrink-0"
+                    className="w-12 h-14 object-contain object-center p-0.5 rounded-md bg-[#FCFBF9] border border-[#EBE4DD] shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-neutral-900 truncate">{item.product.name}</h3>

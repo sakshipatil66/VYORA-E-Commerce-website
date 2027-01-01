@@ -282,18 +282,14 @@ export const FeaturedCollections: React.FC = () => {
                         {samples.map((sample) => (
                           <div
                             key={`mob-${sample.id}`}
-                            className="w-9 h-10 rounded-md overflow-hidden border border-[#FAF7F5]/85 shadow-md bg-[#22050B]"
+                            className="w-9 h-10 rounded-md overflow-hidden border border-[#FAF7F5]/85 shadow-md bg-[#FCFBF9]"
                           >
                             <ProductImage
                               src={sample.primaryImage}
                               alt={sample.name}
                               category={sample.category}
                               compact
-                              className={`w-full h-full ${
-                                sample.category === 'fashion'
-                                  ? 'object-cover object-top'
-                                  : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
-                              }`}
+                              className="w-full h-full object-contain object-center p-0.5 bg-[#FCFBF9]"
                             />
                           </div>
                         ))}
@@ -307,18 +303,14 @@ export const FeaturedCollections: React.FC = () => {
                     {samples.map((sample) => (
                       <div
                         key={sample.id}
-                        className="w-12 h-14 md:w-14 md:h-16 rounded-lg overflow-hidden border-2 border-[#FAF7F5]/85 shadow-lg bg-[#22050B] transition-transform duration-300 group-hover:translate-y-[-3px]"
+                        className="w-12 h-14 md:w-14 md:h-16 rounded-lg overflow-hidden border-2 border-[#FAF7F5]/85 shadow-lg bg-[#FCFBF9] transition-transform duration-300 group-hover:translate-y-[-3px]"
                       >
                         <ProductImage
                           src={sample.primaryImage}
                           alt={sample.name}
                           category={sample.category}
                           compact
-                          className={`w-full h-full ${
-                            sample.category === 'fashion'
-                              ? 'object-cover object-top'
-                              : 'object-contain object-center p-0.5 bg-[#FCFBF9]'
-                          }`}
+                          className="w-full h-full object-contain object-center p-0.5 bg-[#FCFBF9]"
                         />
                       </div>
                     ))}
@@ -371,18 +363,14 @@ export const FeaturedCollections: React.FC = () => {
                   {item.thumbs.slice(0, 2).map((thumb) => (
                     <div
                       key={thumb.id}
-                      className="aspect-square rounded-lg overflow-hidden border border-[#E5D9CE] bg-[#F2EAE2]"
+                      className="aspect-square rounded-lg overflow-hidden border border-[#E5D9CE] bg-[#FCFBF9]"
                     >
                       <ProductImage
                         src={thumb.primaryImage}
                         alt={thumb.name}
                         category={thumb.category}
                         compact
-                        className={`w-full h-full ${
-                          thumb.category === 'fashion'
-                            ? 'object-cover object-top'
-                            : 'object-contain object-center p-1 bg-[#FCFBF9]'
-                        } transition-transform duration-500 group-hover:scale-105`}
+                        className="w-full h-full object-contain object-center p-1 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
                       />
                     </div>
                   ))}

@@ -50,14 +50,15 @@ export function getProductImageFitClass(
   options?: { compact?: boolean; paddingClass?: string }
 ): string {
   if (isEditorialPortraitCategory(category)) {
-    return 'object-cover object-top';
+    const padding = options?.paddingClass ?? (options?.compact ? 'p-1' : 'p-1.5 sm:p-2');
+    return `object-contain object-center ${padding}`;
   }
   const padding = options?.paddingClass ?? (options?.compact ? 'p-1.5' : 'p-2.5 sm:p-3');
   return `object-contain object-center ${padding}`;
 }
 
 export function getProductImageSurfaceClass(category?: CategoryId | string): string {
-  return isEditorialPortraitCategory(category) ? 'bg-[#F5EFEA]' : 'bg-[#FCFBF9]';
+  return isEditorialPortraitCategory(category) ? 'bg-[#FAF5EF]' : 'bg-[#FCFBF9]';
 }
 
 export function getProductPdpFitClass(options?: { paddingClass?: string }): string {

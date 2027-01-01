@@ -1,0 +1,210 @@
+{
+  "timestamp": "2027-01-01T14:26:11.239Z",
+  "viewports": {
+    "1440x900": {
+      "overflowX": false,
+      "brokenVisibleImgs": 236
+    },
+    "1366x768": {
+      "overflowX": false,
+      "brokenVisibleImgs": 326
+    },
+    "768x1024": {
+      "overflowX": false,
+      "brokenVisibleImgs": 330
+    },
+    "390x844": {
+      "overflowX": false,
+      "brokenVisibleImgs": 347
+    },
+    "375x812": {
+      "overflowX": false,
+      "brokenVisibleImgs": 347
+    }
+  },
+  "cropAudit": {
+    "totalChecked": 178,
+    "coverCount": 26,
+    "containCount": 152,
+    "severelyCroppedCount": 16,
+    "productCroppedRemaining": [
+      {
+        "alt": "Kashmiri Saffron Elixirs & Kannauj Oudh",
+        "sectionId": "Featured marketplace campaigns",
+        "nat": "1376x768",
+        "ren": "1598x600",
+        "cropPct": 33
+      },
+      {
+        "alt": "Designer Fashion & Couture",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Fine & Heritage Jewellery",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Beauty, Skincare & Perfumery",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Electronics, Audio & Wearables",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Home Décor & Sanctuary Living",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "The Mindful Indian Sanctuary & Royal Gifting",
+        "sectionId": "Featured Marketplace Collections",
+        "nat": "1376x768",
+        "ren": "1402x460",
+        "cropPct": 41
+      }
+    ],
+    "topCropped": [
+      {
+        "alt": "Designer Fashion & Couture",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Fine & Heritage Jewellery",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Beauty, Skincare & Perfumery",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Electronics, Audio & Wearables",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Home Décor & Sanctuary Living",
+        "sectionId": "Explore by Category",
+        "nat": "1376x768",
+        "ren": "187x187",
+        "cropPct": 44
+      },
+      {
+        "alt": "Master Indian artisan hands detailing handcrafted work",
+        "sectionId": "craft-clusters-section",
+        "nat": "1376x768",
+        "ren": "786x773",
+        "cropPct": 43
+      },
+      {
+        "alt": "The Mindful Indian Sanctuary & Royal Gifting",
+        "sectionId": "Featured Marketplace Collections",
+        "nat": "1376x768",
+        "ren": "1402x460",
+        "cropPct": 41
+      },
+      {
+        "alt": "Master weaver working a traditional Indian silk loom",
+        "sectionId": "VYORA Maison Storytelling Showcase",
+        "nat": "896x1200",
+        "ren": "575x496",
+        "cropPct": 36
+      },
+      {
+        "alt": "",
+        "sectionId": "Featured marketplace campaigns",
+        "nat": "1376x768",
+        "ren": "1440x540",
+        "cropPct": 33
+      },
+      {
+        "alt": "",
+        "sectionId": "Featured marketplace campaigns",
+        "nat": "1376x768",
+        "ren": "1440x540",
+        "cropPct": 33
+      },
+      {
+        "alt": "",
+        "sectionId": "Featured marketplace campaigns",
+        "nat": "1376x768",
+        "ren": "1418x532",
+        "cropPct": 33
+      },
+      {
+        "alt": "Kashmiri Saffron Elixirs & Kannauj Oudh",
+        "sectionId": "Featured marketplace campaigns",
+        "nat": "1376x768",
+        "ren": "1598x600",
+        "cropPct": 33
+      },
+      {
+        "alt": "",
+        "sectionId": "Featured marketplace campaigns",
+        "nat": "1376x768",
+        "ren": "1440x540",
+        "cropPct": 33
+      },
+      {
+        "alt": "Handcrafted Footwear",
+        "sectionId": "Explore by Category",
+        "nat": "1400x1867",
+        "ren": "187x187",
+        "cropPct": 25
+      },
+      {
+        "alt": "Bags, Clutches & Travel Leather",
+        "sectionId": "Explore by Category",
+        "nat": "1400x1867",
+        "ren": "187x187",
+        "cropPct": 25
+      }
+    ]
+  },
+  "secondaryPages": {
+    "Offers & Coupons": {
+      "overflowX": false,
+      "brokenImgs": 28
+    },
+    "About": {
+      "overflowX": false,
+      "brokenImgs": 13
+    },
+    "Contact": {
+      "overflowX": false,
+      "brokenImgs": 0
+    }
+  },
+  "consoleErrors": [
+    "[1440x900 pageerror] WebSocket closed without opened.",
+    "[1366x768 pageerror] WebSocket closed without opened.",
+    "[768x1024 pageerror] WebSocket closed without opened.",
+    "[390x844 pageerror] WebSocket closed without opened.",
+    "[375x812 pageerror] WebSocket closed without opened."
+  ]
+}
