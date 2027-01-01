@@ -86,8 +86,8 @@ export const LoginSelectionPage: React.FC = () => {
 
       {/* Signature VYORA Brand Bar */}
       <div className="bg-[#FAF7F5] border-b border-[#DFD2C5]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-15 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-15 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-gradient-to-br from-[#5B112B] to-[#380811] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] font-serif text-lg sm:text-xl font-bold shadow-xs shrink-0">
               V
             </div>
@@ -95,13 +95,13 @@ export const LoginSelectionPage: React.FC = () => {
               <span className="font-serif text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
                 VYORA
               </span>
-              <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 truncate">
+              <span className="text-[9px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 leading-tight whitespace-nowrap">
                 Indian Luxury Marketplace
               </span>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#DFD2C5] bg-white px-3 sm:px-4 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4A0E17] shadow-2xs shrink-0">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#DFD2C5] bg-white px-2.5 sm:px-4 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.1em] sm:tracking-[0.16em] text-[#4A0E17] shadow-2xs shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-[#7A1438] shrink-0" />
             <span className="hidden sm:inline">Verified Portal Entry</span>
             <span className="sm:hidden">Portal Entry</span>

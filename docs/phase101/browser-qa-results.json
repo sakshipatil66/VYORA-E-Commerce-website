@@ -1,0 +1,160 @@
+{
+  "target": "https://vyora-api-b2xc.onrender.com",
+  "testedAt": "2027-01-01T12:02:32.996Z",
+  "viewports": [
+    {
+      "viewport": "1440x900",
+      "overflow": 0,
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "totalImgs": 3,
+      "brokenImgsCount": 0,
+      "brokenImgs": [],
+      "lazyImgs": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "waLinkCount": 0
+    },
+    {
+      "viewport": "1366x768",
+      "overflow": 0,
+      "scrollWidth": 1366,
+      "clientWidth": 1366,
+      "totalImgs": 3,
+      "brokenImgsCount": 0,
+      "brokenImgs": [],
+      "lazyImgs": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "waLinkCount": 0
+    },
+    {
+      "viewport": "768x1024",
+      "overflow": 0,
+      "scrollWidth": 768,
+      "clientWidth": 768,
+      "totalImgs": 3,
+      "brokenImgsCount": 0,
+      "brokenImgs": [],
+      "lazyImgs": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "waLinkCount": 0
+    },
+    {
+      "viewport": "390x844",
+      "overflow": 0,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "totalImgs": 3,
+      "brokenImgsCount": 0,
+      "brokenImgs": [],
+      "lazyImgs": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "waLinkCount": 0
+    },
+    {
+      "viewport": "375x812",
+      "overflow": 0,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "totalImgs": 3,
+      "brokenImgsCount": 0,
+      "brokenImgs": [],
+      "lazyImgs": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "waLinkCount": 0
+    }
+  ],
+  "routes": [
+    {
+      "route": "/shop",
+      "url": "https://vyora-api-b2xc.onrender.com/shop",
+      "overflow": 0,
+      "totalImgs": 3,
+      "brokenImgs": 0,
+      "waLinks": [],
+      "bodySnippet": "Varanasi · Jaipur · Moradabad · Kannauj Indian Luxury Maison · Private Patron & Management Access Encrypted Gateway V VYORA INDIAN LUXURY MA",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "failedRequests": []
+    },
+    {
+      "route": "/product/vyo-fash-02",
+      "url": "https://vyora-api-b2xc.onrender.com/product/vyo-fash-02",
+      "overflow": 0,
+      "totalImgs": 3,
+      "brokenImgs": 0,
+      "waLinks": [],
+      "bodySnippet": "Varanasi · Jaipur · Moradabad · Kannauj Indian Luxury Maison · Private Patron & Management Access Encrypted Gateway V VYORA INDIAN LUXURY MA",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "failedRequests": []
+    },
+    {
+      "route": "/contact",
+      "url": "https://vyora-api-b2xc.onrender.com/contact",
+      "overflow": 0,
+      "totalImgs": 3,
+      "brokenImgs": 0,
+      "waLinks": [],
+      "bodySnippet": "Varanasi · Jaipur · Moradabad · Kannauj Indian Luxury Maison · Private Patron & Management Access Encrypted Gateway V VYORA INDIAN LUXURY MA",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "failedRequests": []
+    },
+    {
+      "route": "/admin",
+      "url": "https://vyora-api-b2xc.onrender.com/admin/login",
+      "overflow": 0,
+      "totalImgs": 1,
+      "brokenImgs": 0,
+      "waLinks": [],
+      "bodySnippet": "VYORA ATELIER CONSOLE ADMIN PORTAL HOUSE OF INDIAN LUXURY Stewarding heirloom couture, clientele, and craft across every touchpoint. Authori",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 ()"
+      ],
+      "failedRequests": []
+    }
+  ],
+  "whatsapp": {
+    "desktop": [],
+    "mobile": []
+  },
+  "perf": {
+    "ttfbMs": 216,
+    "dclMs": 983,
+    "loadMs": 983,
+    "fcpMs": 1064,
+    "lcpMs": 1828,
+    "cls": 0
+  },
+  "a11y": {
+    "title": "VYORA — Modern Indian Luxury Marketplace",
+    "h1Text": "The Royal Opulence of Indian Craft, Curated for You",
+    "hasMetaDesc": true,
+    "missingAlt": 0,
+    "unlabeledButtons": 0,
+    "hasReducedMotionRule": true
+  }
+}

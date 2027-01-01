@@ -1,0 +1,61 @@
+{
+  "target": "http://127.0.0.1:8080",
+  "testedAt": "2027-01-01T12:09:39.644Z",
+  "results": [
+    {
+      "viewport": "1440x900",
+      "overflow": 0,
+      "subFound": true,
+      "subClipped": false,
+      "subFontSize": "11px",
+      "subTracking": "2.2px",
+      "subClass": "text-[9px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-[#8C6D58] f",
+      "overlap": false,
+      "brokenImgs": 0
+    },
+    {
+      "viewport": "1366x768",
+      "overflow": 0,
+      "subFound": true,
+      "subClipped": false,
+      "subFontSize": "11px",
+      "subTracking": "2.2px",
+      "subClass": "text-[9px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-[#8C6D58] f",
+      "overlap": false,
+      "brokenImgs": 0
+    },
+    {
+      "viewport": "768x1024",
+      "overflow": 0,
+      "subFound": true,
+      "subClipped": false,
+      "subFontSize": "11px",
+      "subTracking": "2.2px",
+      "subClass": "text-[9px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-[#8C6D58] f",
+      "overlap": false,
+      "brokenImgs": 0
+    },
+    {
+      "viewport": "390x844",
+      "overflow": 0,
+      "subFound": true,
+      "subClipped": false,
+      "subFontSize": "9px",
+      "subTracking": "0.54px",
+      "subClass": "text-[9px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-[#8C6D58] f",
+      "overlap": false,
+      "brokenImgs": 0
+    },
+    {
+      "viewport": "375x812",
+      "overflow": 0,
+      "subFound": true,
+      "subClipped": false,
+      "subFontSize": "9px",
+      "subTracking": "0.54px",
+      "subClass": "text-[9px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.2em] text-[#8C6D58] f",
+      "overlap": false,
+      "brokenImgs": 0
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "phase": 101,
+  "title": "Final Production Verification, Integration Testing & Responsive QA",
+  "auditDate": "2027-01-01",
+  "repository": "sakshipatil66/VYORA-E-Commerce-website",
+  "liveBackend": "https://vyora-api-b2xc.onrender.com",
+  "reportedRenderLiveCommit": "2b4547e",
+  "releaseDecision": "BLOCKED",
+  "localEnvironment": {
+    "hasGitDirectory": false,
+    "commit2b4547eComparison": "BLOCKED",
+    "envFiles": [".env.example"],
+    "localHealth": {
+      "status": 200,
+      "provider": "sqlite",
+      "tableCount": 33,
+      "demoMode": true,
+      "productCount": 112
+    }
+  },
+  "liveProductionVerification": {
+    "health": {
+      "httpStatus": 200,
+      "status": "ok",
+      "testMode": false,
+      "demoMode": true,
+      "database": {
+        "provider": "postgres",
+        "status": "connected",
+        "tableCount": 34,
+        "durability": "external_postgres"
+      }
+    },
+    "catalog": {
+      "productCount": 35,
+      "categoryCount": 12,
+      "badPriceCount": 0,
+      "badImageCount": 0,
+      "inactiveCount": 0,
+      "outOfStockCount": 1,
+      "demoPrefixedCount": 0
+    },
+    "security": {
+      "hsts": true,
+      "csp": true,
+      "nosniff": true,
+      "referrerPolicy": true,
+      "permissionsPolicy": true,
+      "authGuards401": [
+        "/api/auth/me",
+        "/api/admin/overview",
+        "/api/orders",
+        "/api/cart",
+        "/api/wishlist",
+        "/api/payments/config"
+      ],
+      "pathTraversalStatus": 404,
+      "liveBundle": "/assets/index-DcsdhzG3.js",
+      "liveBundleBytes": 203844,
+      "rzpLiveKeyInBundle": 0,
+      "brevoKeyInBundle": 0
+    },
+    "razorpayWebhookUnsigned": {
+      "httpStatus": 503,
+      "body": { "error": "Razorpay webhooks are unavailable." }
+    },
+    "whatsapp": {
+      "expectedNumber": "917507559161",
+      "presentInLiveBundle": true,
+      "waMeInLiveBundle": true,
+      "dormantCloudApiCodeExists": true,
+      "hiddenOnLoginGate": true
+    },
+    "playwright": {
+      "realChromiumUsed": true,
+      "viewportsTested": ["1440x900", "1366x768", "768x1024", "390x844", "375x812"],
+      "routesTested": ["/shop", "/product/vyo-fash-02", "/contact", "/admin"],
+      "maxOverflowPx": 0,
+      "brokenImages": 0,
+      "pageErrors": 0,
+      "perf1440x900": {
+        "ttfbMs": 216,
+        "dclMs": 983,
+        "loadMs": 983,
+        "fcpMs": 1064,
+        "lcpMs": 1828,
+        "cls": 0
+      },
+      "screenshotsCount": 9
+    }
+  },
+  "statuses": {
+    "GIT_DIFF_VS_2B4547E": "BLOCKED",
+    "RENDER_HEALTH": "PASS",
+    "DEMO_MODE_OFF_CHECK": "FAIL",
+    "AUTO_SEED_OFF": "PASS",
+    "POSTGRES_CONNECTIVITY": "PASS",
+    "POSTGRES_CHECKSUMS_LIVE": "BLOCKED",
+    "LIVE_CATALOG_35": "PASS",
+    "AUTH_AND_SECURITY_HEADERS": "PASS",
+    "WHATSAPP_CLICK_TO_CHAT": "PARTIAL",
+    "BREVO_EMAIL_DELIVERY": "NOT VERIFIED",
+    "RAZORPAY_WEBHOOK_LIVE": "FAIL",
+    "RAZORPAY_TEST_SANDBOX": "NOT VERIFIED",
+    "AUTHENTICATED_E2E": "NOT VERIFIED",
+    "RESPONSIVE_LIVE_GATE": "PASS",
+    "PERFORMANCE_A11Y_GATE": "PASS"
+  },
+  "keyBlockers": [
+    "Live /api/health reports demoMode: true (also VYORA_DEMO_MODE='1' in render.yaml).",
+    "Live POST /api/webhooks/razorpay returned HTTP 503 (RAZORPAY_WEBHOOK_SECRET not configured).",
+    "No .git directory in container to compare HEAD against deployed commit 2b4547e.",
+    "Live Brevo delivery, Razorpay TEST sandbox payments, PG16 migration checksums, and authenticated storefront/admin journeys unverified."
+  ],
+  "strictCompliance": {
+    "productionDatabaseModified": false,
+    "productsOrPricesModified": false,
+    "adminCredentialsModified": false,
+    "renderEnvModified": false,
+    "githubPushPerformed": false,
+    "deploymentPerformed": false,
+    "secretsExposed": false
+  },
+  "filesCreated": [
+    "docs/phase101/PHASE101_FINAL_AUDIT_REPORT.md",
+    "docs/phase101/PHASE101_INTEGRATION_STATUS.md",
+    "docs/phase101/PHASE101_RESPONSIVE_QA.md",
+    "docs/phase101/phase101-audit.json",
+    "docs/phase101/browser-qa-results.json",
+    "docs/phase101/screenshots/live-home-1440x900.png",
+    "docs/phase101/screenshots/live-home-1366x768.png",
+    "docs/phase101/screenshots/live-home-768x1024.png",
+    "docs/phase101/screenshots/live-home-390x844.png",
+    "docs/phase101/screenshots/live-home-375x812.png",
+    "docs/phase101/screenshots/live-shop-1440x900.png",
+    "docs/phase101/screenshots/live-pdp-1440x900.png",
+    "docs/phase101/screenshots/live-contact-1440x900.png",
+    "docs/phase101/screenshots/live-admin-login-1440x900.png"
+  ]
+}
