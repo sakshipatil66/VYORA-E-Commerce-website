@@ -1,0 +1,328 @@
+{
+  "timestamp": "2027-01-01T13:29:32.185Z",
+  "baseUrl": "http://127.0.0.1:3000",
+  "chromiumExecutable": "/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell",
+  "authenticatedStorefront": true,
+  "viewports": {
+    "1440x900": {
+      "screenshot": "docs/qa-after/screenshots/after-home-1440x900.png",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "scrollHeight": 21525,
+        "overflowX": false,
+        "headerHeight": 118,
+        "visibleImages": 414,
+        "loadedImages": 178,
+        "pendingImages": 236,
+        "brokenImages": [],
+        "stretchedImages": [],
+        "sectionCount": 30,
+        "tallestSections": [
+          {
+            "id": "marketplace-explorer-section",
+            "h": 1273,
+            "txt": 2561
+          },
+          {
+            "id": "price-tier-discovery-section",
+            "h": 1248,
+            "txt": 1979
+          },
+          {
+            "id": "",
+            "h": 1242,
+            "txt": 1360
+          },
+          {
+            "id": "",
+            "h": 1062,
+            "txt": 1422
+          },
+          {
+            "id": "craft-clusters-section",
+            "h": 789,
+            "txt": 1270
+          },
+          {
+            "id": "",
+            "h": 768,
+            "txt": 1174
+          }
+        ],
+        "emptySections": [],
+        "h1Text": "Hand-Hammered Brass &\nBlock-Printed Linens",
+        "h1Size": "56px",
+        "h1Font": "\"Playfair Display\", Georgia, serif",
+        "bodySize": "16px",
+        "hasExplorer": true,
+        "hasPriceTier": true
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedResponses": []
+    },
+    "1366x768": {
+      "screenshot": "docs/qa-after/screenshots/after-home-1366x768.png",
+      "metrics": {
+        "innerWidth": 1366,
+        "scrollWidth": 1366,
+        "scrollHeight": 21525,
+        "overflowX": false,
+        "headerHeight": 118,
+        "visibleImages": 414,
+        "loadedImages": 191,
+        "pendingImages": 223,
+        "brokenImages": [],
+        "stretchedImages": [],
+        "sectionCount": 30,
+        "tallestSections": [
+          {
+            "id": "marketplace-explorer-section",
+            "h": 1273,
+            "txt": 2561
+          },
+          {
+            "id": "price-tier-discovery-section",
+            "h": 1248,
+            "txt": 1979
+          },
+          {
+            "id": "",
+            "h": 1242,
+            "txt": 1360
+          },
+          {
+            "id": "",
+            "h": 1062,
+            "txt": 1422
+          },
+          {
+            "id": "craft-clusters-section",
+            "h": 789,
+            "txt": 1270
+          },
+          {
+            "id": "",
+            "h": 768,
+            "txt": 1174
+          }
+        ],
+        "emptySections": [],
+        "h1Text": "The Royal Opulence of\nVaranasi & Rajputana",
+        "h1Size": "56px",
+        "h1Font": "\"Playfair Display\", Georgia, serif",
+        "bodySize": "16px",
+        "hasExplorer": true,
+        "hasPriceTier": true
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedResponses": []
+    },
+    "768x1024": {
+      "screenshot": "docs/qa-after/screenshots/after-home-768x1024.png",
+      "metrics": {
+        "innerWidth": 768,
+        "scrollWidth": 768,
+        "scrollHeight": 29477,
+        "overflowX": false,
+        "headerHeight": 102,
+        "visibleImages": 410,
+        "loadedImages": 165,
+        "pendingImages": 245,
+        "brokenImages": [],
+        "stretchedImages": [],
+        "sectionCount": 30,
+        "tallestSections": [
+          {
+            "id": "price-tier-discovery-section",
+            "h": 2189,
+            "txt": 1979
+          },
+          {
+            "id": "marketplace-explorer-section",
+            "h": 2151,
+            "txt": 2561
+          },
+          {
+            "id": "",
+            "h": 1941,
+            "txt": 1422
+          },
+          {
+            "id": "",
+            "h": 1378,
+            "txt": 1360
+          },
+          {
+            "id": "craft-clusters-section",
+            "h": 1365,
+            "txt": 1270
+          },
+          {
+            "id": "",
+            "h": 1320,
+            "txt": 1174
+          }
+        ],
+        "emptySections": [],
+        "h1Text": "Uncut Polki, Emeralds &\nTemple Heirlooms",
+        "h1Size": "34px",
+        "h1Font": "\"Playfair Display\", Georgia, serif",
+        "bodySize": "16px",
+        "hasExplorer": true,
+        "hasPriceTier": true
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedResponses": []
+    },
+    "390x844": {
+      "screenshot": "docs/qa-after/screenshots/after-home-390x844.png",
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 35629,
+        "overflowX": false,
+        "headerHeight": 94,
+        "visibleImages": 409,
+        "loadedImages": 150,
+        "pendingImages": 259,
+        "brokenImages": [],
+        "stretchedImages": [],
+        "sectionCount": 30,
+        "tallestSections": [
+          {
+            "id": "marketplace-explorer-section",
+            "h": 2388,
+            "txt": 2451
+          },
+          {
+            "id": "price-tier-discovery-section",
+            "h": 2364,
+            "txt": 1869
+          },
+          {
+            "id": "",
+            "h": 2123,
+            "txt": 1312
+          },
+          {
+            "id": "craft-clusters-section",
+            "h": 1942,
+            "txt": 1270
+          },
+          {
+            "id": "",
+            "h": 1763,
+            "txt": 1840
+          },
+          {
+            "id": "",
+            "h": 1666,
+            "txt": 1360
+          }
+        ],
+        "emptySections": [],
+        "h1Text": "Hand-Hammered Brass &\nBlock-Printed Linens",
+        "h1Size": "34px",
+        "h1Font": "\"Playfair Display\", Georgia, serif",
+        "bodySize": "16px",
+        "hasExplorer": true,
+        "hasPriceTier": true
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedResponses": []
+    },
+    "375x812": {
+      "screenshot": "docs/qa-after/screenshots/after-home-375x812.png",
+      "metrics": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "scrollHeight": 35585,
+        "overflowX": false,
+        "headerHeight": 94,
+        "visibleImages": 409,
+        "loadedImages": 147,
+        "pendingImages": 262,
+        "brokenImages": [],
+        "stretchedImages": [],
+        "sectionCount": 30,
+        "tallestSections": [
+          {
+            "id": "price-tier-discovery-section",
+            "h": 2387,
+            "txt": 1869
+          },
+          {
+            "id": "marketplace-explorer-section",
+            "h": 2372,
+            "txt": 2451
+          },
+          {
+            "id": "",
+            "h": 2092,
+            "txt": 1312
+          },
+          {
+            "id": "craft-clusters-section",
+            "h": 1951,
+            "txt": 1270
+          },
+          {
+            "id": "",
+            "h": 1835,
+            "txt": 1840
+          },
+          {
+            "id": "",
+            "h": 1692,
+            "txt": 1360
+          }
+        ],
+        "emptySections": [],
+        "h1Text": "The Royal Opulence of\nVaranasi & Rajputana",
+        "h1Size": "34px",
+        "h1Font": "\"Playfair Display\", Georgia, serif",
+        "bodySize": "16px",
+        "hasExplorer": true,
+        "hasPriceTier": true
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedResponses": []
+    }
+  },
+  "pdpFashion": {
+    "screenshot": "docs/qa-after/screenshots/after-pdp-fashion-1440x900.png",
+    "metrics": {
+      "overflowX": false,
+      "brokenImgs": 0,
+      "loadedImgs": 18,
+      "h1": "Varanasi Raw Silk Zari Embroidered Sherwani Set"
+    }
+  },
+  "pdpStudio": {
+    "screenshot": "docs/qa-after/screenshots/after-pdp-studio-1440x900.png",
+    "metrics": {
+      "overflowX": false,
+      "brokenImgs": 0,
+      "loadedImgs": 15,
+      "h1": "Padmavati Royal Polki & Zambian Emerald Choker Set"
+    }
+  },
+  "discoverySection": {
+    "present": true,
+    "screenshot": "docs/qa-after/screenshots/after-discovery-1440x900.png"
+  },
+  "priceTiersSection": {
+    "present": true,
+    "screenshot": "docs/qa-after/screenshots/after-pricetiers-1440x900.png"
+  },
+  "reducedMotion": {
+    "mediaMatches": true,
+    "overflowX": false
+  }
+}

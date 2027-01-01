@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Scale, X, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { ProductImage } from './ProductImage';
+import { ProductImage, getProductImageFitClass, getProductImageSurfaceClass } from './ProductImage';
 import { VYORA_EASE } from './CinematicMotion';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
@@ -129,7 +129,7 @@ export const CompareDrawer: React.FC = () => {
                         alt={prod.name}
                         category={prod.category}
                         label={prod.brand}
-                        className="w-full aspect-4/5 object-cover rounded-lg bg-white"
+                        className={`w-full aspect-4/5 rounded-lg ${getProductImageSurfaceClass(prod.category)} ${getProductImageFitClass(prod.category, { compact: true, paddingClass: 'p-1.5' })}`}
                       />
                       <p className="text-[10px] text-[#8C7A70] uppercase tracking-wider font-semibold">{prod.brand}</p>
                       <h4 className="text-xs font-bold text-neutral-900 line-clamp-2">

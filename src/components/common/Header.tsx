@@ -15,7 +15,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { LocationSelector } from './LocationSelector';
-import { ProductImage } from './ProductImage';
+import { ProductImage, getProductImageFitClass, getProductImageSurfaceClass } from './ProductImage';
 import { CATEGORY_METADATA, resolveCategoryMeta, searchProducts } from '../../data/categories';
 import { VYORA_EASE } from './CinematicMotion';
 
@@ -313,7 +313,7 @@ export const Header: React.FC = () => {
                         alt={prod.name}
                         category={prod.category}
                         compact
-                        className="w-12 h-14 object-cover rounded-lg bg-[#EFE6DD] border border-[#E5D9CE] shrink-0"
+                        className={`w-12 h-14 rounded-lg border border-[#E5D9CE] shrink-0 ${getProductImageSurfaceClass(prod.category)} ${getProductImageFitClass(prod.category, { compact: true, paddingClass: 'p-0.5' })}`}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#8C6D58] font-semibold truncate">

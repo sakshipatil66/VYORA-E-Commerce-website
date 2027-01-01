@@ -5,7 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import { Order } from '../../types';
-import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { ProductImage, getVariantProductImage, getProductImageFitClass, getProductImageSurfaceClass } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicLightTrail,
@@ -288,7 +288,7 @@ export const MyOrdersPage: React.FC = () => {
                             alt={it.name}
                             category={matchedProd?.category}
                             compact
-                            className="w-16 h-20 object-cover rounded-md bg-[#FAF7F5] shrink-0"
+                            className={`w-16 h-20 rounded-md shrink-0 ${getProductImageSurfaceClass(matchedProd?.category)} ${getProductImageFitClass(matchedProd?.category, { compact: true, paddingClass: 'p-1' })}`}
                           />
                           <div>
                             <h2 className="typo-h5 text-neutral-900">{it.name}</h2>

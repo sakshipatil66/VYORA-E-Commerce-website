@@ -2,7 +2,7 @@ import React, { FormEvent, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, MessageCircle, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { answerShoppingQuery } from '../../lib/catalogIntelligence';
-import { ProductImage } from './ProductImage';
+import { ProductImage, getProductImageFitClass, getProductImageSurfaceClass } from './ProductImage';
 
 interface GuideMessage {
   id: string;
@@ -139,7 +139,7 @@ export const ShoppingAssistant: React.FC = () => {
                   <div className="mt-2 space-y-2">
                     {message.productIds.map((id) => products.find((product) => product.id === id)).filter((product) => product && product.isActive !== false).map((product) => (
                       <article key={product!.id} className="flex items-center gap-2.5 rounded-xl border border-[#eadfd5] bg-white p-2">
-                        <ProductImage src={product!.primaryImage} alt={product!.name} category={product!.category} compact className="h-14 w-14 shrink-0 rounded-lg object-cover"/>
+                        <ProductImage src={product!.primaryImage} alt={product!.name} category={product!.category} compact className={`h-14 w-14 shrink-0 rounded-lg ${getProductImageSurfaceClass(product!.category)} ${getProductImageFitClass(product!.category, { compact: true, paddingClass: 'p-1' })}`}/>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-semibold text-[#40252a]">{product!.name}</p>
                           <p className="mt-0.5 truncate text-[10px] text-[#7D6C64]">{product!.brand} · {product!.category}</p>

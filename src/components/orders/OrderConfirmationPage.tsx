@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { CheckCircle2, Truck, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { ProductImage, getVariantProductImage, getProductImageFitClass, getProductImageSurfaceClass } from '../common/ProductImage';
 import { downloadOrderReceipt } from '../../lib/orderReceipt';
 import {
   CinematicAmbientDivider,
@@ -164,7 +164,7 @@ export const OrderConfirmationPage: React.FC = () => {
                       alt={item.name}
                       category={matchedProd?.category}
                       compact
-                      className="w-12 h-14 object-cover rounded bg-[#FAF7F5] shrink-0"
+                      className={`w-12 h-14 rounded shrink-0 ${getProductImageSurfaceClass(matchedProd?.category)} ${getProductImageFitClass(matchedProd?.category, { compact: true, paddingClass: 'p-0.5' })}`}
                     />
                     <div className="min-w-0">
                       <p className="font-semibold text-neutral-900 truncate">{item.name}</p>

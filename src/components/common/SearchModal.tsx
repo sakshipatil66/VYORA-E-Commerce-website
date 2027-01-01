@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Search, X, ArrowRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
-import { ProductImage } from './ProductImage';
+import { ProductImage, getProductImageFitClass, getProductImageSurfaceClass } from './ProductImage';
 import { VYORA_EASE } from './CinematicMotion';
 import { resolveCategoryMeta, searchProducts } from '../../data/categories';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
@@ -258,7 +258,7 @@ export const SearchModal: React.FC = () => {
                           alt={prod.name}
                           category={prod.category}
                           compact
-                          className="w-14 h-14 object-cover rounded-md bg-[#EBE4DD] shrink-0"
+                          className={`w-14 h-14 rounded-md shrink-0 ${getProductImageSurfaceClass(prod.category)} ${getProductImageFitClass(prod.category, { compact: true, paddingClass: 'p-1' })}`}
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 text-[11px] text-[#8C7A70] uppercase tracking-wider font-medium truncate">

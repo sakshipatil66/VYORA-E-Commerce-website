@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, Trash2, Plus, Minus, ArrowRight, ShieldCheck, Tag, ShoppingBag, MapPin, Lock, LogIn } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { ProductImage, getVariantProductImage, getProductImageFitClass, getProductImageSurfaceClass } from '../common/ProductImage';
 import { CinematicLightTrail, VYORA_EASE } from '../common/CinematicMotion';
 import { CinematicMaskLine } from '../common/CinematicTypography';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
@@ -262,7 +262,7 @@ export const CartDrawer: React.FC = () => {
                       alt={item.product.name}
                       category={item.product.category}
                       compact
-                      className="w-20 h-24 object-cover rounded-md bg-[#F3ECE7] hover:opacity-90"
+                      className={`w-20 h-24 rounded-md hover:opacity-90 ${getProductImageSurfaceClass(item.product.category)} ${getProductImageFitClass(item.product.category, { compact: true, paddingClass: 'p-1' })}`}
                     />
                   </button>
 
@@ -387,7 +387,7 @@ export const CartDrawer: React.FC = () => {
                             alt={savedItem.product.name}
                             category={savedItem.product.category}
                             compact
-                            className="w-12 h-14 object-cover rounded bg-[#FAF7F5] shrink-0"
+                            className={`w-12 h-14 rounded shrink-0 ${getProductImageSurfaceClass(savedItem.product.category)} ${getProductImageFitClass(savedItem.product.category, { compact: true, paddingClass: 'p-0.5' })}`}
                           />
                           <div className="flex-1 min-w-0">
                             <h5 className="font-semibold text-neutral-900 truncate">{savedItem.product.name}</h5>

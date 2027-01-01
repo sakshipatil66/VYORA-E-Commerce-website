@@ -403,7 +403,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       {/* Main Hero Canvas */}
       <div
         ref={heroCanvasRef}
-        className="relative flex flex-col sm:flex-row sm:items-center min-h-0 sm:min-h-[420px] lg:min-h-[450px] xl:min-h-[475px]"
+        className="relative overflow-hidden flex flex-col sm:flex-row sm:items-center min-h-0 sm:min-h-[420px] lg:min-h-[450px] xl:min-h-[475px]"
       >
         {/* Persistently Mounted Background Slides: Top 16:10 cinema stage on mobile, full-bleed backdrop on sm+ */}
         <motion.div
@@ -888,7 +888,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
       </div>
 
       {/* 4-Column Marketplace Provenance Strip */}
-      <div className="bg-[#180308] border-t border-[#4A0E17]/80 text-white">
+      <div className="relative z-10 bg-[#180308] border-t border-[#4A0E17]/80 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2 sm:gap-4 text-[11px] sm:text-xs tabular-nums">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />

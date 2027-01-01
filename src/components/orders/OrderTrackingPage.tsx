@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { OrderStatus } from '../../types';
-import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { ProductImage, getVariantProductImage, getProductImageFitClass, getProductImageSurfaceClass } from '../common/ProductImage';
 import {
   CinematicAmbientDivider,
   CinematicDepthReveal,
@@ -512,7 +512,7 @@ export const OrderTrackingPage: React.FC = () => {
                         alt={it.name}
                         category={matchedProd?.category}
                         compact
-                        className="w-10 h-10 object-cover rounded bg-white shrink-0"
+                        className={`w-10 h-10 rounded shrink-0 ${getProductImageSurfaceClass(matchedProd?.category)} ${getProductImageFitClass(matchedProd?.category, { compact: true, paddingClass: 'p-0.5' })}`}
                       />
                       <div className="min-w-0">
                         <p className="typo-body-sm font-semibold text-neutral-900 truncate">{it.name}</p>
