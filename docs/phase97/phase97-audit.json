@@ -1,0 +1,43 @@
+{
+  "phase": 97,
+  "auditDate": "2027-01-01",
+  "purpose": "Final manual infrastructure setup & staging handover matched to repository code",
+  "externalSetupCompleted": false,
+  "codeCorrectionDocumented": "RAZORPAY_TEST_SETUP_GUIDE.md documents exact webhook events handled by server.ts:593 (refund.created, refund.processed, refund.failed)",
+  "statuses": {
+    "LOCAL": "PASS (historical)",
+    "ADMIN": "PASS (historical)",
+    "SECURITY": "PASS (historical)",
+    "WHATSAPP": "PARTIAL",
+    "RAZORPAY_TEST": "PARTIAL",
+    "BREVO": "PARTIAL",
+    "CUSTOMER_E2E": "PARTIAL",
+    "DATABASE": "BLOCKED",
+    "RENDER": "BLOCKED",
+    "NETLIFY": "BLOCKED",
+    "BACKUP_RESTORE": "BLOCKED",
+    "STAGING": "NOT READY",
+    "PRODUCTION": "BLOCKED"
+  },
+  "preservedSafeguards": {
+    "demoMode": "1",
+    "razorpayMode": "test",
+    "productionDatabaseTouched": false,
+    "githubPushPerformed": false,
+    "productionDeployPerformed": false,
+    "secretsExposed": false
+  },
+  "filesModified": [],
+  "filesCreated": [
+    "docs/phase97/PHASE97_MANUAL_SETUP_AND_HANDOVER.md",
+    "docs/phase97/POSTGRESQL16_SETUP_GUIDE.md",
+    "docs/phase97/RENDER_SETUP_GUIDE.md",
+    "docs/phase97/NETLIFY_SETUP_GUIDE.md",
+    "docs/phase97/RAZORPAY_TEST_SETUP_GUIDE.md",
+    "docs/phase97/BREVO_SETUP_GUIDE.md",
+    "docs/phase97/WHATSAPP_VERIFICATION_GUIDE.md",
+    "docs/phase97/STAGING_VALIDATION_CHECKLIST.md",
+    "docs/phase97/STAGING_EVIDENCE_TEMPLATE.md",
+    "docs/phase97/phase97-audit.json"
+  ]
+}

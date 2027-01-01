@@ -1,0 +1,62 @@
+{
+  "phase": 91,
+  "auditDate": "2027-01-01",
+  "runtime": {
+    "node": "v22.24.0",
+    "npm": "10.9.9",
+    "framework": "React 19.0.1 + Vite 8.3.0 + Express 4.21.2",
+    "demoModePreserved": true,
+    "gitRepoPresent": false,
+    "gitCommitSha": null
+  },
+  "overallDecision": "BLOCKED",
+  "verificationScope": {
+    "local": "PASS",
+    "staging": "BLOCKED",
+    "production": "BLOCKED"
+  },
+  "infrastructureAccess": {
+    "setExternalOrServiceKeys": [],
+    "unsetKeysChecked": 31,
+    "envFilesPresent": [".env.example"],
+    "clisFound": [],
+    "clisMissing": ["psql", "postgres", "pg_isready", "render", "netlify", "gh", "neonctl", "docker"]
+  },
+  "localChecks": {
+    "tscNoEmit": "PASS",
+    "viteBuild": "PASS (1.63s)",
+    "npmAuditAll": 0,
+    "npmAuditProd": 0,
+    "postgresReadOnlyValidatorWithTsx": "6/6 PASS",
+    "sqlitePreview": { "tables": 33, "integrity": "ok", "fkViolations": 0 },
+    "liveHealthCheck": { "status": 200, "provider": "sqlite", "demoMode": true, "tableCount": 33 },
+    "playwrightViewports": { "count": 5, "overflow": false, "brokenImages": 0, "networkFailures": 0 }
+  },
+  "integrations": {
+    "postgresql16": "BLOCKED",
+    "renderStaging": "BLOCKED",
+    "netlifyStaging": "BLOCKED",
+    "whatsappClickToChat": "PARTIAL",
+    "razorpayTestMode": "PARTIAL",
+    "brevoEmail": "PARTIAL"
+  },
+  "screenshots": [
+    "docs/phase91/screenshots/homepage-desktop-1440x900.png",
+    "docs/phase91/screenshots/homepage-laptop-1366x768.png",
+    "docs/phase91/screenshots/homepage-tablet-768x1024.png",
+    "docs/phase91/screenshots/homepage-mobile-390x844.png",
+    "docs/phase91/screenshots/homepage-mobile-375x812.png"
+  ],
+  "filesModified": [],
+  "filesCreated": [
+    "docs/phase91/PHASE91_FINAL_STAGING_REPORT.md",
+    "docs/phase91/phase91-audit.json",
+    "docs/phase91/STAGING_ENVIRONMENT_CHECKLIST.md",
+    "docs/phase91/POSTGRESQL_STAGING_REPORT.md",
+    "docs/phase91/RAZORPAY_BREVO_WHATSAPP_REPORT.md",
+    "docs/phase91/SECURITY_AND_BACKUP_REPORT.md",
+    "docs/phase91/ROLLBACK_PLAN.md",
+    "docs/phase91/browser-qa-results.json",
+    "docs/phase91/screenshots/*.png"
+  ]
+}

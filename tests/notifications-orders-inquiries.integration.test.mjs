@@ -645,6 +645,16 @@ test('Phase 1B: WhatsApp 2xx strict validation, error classification, 5-attempt 
     });
     assert.equal(adminSignup.status, 201);
     const adminToken = adminSignup.payload.sessionToken;
+    const initP1bSettings = await apiCall('/admin/notification-settings', { token: adminToken });
+    assert.equal(initP1bSettings.status, 200);
+    assert.equal(
+      (await apiCall('/admin/notification-settings', {
+        token: adminToken,
+        method: 'PUT',
+        body: { settings: { ...initP1bSettings.payload.settings, whatsappEnabled: true } }
+      })).status,
+      200
+    );
 
     const staffSignup = await apiCall('/auth/signup', {
       method: 'POST',
@@ -1624,6 +1634,16 @@ test('Phase 1B Tx Remediation: atomic manual retry, audit rollback, post-commit 
     assert.equal(adminSignup.status, 201);
     const adminToken = adminSignup.payload.sessionToken;
     const adminId = adminSignup.payload.user.id;
+    const initTxSettings = await apiCall('/admin/notification-settings', { token: adminToken });
+    assert.equal(initTxSettings.status, 200);
+    assert.equal(
+      (await apiCall('/admin/notification-settings', {
+        token: adminToken,
+        method: 'PUT',
+        body: { settings: { ...initTxSettings.payload.settings, whatsappEnabled: true } }
+      })).status,
+      200
+    );
 
     const custSignup = await apiCall('/auth/signup', {
       method: 'POST',

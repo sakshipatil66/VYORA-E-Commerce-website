@@ -1,0 +1,91 @@
+{
+  "phase": 90,
+  "auditDate": "2027-01-01",
+  "runtime": {
+    "node": "v22.24.0",
+    "npm": "10.9.9",
+    "framework": "React 19.0.1 + Vite 8.3.0 + Express 4.21.2",
+    "gitCommitSha": null,
+    "gitCommitNote": "No .git directory present in this workspace container",
+    "demoModeInRenderYaml": "1 (preserved)"
+  },
+  "overallDecision": "BLOCKED",
+  "verificationScope": {
+    "local": "PASS",
+    "staging": "BLOCKED",
+    "production": "BLOCKED"
+  },
+  "environmentCheck": {
+    "setKeys": ["NODE_ENV", "PORT", "APP_URL"],
+    "unsetKeysCount": 31,
+    "postgresBinariesAvailable": false
+  },
+  "healthCheckLive": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "testMode": false,
+      "demoMode": true,
+      "database": {
+        "provider": "sqlite",
+        "status": "connected",
+        "tableCount": 33,
+        "databasePathConfigured": true,
+        "durability": "configured_unverified"
+      }
+    },
+    "headersObserved": {
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "content-security-policy": "present"
+    },
+    "productionOnlyHeadersInCode": ["X-Frame-Options: SAMEORIGIN", "Strict-Transport-Security: max-age=31536000; includeSubDomains"]
+  },
+  "migrations": [
+    { "version": "001_initial_vyora_schema", "statements": 105, "checksum": "349b46b7be489f02572db2b951de2ccd2b4c0b35e0220b954dcfcf7434b3d885", "liveVerified": false },
+    { "version": "002_newsletter_subscribers", "statements": 3, "checksum": "033d3ad9c09fdb992cdccf401908ef6f896492baecaf0a88e640cb969602f751", "liveVerified": false },
+    { "version": "003_notification_retry_worker", "statements": 6, "checksum": "fb9d353d95ae99d30e8398ddd82c825017b7893b804a9855f5862191ad7c1568", "liveVerified": false },
+    { "version": "004_password_reset_otp_lockout", "statements": 2, "checksum": "7a402f25f99e408704aeef7775d3907749251f7d8437e11bf0e450b3e8e8194f", "liveVerified": false },
+    { "version": "005_whatsapp_consent_and_webhook_index", "statements": 4, "checksum": "37aed92f24bf9745eba696ce3738a29f596f15124ef3278544397d92da797dee", "liveVerified": false }
+  ],
+  "integrations": {
+    "postgresql16": "BLOCKED",
+    "whatsappClickToChat": "PARTIAL",
+    "razorpayTestMode": "PARTIAL",
+    "brevoEmail": "PARTIAL",
+    "storefrontLocal": "PASS",
+    "adminDashboardLocal": "PASS",
+    "securityLocal": "PASS",
+    "buildAndAudit": "PASS"
+  },
+  "adminSidebar": {
+    "tabCount": 26,
+    "groupCount": 6,
+    "totalSidebarItems": 32
+  },
+  "screenshots": [
+    "docs/phase90/screenshots/homepage-desktop-1440x900.png",
+    "docs/phase90/screenshots/homepage-laptop-1366x768.png",
+    "docs/phase90/screenshots/homepage-tablet-768x1024.png",
+    "docs/phase90/screenshots/homepage-mobile-390x844.png",
+    "docs/phase90/screenshots/homepage-mobile-375x812.png"
+  ],
+  "remainingBlockers": [
+    "Authorized PostgreSQL 16 staging DATABASE_URL unavailable; live Migrations 001-005 and test:pg16 runtime subtests cannot run",
+    "Razorpay TEST credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET) unset",
+    "Brevo credentials (EMAIL_PROVIDER=brevo, BREVO_API_KEY, BREVO_FROM) unset",
+    "Deployed frontend verification of VITE_WHATSAPP_BUSINESS_NUMBER=917507559161 pending Netlify/Render deployment",
+    "VYORA_DEMO_MODE remains '1' in render.yaml until explicit production cutover approval"
+  ],
+  "filesModified": [],
+  "filesCreated": [
+    "docs/phase90/PHASE90_FINAL_PRODUCTION_CUTOVER_REPORT.md",
+    "docs/phase90/phase90-audit.json",
+    "docs/phase90/PRODUCTION_ENVIRONMENT_CHECKLIST.md",
+    "docs/phase90/DATABASE_MIGRATION_REPORT.md",
+    "docs/phase90/INTEGRATION_VERIFICATION_REPORT.md",
+    "docs/phase90/ROLLBACK_AND_RECOVERY_PLAN.md",
+    "docs/phase90/browser-qa-results.json",
+    "docs/phase90/screenshots/*.png"
+  ]
+}

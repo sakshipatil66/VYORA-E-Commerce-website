@@ -1,0 +1,340 @@
+{
+  "authGate": {},
+  "viewports": [
+    {
+      "name": "desktop-1440x900",
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "hasHorizontalOverflow": false,
+      "totalImages": 588,
+      "loadedImgs": 115,
+      "brokenImageCount": 0,
+      "brokenImgs": [],
+      "hasHeader": true,
+      "headerHeight": 118,
+      "hasWhatsAppControl": true,
+      "whatsappTag": "BUTTON",
+      "whatsappHref": null,
+      "canvasCount": 0
+    },
+    {
+      "name": "laptop-1366x768",
+      "width": 1366,
+      "height": 768,
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "hasHorizontalOverflow": false,
+      "totalImages": 588,
+      "loadedImgs": 112,
+      "brokenImageCount": 0,
+      "brokenImgs": [],
+      "hasHeader": true,
+      "headerHeight": 118,
+      "hasWhatsAppControl": true,
+      "whatsappTag": "BUTTON",
+      "whatsappHref": null,
+      "canvasCount": 0
+    },
+    {
+      "name": "tablet-768x1024",
+      "width": 768,
+      "height": 1024,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "hasHorizontalOverflow": false,
+      "totalImages": 588,
+      "loadedImgs": 111,
+      "brokenImageCount": 0,
+      "brokenImgs": [],
+      "hasHeader": true,
+      "headerHeight": 102,
+      "hasWhatsAppControl": true,
+      "whatsappTag": "BUTTON",
+      "whatsappHref": null,
+      "canvasCount": 0
+    },
+    {
+      "name": "mobile-390x844",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasHorizontalOverflow": false,
+      "totalImages": 588,
+      "loadedImgs": 93,
+      "brokenImageCount": 0,
+      "brokenImgs": [],
+      "hasHeader": true,
+      "headerHeight": 94,
+      "hasWhatsAppControl": true,
+      "whatsappTag": "BUTTON",
+      "whatsappHref": null,
+      "canvasCount": 0
+    },
+    {
+      "name": "mobile-375x812",
+      "width": 375,
+      "height": 812,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasHorizontalOverflow": false,
+      "totalImages": 588,
+      "loadedImgs": 93,
+      "brokenImageCount": 0,
+      "brokenImgs": [],
+      "hasHeader": true,
+      "headerHeight": 94,
+      "hasWhatsAppControl": true,
+      "whatsappTag": "BUTTON",
+      "whatsappHref": null,
+      "canvasCount": 0
+    }
+  ],
+  "storefront": {
+    "mobileMenuButtonVisible": true,
+    "searchPolki": {
+      "path": "/search?q=Polki",
+      "foundPolki": true,
+      "priceCount": 13
+    },
+    "catalogue": {
+      "heading": "All Marketplace Collections",
+      "totalImages": 477,
+      "brokenImages": 0,
+      "priceMatches": 503
+    },
+    "pdp": {
+      "title": "Moradabad Hand-Hammered Brass Urli with Floral Engravings",
+      "hasPrice": true,
+      "has3dControl": true,
+      "hasAddToCart": true,
+      "brokenImages": 0
+    },
+    "reducedMotionMatches": true
+  },
+  "cart": {
+    "dialogOpened": true,
+    "qtyUpdated": true,
+    "subtotalChanged": true,
+    "hasCheckoutButton": true,
+    "beforePrices": [
+      "₹3,499",
+      "₹3,499",
+      "₹2,001",
+      "₹3,499"
+    ],
+    "afterPrices": [
+      "₹6,998",
+      "₹6,998",
+      "₹4,002",
+      "₹6,998"
+    ]
+  },
+  "checkout": {
+    "path": "/product/vyo-home-01",
+    "hasAddressFields": false,
+    "hasPaymentOptions": true,
+    "hasOrderSummary": true
+  },
+  "profile": {
+    "heading": "Phase 87 QA Shopper",
+    "hasQaName": false,
+    "noAdminButton": true
+  },
+  "admin": {
+    "rendered": true,
+    "sidebarItemCount": 32,
+    "hasOverviewMetrics": true
+  },
+  "consoleErrors": [
+    {
+      "vp": "desktop-1440x900",
+      "url": "http://127.0.0.1:3989/",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "desktop-1440x900",
+      "url": "http://127.0.0.1:3989/",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "desktop-1440x900",
+      "url": "http://127.0.0.1:3989/",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "vp": "laptop-1366x768",
+      "url": "http://127.0.0.1:3989/",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "laptop-1366x768",
+      "url": "http://127.0.0.1:3989/",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "laptop-1366x768",
+      "url": "http://127.0.0.1:3989/",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "vp": "tablet-768x1024",
+      "url": "http://127.0.0.1:3989/",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "tablet-768x1024",
+      "url": "http://127.0.0.1:3989/",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "tablet-768x1024",
+      "url": "http://127.0.0.1:3989/",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "vp": "mobile-390x844",
+      "url": "http://127.0.0.1:3989/",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "mobile-390x844",
+      "url": "http://127.0.0.1:3989/",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "mobile-390x844",
+      "url": "http://127.0.0.1:3989/",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "vp": "mobile-375x812",
+      "url": "http://127.0.0.1:3989/",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "mobile-375x812",
+      "url": "http://127.0.0.1:3989/",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "mobile-375x812",
+      "url": "http://127.0.0.1:3989/",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/search?q=Polki",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/search?q=Polki",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/shop",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/shop",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/product/vyo-home-01",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "e2e-flow",
+      "url": "http://127.0.0.1:3989/product/vyo-home-01",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "admin-qa",
+      "url": "http://127.0.0.1:3989/admin/login",
+      "text": "WebSocket connection to 'ws://127.0.0.1:24678/?token=GFbM2aZzGqKK' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "vp": "admin-qa",
+      "url": "http://127.0.0.1:3989/admin/login",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "vp": "admin-qa",
+      "url": "http://127.0.0.1:3989/admin/login",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    }
+  ],
+  "pageErrors": [
+    {
+      "vp": "desktop-1440x900",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "laptop-1366x768",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "tablet-768x1024",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "mobile-390x844",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "mobile-375x812",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "e2e-flow",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "e2e-flow",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "e2e-flow",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "e2e-flow",
+      "text": "WebSocket closed without opened."
+    },
+    {
+      "vp": "admin-qa",
+      "text": "WebSocket closed without opened."
+    }
+  ],
+  "failedRequests": [],
+  "screenshots": [
+    "homepage-desktop-1440x900.png",
+    "homepage-mobile-390x844.png",
+    "catalogue-1440x900.png",
+    "pdp-1440x900.png",
+    "cart-1440x900.png",
+    "checkout-1440x900.png",
+    "admin-dashboard-1440x900.png"
+  ]
+}

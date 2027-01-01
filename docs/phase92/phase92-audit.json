@@ -1,0 +1,58 @@
+{
+  "phase": 92,
+  "auditDate": "2027-01-01",
+  "runtime": {
+    "node": "v22.24.0",
+    "npm": "10.9.9",
+    "framework": "React 19.0.1 + Vite 8.3.0 + Express 4.21.2",
+    "demoModePreserved": true,
+    "razorpayLiveModeEnabled": false
+  },
+  "decisions": {
+    "LOCAL": "PASS",
+    "STAGING": "BLOCKED",
+    "INTEGRATIONS": "PARTIAL",
+    "PRODUCTION": "BLOCKED"
+  },
+  "accessDiscovery": {
+    "setExternalKeys": [],
+    "unsetExternalKeys": 31,
+    "envFilesFound": [".env.example"],
+    "clisAvailable": [],
+    "clisMissing": ["psql", "postgres", "pg_isready", "render", "netlify", "gh", "neonctl", "docker"],
+    "gitRepoPresent": false
+  },
+  "dbInitAudit": {
+    "file": "scripts/db-init.ts",
+    "defaultsToDryRun": true,
+    "requiresConfirmFlag": true,
+    "catalogSeedOptInFlag": "--seed-catalog",
+    "verifiesAllObjectsOnPostgres": true,
+    "dryRunPerformsMutations": false
+  },
+  "localPreviewCatalog": {
+    "totalProducts": 112,
+    "historicalPrefixed": 0,
+    "nonHistorical": 112,
+    "note": "External production PostgreSQL database (35 live products) was neither accessed nor modified."
+  },
+  "reusedVerifiedBaseline": {
+    "fromPhases": [89, 90, 91],
+    "appCodeChangedSincePhase91": false,
+    "testsRunUnchanged": "Skipped redundant reruns per Phase 92 instruction"
+  },
+  "filesModified": [],
+  "filesCreated": [
+    "docs/phase92/PHASE92_FINAL_STAGING_ACTIVATION_REPORT.md",
+    "docs/phase92/phase92-audit.json",
+    "docs/phase92/EXTERNAL_ACCESS_MATRIX.md",
+    "docs/phase92/POSTGRESQL_STAGING_VERIFICATION.md",
+    "docs/phase92/RENDER_NETLIFY_CONFIGURATION_REPORT.md",
+    "docs/phase92/RAZORPAY_BREVO_WHATSAPP_VERIFICATION.md",
+    "docs/phase92/ADMIN_AND_CUSTOMER_E2E_REPORT.md",
+    "docs/phase92/SECURITY_AND_BACKUP_REPORT.md",
+    "docs/phase92/ROLLBACK_PLAN.md",
+    "docs/phase92/browser-qa-results.json",
+    "docs/phase92/screenshots/README.md"
+  ]
+}

@@ -162,12 +162,12 @@ test('First-run Super Admin setup, login, wrong password rejection, RBAC, and lo
     await portal.locator('input[autocomplete="name"]').fill('Vyora Store Owner');
     await portal.locator('input[type="email"]').fill(ownerEmail);
     await portal.locator('input[placeholder="At least 10 characters"]').fill(ownerPassword);
-    await portal.locator('input[placeholder="Re-enter your Super Admin password"]').fill('MismatchPass1');
+    await portal.locator('input[placeholder="Re-enter password"]').fill('MismatchPass1');
     await portal.locator('button[type="submit"]').click();
     await portal.locator('[role="alert"]').waitFor({ timeout: 4000 });
     assert.match(await portal.locator('[role="alert"]').textContent(), /do not match/i);
 
-    await portal.locator('input[placeholder="Re-enter your Super Admin password"]').fill(ownerPassword);
+    await portal.locator('input[placeholder="Re-enter password"]').fill(ownerPassword);
     await portal.locator('button[type="submit"]').click();
 
     try {

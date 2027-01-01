@@ -1,0 +1,34 @@
+{
+  "phase": 95,
+  "auditDate": "2027-01-01",
+  "newEvidenceReceived": false,
+  "overallStagingDecision": "BLOCKED",
+  "statuses": {
+    "LOCAL": "PASS",
+    "DATABASE": "BLOCKED",
+    "RENDER": "BLOCKED",
+    "NETLIFY": "BLOCKED",
+    "RAZORPAY_TEST": "PARTIAL",
+    "BREVO": "PARTIAL",
+    "WHATSAPP": "PARTIAL",
+    "STAGING_E2E": "BLOCKED",
+    "BACKUP_RESTORE": "BLOCKED",
+    "PRODUCTION": "BLOCKED"
+  },
+  "preservedSafeguards": {
+    "demoMode": "1",
+    "razorpayMode": "test",
+    "productionDatabaseTouched": false,
+    "githubPushPerformed": false,
+    "productionDeployPerformed": false,
+    "secretsRequestedOrStored": false,
+    "redundantLocalChecksSkipped": true
+  },
+  "filesModified": [],
+  "filesCreated": [
+    "docs/phase95/PHASE95_EVIDENCE_INTAKE_REPORT.md",
+    "docs/phase95/STAGING_EVIDENCE_REGISTER.md",
+    "docs/phase95/FINAL_BLOCKER_REGISTER.md",
+    "docs/phase95/phase95-audit.json"
+  ]
+}

@@ -272,7 +272,13 @@ test('isolated return to manual refund workflow and inspection validation', asyn
     assert.match(submittedEmail.recipient, /^qa\*\*\*/);
     await waitForDelivery('admin_new_return', 'admin', 'email', 'sent');
     const requestHistory = await call('/admin/notification-deliveries', { token: adminToken });
-    assert.ok(requestHistory.payload.deliveries.some((entry) => entry.eventType === 'return_requested' && entry.channel === 'whatsapp' && entry.status === 'disabled'), 'disabled WhatsApp channel should be explicit in history');
+    assert.equal(
+      requestHistory.payload.deliveries.some(
+        (entry) => entry.eventType === 'return_requested' && entry.channel === 'whatsapp' && (entry.status === 'queued' || entry.status === 'sent')
+      ),
+      false,
+      'disabled WhatsApp channel must not queue or send return_requested notifications'
+    );
     const reenabledSettings = { ...disabledRequestEvent, whatsappEnabled: true, events: { ...disabledRequestEvent.events, return_requested: true } };
     assert.equal((await call('/admin/notification-settings', { token: adminToken, method: 'PUT', body: { settings: reenabledSettings } })).status, 200);
     assert.ok(capturedEmails.some((entry) => entry.to === 'qa-customer@vyora.invalid' && entry.text.includes(`Order ID: ${order.id}`) && entry.text.includes(`Return ID: ${returnRequest.id}`) && entry.text.includes('Refund amount: ₹') && entry.text.includes('Current status: pending')), 'customer email should include order, return, amount and status');

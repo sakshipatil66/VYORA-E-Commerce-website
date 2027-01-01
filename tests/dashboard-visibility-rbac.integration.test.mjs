@@ -352,7 +352,7 @@ test('Dashboard visibility & RBAC regression across Super Admin, Admin, Staff, a
       await page.waitForTimeout(500);
       assert.equal(await page.locator('.vyora-admin-shell').isVisible().catch(() => false), false, 'Customer must never see AdminDashboard');
       assert.equal(new URL(page.url()).pathname, '/');
-      const toasts = await page.locator('.fixed.bottom-4 span').allTextContents();
+      const toasts = await page.locator('[role="status"] span').allTextContents();
       assert.ok(toasts.some((text) => text.includes('Administrator access is required')), 'Customer visiting /admin must see access warning');
 
       await page.goto(`${server.origin}/admin/login`, { waitUntil: 'networkidle' });

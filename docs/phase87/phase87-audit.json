@@ -1,0 +1,158 @@
+{
+  "phase": 87,
+  "auditDate": "2027-01-01",
+  "runtime": {
+    "node": "v22.24.0",
+    "framework": "React 19.0.1 + Vite 8.3.0 + Express 4.21.2",
+    "databaseActive": "sqlite (node:sqlite ephemeral preview)",
+    "postgresConfigured": false
+  },
+  "overallDecision": "BLOCKED",
+  "decisionNote": "Storefront, admin dashboard, build, TypeScript, and static security checks pass locally. Production cutover is blocked pending live PostgreSQL 16 verification, Razorpay TEST credentials, Brevo credentials, VITE_WHATSAPP_BUSINESS_NUMBER=+917507559161 build env, and package-lock.json for npm audit.",
+  "sections": {
+    "architecture": { "status": "PASS", "phase86ReportFound": false },
+    "databaseSqlite": {
+      "status": "PASS",
+      "tables": 33,
+      "indexes": 38,
+      "integrityCheck": "ok",
+      "fkViolations": 0,
+      "counts": {
+        "products": 112,
+        "categories": 12,
+        "orders": 14,
+        "users": 9,
+        "coupons": 6,
+        "product_reviews": 13,
+        "cms_settings": 3,
+        "home_banners": 5,
+        "media_assets": 4,
+        "newsletter_subscribers": 6
+      }
+    },
+    "databasePostgres": {
+      "status": "BLOCKED",
+      "reason": "DATABASE_URL is unset and no disposable loopback PostgreSQL 16 instance is running",
+      "unitSafetyGuards": "6/6 PASS",
+      "readOnlyValidatorWithTsx": "6/6 PASS",
+      "liveRuntimeTestsSkipped": 7
+    },
+    "api": { "status": "PASS", "probesExecuted": 26, "unauthProtectedReturned401": true, "pathTraversalReturned401": true },
+    "storefront": {
+      "status": "PASS",
+      "searchPolki": true,
+      "catalogueImages": 477,
+      "catalogueBrokenImages": 0,
+      "pdp3dControlPresent": true,
+      "cartQtyUpdated": "1 -> 2",
+      "cartSubtotalUpdated": "3499 -> 6998",
+      "checkoutValidated": true,
+      "profileVerified": true
+    },
+    "adminDashboard": {
+      "status": "PASS",
+      "isolatedQaDbUsed": true,
+      "sidebarItemCount": 32,
+      "overviewProducts": 112,
+      "lowStockAlerts": 3
+    },
+    "razorpay": {
+      "status": "PARTIAL",
+      "mode": "test_preserved",
+      "credentialsConfigured": false,
+      "simulatedRefundTest": "PASS"
+    },
+    "brevo": {
+      "status": "PARTIAL",
+      "unitAndMockIntegrationTests": "6/6 PASS",
+      "credentialsConfigured": false,
+      "liveDelivery": "BLOCKED"
+    },
+    "whatsapp": {
+      "status": "PARTIAL",
+      "uiControlsPreserved": true,
+      "targetNumberRequired": "+91 7507559161",
+      "viteEnvConfigured": false,
+      "cloudApiAdded": false
+    },
+    "visualQa": {
+      "status": "PASS",
+      "browser": "Playwright Chromium (headless)",
+      "viewports": ["1440x900", "1366x768", "768x1024", "390x844", "375x812"],
+      "horizontalOverflow": false,
+      "brokenImages": 0,
+      "reducedMotionVerified": true,
+      "screenshots": [
+        "docs/phase87/screenshots/homepage-desktop-1440x900.png",
+        "docs/phase87/screenshots/homepage-mobile-390x844.png",
+        "docs/phase87/screenshots/catalogue-1440x900.png",
+        "docs/phase87/screenshots/pdp-1440x900.png",
+        "docs/phase87/screenshots/cart-1440x900.png",
+        "docs/phase87/screenshots/checkout-1440x900.png",
+        "docs/phase87/screenshots/admin-dashboard-1440x900.png"
+      ]
+    },
+    "security": {
+      "status": "PARTIAL",
+      "hardcodedSecrets": 0,
+      "unsafeHtmlSinks": 0,
+      "wildcardCors": 0,
+      "securityIntegrationSuite": "13/13 PASS",
+      "dependencyAudit": "BLOCKED (ENOLOCK - no package-lock.json)"
+    },
+    "performance": {
+      "status": "PASS",
+      "viteBuildSeconds": 1.28,
+      "largestJsChunk": "three-vendor (740.59 kB / 186.42 kB gzip)",
+      "largestImageAsset": "about_artisan_hands*.jpg (1.1 MB)"
+    },
+    "build": {
+      "status": "PASS",
+      "tscNoEmit": "PASS",
+      "npmRunLint": "PASS",
+      "npmRunBuild": "PASS",
+      "npmTestScriptExists": false
+    }
+  },
+  "testSuites": {
+    "brevo-provider.test.mjs": "6/6 PASS",
+    "resend-provider.test.mjs": "8/8 PASS",
+    "model3d-persistence.test.mjs": "3/3 PASS",
+    "historical-catalog-sync.test.mjs": "3/3 PASS",
+    "stage3-historical-sync.test.mjs": "7/7 PASS",
+    "security-hardening.integration.test.mjs": "13/13 PASS",
+    "demo-postgres-setup.integration.test.mjs": "6/6 PASS",
+    "phase1-regression.integration.test.mjs": "2/2 PASS",
+    "notification-worker-safety.integration.test.mjs": "2/2 PASS",
+    "stage3-preflight-diagnostic.integration.test.mjs": "4/4 PASS",
+    "postgres-readonly-validator.integration.test.mjs (with --import tsx)": "6/6 PASS",
+    "phase53-startup-safety.integration.test.mjs": "4/4 PASS",
+    "returns-refunds.integration.test.mjs": "1/2 PASS, 1 FAIL (stale whatsappEnabled default expectation)",
+    "whatsapp-integration.test.mjs": "6/9 PASS, 3 FAIL (stale whatsappEnabled default expectation)",
+    "notifications-orders-inquiries.integration.test.mjs": "6/8 PASS, 2 FAIL (stale whatsappEnabled default / retry timing)",
+    "admin-auth-setup.integration.test.mjs": "2/3 PASS, 1 FAIL (stale confirm-password placeholder selector)",
+    "dashboard-visibility-rbac.integration.test.mjs": "0/1 FAIL (toast selector check after /admin redirect)",
+    "genuine-demo-financial-separation.integration.test.mjs": "1/2 PASS, 1 FAIL (missing --seed-catalog flag in test)",
+    "postgres16-runtime.integration.test.mjs": "6/14 PASS, 1 preflight FAIL (BLOCKED), 7 SKIP"
+  },
+  "filesModified": [],
+  "filesCreated": [
+    "docs/phase87/PHASE87_FINAL_QA_REPORT.md",
+    "docs/phase87/phase87-audit.json",
+    "docs/phase87/browser-qa-results.json",
+    "docs/phase87/screenshots/homepage-desktop-1440x900.png",
+    "docs/phase87/screenshots/homepage-mobile-390x844.png",
+    "docs/phase87/screenshots/catalogue-1440x900.png",
+    "docs/phase87/screenshots/pdp-1440x900.png",
+    "docs/phase87/screenshots/cart-1440x900.png",
+    "docs/phase87/screenshots/checkout-1440x900.png",
+    "docs/phase87/screenshots/admin-dashboard-1440x900.png"
+  ],
+  "blockers": [
+    "Live PostgreSQL 16 connection and runtime test execution require DATABASE_URL and staging/recovery approval",
+    "VITE_WHATSAPP_BUSINESS_NUMBER=+917507559161 must be set at build/deploy time",
+    "Razorpay TEST API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET) unset in this environment",
+    "Brevo credentials (BREVO_API_KEY, BREVO_FROM) unset in this environment",
+    "Missing package-lock.json prevents npm audit dependency scanning"
+  ]
+}

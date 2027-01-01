@@ -1,0 +1,52 @@
+{
+  "viewports": [
+    {
+      "name": "desktop-1440x900",
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "overflow": false,
+      "imgCount": 278,
+      "brokenImgs": 0
+    },
+    {
+      "name": "laptop-1366x768",
+      "scrollWidth": 1366,
+      "clientWidth": 1366,
+      "overflow": false,
+      "imgCount": 588,
+      "brokenImgs": 0
+    },
+    {
+      "name": "tablet-768x1024",
+      "scrollWidth": 768,
+      "clientWidth": 768,
+      "overflow": false,
+      "imgCount": 588,
+      "brokenImgs": 0
+    },
+    {
+      "name": "mobile-390x844",
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": false,
+      "imgCount": 588,
+      "brokenImgs": 0
+    },
+    {
+      "name": "mobile-375x812",
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflow": false,
+      "imgCount": 588,
+      "brokenImgs": 0
+    }
+  ],
+  "networkFailures": [],
+  "screenshots": [
+    "docs/phase90/screenshots/homepage-desktop-1440x900.png",
+    "docs/phase90/screenshots/homepage-laptop-1366x768.png",
+    "docs/phase90/screenshots/homepage-tablet-768x1024.png",
+    "docs/phase90/screenshots/homepage-mobile-390x844.png",
+    "docs/phase90/screenshots/homepage-mobile-375x812.png"
+  ]
+}

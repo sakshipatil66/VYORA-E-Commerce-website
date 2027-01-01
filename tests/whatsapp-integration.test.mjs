@@ -298,6 +298,16 @@ test('end-to-end WhatsApp consent, opt-out webhook, fixed params, and status tra
     });
     assert.equal(adminLogin.status, 201, JSON.stringify(adminLogin.payload));
     const adminToken = adminLogin.payload.sessionToken;
+    const initSettings = await call('/admin/notification-settings', { token: adminToken });
+    assert.equal(initSettings.status, 200);
+    assert.equal(
+      (await call('/admin/notification-settings', {
+        token: adminToken,
+        method: 'PUT',
+        body: { settings: { ...initSettings.payload.settings, whatsappEnabled: true } }
+      })).status,
+      200
+    );
 
     const signup = await call('/auth/signup', {
       method: 'POST',
@@ -530,6 +540,16 @@ test('regression: customer-only consent access, phone-change consent reset, and 
     });
     assert.equal(adminSignup.status, 201, JSON.stringify(adminSignup.payload));
     const adminToken = adminSignup.payload.sessionToken;
+    const initSettings = await call('/admin/notification-settings', { token: adminToken });
+    assert.equal(initSettings.status, 200);
+    assert.equal(
+      (await call('/admin/notification-settings', {
+        token: adminToken,
+        method: 'PUT',
+        body: { settings: { ...initSettings.payload.settings, whatsappEnabled: true } }
+      })).status,
+      200
+    );
 
     // 1. Customer-only guard: admin must be blocked from PUT /api/auth/whatsapp-consent
     const adminOptIn = await call('/auth/whatsapp-consent', { method: 'PUT', token: adminToken, body: { optIn: true } });
@@ -735,6 +755,16 @@ test('regression: inbound STOP webhook immediately disables retry-eligible faile
     });
     assert.equal(adminSignup.status, 201, JSON.stringify(adminSignup.payload));
     const adminToken = adminSignup.payload.sessionToken;
+    const initSettings = await call('/admin/notification-settings', { token: adminToken });
+    assert.equal(initSettings.status, 200);
+    assert.equal(
+      (await call('/admin/notification-settings', {
+        token: adminToken,
+        method: 'PUT',
+        body: { settings: { ...initSettings.payload.settings, whatsappEnabled: true } }
+      })).status,
+      200
+    );
 
     const signup = await call('/auth/signup', {
       method: 'POST',

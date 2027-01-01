@@ -1,0 +1,12 @@
+{
+  "phase": 96,
+  "freshRunExecuted": false,
+  "reason": "No staging URL or external credentials accessible; prior local Playwright captures are historical evidence and NOT reused as new staging evidence.",
+  "historicalLocalReferences": [
+    "docs/phase91/browser-qa-results.json",
+    "docs/phase91/screenshots/",
+    "docs/phase89/screenshots/",
+    "docs/phase87/screenshots/"
+  ],
+  "stagingBrowserQa": "BLOCKED"
+}
