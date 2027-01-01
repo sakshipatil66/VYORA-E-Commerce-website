@@ -95,7 +95,7 @@ export const LoginSelectionPage: React.FC = () => {
               <span className="font-serif text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
                 VYORA
               </span>
-              <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 truncate">
+              <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 truncate">
                 Indian Luxury Marketplace
               </span>
             </div>

@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { ArrowRight, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
-import { resolveCategoryMeta, getCuratedShowcaseTier } from '../../data/categories';
+import { resolveCategoryMeta, getCuratedShowcaseTier, isWomensProduct, isMensProduct, isKidsProduct, isFestivalProduct } from '../../data/categories';
 import { ProductCard } from '../common/ProductCard';
 import {
   CinematicLightTrail,
@@ -13,6 +13,16 @@ import {
 } from '../common/CinematicMotion';
 
 type ExplorerSort = 'popular' | 'discount-desc' | 'newest' | 'rating-desc' | 'price-asc' | 'price-desc';
+type ExplorerLens = 'all' | 'women' | 'men' | 'kids' | 'festival' | 'budget';
+
+const LENS_OPTIONS: { id: ExplorerLens; label: string }[] = [
+  { id: 'all', label: 'All Creations' },
+  { id: 'women', label: 'Women' },
+  { id: 'men', label: 'Men' },
+  { id: 'kids', label: 'Kids & Baby' },
+  { id: 'festival', label: 'Festival Edit' },
+  { id: 'budget', label: 'Under ₹1,500' }
+];
 
 const SORT_OPTIONS: { id: ExplorerSort; label: string }[] = [
   { id: 'popular', label: 'Most Popular' },
@@ -30,14 +40,34 @@ export const CatalogExplorerGrid: React.FC = () => {
   const { products, categories, openCategoryPage } = useStore();
   const prefersReducedMotion = useReducedMotion();
   const [selectedCat, setSelectedCat] = useState<CategoryId>('all');
+  const [selectedSub, setSelectedSub] = useState<string | null>(null);
+  const [selectedLens, setSelectedLens] = useState<ExplorerLens>('all');
   const [sortBy, setSortBy] = useState<ExplorerSort>('popular');
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH);
+
+  const subCategoryOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      if (p.isActive === false) continue;
+      if (selectedCat !== 'all' && p.category !== selectedCat) continue;
+      if (p.subCategory) counts.set(p.subCategory, (counts.get(p.subCategory) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, selectedCat === 'all' ? 14 : 20);
+  }, [products, selectedCat]);
 
   const activeProducts = useMemo(() => {
     const seenIds = new Set<string>();
     const filtered = products.filter((p) => {
       if (p.isActive === false || seenIds.has(p.id)) return false;
       if (selectedCat !== 'all' && p.category !== selectedCat) return false;
+      if (selectedSub && p.subCategory !== selectedSub) return false;
+      if (selectedLens === 'women' && !isWomensProduct(p)) return false;
+      if (selectedLens === 'men' && !isMensProduct(p)) return false;
+      if (selectedLens === 'kids' && !isKidsProduct(p)) return false;
+      if (selectedLens === 'festival' && !isFestivalProduct(p)) return false;
+      if (selectedLens === 'budget' && p.discountPrice >= 1500) return false;
       seenIds.add(p.id);
       return true;
     });
@@ -63,13 +93,21 @@ export const CatalogExplorerGrid: React.FC = () => {
         b.reviewCount - a.reviewCount
       );
     });
-  }, [products, selectedCat, sortBy]);
+  }, [products, selectedCat, selectedSub, selectedLens, sortBy]);
 
   const displayedProducts = activeProducts.slice(0, visibleCount);
   const remaining = Math.max(0, activeProducts.length - displayedProducts.length);
 
   const handleCategoryChange = (cat: CategoryId) => {
     setSelectedCat(cat);
+    setSelectedSub(null);
+    setVisibleCount(INITIAL_BATCH);
+  };
+
+  const resetExplorer = () => {
+    setSelectedCat('all');
+    setSelectedSub(null);
+    setSelectedLens('all');
     setVisibleCount(INITIAL_BATCH);
   };
 
@@ -195,49 +233,136 @@ export const CatalogExplorerGrid: React.FC = () => {
             );
           })}
         </div>
+        {/* Audience / Price Lens Row */}
+        <div className="flex flex-wrap items-center gap-1.5 pb-2.5 text-xs">
+          {LENS_OPTIONS.map((lens) => {
+            const active = selectedLens === lens.id;
+            return (
+              <button
+                key={lens.id}
+                type="button"
+                onClick={() => {
+                  setSelectedLens(lens.id);
+                  setVisibleCount(INITIAL_BATCH);
+                }}
+                className={`px-3 py-1.5 rounded-md border font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-[#7A1438] text-[#FAF7F5] border-[#7A1438]'
+                    : 'bg-[#FAF5EF] text-[#4A3E39] border-[#E5D9CE] hover:border-[#7A1438]'
+                }`}
+              >
+                {lens.label}
+              </button>
+            );
+          })}
+          {(selectedCat !== 'all' || selectedSub || selectedLens !== 'all') && (
+            <button
+              type="button"
+              onClick={resetExplorer}
+              className="ml-1 text-xs font-semibold text-[#7A1438] hover:underline cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+        {/* Dynamic Subcategory Drill-down */}
+        {subCategoryOptions.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span className="text-[11px] font-medium text-neutral-500 shrink-0 mr-1">Subcategory:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSub(null);
+                setVisibleCount(INITIAL_BATCH);
+              }}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                !selectedSub
+                  ? 'bg-neutral-900 text-white border-neutral-900'
+                  : 'bg-white text-neutral-600 border-[#E5D9CE] hover:border-[#7A1438]'
+              }`}
+            >
+              All
+            </button>
+            {subCategoryOptions.map(([sub, count]) => (
+              <button
+                key={sub}
+                type="button"
+                onClick={() => {
+                  setSelectedSub(selectedSub === sub ? null : sub);
+                  setVisibleCount(INITIAL_BATCH);
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                  selectedSub === sub
+                    ? 'bg-neutral-900 text-white border-neutral-900'
+                    : 'bg-white text-neutral-600 border-[#E5D9CE] hover:border-[#7A1438]'
+                }`}
+              >
+                {sub} ({count})
+              </button>
+            ))}
+          </div>
+        )}
         <CinematicLightTrail className="mb-4" />
       </CinematicReveal>
 
-      {/* Rich Responsive 4-Column Product Grid */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`${selectedCat}-${sortBy}`}
-          role="tabpanel"
-          aria-label={`Filtered creations for ${selectedCat === 'all' ? 'all categories' : resolveCategoryMeta(selectedCat, categories).label}`}
-          initial={prefersReducedMotion ? false : { opacity: 0.78, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.78, y: -6 }}
-          transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: VYORA_EASE }}
-          className={`grid ${
-            displayedProducts.length === 1
-              ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
-              : displayedProducts.length === 2
-              ? 'grid-cols-2'
-              : displayedProducts.length === 3
-              ? 'grid-cols-2 sm:grid-cols-3'
-              : displayedProducts.length === 4
-              ? 'grid-cols-2 md:grid-cols-4'
-              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
-          } gap-3 sm:gap-4`}
-        >
-          {displayedProducts.map((prod, idx) => (
-            <motion.div
-              key={prod.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, amount: 'some' }}
-              transition={{
-                duration: prefersReducedMotion ? 0 : 0.38,
-                delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.04,
-                ease: VYORA_EASE
-              }}
-              className="h-full"
-            >
-              <ProductCard product={prod} compact />
-            </motion.div>
-          ))}
-        </motion.div>
-      </AnimatePresence>
+      {/* Rich Responsive Product Grid */}
+      {displayedProducts.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[#D9C3AE] bg-white p-10 text-center space-y-3">
+          <p className="font-serif text-lg font-bold text-neutral-900">
+            No products match this filter combination
+          </p>
+          <p className="text-xs text-neutral-600">
+            Clear your selected category, subcategory, or audience lens to continue exploring.
+          </p>
+          <button
+            type="button"
+            onClick={resetExplorer}
+            className="py-2 px-5 rounded-full bg-[#4A0E17] hover:bg-[#7A1438] text-white text-xs font-semibold cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
+      ) : (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${selectedCat}-${selectedSub || ''}-${selectedLens}-${sortBy}`}
+            role="tabpanel"
+            aria-label={`Filtered creations for ${selectedCat === 'all' ? 'all categories' : resolveCategoryMeta(selectedCat, categories).label}`}
+            initial={prefersReducedMotion ? false : { opacity: 0.78, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.78, y: -6 }}
+            transition={{ duration: prefersReducedMotion ? 0.1 : 0.24, ease: VYORA_EASE }}
+            className={`grid ${
+              displayedProducts.length === 1
+                ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl'
+                : displayedProducts.length === 2
+                ? 'grid-cols-2'
+                : displayedProducts.length === 3
+                ? 'grid-cols-2 sm:grid-cols-3'
+                : displayedProducts.length === 4
+                ? 'grid-cols-2 md:grid-cols-4'
+                : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+            } gap-3 sm:gap-4`}
+          >
+            {displayedProducts.map((prod, idx) => (
+              <motion.div
+                key={prod.id}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.38,
+                  delay: prefersReducedMotion ? 0 : Math.min(idx % 5, 4) * 0.04,
+                  ease: VYORA_EASE
+                }}
+                className="h-full"
+              >
+                <ProductCard product={prod} compact />
+              </motion.div>
+            ))}
+          </motion.div>
+        </AnimatePresence>
+      )}
 
       {/* Pagination Footer */}
       <div className="mt-6 flex flex-col items-center gap-2.5">

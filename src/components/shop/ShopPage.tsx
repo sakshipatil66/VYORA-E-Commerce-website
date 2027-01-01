@@ -43,6 +43,10 @@ import {
   resolveCategoryMeta,
   isMensProduct,
   isWomensProduct,
+  isKidsProduct,
+  isFestivalProduct,
+  resolveProductGender,
+  ProductGenderGroup,
   getCuratedShowcaseTier
 } from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
@@ -69,6 +73,7 @@ type SortOption = ShopSortOption;
 
 const PRICE_RANGE_LABELS: Record<ShopPricePreset, string> = {
   all: 'All Prices',
+  under1k: 'Under ₹1,000',
   under2k: 'Under ₹2,000',
   '2k-5k': '₹2,000 – ₹5,000',
   '5k-15k': '₹5,000 – ₹15,000',
@@ -81,6 +86,7 @@ const COLLECTION_PRESET_LABELS: Record<ShopCollectionPreset, string> = {
   new: 'New Arrivals',
   featured: 'Featured Edits',
   trending: 'Trending Now',
+  festival: 'Festival Collections',
   deals: 'Vault Deals'
 };
 
@@ -101,6 +107,9 @@ export const ShopPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
 
   const [priceRange, setPriceRange] = useState<ShopPricePreset>('all');
+  const [customMinPrice, setCustomMinPrice] = useState<string>('');
+  const [customMaxPrice, setCustomMaxPrice] = useState<string>('');
+  const [selectedGender, setSelectedGender] = useState<'all' | ProductGenderGroup>('all');
   const [collectionFilter, setCollectionFilter] = useState<ShopCollectionPreset>('all');
   const [genderSubFilter, setGenderSubFilter] = useState<string | null>(null);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
@@ -118,6 +127,9 @@ export const ShopPage: React.FC = () => {
   // Reset or apply preset whenever user navigates between categories or homepage "View All" presets
   useEffect(() => {
     setPriceRange(shopPreset?.priceRange ?? 'all');
+    setCustomMinPrice('');
+    setCustomMaxPrice('');
+    setSelectedGender('all');
     setCollectionFilter(shopPreset?.collectionFilter ?? 'all');
     setGenderSubFilter(null);
     setSelectedBrands([]);
@@ -133,7 +145,7 @@ export const ShopPage: React.FC = () => {
   // Reset visibleCount when facets change
   useEffect(() => {
     setVisibleCount(pageSize);
-  }, [priceRange, collectionFilter, genderSubFilter, selectedBrands, selectedColors, selectedSizes, minRating, minDiscount, inStockOnly, sortBy]);
+  }, [priceRange, customMinPrice, customMaxPrice, selectedGender, collectionFilter, genderSubFilter, selectedBrands, selectedColors, selectedSizes, minRating, minDiscount, inStockOnly, sortBy]);
 
   // Allow Escape to close the mobile filter panel cleanly
   useEffect(() => {
@@ -155,6 +167,7 @@ export const ShopPage: React.FC = () => {
   // Strictly scope pool to selected category (never show unrelated products!)
   const categoryPool = useMemo(() => {
     const active = products.filter((p) => p.isActive !== false);
+    if (selectedSubCategory === '__kids__') return active.filter(isKidsProduct);
     if (selectedCategory === 'all') return active;
     if (selectedSubCategory === '__women__') return active.filter(isWomensProduct);
     if (selectedSubCategory === '__men__') return active.filter(isMensProduct);
@@ -195,19 +208,19 @@ export const ShopPage: React.FC = () => {
     );
   }, [categoryPool, selectedCategory]);
 
-  // Available subcategories within active category or Men's/Women's edit (active items only)
+  // Available subcategories within active category, cross-category All view, or Men's/Women's/Kids' edit
   const availableSubCategories = useMemo(() => {
     const base =
-      selectedCategory === 'all'
-        ? []
-        : selectedSubCategory?.startsWith('__')
-          ? categoryPool
-          : products.filter((p) => p.isActive !== false && p.category === selectedCategory);
-    const subs = new Set<string>();
+      selectedCategory === 'all' || selectedSubCategory?.startsWith('__')
+        ? categoryPool
+        : products.filter((p) => p.isActive !== false && p.category === selectedCategory);
+    const counts = new Map<string, number>();
     base.forEach((p) => {
-      if (p.subCategory) subs.add(p.subCategory);
+      if (p.subCategory) counts.set(p.subCategory, (counts.get(p.subCategory) || 0) + 1);
     });
-    return Array.from(subs);
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([sub]) => sub);
   }, [products, categoryPool, selectedCategory, selectedSubCategory]);
 
   // Dynamic facets derived strictly from the active category pool
@@ -257,12 +270,21 @@ export const ShopPage: React.FC = () => {
         if (collectionFilter === 'new' && !p.isNewArrival) return false;
         if (collectionFilter === 'featured' && !p.featured) return false;
         if (collectionFilter === 'trending' && !p.isTrending) return false;
+        if (collectionFilter === 'festival' && !isFestivalProduct(p)) return false;
         if (collectionFilter === 'deals' && !(p.isFlashSale || p.discountPercent >= 30)) return false;
 
+        if (selectedGender !== 'all' && resolveProductGender(p) !== selectedGender) return false;
+
+        if (priceRange === 'under1k' && p.discountPrice >= 1000) return false;
         if (priceRange === 'under2k' && p.discountPrice >= 2000) return false;
         if (priceRange === '2k-5k' && (p.discountPrice < 2000 || p.discountPrice >= 5000)) return false;
         if (priceRange === '5k-15k' && (p.discountPrice < 5000 || p.discountPrice > 15000)) return false;
         if (priceRange === 'above15k' && p.discountPrice <= 15000) return false;
+
+        const minVal = customMinPrice.trim() !== '' ? Number(customMinPrice) : null;
+        const maxVal = customMaxPrice.trim() !== '' ? Number(customMaxPrice) : null;
+        if (minVal !== null && Number.isFinite(minVal) && p.discountPrice < minVal) return false;
+        if (maxVal !== null && Number.isFinite(maxVal) && p.discountPrice > maxVal) return false;
 
         if (selectedBrands.length > 0 && !selectedBrands.includes(p.brand)) return false;
 
@@ -318,7 +340,10 @@ export const ShopPage: React.FC = () => {
     selectedSubCategory,
     genderSubFilter,
     collectionFilter,
+    selectedGender,
     priceRange,
+    customMinPrice,
+    customMaxPrice,
     selectedBrands,
     selectedColors,
     selectedSizes,
@@ -348,6 +373,9 @@ export const ShopPage: React.FC = () => {
 
   const resetFilters = () => {
     setPriceRange('all');
+    setCustomMinPrice('');
+    setCustomMaxPrice('');
+    setSelectedGender('all');
     setCollectionFilter('all');
     setGenderSubFilter(null);
     setSelectedBrands([]);
@@ -373,6 +401,8 @@ export const ShopPage: React.FC = () => {
 
   const activeFilterCount =
     (priceRange !== 'all' ? 1 : 0) +
+    (customMinPrice.trim() !== '' || customMaxPrice.trim() !== '' ? 1 : 0) +
+    (selectedGender !== 'all' ? 1 : 0) +
     (collectionFilter !== 'all' ? 1 : 0) +
     selectedBrands.length +
     selectedColors.length +
@@ -386,18 +416,23 @@ export const ShopPage: React.FC = () => {
 
   const hasActiveFilters = activeFilterCount > 0;
 
-  // Category Metadata & Dynamic Title for Women / Men / Specific Category
+  // Category Metadata & Dynamic Title for Women / Men / Kids / Specific Category
   const activeMeta = resolveCategoryMeta(selectedCategory, categories);
   const isWomenView = selectedCategory === 'fashion' && selectedSubCategory === '__women__';
   const isMenView = selectedCategory === 'fashion' && selectedSubCategory === '__men__';
+  const isKidsView = selectedSubCategory === '__kids__';
 
-  const pageTitle = isWomenView
+  const pageTitle = isKidsView
+    ? 'Kids & Baby Collection'
+    : isWomenView
     ? "Women's Designer Fashion & Couture"
     : isMenView
     ? "Men's Royal Ethnic & Tailoring"
     : activeMeta.label;
 
-  const pageDescription = isWomenView
+  const pageDescription = isKidsView
+    ? 'Organic vegetable-dyed Channapatna toys, Montessori wooden learning sets, heirloom puzzles, and festive kids apparel.'
+    : isWomenView
     ? 'Handwoven Banarasi Katan sarees, Patan Patola silks, embroidered bridal lehengas, Chanderi kurtis, velvet anarkalis, and zari linen co-ords crafted exclusively for women.'
     : isMenView
     ? 'Hand-embroidered raw silk sherwanis, Jodhpur bandhgala Nehru jackets, mulberry silk kurtas, tailored Supima shirts, chinos, and artisan casual wear tailored for men.'
@@ -730,8 +765,19 @@ export const ShopPage: React.FC = () => {
           >
             Men’s Fashion
           </button>
+          <button
+            onClick={() => openCategoryPage('all', '__kids__')}
+            className={`py-2 px-3.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors cursor-pointer ${
+              isKidsView
+                ? 'bg-[#4A0E17] text-white shadow-2xs'
+                : 'bg-white hover:bg-[#F3ECE7] text-neutral-700 border border-[#E5D9CE]'
+            }`}
+          >
+            Kids & Baby
+          </button>
           {categories.map((cat) => {
             const isSelected =
+              !isKidsView &&
               selectedCategory === cat.id &&
               !(cat.id === 'fashion' && (isWomenView || isMenView));
             return (
@@ -750,8 +796,8 @@ export const ShopPage: React.FC = () => {
           })}
         </div>
 
-        {/* Subcategory Pills for Selected Category (including Men's & Women's Edits) */}
-        {selectedCategory !== 'all' && availableSubCategories.length > 0 && (
+        {/* Subcategory Pills for All Categories, Selected Category, or Men's/Women's/Kids' Edits */}
+        {availableSubCategories.length > 0 && (
           <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <span className="text-neutral-400 font-semibold uppercase text-[10px] tracking-wider shrink-0">
               Subcategories:
@@ -995,7 +1041,7 @@ export const ShopPage: React.FC = () => {
             )}
           </div>
 
-          {/* 1. Price Filter */}
+          {/* 1. Price Filter (Presets + Custom Range) */}
           <div className="space-y-2">
             <label className="text-xs font-semibold text-neutral-800 uppercase tracking-wider block">
               Price
@@ -1003,6 +1049,7 @@ export const ShopPage: React.FC = () => {
             <div className="space-y-1.5 text-xs">
               {[
                 { id: 'all', label: 'All Prices' },
+                { id: 'under1k', label: 'Under ₹1,000' },
                 { id: 'under2k', label: 'Under ₹2,000' },
                 { id: '2k-5k', label: '₹2,000 – ₹5,000' },
                 { id: '5k-15k', label: '₹5,000 – ₹15,000' },
@@ -1022,6 +1069,66 @@ export const ShopPage: React.FC = () => {
                   <span>{range.label}</span>
                 </label>
               ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1.5">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                placeholder="Min ₹"
+                aria-label="Minimum price in rupees"
+                value={customMinPrice}
+                onChange={(e) => {
+                  setCustomMinPrice(e.target.value);
+                  if (e.target.value) setPriceRange('all');
+                }}
+                className="w-full rounded-md border border-[#E5D9CE] bg-[#FAF7F5] px-2.5 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-[#7A1438] focus:outline-none tabular-nums"
+              />
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                placeholder="Max ₹"
+                aria-label="Maximum price in rupees"
+                value={customMaxPrice}
+                onChange={(e) => {
+                  setCustomMaxPrice(e.target.value);
+                  if (e.target.value) setPriceRange('all');
+                }}
+                className="w-full rounded-md border border-[#E5D9CE] bg-[#FAF7F5] px-2.5 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-[#7A1438] focus:outline-none tabular-nums"
+              />
+            </div>
+          </div>
+
+          {/* 1b. Gender / Audience Filter */}
+          <div className="space-y-2 pt-4 border-t border-[#F3ECE7]">
+            <label className="text-xs font-semibold text-neutral-800 uppercase tracking-wider block">
+              Gender / Audience
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'all', label: 'All' },
+                { id: 'women', label: 'Women' },
+                { id: 'men', label: 'Men' },
+                { id: 'kids', label: 'Kids & Baby' },
+                { id: 'unisex', label: 'Unisex' }
+              ].map((g) => {
+                const active = selectedGender === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setSelectedGender(g.id as 'all' | ProductGenderGroup)}
+                    className={`py-1 px-2.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#5B112B] text-white border-[#5B112B]'
+                        : 'bg-white text-neutral-700 border-[#EBE4DD] hover:border-[#7A1438]'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1311,12 +1418,35 @@ export const ShopPage: React.FC = () => {
                   <X className="w-3 h-3" />
                 </button>
               ))}
+              {selectedGender !== 'all' && (
+                <button
+                  onClick={() => setSelectedGender('all')}
+                  className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
+                >
+                  <span>Audience: {selectedGender === 'kids' ? 'Kids & Baby' : selectedGender.charAt(0).toUpperCase() + selectedGender.slice(1)}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
               {priceRange !== 'all' && (
                 <button
                   onClick={() => setPriceRange('all')}
                   className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
                 >
                   <span>{PRICE_RANGE_LABELS[priceRange]}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {(customMinPrice.trim() !== '' || customMaxPrice.trim() !== '') && (
+                <button
+                  onClick={() => {
+                    setCustomMinPrice('');
+                    setCustomMaxPrice('');
+                  }}
+                  className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#FAF2EB] border border-[#D8C2B0] text-xs font-medium text-[#4A0E17] cursor-pointer"
+                >
+                  <span>
+                    ₹{customMinPrice || '0'} – {customMaxPrice ? `₹${customMaxPrice}` : 'Any'}
+                  </span>
                   <X className="w-3 h-3" />
                 </button>
               )}
@@ -1371,7 +1501,7 @@ export const ShopPage: React.FC = () => {
             <>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={`${selectedCategory}-${selectedSubCategory || ''}-${genderSubFilter || ''}-${collectionFilter}-${priceRange}-${sortBy}-${minRating}-${minDiscount}-${inStockOnly ? 1 : 0}-${selectedBrands.join(',')}-${selectedColors.join(',')}-${selectedSizes.join(',')}`}
+                  key={`${selectedCategory}-${selectedSubCategory || ''}-${genderSubFilter || ''}-${collectionFilter}-${selectedGender}-${priceRange}-${customMinPrice}-${customMaxPrice}-${sortBy}-${minRating}-${minDiscount}-${inStockOnly ? 1 : 0}-${selectedBrands.join(',')}-${selectedColors.join(',')}-${selectedSizes.join(',')}`}
                   initial={prefersReducedMotion ? false : { opacity: 0.72, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0.72, y: -4 }}
@@ -1423,6 +1553,14 @@ export const ShopPage: React.FC = () => {
 
                 {totalPages > 1 && (
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={currentExpandedPages <= 1}
+                      onClick={() => setVisibleCount(Math.max(pageSize, (currentExpandedPages - 1) * pageSize))}
+                      className="px-3 h-8 rounded-lg text-xs font-semibold border border-[#EBE4DD] bg-white text-[#4A0E17] hover:border-[#7A1438] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Prev
+                    </button>
                     {Array.from({ length: totalPages }, (_, idx) => {
                       const pageNum = idx + 1;
                       const isLoaded = pageNum <= currentExpandedPages;
@@ -1445,6 +1583,14 @@ export const ShopPage: React.FC = () => {
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      disabled={currentExpandedPages >= totalPages}
+                      onClick={() => setVisibleCount(Math.min(filteredProducts.length, (currentExpandedPages + 1) * pageSize))}
+                      className="px-3 h-8 rounded-lg text-xs font-semibold border border-[#EBE4DD] bg-white text-[#4A0E17] hover:border-[#7A1438] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Next
+                    </button>
                   </div>
                 )}
               </div>

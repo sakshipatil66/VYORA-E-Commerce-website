@@ -3036,7 +3036,6 @@ export const INITIAL_PRODUCTS: Product[] = [
     "images": [
       "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_3.jpg?width=1200",
       "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_1_fcf8a8b0-7eda-4f04-8557-4934a8fc289a.jpg?width=1200",
-      "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_IG.jpg?width=1200",
       "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/LifetimeWarranty1.jpg?width=1200"
     ],
     "primaryImage": "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_3.jpg?width=1200",
@@ -3051,7 +3050,6 @@ export const INITIAL_PRODUCTS: Product[] = [
       "Platinum Silver": [
         "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_3.jpg?width=1200",
         "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_1_fcf8a8b0-7eda-4f04-8557-4934a8fc289a.jpg?width=1200",
-        "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/SSB134_IG.jpg?width=1200",
         "https://cdn.shopify.com/s/files/1/0267/5746/4247/files/LifetimeWarranty1.jpg?width=1200"
       ]
     },

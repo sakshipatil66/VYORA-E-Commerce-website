@@ -50,10 +50,12 @@ export type ShopCollectionPreset =
   | 'new'
   | 'featured'
   | 'trending'
+  | 'festival'
   | 'deals';
 
 export type ShopPricePreset =
   | 'all'
+  | 'under1k'
   | 'under2k'
   | '2k-5k'
   | '5k-15k'

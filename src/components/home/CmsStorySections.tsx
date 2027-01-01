@@ -175,7 +175,7 @@ export const CmsStorySections: React.FC = () => {
               </CinematicScrollAperture>
             )}
             <CinematicReveal variant="fade-up" delay={0.08} duration={0.5} className={`flex flex-col justify-center p-5 sm:p-7 lg:p-9 ${idx % 2 === 1 && hasValidImage ? 'lg:order-1' : ''}`}>
-              {section.eyebrow?.trim() && <p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#a28351]">{section.eyebrow.trim()}</p>}
+              {section.eyebrow?.trim() && <p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#9A7A45]">{section.eyebrow.trim()}</p>}
               <h2 id={headingId} className="mt-2 font-serif text-2xl leading-tight text-[#3e171e] sm:text-3xl">{section.heading.trim()}</h2>
               <p className="mt-3 whitespace-pre-line text-sm leading-6 text-[#76665f]">{section.description.trim()}</p>
               {section.ctaLabel?.trim() && <button type="button" onClick={() => visitCategory(section.category || 'all')} className="vyora-btn-press mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-[#5b112b] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#42101f] cursor-pointer">{section.ctaLabel.trim()}<ArrowRight aria-hidden="true" className="h-3.5 w-3.5"/></button>}

@@ -173,7 +173,9 @@ export const CategoryStrip: React.FC = () => {
         {[
           { label: 'Women’s Couture', onClick: () => handleSelect('fashion', '__women__') },
           { label: 'Men’s Tailoring', onClick: () => handleSelect('fashion', '__men__') },
-          { label: 'Festive & Wedding Gifts', onClick: () => handleSelect('gifting', null) },
+          { label: 'Kids & Baby', onClick: () => handleSelect('all', '__kids__') },
+          { label: 'Festival Collection', onClick: () => openCategoryPage('all', null, { collectionFilter: 'festival', sortBy: 'popular' }) },
+          { label: 'Under ₹999 Finds', onClick: () => openCategoryPage('all', null, { priceRange: 'under1k', sortBy: 'price-asc' }) },
           { label: 'Under ₹2,000 Finds', onClick: () => openCategoryPage('all', null, { priceRange: 'under2k', sortBy: 'popular' }) },
           { label: '30%+ Seasonal Privileges', onClick: () => openCategoryPage('all', null, { sortBy: 'discount-desc', collectionFilter: 'deals', minDiscount: 30 }) }
         ].map((item) => (

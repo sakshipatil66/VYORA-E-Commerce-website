@@ -303,14 +303,14 @@ export const AdminLoginPage: React.FC = () => {
                   initial={prefersReducedMotion ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.42, delay: 0.3, ease: VYORA_EASE }}
-                  className="whitespace-nowrap text-[8.5px] font-medium uppercase tracking-[0.18em] text-[#E4C986]/80 sm:text-[9px] sm:tracking-[0.26em]"
+                  className="whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.18em] text-[#E4C986]/85 sm:text-[10.5px] sm:tracking-[0.24em]"
                 >
                   Atelier Console
                 </motion.span>
               </div>
             </div>
 
-            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#D4AF37]/40 bg-[#220712]/65 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#E4C986] sm:gap-1.5 sm:px-2.5 sm:text-[10px] sm:tracking-[0.16em]">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#D4AF37]/40 bg-[#220712]/65 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#E4C986] sm:gap-1.5 sm:px-3 sm:tracking-[0.16em]">
               <ShieldCheck className="h-3 w-3 shrink-0" />
               Admin Portal
             </span>

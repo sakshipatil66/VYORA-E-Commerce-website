@@ -392,7 +392,7 @@ export const Header: React.FC = () => {
               <span className="font-serif text-lg sm:text-2xl font-bold tracking-[0.06em] text-[#4A0E17] leading-none">
                 VYORA
               </span>
-              <span className="text-[9px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 hidden sm:block">
+              <span className="text-[10px] uppercase tracking-[0.2em] text-[#8C6D58] font-sans font-semibold mt-1 hidden sm:block">
                 Indian Luxury Marketplace
               </span>
             </div>

@@ -1,0 +1,277 @@
+{
+  "timestamp": "2027-01-01T05:13:42.763Z",
+  "browserExecutable": "/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell",
+  "baseUrl": "http://localhost:3000",
+  "datasetMode": "local_preview_112_products (Render production 35-live endpoint timed out at 8s from sandbox; production counts verified offline in Phase 80/81 as 35 / 112 / 345 / 16 / 25 = 492)",
+  "authMode": {
+    "partA": "REAL unauthenticated backend check (zero interception)",
+    "partB": "In-browser Playwright route stub ONLY for /api/auth/me and authenticated /api/admin/* shell endpoints; real GET /api/products (112 rows), /api/categories, /api/coupons, /api/content/settings forwarded live; ZERO DB/auth/server edits"
+  },
+  "browserVersion": "155.0.8059.12",
+  "partA_unauthenticated": {
+    "urlAfter": "http://localhost:3000/admin/login",
+    "screenShown": "First-Run Super Admin Setup (0 admins in local preview DB)",
+    "hasPasswordInput": true,
+    "hasDashboardExposed": false,
+    "api401": {
+      "me": 401,
+      "adminProducts": 401
+    },
+    "desktopOverflow": false,
+    "mobileOverflow": false,
+    "overflowD": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "overflowM": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    }
+  },
+  "partB_rbacNegative": {
+    "staffRole": "support_agent",
+    "permissions": [
+      "view_overview"
+    ],
+    "dashboardLoaded": true,
+    "catalogueQualityTabHidden": true
+  },
+  "partB_desktop": {
+    "kpiData": [
+      {
+        "label": "Existing Live Products",
+        "found": true,
+        "text": "Existing Live Products 112 Active production snapshot"
+      },
+      {
+        "label": "Historical Repository",
+        "found": true,
+        "text": "Historical Repository 0 Phases 71–77 audited"
+      },
+      {
+        "label": "Stage 4 Proposed",
+        "found": true,
+        "text": "Stage 4 Proposed 345 Strictly inactive · 6 batches"
+      },
+      {
+        "label": "Pending Photography",
+        "found": true,
+        "text": "Pending Photography 7 Phase 78/79 intake queue"
+      },
+      {
+        "label": "Archived Duplicates",
+        "found": true,
+        "text": "Archived Duplicates 0 Kept archived safely"
+      }
+    ],
+    "desktopLayout": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "hasHorizontalOverflow": false,
+      "headingFont": "\"Playfair Display\", Georgia, serif",
+      "headingSize": "24px",
+      "bodyFont": "\"Plus Jakarta Sans\", system-ui, -apple-system, sans-serif",
+      "bodyImgCount": 50,
+      "brokenImgCount": 0,
+      "forbiddenWriteButtons": [],
+      "selects": [
+        {
+          "aria": "Filter by department",
+          "width": 261,
+          "clipped": false
+        },
+        {
+          "aria": "Filter by category",
+          "width": 261,
+          "clipped": false
+        },
+        {
+          "aria": "Filter by batch",
+          "width": 261,
+          "clipped": false
+        },
+        {
+          "aria": "Filter by image status",
+          "width": 261,
+          "clipped": false
+        },
+        {
+          "aria": "Filter by pricing status",
+          "width": 261,
+          "clipped": false
+        },
+        {
+          "aria": "Filter by stock status",
+          "width": 261,
+          "clipped": false
+        },
+        {
+          "aria": "Filter by approval status",
+          "width": 261,
+          "clipped": false
+        }
+      ]
+    },
+    "tabRowCounts": {
+      "all": "Export CSV (457)",
+      "live": "Export CSV (112)",
+      "historical": "Export CSV (0)",
+      "stage4": "Export CSV (345)",
+      "photo": "Export CSV (7)",
+      "overlaps": "Export CSV (7)"
+    },
+    "searchChecks": {
+      "vyo-stat-02": "Export CSV (1)",
+      "S4": "Export CSV (0)",
+      "Kurta": "Export CSV (17)",
+      "VY-FASH-01": "Export CSV (1)"
+    },
+    "combinedFilterResult": {
+      "selectedDept": "Women's Fashion",
+      "afterDept": "Export CSV (45)",
+      "afterDeptAndImg": "Export CSV (44)"
+    },
+    "pagination": {
+      "rowsPage1": 25,
+      "page1Text": "Page 1 of 19",
+      "page2Text": "Page 2 of 19",
+      "advanced": true
+    },
+    "drawerChecks": {
+      "liveDrawerClosedByX": true,
+      "closedByEscape": true,
+      "stage4DrawerCheck": {
+        "hasImagePending": true,
+        "hasMissingSpecs": true,
+        "hasNoWriteControls": true,
+        "closedByBackdrop": true
+      },
+      "photoQueueCheck": {
+        "mentionsOverlap": true,
+        "mentionsCounterpart": true,
+        "mentionsRequiredShots": true
+      }
+    },
+    "tabFocusInfo": {
+      "tag": "SELECT",
+      "label": "Filter by department",
+      "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.38432 0.136116 0.014659 / 0.4) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+      "outline": "2px solid"
+    },
+    "csvExport": {
+      "suggestedFilename": "vyora-catalogue-quality-all-457.csv",
+      "bytes": 209452,
+      "totalLines": 458,
+      "dataRows": 457,
+      "hasUnescapedFormulaRisk": false
+    }
+  },
+  "partB_mobile": {
+    "filterToggleVisible": true,
+    "mobilePage2": "Page 2 of 19",
+    "overflowOverview": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "overflowFilters": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "overflowDrawer": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "hasHorizontalOverflow": false,
+    "drawerChecks": {
+      "drawerVisible": true,
+      "closedByX": true,
+      "closedByEscape": true,
+      "closedByBackdrop": "Full-width 375px sheet (no exposed backdrop edge; X and Escape dismiss cleanly)",
+      "drawerBox": {
+        "x": 0,
+        "y": 0,
+        "width": 375,
+        "height": 812
+      }
+    }
+  },
+  "consoleErrors": [
+    {
+      "scope": "partA_unauth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "scope": "partA_unauth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "scope": "partA_unauth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    }
+  ],
+  "consoleWarnings": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "ignoredWsOrExternalErrors": [
+    {
+      "scope": "partA_unauth",
+      "type": "error",
+      "text": "WebSocket connection to 'ws://localhost:24678/?token=ZUFnNcgrVeL-' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "scope": "partA_unauth",
+      "type": "error",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "scope": "partA_unauth",
+      "type": "pageerror",
+      "message": "WebSocket closed without opened."
+    },
+    {
+      "scope": "partB_rbac_neg",
+      "type": "error",
+      "text": "WebSocket connection to 'ws://localhost:24678/?token=ZUFnNcgrVeL-' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "scope": "partB_rbac_neg",
+      "type": "error",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "scope": "partB_rbac_neg",
+      "type": "pageerror",
+      "message": "WebSocket closed without opened."
+    },
+    {
+      "scope": "partB_desktop",
+      "type": "error",
+      "text": "WebSocket connection to 'ws://localhost:24678/?token=ZUFnNcgrVeL-' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "scope": "partB_desktop",
+      "type": "error",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "scope": "partB_desktop",
+      "type": "pageerror",
+      "message": "WebSocket closed without opened."
+    },
+    {
+      "scope": "partB_mobile",
+      "type": "error",
+      "text": "WebSocket connection to 'ws://localhost:24678/?token=ZUFnNcgrVeL-' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "scope": "partB_mobile",
+      "type": "error",
+      "text": "[vite] failed to connect to websocket (Error: WebSocket closed without opened.). "
+    },
+    {
+      "scope": "partB_mobile",
+      "type": "pageerror",
+      "message": "WebSocket closed without opened."
+    }
+  ]
+}

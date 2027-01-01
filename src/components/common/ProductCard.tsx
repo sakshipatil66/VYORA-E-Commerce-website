@@ -204,7 +204,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         {/* Single Subtle Craft Tag (Top Left) */}
         {primaryTag && (
           <div className={`absolute z-10 ${compact ? 'top-2 left-2' : 'top-3 left-3'}`}>
-            <span className={`inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] font-medium tracking-wider uppercase rounded-sm border border-[#D4AF37]/30 ${compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[10px] px-2.5 py-1'}`}>
+            <span className={`inline-block bg-[#380811]/90 backdrop-blur-xs text-[#FAF6F2] font-medium tracking-wider uppercase rounded-sm border border-[#D4AF37]/30 ${compact ? 'text-[10px] px-2 py-0.5' : 'text-[10px] px-2.5 py-1'}`}>
               {primaryTag}
             </span>
           </div>

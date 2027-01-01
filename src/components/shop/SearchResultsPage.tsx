@@ -28,7 +28,14 @@ import {
   CinematicEditorialMarquee,
   CinematicMaskLine
 } from '../common/CinematicTypography';
-import { resolveCategoryMeta, searchProducts, getCuratedShowcaseTier } from '../../data/categories';
+import {
+  resolveCategoryMeta,
+  searchProducts,
+  getCuratedShowcaseTier,
+  resolveProductGender,
+  isFestivalProduct,
+  type ProductGenderGroup
+} from '../../data/categories';
 import { formatEstimatedDate, formatLocationLabel } from '../../data/locations';
 
 const RECOVERY_KEYWORDS = [
@@ -43,7 +50,8 @@ const RECOVERY_KEYWORDS = [
   'vyo-fash-01'
 ];
 
-type PriceFilterId = 'all' | 'under2k' | '2k-5k' | '5k-15k' | 'above15k';
+type PriceFilterId = 'all' | 'under1k' | 'under2k' | '2k-5k' | '5k-15k' | 'above15k';
+const SEARCH_PAGE_SIZE = 20;
 
 export const SearchResultsPage: React.FC = () => {
   const {
@@ -60,6 +68,9 @@ export const SearchResultsPage: React.FC = () => {
 
   const [refineInput, setRefineInput] = useState(searchQuery || '');
   const [categoryFilter, setCategoryFilter] = useState<CategoryId | 'all'>('all');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<string>('all');
+  const [genderFilter, setGenderFilter] = useState<'all' | ProductGenderGroup>('all');
+  const [festivalOnly, setFestivalOnly] = useState<boolean>(false);
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [priceFilter, setPriceFilter] = useState<PriceFilterId>('all');
   const [colorFilter, setColorFilter] = useState<string>('all');
@@ -70,13 +81,17 @@ export const SearchResultsPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<
     'relevance' | 'popular' | 'newest' | 'rating-desc' | 'discount-desc' | 'price-asc' | 'price-desc'
   >('relevance');
-  const [visibleCount, setVisibleCount] = useState(20);
+  const [visibleCount, setVisibleCount] = useState(SEARCH_PAGE_SIZE);
+  const [currentPage, setCurrentPage] = useState(1);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const activeQuery = refineInput.trim();
 
   useEffect(() => {
     setRefineInput(searchQuery || '');
     setCategoryFilter('all');
+    setSubCategoryFilter('all');
+    setGenderFilter('all');
+    setFestivalOnly(false);
     setBrandFilter('all');
     setPriceFilter('all');
     setColorFilter('all');
@@ -84,7 +99,8 @@ export const SearchResultsPage: React.FC = () => {
     setMinRating(0);
     setMinDiscount(0);
     setInStockOnly(false);
-    setVisibleCount(20);
+    setVisibleCount(SEARCH_PAGE_SIZE);
+    setCurrentPage(1);
   }, [searchQuery]);
 
   const activeCatalogCount = useMemo(
@@ -132,8 +148,23 @@ export const SearchResultsPage: React.FC = () => {
     return Array.from(set);
   }, [rawMatchedProducts]);
 
+  // Available subcategories strictly within matched products (filtered by category if selected)
+  const matchedSubCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    rawMatchedProducts.forEach((p) => {
+      if (categoryFilter !== 'all' && p.category !== categoryFilter) return;
+      if (p.subCategory) {
+        counts.set(p.subCategory, (counts.get(p.subCategory) || 0) + 1);
+      }
+    });
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [rawMatchedProducts, categoryFilter]);
+
   const activeSubFilterCount =
     (categoryFilter !== 'all' ? 1 : 0) +
+    (subCategoryFilter !== 'all' ? 1 : 0) +
+    (genderFilter !== 'all' ? 1 : 0) +
+    (festivalOnly ? 1 : 0) +
     (brandFilter !== 'all' ? 1 : 0) +
     (priceFilter !== 'all' ? 1 : 0) +
     (colorFilter !== 'all' ? 1 : 0) +
@@ -146,6 +177,9 @@ export const SearchResultsPage: React.FC = () => {
 
   const resetSubFilters = () => {
     setCategoryFilter('all');
+    setSubCategoryFilter('all');
+    setGenderFilter('all');
+    setFestivalOnly(false);
     setBrandFilter('all');
     setPriceFilter('all');
     setColorFilter('all');
@@ -154,13 +188,18 @@ export const SearchResultsPage: React.FC = () => {
     setMinDiscount(0);
     setInStockOnly(false);
     setSortBy('relevance');
-    setVisibleCount(Math.max(20, rawMatchedProducts.length));
+    setVisibleCount(SEARCH_PAGE_SIZE);
+    setCurrentPage(1);
   };
 
   const displayedProducts = useMemo(() => {
     const filtered = rawMatchedProducts.filter((p) => {
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (subCategoryFilter !== 'all' && p.subCategory !== subCategoryFilter) return false;
+      if (genderFilter !== 'all' && resolveProductGender(p) !== genderFilter) return false;
+      if (festivalOnly && !isFestivalProduct(p)) return false;
       if (brandFilter !== 'all' && p.brand !== brandFilter) return false;
+      if (priceFilter === 'under1k' && p.discountPrice >= 1000) return false;
       if (priceFilter === 'under2k' && p.discountPrice >= 2000) return false;
       if (priceFilter === '2k-5k' && (p.discountPrice < 2000 || p.discountPrice >= 5000)) return false;
       if (priceFilter === '5k-15k' && (p.discountPrice < 5000 || p.discountPrice > 15000)) return false;
@@ -188,7 +227,17 @@ export const SearchResultsPage: React.FC = () => {
       copy.sort((a, b) => b.discountPrice - a.discountPrice);
     }
     return copy;
-  }, [rawMatchedProducts, categoryFilter, brandFilter, priceFilter, colorFilter, sizeFilter, minRating, minDiscount, inStockOnly, sortBy]);
+  }, [rawMatchedProducts, categoryFilter, subCategoryFilter, genderFilter, festivalOnly, brandFilter, priceFilter, colorFilter, sizeFilter, minRating, minDiscount, inStockOnly, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(displayedProducts.length / SEARCH_PAGE_SIZE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const pageProducts = useMemo(() => {
+    if (visibleCount > SEARCH_PAGE_SIZE && safeCurrentPage === 1) {
+      return displayedProducts.slice(0, visibleCount);
+    }
+    const start = (safeCurrentPage - 1) * SEARCH_PAGE_SIZE;
+    return displayedProducts.slice(start, start + SEARCH_PAGE_SIZE);
+  }, [displayedProducts, safeCurrentPage, visibleCount]);
 
   const handleRefineSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,6 +247,9 @@ export const SearchResultsPage: React.FC = () => {
   const handleRefineChange = (value: string) => {
     setRefineInput(value);
     setCategoryFilter('all');
+    setSubCategoryFilter('all');
+    setGenderFilter('all');
+    setFestivalOnly(false);
     setBrandFilter('all');
     setPriceFilter('all');
     setColorFilter('all');
@@ -206,7 +258,8 @@ export const SearchResultsPage: React.FC = () => {
     setMinDiscount(0);
     setInStockOnly(false);
     setSortBy('relevance');
-    setVisibleCount(20);
+    setVisibleCount(SEARCH_PAGE_SIZE);
+    setCurrentPage(1);
   };
 
   const estDate = formatEstimatedDate(selectedLocation.expressDays);
@@ -357,7 +410,9 @@ export const SearchResultsPage: React.FC = () => {
                     aria-pressed={categoryFilter === catId}
                     onClick={() => {
                       setCategoryFilter(categoryFilter === catId ? 'all' : catId);
-                      setVisibleCount(20);
+                      setSubCategoryFilter('all');
+                      setVisibleCount(SEARCH_PAGE_SIZE);
+                      setCurrentPage(1);
                     }}
                     className={`py-1.5 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       categoryFilter === catId
@@ -428,6 +483,51 @@ export const SearchResultsPage: React.FC = () => {
                     <span>Filters:</span>
                   </span>
 
+                  {/* Subcategory Filter */}
+                  {matchedSubCategories.length > 0 && (
+                    <div className="relative">
+                      <select
+                        aria-label="Filter search results by subcategory"
+                        value={subCategoryFilter}
+                        onChange={(e) => {
+                          setSubCategoryFilter(e.target.value);
+                          setVisibleCount(SEARCH_PAGE_SIZE);
+                          setCurrentPage(1);
+                        }}
+                        className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer max-w-[190px]"
+                      >
+                        <option value="all">All Subcategories ({matchedSubCategories.length})</option>
+                        {matchedSubCategories.map(([sub, cnt]) => (
+                          <option key={sub} value={sub}>
+                            {sub} ({cnt})
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
+                    </div>
+                  )}
+
+                  {/* Audience / Gender Filter */}
+                  <div className="relative">
+                    <select
+                      aria-label="Filter search results by audience"
+                      value={genderFilter}
+                      onChange={(e) => {
+                        setGenderFilter(e.target.value as 'all' | ProductGenderGroup);
+                        setVisibleCount(SEARCH_PAGE_SIZE);
+                        setCurrentPage(1);
+                      }}
+                      className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
+                    >
+                      <option value="all">All Audiences</option>
+                      <option value="women">Women</option>
+                      <option value="men">Men</option>
+                      <option value="kids">Kids &amp; Baby</option>
+                      <option value="unisex">Unisex / Home</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
+                  </div>
+
                   {/* Brand Filter */}
                   <div className="relative">
                     <select
@@ -435,7 +535,8 @@ export const SearchResultsPage: React.FC = () => {
                     value={brandFilter}
                     onChange={(e) => {
                       setBrandFilter(e.target.value);
-                      setVisibleCount(20);
+                      setVisibleCount(SEARCH_PAGE_SIZE);
+                      setCurrentPage(1);
                     }}
                     className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
@@ -456,11 +557,13 @@ export const SearchResultsPage: React.FC = () => {
                     value={priceFilter}
                     onChange={(e) => {
                       setPriceFilter(e.target.value as PriceFilterId);
-                      setVisibleCount(20);
+                      setVisibleCount(SEARCH_PAGE_SIZE);
+                      setCurrentPage(1);
                     }}
                     className="appearance-none bg-[#FAF7F5] border border-[#DCCBB8] text-[#2D0A11] text-xs font-medium rounded-lg py-1.5 pl-3 pr-7 focus:outline-none focus:border-[#7A1438] cursor-pointer"
                   >
                     <option value="all">All Prices</option>
+                    <option value="under1k">Under ₹1,000</option>
                     <option value="under2k">Under ₹2,000</option>
                     <option value="2k-5k">₹2,000 – ₹5,000</option>
                     <option value="5k-15k">₹5,000 – ₹15,000</option>
@@ -554,6 +657,21 @@ export const SearchResultsPage: React.FC = () => {
                   <ChevronDown className="w-3.5 h-3.5 text-[#7A1438] absolute right-2 top-2 pointer-events-none" />
                 </div>
 
+                {/* Festival Edit Toggle */}
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF7F5] border border-[#DCCBB8] text-xs font-medium text-[#2D0A11] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={festivalOnly}
+                    onChange={(e) => {
+                      setFestivalOnly(e.target.checked);
+                      setVisibleCount(SEARCH_PAGE_SIZE);
+                      setCurrentPage(1);
+                    }}
+                    className="accent-[#7A1438]"
+                  />
+                  <span>Festival Edit</span>
+                </label>
+
                 {/* In-Stock Toggle */}
                 <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF7F5] border border-[#DCCBB8] text-xs font-medium text-[#2D0A11] cursor-pointer">
                   <input
@@ -561,7 +679,8 @@ export const SearchResultsPage: React.FC = () => {
                     checked={inStockOnly}
                     onChange={(e) => {
                       setInStockOnly(e.target.checked);
-                      setVisibleCount(20);
+                      setVisibleCount(SEARCH_PAGE_SIZE);
+                      setCurrentPage(1);
                     }}
                     className="accent-[#7A1438]"
                   />
@@ -709,7 +828,7 @@ export const SearchResultsPage: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
             <AnimatePresence mode="popLayout" initial={false}>
-              {displayedProducts.slice(0, visibleCount).map((prod, idx) => (
+              {pageProducts.map((prod, idx) => (
                 <motion.div
                   key={prod.id}
                   layout={!prefersReducedMotion}
@@ -737,27 +856,65 @@ export const SearchResultsPage: React.FC = () => {
             </AnimatePresence>
           </div>
 
-          {/* Load More / View All Results Control */}
-          {visibleCount < displayedProducts.length && (
+          {/* Load More / View All & Prev / Next Pagination Controls */}
+          {displayedProducts.length > SEARCH_PAGE_SIZE && (
             <div className="text-center pt-4 space-y-3">
               <p className="text-xs text-neutral-500 font-mono tabular-nums">
-                Showing {Math.min(visibleCount, displayedProducts.length)} of {displayedProducts.length} matching products
+                Showing {pageProducts.length} of {displayedProducts.length} matching products
+                {visibleCount <= SEARCH_PAGE_SIZE || safeCurrentPage > 1
+                  ? ` · Page ${safeCurrentPage} of ${totalPages}`
+                  : ''}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((prev) => prev + 20)}
-                  className="py-3 px-8 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
-                >
-                  Load More Results ({displayedProducts.length - visibleCount} remaining)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount(displayedProducts.length)}
-                  className="py-3 px-6 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  View All {displayedProducts.length} Results
-                </button>
+                {visibleCount < displayedProducts.length && safeCurrentPage === 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((prev) => prev + SEARCH_PAGE_SIZE)}
+                      className="py-2.5 px-6 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+                    >
+                      Load More ({displayedProducts.length - visibleCount} remaining)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(displayedProducts.length)}
+                      className="py-2.5 px-5 rounded-full bg-white hover:bg-[#FAF2EB] text-[#4A0E17] border border-[#D8C7B8] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      View All {displayedProducts.length}
+                    </button>
+                  </>
+                )}
+                {totalPages > 1 && (
+                  <div className="inline-flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage <= 1}
+                      onClick={() => {
+                        setVisibleCount(SEARCH_PAGE_SIZE);
+                        setCurrentPage((p) => Math.max(1, p - 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="py-2 px-4 rounded-full bg-white border border-[#D8C7B8] text-xs font-semibold text-[#4A0E17] disabled:opacity-40 hover:bg-[#FAF2EB] cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Prev
+                    </button>
+                    <span className="text-xs font-mono tabular-nums text-[#6B584E] px-1">
+                      {safeCurrentPage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage >= totalPages}
+                      onClick={() => {
+                        setVisibleCount(SEARCH_PAGE_SIZE);
+                        setCurrentPage((p) => Math.min(totalPages, p + 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="py-2 px-4 rounded-full bg-white border border-[#D8C7B8] text-xs font-semibold text-[#4A0E17] disabled:opacity-40 hover:bg-[#FAF2EB] cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}

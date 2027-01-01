@@ -95,11 +95,13 @@ const AdminNotificationPreferences = lazy(() => import('./AdminBusinessModules')
 const AdminPublishingWorkflow = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminPublishingWorkflow })));
 const AdminFulfillment = lazy(() => import('./AdminBusinessModules').then(m => ({ default: m.AdminFulfillment })));
 const AdminReviews = lazy(() => import('./AdminReviews').then(m => ({ default: m.AdminReviews })));
+const AdminCatalogueQuality = lazy(() => import('./AdminCatalogueQuality').then(m => ({ default: m.AdminCatalogueQuality })));
 
 type AdminTab =
   | 'overview'
   | 'notifications'
   | 'products'
+  | 'catalogueQuality'
   | 'inventory'
   | 'orders'
   | 'shipping'
@@ -171,6 +173,7 @@ const tabItems: { id: AdminTab; label: string; icon: React.FC<{ className?: stri
   { id: 'notifications', label: 'Smart alerts', icon: Bell },
   { id: 'settings', label: 'General settings', icon: ShieldCheck },
   { id: 'products', label: 'Products', icon: Package },
+  { id: 'catalogueQuality', label: 'Catalogue quality', icon: ShieldCheck },
   { id: 'inventory', label: 'Inventory', icon: Layers },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
   { id: 'shipping', label: 'Shipping', icon: Truck },
@@ -193,7 +196,7 @@ const tabItems: { id: AdminTab; label: string; icon: React.FC<{ className?: stri
 
 const adminNavGroups: { label: string; tabs: AdminTab[] }[] = [
   { label: 'Workspace', tabs: ['overview', 'reports', 'notifications'] },
-  { label: 'Catalog', tabs: ['products', 'categories', 'inventory'] },
+  { label: 'Catalog', tabs: ['products', 'catalogueQuality', 'categories', 'inventory'] },
   { label: 'Orders & service', tabs: ['orders', 'shipping', 'returns', 'refunds', 'fulfillment'] },
   { label: 'Customers & growth', tabs: ['customers', 'reviews', 'coupons', 'loyalty', 'campaign-performance', 'insights'] },
   { label: 'Storefront', tabs: ['content', 'siteContent', 'media', 'contact', 'publishing'] },
@@ -844,7 +847,7 @@ export const AdminDashboard: React.FC = () => {
     return currentUser.permissions?.includes(permission) ?? false;
   };
   const tabPermission: Record<AdminTab, CmsPermission> = {
-    overview:'view_overview',reports:'view_reports',operations:'manage_staff',activity:'view_audit_logs',notifications:'manage_notifications',settings:'manage_settings',products:'manage_products',inventory:'manage_inventory',
+    overview:'view_overview',reports:'view_reports',operations:'manage_staff',activity:'view_audit_logs',notifications:'manage_notifications',settings:'manage_settings',products:'manage_products',catalogueQuality:'manage_products',inventory:'manage_inventory',
     orders:'manage_orders',shipping:'manage_shipping',returns:'manage_returns',refunds:'manage_refunds',customers:'manage_customers',reviews:'manage_reviews',
     categories:'manage_categories',coupons:'manage_coupons',content:'manage_cms',media:'manage_media',siteContent:'manage_cms',contact:'manage_contact',
     loyalty:'manage_customers',insights:'view_advanced_analytics','campaign-performance':'manage_campaigns',fulfillment:'manage_orders',publishing:'manage_cms'
@@ -1883,6 +1886,7 @@ export const AdminDashboard: React.FC = () => {
             />
           )}
           {tab === 'publishing' && <AdminPublishingWorkflow />}
+          {tab === 'catalogueQuality' && <AdminCatalogueQuality liveProducts={adminProducts} />}
           {tab === 'contact' && <AdminContactInquiries />}
           {tab === 'reports' && (
             <AdminReports

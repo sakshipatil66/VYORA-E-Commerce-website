@@ -131,9 +131,6 @@ const AdminLoginPage = lazy(() =>
 const LoginSelectionPage = lazy(() =>
   import('./components/auth/LoginSelectionPage').then((module) => ({ default: module.LoginSelectionPage }))
 );
-const RoyalEntranceOverlay = lazy(() =>
-  import('./components/immersive/RoyalEntranceOverlay').then((module) => ({ default: module.RoyalEntranceOverlay }))
-);
 const VyoraLogoIntro = lazy(() =>
   import('./components/immersive/VyoraLogoIntro').then((module) => ({ default: module.VyoraLogoIntro }))
 );
@@ -1778,7 +1775,6 @@ const MainLayout: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const routeInitialized = useRef(false);
   const lastScrolledPageRef = useRef(activePage);
-  const [showRoyalEntrance, setShowRoyalEntrance] = useState(false);
   const [showPublicIntro, setShowPublicIntro] = useState(false);
   const [publicIntroMounted, setPublicIntroMounted] = useState(false);
   const [showAdminIntro, setShowAdminIntro] = useState(false);
@@ -1842,15 +1838,6 @@ const MainLayout: React.FC = () => {
     }
   }, [activePage, isAdminRoute, prefersReducedMotion]);
 
-  const dismissRoyalEntrance = useCallback(() => {
-    setShowRoyalEntrance(false);
-    try {
-      window.sessionStorage.setItem('vyora_royal_entrance_seen', '1');
-    } catch {
-      // Ignore storage failures
-    }
-  }, []);
-
   const dismissPublicIntro = useCallback(() => {
     setShowPublicIntro(false);
     try {
@@ -1871,7 +1858,7 @@ const MainLayout: React.FC = () => {
 
   useEffect(() => {
     if (isAuthLoading) return;
-    if (currentUser || isAdminRoute || isAdminLoginRoute) {
+    if (isAdminRoute || isAdminLoginRoute || currentUser?.role === 'admin') {
       setShowPublicIntro(false);
       return;
     }
@@ -1880,16 +1867,18 @@ const MainLayout: React.FC = () => {
       if (publicSeen !== '1') {
         window.sessionStorage.setItem('vyora_public_intro_seen', '1');
         setShowPublicIntro(true);
+        if (currentUser && activePage === 'home' && typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
       }
     } catch {
       // Ignore storage failures
     }
-  }, [currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute]);
+  }, [currentUser, isAuthLoading, isAdminRoute, isAdminLoginRoute, activePage]);
 
   useEffect(() => {
     if (isAuthLoading) return;
     if (!currentUser) {
-      setShowRoyalEntrance(false);
       setShowAdminIntro(false);
       try {
         window.sessionStorage.removeItem('vyora_royal_entrance_seen');
@@ -1902,7 +1891,6 @@ const MainLayout: React.FC = () => {
       return;
     }
     if (currentUser.role === 'admin' || activePage === 'admin' || activePage === 'admin_login') {
-      setShowRoyalEntrance(false);
       try {
         window.sessionStorage.removeItem('vyora_royal_entrance_pending');
       } catch {
@@ -1927,16 +1915,7 @@ const MainLayout: React.FC = () => {
     }
     setShowAdminIntro(false);
     try {
-      const pending = window.sessionStorage.getItem('vyora_royal_entrance_pending');
-      const seen = window.sessionStorage.getItem('vyora_royal_entrance_seen');
-      if (pending === '1' || (activePage === 'home' && !seen)) {
-        window.sessionStorage.removeItem('vyora_royal_entrance_pending');
-        window.sessionStorage.setItem('vyora_royal_entrance_seen', '1');
-        setShowRoyalEntrance(true);
-        if (typeof window !== 'undefined') {
-          window.scrollTo({ top: 0, behavior: 'auto' });
-        }
-      }
+      window.sessionStorage.removeItem('vyora_royal_entrance_pending');
     } catch {
       // Ignore storage failures
     }
@@ -1983,7 +1962,7 @@ const MainLayout: React.FC = () => {
       !currentUser ||
       currentUser.role === 'admin' ||
       activePage !== 'home' ||
-      showRoyalEntrance ||
+      showPublicIntro ||
       typeof window === 'undefined'
     ) {
       return;
@@ -2001,7 +1980,7 @@ const MainLayout: React.FC = () => {
       lastHandledInitialHashRef.current = currentHash;
       return scrollToHomeHash(currentHash);
     }
-  }, [activePage, currentUser, isAuthLoading, showRoyalEntrance, scrollToHomeHash]);
+  }, [activePage, currentUser, isAuthLoading, showPublicIntro, scrollToHomeHash]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -2232,8 +2211,8 @@ const MainLayout: React.FC = () => {
       case 'login':
         return (
           <HomePageContent
-            onReplayEntrance={() => setShowRoyalEntrance(true)}
-            entranceActive={showRoyalEntrance}
+            onReplayEntrance={() => setShowPublicIntro(true)}
+            entranceActive={showPublicIntro}
           />
         );
       case 'shop':
@@ -2364,16 +2343,20 @@ const MainLayout: React.FC = () => {
         </main>
       )}
 
-      {/* Interactive 3D Royal Entrance Overlay (non-blocking, session-scoped) */}
-      {showRoyalEntrance && !isAdminRoute && !isAdminLoginRoute && (
+      {/* Unified Session-Scoped Gold VYORA Monogram Intro (replaces duplicate post-login 3D doors) */}
+      {(publicIntroMounted || showPublicIntro) && !isAdminRoute && !isAdminLoginRoute && (
         <OverlayErrorBoundary
-          label="Royal entrance"
-          resetKey={showRoyalEntrance}
-          onDismiss={dismissRoyalEntrance}
+          label="Brand intro"
+          resetKey={showPublicIntro}
+          onDismiss={dismissPublicIntro}
           silent
         >
           <Suspense fallback={null}>
-            <RoyalEntranceOverlay open={showRoyalEntrance} onComplete={dismissRoyalEntrance} />
+            <VyoraLogoIntro
+              variant="public"
+              open={showPublicIntro}
+              onComplete={dismissPublicIntro}
+            />
           </Suspense>
         </OverlayErrorBoundary>
       )}

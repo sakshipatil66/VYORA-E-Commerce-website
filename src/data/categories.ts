@@ -417,6 +417,29 @@ export function isMensProduct(product: Product): boolean {
   );
 }
 
+export function isKidsProduct(product: Product): boolean {
+  if (product.category === 'toys') return true;
+  const hay = `${product.subCategory} ${product.name} ${product.tagline || ''}`.toLowerCase();
+  return /\b(kids?|baby|newborn|toddler|children|boys?|girls?|angrakha dhoti|montessori|channapatna|play gym|puzzle)\b/.test(hay);
+}
+
+export function isFestivalProduct(product: Product): boolean {
+  const hay = `${product.name} ${product.subCategory} ${product.tagline || ''} ${product.badge || ''}`.toLowerCase();
+  return (
+    product.category === 'gifting' ||
+    /\b(festive|festival|diwali|bridal|wedding|ceremonial|shahi|utsav|shubh|diya|aarti|pooja|zari|banarasi|kanjivaram|sherwani|lehenga|potli|polki|kundan|temple|saffron|shagun|keepsake|hamper)\b/.test(hay)
+  );
+}
+
+export type ProductGenderGroup = 'women' | 'men' | 'kids' | 'unisex';
+
+export function resolveProductGender(product: Product): ProductGenderGroup {
+  if (isKidsProduct(product)) return 'kids';
+  if (isWomensProduct(product)) return 'women';
+  if (isMensProduct(product)) return 'men';
+  return 'unisex';
+}
+
 const normalizeSearchText = (value: string) =>
   value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim();

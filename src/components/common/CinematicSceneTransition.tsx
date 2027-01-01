@@ -112,7 +112,7 @@ const SceneTransitionMotion: React.FC<CinematicSceneTransitionProps> = ({
           >
             {chapterIndex && (
               <span
-                className={`font-mono text-[9px] sm:text-[10px] tracking-[0.22em] uppercase tabular-nums ${indexToneClass}`}
+                className={`font-mono text-[10px] sm:text-[11px] tracking-[0.22em] uppercase tabular-nums ${indexToneClass}`}
               >
                 {chapterIndex}
               </span>
@@ -122,7 +122,7 @@ const SceneTransitionMotion: React.FC<CinematicSceneTransitionProps> = ({
             )}
             {chapterLabel ? (
               <span
-                className={`block text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.3em] whitespace-nowrap ${labelToneClass}`}
+                className={`block text-[11px] font-semibold uppercase tracking-[0.28em] whitespace-nowrap ${labelToneClass}`}
               >
                 {chapterLabel}
               </span>
@@ -184,7 +184,7 @@ export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> =
         <div className="flex items-center gap-2.5 shrink-0">
           {chapterIndex && (
             <span
-              className={`font-mono text-[9px] sm:text-[10px] tracking-[0.22em] uppercase tabular-nums ${
+              className={`font-mono text-[10px] sm:text-[11px] tracking-[0.22em] uppercase tabular-nums ${
                 isLightCenter ? 'text-[#9A7426]' : 'text-[#C9A24B]'
               }`}
             >
@@ -196,7 +196,7 @@ export const CinematicSceneTransition: React.FC<CinematicSceneTransitionProps> =
           )}
           {chapterLabel ? (
             <span
-              className={`text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.3em] whitespace-nowrap ${
+              className={`text-[11px] font-semibold uppercase tracking-[0.28em] whitespace-nowrap ${
                 isLightCenter ? 'text-[#5B112B]' : 'text-[#F3D77D]'
               }`}
             >

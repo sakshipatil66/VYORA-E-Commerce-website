@@ -90,10 +90,13 @@ export const ProductImage: React.FC<ProductImageProps> = ({
         >
           <Icon className={compact ? 'w-3.5 h-3.5 text-[#7A1438]' : 'w-5 h-5 text-[#7A1438]'} />
         </div>
-        {!compact && (
+        {!compact ? (
           <>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7A1438] mb-0.5">
+              Image Pending
+            </span>
             {label && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7A1438] line-clamp-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[#8C7567] line-clamp-1">
                 {label}
               </span>
             )}
@@ -101,6 +104,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
               {alt}
             </span>
           </>
+        ) : (
+          <span className="text-[10px] font-semibold text-[#7A1438] leading-tight mt-1">
+            Image Pending
+          </span>
         )}
       </div>
     );

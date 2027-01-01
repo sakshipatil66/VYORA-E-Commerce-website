@@ -142,7 +142,7 @@ export const ShoppingAssistant: React.FC = () => {
                         <ProductImage src={product!.primaryImage} alt={product!.name} category={product!.category} compact className="h-14 w-14 shrink-0 rounded-lg object-cover"/>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-semibold text-[#40252a]">{product!.name}</p>
-                          <p className="mt-0.5 truncate text-[9px] text-[#87766e]">{product!.brand} · {product!.category}</p>
+                          <p className="mt-0.5 truncate text-[10px] text-[#7D6C64]">{product!.brand} · {product!.category}</p>
                           <p className="mt-1 text-[11px] font-bold tabular-nums text-[#5B112B]">₹{product!.discountPrice.toLocaleString('en-IN')}{Number(product!.rating || 0) > 0 && <span className="font-normal text-[#927f75]"> · {Number(product!.rating).toFixed(1)} ★</span>}</p>
                         </div>
                         <button type="button" onClick={() => { setIsOpen(false); openProductDetail(product!.id); }} aria-label={`View ${product!.name}`} className="shrink-0 rounded-full border border-[#e7d8c3] p-2 text-[#7A1438] hover:bg-[#f8f0e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"><ArrowUpRight className="h-4 w-4"/></button>
@@ -157,7 +157,7 @@ export const ShoppingAssistant: React.FC = () => {
           {messages.length === 1 && (
             <div className="flex flex-wrap gap-1.5 border-t border-[#eee5dc] bg-white px-3 py-2.5">
               {quickPrompts.map((prompt) => (
-                <button key={prompt} type="button" onClick={() => sendQuery(prompt)} className="rounded-full border border-[#eadfd5] px-2.5 py-1.5 text-[9px] leading-3 text-[#68484a] transition-colors hover:border-[#b9944b] hover:bg-[#fbf7ef]">{prompt}</button>
+                <button key={prompt} type="button" onClick={() => sendQuery(prompt)} className="min-h-8 rounded-full border border-[#eadfd5] px-3 py-1.5 text-[11px] leading-4 text-[#5C3F42] transition-colors hover:border-[#b9944b] hover:bg-[#fbf7ef] cursor-pointer">{prompt}</button>
               ))}
             </div>
           )}
