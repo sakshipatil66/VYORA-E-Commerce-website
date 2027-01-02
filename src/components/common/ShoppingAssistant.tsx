@@ -104,7 +104,7 @@ export const ShoppingAssistant: React.FC = () => {
 
   const isPdp = activePage === 'pdp';
   const positionClass = isPdp
-    ? 'fixed bottom-[76px] right-2.5 z-40 flex flex-col items-end gap-3 md:bottom-3 md:right-1 min-[1400px]:bottom-4 min-[1400px]:right-4'
+    ? 'fixed bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+64px)] right-2.5 z-40 flex flex-col items-end gap-3 md:bottom-3 md:right-1 min-[1400px]:bottom-4 min-[1400px]:right-4'
     : 'fixed bottom-3 right-1.5 z-40 flex flex-col items-end gap-3 sm:bottom-4 sm:right-3 min-[1560px]:bottom-6! min-[1560px]:right-6!';
 
   return (
@@ -179,7 +179,7 @@ export const ShoppingAssistant: React.FC = () => {
         title={isOpen ? 'Close VYORA Smart Guide' : 'Ask VYORA'}
         className={`flex items-center justify-center gap-2 rounded-full border border-[#d7b968] bg-[#4A0E17] text-xs font-semibold text-white shadow-[0_12px_32px_rgba(61,14,27,.25)] transition-transform hover:-translate-y-0.5 hover:bg-[#64172f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer ${
           isPdp && !isOpen
-            ? 'h-10 w-10 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 p-0'
+            ? 'h-9 w-9 min-[1400px]:h-10 min-[1400px]:w-10 p-0'
             : !isOpen
               ? 'h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto! min-[1560px]:w-auto! p-0 min-[1560px]:px-4! min-[1560px]:py-3!'
               : 'px-3.5 sm:px-4 py-2.5 sm:py-3'

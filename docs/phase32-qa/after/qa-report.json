@@ -1,0 +1,312 @@
+{
+  "phase": 32,
+  "timestamp": "2027-01-02T04:31:39.824Z",
+  "pdpViewports": {
+    "1920x1080": {
+      "inspect": {
+        "x": 944,
+        "y": 882,
+        "r": 1028,
+        "b": 913,
+        "w": 84,
+        "h": 31
+      },
+      "zoom": {
+        "x": 864,
+        "y": 882,
+        "r": 938,
+        "b": 913,
+        "w": 74,
+        "h": 31
+      },
+      "wa": {
+        "x": 1870,
+        "y": 984,
+        "r": 1910,
+        "b": 1024,
+        "w": 40,
+        "h": 40
+      },
+      "chat": {
+        "x": 1870,
+        "y": 1028,
+        "r": 1910,
+        "b": 1068,
+        "w": 40,
+        "h": 40
+      },
+      "sticky": {
+        "x": 0,
+        "y": 0,
+        "r": 0,
+        "b": 0,
+        "w": 0,
+        "h": 0
+      },
+      "hit": {
+        "inspect": true,
+        "zoom": true,
+        "wa": true,
+        "chat": true
+      },
+      "overflowX": -6,
+      "overlappingPairs": [],
+      "pass": true
+    },
+    "1440x900": {
+      "inspect": {
+        "x": 704,
+        "y": 882,
+        "r": 788,
+        "b": 913,
+        "w": 84,
+        "h": 31
+      },
+      "zoom": {
+        "x": 624,
+        "y": 882,
+        "r": 698,
+        "b": 913,
+        "w": 74,
+        "h": 31
+      },
+      "wa": {
+        "x": 1390,
+        "y": 804,
+        "r": 1430,
+        "b": 844,
+        "w": 40,
+        "h": 40
+      },
+      "chat": {
+        "x": 1390,
+        "y": 848,
+        "r": 1430,
+        "b": 888,
+        "w": 40,
+        "h": 40
+      },
+      "sticky": {
+        "x": 0,
+        "y": 0,
+        "r": 0,
+        "b": 0,
+        "w": 0,
+        "h": 0
+      },
+      "hit": {
+        "inspect": true,
+        "zoom": true,
+        "wa": true,
+        "chat": true
+      },
+      "overflowX": -6,
+      "overlappingPairs": [],
+      "pass": true
+    },
+    "768x1024": {
+      "inspect": {
+        "x": 605,
+        "y": 866,
+        "r": 689,
+        "b": 897,
+        "w": 84,
+        "h": 31
+      },
+      "zoom": {
+        "x": 525,
+        "y": 866,
+        "r": 599,
+        "b": 897,
+        "w": 74,
+        "h": 31
+      },
+      "wa": {
+        "x": 722,
+        "y": 932,
+        "r": 758,
+        "b": 968,
+        "w": 36,
+        "h": 36
+      },
+      "chat": {
+        "x": 722,
+        "y": 976,
+        "r": 758,
+        "b": 1012,
+        "w": 36,
+        "h": 36
+      },
+      "sticky": {
+        "x": 0,
+        "y": 0,
+        "r": 0,
+        "b": 0,
+        "w": 0,
+        "h": 0
+      },
+      "hit": {
+        "inspect": true,
+        "zoom": true,
+        "wa": true,
+        "chat": true
+      },
+      "overflowX": -6,
+      "overlappingPairs": [],
+      "pass": true
+    },
+    "390x844": {
+      "inspect": {
+        "x": 277,
+        "y": 677,
+        "r": 361,
+        "b": 708,
+        "w": 84,
+        "h": 31
+      },
+      "zoom": {
+        "x": 197,
+        "y": 677,
+        "r": 271,
+        "b": 708,
+        "w": 74,
+        "h": 31
+      },
+      "wa": {
+        "x": 302,
+        "y": 736,
+        "r": 338,
+        "b": 772,
+        "w": 36,
+        "h": 36
+      },
+      "chat": {
+        "x": 344,
+        "y": 736,
+        "r": 380,
+        "b": 772,
+        "w": 36,
+        "h": 36
+      },
+      "sticky": {
+        "x": 0,
+        "y": 787,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 57
+      },
+      "hit": {
+        "inspect": true,
+        "zoom": true,
+        "wa": true,
+        "chat": true
+      },
+      "overflowX": 0,
+      "overlappingPairs": [],
+      "pass": true
+    },
+    "375x812": {
+      "inspect": {
+        "x": 262,
+        "y": 662,
+        "r": 346,
+        "b": 692,
+        "w": 84,
+        "h": 31
+      },
+      "zoom": {
+        "x": 182,
+        "y": 662,
+        "r": 256,
+        "b": 692,
+        "w": 74,
+        "h": 31
+      },
+      "wa": {
+        "x": 287,
+        "y": 704,
+        "r": 323,
+        "b": 740,
+        "w": 36,
+        "h": 36
+      },
+      "chat": {
+        "x": 329,
+        "y": 704,
+        "r": 365,
+        "b": 740,
+        "w": 36,
+        "h": 36
+      },
+      "sticky": {
+        "x": 0,
+        "y": 755,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 57
+      },
+      "hit": {
+        "inspect": true,
+        "zoom": true,
+        "wa": true,
+        "chat": true
+      },
+      "overflowX": 0,
+      "overlappingPairs": [],
+      "pass": true
+    }
+  },
+  "whatsappCheck": {
+    "found": true,
+    "mode": "notice-dialog",
+    "dialogVisible": true,
+    "dialogFitsViewport": true,
+    "dialogRect": {
+      "x": 80,
+      "r": 380,
+      "y": 457,
+      "b": 726
+    },
+    "messageText": "Ready message: “Hello VYORA, I need help with my order.”"
+  },
+  "categoryTiles": [],
+  "statsRendered": {
+    "home": {
+      "matches180": [
+        "180+ Craft Clusters & Design Studios"
+      ],
+      "matches140": [],
+      "matches48k": []
+    },
+    "about": {
+      "matches180": [],
+      "matches140": [
+        "140+ master weaver clusters, Jaipur meenakari workshops, and Mor"
+      ],
+      "heroStats": []
+    }
+  },
+  "imageIntegrity": {
+    "shop": {
+      "total": 911,
+      "loaded": 224,
+      "lazyPending": 687,
+      "trulyBroken": 0,
+      "brokenSample": []
+    }
+  },
+  "screenshots": [
+    "pdp-1920x1080.png",
+    "pdp-1440x900.png",
+    "pdp-768x1024.png",
+    "pdp-390x844.png",
+    "pdp-375x812.png",
+    "pdp-390x844-wa-open.png",
+    "home-1920x1080.png",
+    "home-categories-1440x900.png",
+    "home-categories-390x844.png",
+    "about-1440x900.png"
+  ]
+}

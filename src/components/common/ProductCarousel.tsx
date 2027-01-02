@@ -462,8 +462,7 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
       const el = trackRef.current;
       if (!el) return;
       const dx = e.clientX - dragStartXRef.current;
-      const dy = e.clientY - dragStartYRef.current;
-      if (!didDragMoveRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+      if (!didDragMoveRef.current && Math.abs(dx) > 6) {
         didDragMoveRef.current = true;
       }
       if (Math.abs(dx) > 4) {
@@ -708,6 +707,7 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
             aria-roledescription="carousel"
             aria-label={title}
             onPointerDown={handlePointerDown}
+            onDragStart={(e) => e.preventDefault()}
             onClickCapture={handleTrackClickCapture}
             onWheel={handleWheel}
             onKeyDown={(e) => {
@@ -720,7 +720,7 @@ const ProductCarouselInner: React.FC<ProductCarouselInnerProps> = ({
                 scrollBySlide(-1);
               }
             }}
-            className={`flex min-w-0 items-stretch overflow-x-auto touch-pan-y pb-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            className={`flex min-w-0 items-stretch overflow-x-auto [touch-action:pan-x_pan-y_pinch-zoom] [&_img]:[-webkit-user-drag:none] pb-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
               isDraggingUI ? 'cursor-grabbing select-none' : 'cursor-grab'
             } ${gapClass}`}
           >

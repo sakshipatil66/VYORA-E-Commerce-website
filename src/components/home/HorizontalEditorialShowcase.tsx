@@ -345,7 +345,8 @@ export const HorizontalEditorialShowcase: React.FC = () => {
         onPointerUp={endPointerDrag}
         onPointerCancel={endPointerDrag}
         onPointerLeave={endPointerDrag}
-        className={`relative z-10 flex items-stretch gap-4 sm:gap-6 overflow-x-auto px-4 sm:px-6 lg:px-8 xl:px-[max(2rem,calc((100vw-80rem)/2+2rem))] pb-2 touch-pan-y select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+        onDragStart={(e) => e.preventDefault()}
+        className={`relative z-10 flex items-stretch gap-4 sm:gap-6 overflow-x-auto px-4 sm:px-6 lg:px-8 xl:px-[max(2rem,calc((100vw-80rem)/2+2rem))] pb-2 [touch-action:pan-x_pan-y_pinch-zoom] [&_img]:[-webkit-user-drag:none] select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
           isDragging ? 'cursor-grabbing' : 'snap-x snap-mandatory scroll-smooth cursor-grab'
         }`}
       >

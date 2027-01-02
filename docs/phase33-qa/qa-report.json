@@ -1,0 +1,200 @@
+{
+  "phase": 33,
+  "timestamp": "2027-01-02T04:37:25.278Z",
+  "consoleErrors": [],
+  "pageErrors": [
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)"
+  ],
+  "ignoredViteWsErrors": 13,
+  "failedRequests": [
+    {
+      "url": "http://127.0.0.1:3000/api/wishlist/vyo-jewel-01",
+      "status": 404
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/cart",
+      "status": 404
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/cart/vyo-jewel-01",
+      "status": 404
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/orders",
+      "status": 400
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/wishlist/vyo-jewel-01",
+      "status": 404
+    },
+    {
+      "url": "http://127.0.0.1:3000/api/admin/overview",
+      "status": 403
+    }
+  ],
+  "shoppingJourney": {
+    "signup": {
+      "status": 201,
+      "pass": true
+    },
+    "apiWorkflow": {
+      "apiProductCount": 112,
+      "targetId": "vyo-jewel-01",
+      "wishAdd": 404,
+      "wishCount": 200,
+      "cartAdd": 404,
+      "cartUpd": 404,
+      "cartGet": 200,
+      "ordersBeforeStatus": 200,
+      "orderCreateStatus": 400,
+      "orderCreateHasId": false,
+      "orderCreateError": {
+        "error": "A valid checkout request key is required"
+      },
+      "ordersAfterCount": 0,
+      "trackStatus": null,
+      "wishDel": 404
+    },
+    "customerBlockedFromAdmin": {
+      "status": 403,
+      "pass": true
+    }
+  },
+  "routes": {
+    "home": {
+      "url": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "overflowX": -6,
+      "imgs": 477,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "shop": {
+      "url": "/shop",
+      "h1": "All Marketplace Collections",
+      "overflowX": -6,
+      "imgs": 911,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "pdp": {
+      "url": "/product/vyo-fash-01",
+      "h1": "Varanasi Raw Silk Zari Embroidered Sherwani Set",
+      "overflowX": -6,
+      "imgs": 69,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "search": {
+      "url": "/search",
+      "h1": "Results for “banarasi”",
+      "overflowX": -6,
+      "imgs": 12,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "wishlist": {
+      "url": "/wishlist",
+      "h1": "My Saved Curations (0)",
+      "overflowX": -6,
+      "imgs": 55,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "offers": {
+      "url": "/offers",
+      "h1": "Festive Privileges & Promo Vouchers",
+      "overflowX": -6,
+      "imgs": 99,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "about": {
+      "url": "/about",
+      "h1": "Crafting Contemporary Indian Luxury from Ancient Loom Roots",
+      "overflowX": -6,
+      "imgs": 57,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "contact": {
+      "url": "/contact",
+      "h1": "We Are Here to Assist You",
+      "overflowX": -6,
+      "imgs": 5,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "faq": {
+      "url": "/faq",
+      "h1": "Frequently Asked Questions",
+      "overflowX": -6,
+      "imgs": 7,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    },
+    "orders": {
+      "url": "/orders",
+      "h1": "My Orders & Consignments",
+      "overflowX": -6,
+      "imgs": 0,
+      "trulyBroken": 0,
+      "hasErrorBoundary": false
+    }
+  },
+  "viewports": {
+    "1920x1080": {
+      "overflowX": -6,
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "hasNav": true,
+      "pass": true
+    },
+    "1440x900": {
+      "overflowX": -6,
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "hasNav": true,
+      "pass": true
+    },
+    "1366x768": {
+      "overflowX": -6,
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "hasNav": true,
+      "pass": true
+    },
+    "768x1024": {
+      "overflowX": -6,
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "hasNav": true,
+      "pass": true
+    },
+    "390x844": {
+      "overflowX": 0,
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "hasNav": true,
+      "pass": true
+    },
+    "375x812": {
+      "overflowX": 0,
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "hasNav": true,
+      "pass": true
+    }
+  },
+  "screenshots": [
+    "route-home-1440x900.png",
+    "route-shop-1440x900.png",
+    "route-offers-1440x900.png",
+    "route-orders-1440x900.png"
+  ]
+}

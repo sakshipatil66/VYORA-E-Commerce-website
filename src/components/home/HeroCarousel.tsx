@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
+import { motion, useScroll, useTransform } from 'motion/react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, CheckCircle2, Pause, Play } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { api, HomeBanner } from '../../lib/api';
@@ -585,176 +585,145 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ externalPaused = fal
           <div className="pointer-events-none absolute inset-0 z-[3] shadow-[inset_0_0_120px_rgba(18,2,5,0.42)]" />
         </motion.div>
 
-        {/* Editorial Foreground Copy with Clean Exit + RiverSmile-Inspired Left-to-Right Clip-Path Reveal */}
+        {/* Editorial Foreground Copy with Immediate Visible Transition (never blanks out between slides) */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: copyDepthY }}
           className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-9 lg:py-12 w-full bg-[#22050B] sm:bg-transparent"
         >
           <div className="min-h-[210px] sm:min-h-[255px] lg:min-h-[275px] flex flex-col justify-center">
-            <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`hero-copy-${slide.id}-${slideIndex}`}
+              initial={prefersReducedMotion ? false : { opacity: 0.72, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: prefersReducedMotion ? 0 : 0.34,
+                ease: VYORA_EASE
+              }}
+              aria-live={isAutoplayPaused ? 'polite' : 'off'}
+              aria-atomic="true"
+              className="max-w-2xl space-y-3 sm:space-y-4"
+            >
+              {/* Luxury Eyebrow Above Headline with Scroll Counter-Track */}
               <motion.div
-                key={`hero-copy-${slide.id}-${slideIndex}`}
-                initial={prefersReducedMotion ? false : { opacity: 1 }}
-                animate={{ opacity: 1 }}
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0, transition: { duration: 0.1 } }
-                    : {
-                        opacity: 0,
-                        x: slideDirection === 1 ? -10 : 10,
-                        transition: { duration: 0.11, ease: WIPE_EASE }
-                      }
-                }
-                aria-live={isAutoplayPaused ? 'polite' : 'off'}
-                aria-atomic="true"
-                className="max-w-2xl space-y-3 sm:space-y-4"
+                style={prefersReducedMotion ? undefined : { x: eyebrowTrackX }}
+                initial={prefersReducedMotion ? false : { opacity: 0.7, y: 4, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.24,
+                  ease: VYORA_EASE
+                }}
               >
-                {/* Luxury Eyebrow Above Headline with Scroll Counter-Track */}
-                <motion.div
-                  style={prefersReducedMotion ? undefined : { x: eyebrowTrackX }}
-                  initial={prefersReducedMotion ? false : { opacity: 0.2, y: 6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{
-                    duration: prefersReducedMotion ? 0 : 0.26,
-                    delay: 0,
-                    ease: VYORA_EASE
-                  }}
-                >
-                  <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 sm:gap-2 rounded-xl sm:rounded-full border border-[#D4AF37]/45 bg-[#1E040A]/70 backdrop-blur-xs px-3 sm:px-3.5 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-[#E8C96A] shadow-sm">
-                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D4AF37] shrink-0" />
-                    <span>{slide.kicker}</span>
-                    <span aria-hidden="true" className="hidden sm:inline text-rose-200/45">
-                      ·
-                    </span>
-                    <span className="text-rose-100/90">{slide.edition}</span>
+                <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 sm:gap-2 rounded-xl sm:rounded-full border border-[#D4AF37]/45 bg-[#1E040A]/70 backdrop-blur-xs px-3 sm:px-3.5 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-[#E8C96A] shadow-sm">
+                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D4AF37] shrink-0" />
+                  <span>{slide.kicker}</span>
+                  <span aria-hidden="true" className="hidden sm:inline text-rose-200/45">
+                    ·
                   </span>
-                </motion.div>
+                  <span className="text-rose-100/90">{slide.edition}</span>
+                </span>
+              </motion.div>
 
-                {/* Playfair Display Headline — Coordinated Left-to-Right Clip-Path Wipe */}
-                <h1 className="typo-display text-white leading-[1.08] tracking-tight">
-                  <span className="relative block overflow-hidden pb-[0.08em] -mb-[0.08em]">
+              {/* Playfair Display Headline */}
+              <h1 className="typo-display text-white leading-[1.08] tracking-tight">
+                <span className="relative block overflow-hidden pb-[0.08em] -mb-[0.08em]">
+                  <motion.span
+                    className="block will-change-transform"
+                    initial={prefersReducedMotion ? false : { opacity: 0.78, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.3,
+                      ease: VYORA_EASE
+                    }}
+                  >
+                    {headlineLine1}
+                  </motion.span>
+                </span>
+                {headlineLine2 && (
+                  <span className="relative block overflow-hidden mt-0.5 sm:mt-1 pb-[0.08em] -mb-[0.08em]">
+                    {' '}
                     <motion.span
-                      className="block will-change-[clip-path,transform]"
-                      initial={
-                        prefersReducedMotion
-                          ? false
-                          : { clipPath: 'inset(0% 100% 0% 0%)', x: -6 }
-                      }
-                      animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
+                      style={prefersReducedMotion ? undefined : { x: copyTrackX }}
+                      className="block text-[#DFC178] will-change-transform"
+                      initial={prefersReducedMotion ? false : { opacity: 0.75, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
                       transition={{
-                        clipPath: {
-                          duration: prefersReducedMotion ? 0 : 0.36,
-                          delay: 0,
-                          ease: WIPE_EASE
-                        },
-                        x: {
-                          duration: prefersReducedMotion ? 0 : 0.36,
-                          delay: 0,
-                          ease: VYORA_EASE
-                        }
+                        duration: prefersReducedMotion ? 0 : 0.34,
+                        delay: prefersReducedMotion ? 0 : 0.04,
+                        ease: VYORA_EASE
                       }}
                     >
-                      {headlineLine1}
+                      {headlineLine2}
                     </motion.span>
                   </span>
-                  {headlineLine2 && (
-                    <span className="relative block overflow-hidden mt-0.5 sm:mt-1 pb-[0.08em] -mb-[0.08em]">
-                      {' '}
-                      <motion.span
-                        style={prefersReducedMotion ? undefined : { x: copyTrackX }}
-                        className="block text-[#DFC178] will-change-[clip-path,transform]"
-                        initial={
-                          prefersReducedMotion
-                            ? false
-                            : { clipPath: 'inset(0% 100% 0% 0%)', x: -6 }
-                        }
-                        animate={{ clipPath: 'inset(0% 0% 0% 0%)', x: 0 }}
-                        transition={{
-                          clipPath: {
-                            duration: prefersReducedMotion ? 0 : 0.38,
-                            delay: prefersReducedMotion ? 0 : 0.08,
-                            ease: WIPE_EASE
-                          },
-                          x: {
-                            duration: prefersReducedMotion ? 0 : 0.38,
-                            delay: prefersReducedMotion ? 0 : 0.08,
-                            ease: VYORA_EASE
-                          }
-                        }}
-                      >
-                        {headlineLine2}
-                      </motion.span>
-                    </span>
-                  )}
-                </h1>
+                )}
+              </h1>
 
-                {/* Gold Hairline Accent Sweep */}
+              {/* Gold Hairline Accent Sweep */}
+              <motion.div
+                aria-hidden="true"
+                initial={prefersReducedMotion ? false : { scaleX: 0.35, opacity: 0.6 }}
+                animate={{ scaleX: 1, opacity: 1 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.28,
+                  delay: prefersReducedMotion ? 0 : 0.06,
+                  ease: VYORA_EASE
+                }}
+                className="w-20 h-[1.5px] origin-left bg-gradient-to-r from-[#FBE7A1] via-[#D4AF37] to-transparent"
+              />
+
+              {/* Subtitle */}
+              <motion.p
+                initial={prefersReducedMotion ? false : { opacity: 0.75, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.28,
+                  delay: prefersReducedMotion ? 0 : 0.08,
+                  ease: VYORA_EASE
+                }}
+                className="typo-body text-rose-100/90 max-w-xl font-light"
+              >
+                {slide.subtitle}
+              </motion.p>
+
+              {/* Dual Functional CTAs */}
+              <div className="pt-2 flex flex-wrap items-center gap-3.5">
                 <motion.div
-                  aria-hidden="true"
-                  initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0.35 }}
-                  animate={{ scaleX: 1, opacity: 1 }}
-                  transition={{
-                    duration: prefersReducedMotion ? 0 : 0.32,
-                    delay: prefersReducedMotion ? 0 : 0.14,
-                    ease: VYORA_EASE
-                  }}
-                  className="w-20 h-[1.5px] origin-left bg-gradient-to-r from-[#FBE7A1] via-[#D4AF37] to-transparent"
-                />
-
-                {/* Subtitle Revealed After Headline */}
-                <motion.p
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0.85, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.3,
-                    delay: prefersReducedMotion ? 0 : 0.18,
+                    duration: prefersReducedMotion ? 0 : 0.24,
+                    delay: prefersReducedMotion ? 0 : 0.1,
                     ease: VYORA_EASE
                   }}
-                  className="typo-body text-rose-100/90 max-w-xl font-light"
                 >
-                  {slide.subtitle}
-                </motion.p>
-
-                {/* Dual Functional CTAs with Delayed Fade-Up & Restrained Gold Hover Sheen */}
-                <div className="pt-2 flex flex-wrap items-center gap-3.5">
-                  <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0 : 0.28,
-                      delay: prefersReducedMotion ? 0 : 0.24,
-                      ease: VYORA_EASE
-                    }}
+                  <button
+                    type="button"
+                    onClick={() => handleCta(slide.category)}
+                    className="vyora-btn-press h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-md hover:shadow-lg inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/cta"
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleCta(slide.category)}
-                      className="vyora-btn-press h-11 px-7 typo-btn text-[#2A070F] bg-[#FAF7F5] hover:bg-[#D4AF37] hover:text-neutral-950 rounded-full shadow-md hover:shadow-lg inline-flex items-center gap-2 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer group/cta"
-                    >
-                      <span>{slide.ctaText}</span>
-                      <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/cta:translate-x-1" />
-                    </button>
-                  </motion.div>
-                  <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0 : 0.28,
-                      delay: prefersReducedMotion ? 0 : 0.28,
-                      ease: VYORA_EASE
-                    }}
+                    <span>{slide.ctaText}</span>
+                    <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover/cta:translate-x-1" />
+                  </button>
+                </motion.div>
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0.85, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0 : 0.24,
+                    delay: prefersReducedMotion ? 0 : 0.12,
+                    ease: VYORA_EASE
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleCta(slide.secondaryCategory)}
+                    className="vyora-btn-press h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 hover:border-[#D4AF37]/65 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleCta(slide.secondaryCategory)}
-                      className="vyora-btn-press h-11 px-6 typo-btn text-white bg-[#1E040A]/65 hover:bg-[#1E040A]/85 border border-white/30 hover:border-[#D4AF37]/65 rounded-full inline-flex items-center whitespace-nowrap cursor-pointer"
-                    >
-                      {slide.secondaryCta}
-                    </button>
-                  </motion.div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
+                    {slide.secondaryCta}
+                  </button>
+                </motion.div>
+              </div>
+            </motion.div>
           </div>
 
           {/* Bottom Interactive Slide Progress Indicators */}

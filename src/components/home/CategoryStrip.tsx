@@ -215,13 +215,23 @@ export const CategoryStrip: React.FC = () => {
                 loading="lazy"
                 decoding="async"
                 className={`w-full h-full object-cover ${
-                  cat.id === 'fashion' ? 'object-[78%_8%]' : 'object-center'
+                  cat.id === 'fashion'
+                    ? 'object-[78%_10%]'
+                    : cat.id === 'jewellery'
+                      ? 'object-[66%_52%]'
+                      : cat.id === 'beauty'
+                        ? 'object-[52%_52%]'
+                        : cat.id === 'electronics'
+                          ? 'object-[48%_56%]'
+                          : cat.id === 'home'
+                            ? 'object-[42%_48%]'
+                            : 'object-center'
                 } transition-transform duration-700 ease-out group-hover:scale-[1.03]`}
               />
             </CinematicCurtainFrame>
 
             {/* Measured Bottom Scrim */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/92 via-[#1E040A]/36 to-transparent transition-opacity duration-300" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#1E040A]/94 via-[#1E040A]/58 to-[#1E040A]/12 transition-opacity duration-300" />
 
             {/* Subtle Inner Gold Frame on Hover */}
             <div className="absolute inset-2 rounded-lg border border-[#D4AF37]/0 group-hover:border-[#D4AF37]/45 transition-colors duration-300 pointer-events-none" />

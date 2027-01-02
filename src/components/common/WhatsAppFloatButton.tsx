@@ -49,11 +49,11 @@ export const WhatsAppFloatButton: React.FC = () => {
 
   const isPdp = activePage === 'pdp';
   const positionClass = isPdp
-    ? 'fixed bottom-[126px] right-2.5 z-40 flex flex-col items-end gap-2.5 md:bottom-[56px] md:right-1 min-[1400px]:bottom-[68px] min-[1400px]:right-4'
+    ? 'fixed bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+64px)] right-[52px] z-40 flex flex-col items-end gap-2.5 md:bottom-[56px] md:right-1 min-[1400px]:bottom-[68px] min-[1400px]:right-4'
     : 'fixed bottom-[58px] right-1.5 z-40 flex flex-col items-end gap-2.5 sm:bottom-[68px] sm:right-3 min-[1560px]:bottom-[84px]! min-[1560px]:right-6!';
 
   const buttonClass = isPdp
-    ? 'group inline-flex h-10 w-10 md:h-9 md:w-9 min-[1400px]:h-10 min-[1400px]:w-10 items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer'
+    ? 'group inline-flex h-9 w-9 min-[1400px]:h-10 min-[1400px]:w-10 items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer'
     : 'group inline-flex h-9 w-9 sm:h-11 sm:w-11 min-[1560px]:h-auto! min-[1560px]:w-auto! items-center justify-center gap-2 rounded-full border border-[#D4AF37]/80 bg-[#125C43] p-0 min-[1560px]:px-3.5! min-[1560px]:py-2.5! text-xs font-semibold text-white shadow-[0_10px_28px_rgba(18,92,67,0.32)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#0E4A36] hover:shadow-[0_14px_32px_rgba(18,92,67,0.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer';
 
   return (
@@ -62,7 +62,9 @@ export const WhatsAppFloatButton: React.FC = () => {
         <div
           role="dialog"
           aria-label="WhatsApp Concierge notice"
-          className="w-[min(92vw,300px)] rounded-2xl border border-[#D4AF37]/60 bg-[#FAF7F5] p-4 text-xs text-[#3b2a26] shadow-[0_18px_45px_rgba(44,7,16,0.28)]"
+          className={`w-[min(92vw,300px)] rounded-2xl border border-[#D4AF37]/60 bg-[#FAF7F5] p-4 text-xs text-[#3b2a26] shadow-[0_18px_45px_rgba(44,7,16,0.28)] ${
+            isPdp ? '-mr-[42px] md:mr-0' : ''
+          }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2">

@@ -958,7 +958,7 @@ export const ProductMedia3DViewer: React.FC<ProductMedia3DViewerProps> = ({
         </div>
 
         {/* Unobstructed Studio Media Stage */}
-        <div className="relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[min(600px,70vh)] overflow-hidden bg-[#FCFBF9]">
+        <div className="relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[min(420px,48svh)] sm:max-h-[min(600px,70vh)] overflow-hidden bg-[#FCFBF9]">
           {mode === '3d' && hasModel3D ? (
             <div className="relative w-full h-full">
               <div ref={canvasHostRef} className="w-full h-full" />

@@ -1,0 +1,264 @@
+{
+  "phase": "after",
+  "timestamp": "2027-01-02T04:23:01.131Z",
+  "consoleErrors": [],
+  "pageErrors": [
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)",
+    "Error: WebSocket closed without opened.\n    at WebSocket.<anonymous> (http://127.0.0.1:3000/@vite/client:234:30)"
+  ],
+  "failedRequests": [
+    {
+      "url": "http://127.0.0.1:3000/api/auth/me",
+      "status": 401
+    }
+  ],
+  "ignoredViteWsErrors": 4,
+  "heroSlide2": {
+    "1920x1080": {
+      "clicked": "Slide 2: Fine Jewellery & Bridal Vault",
+      "early": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none"
+      },
+      "settled": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none",
+        "counterText": "02 / 05",
+        "overflowX": -6
+      },
+      "pass": true
+    },
+    "1440x900": {
+      "clicked": "Slide 2: Fine Jewellery & Bridal Vault",
+      "early": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none"
+      },
+      "settled": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none",
+        "counterText": "02 / 05",
+        "overflowX": -6
+      },
+      "pass": true
+    },
+    "1366x768": {
+      "clicked": "Slide 2: Fine Jewellery & Bridal Vault",
+      "early": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none"
+      },
+      "settled": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none",
+        "counterText": "02 / 05",
+        "overflowX": -6
+      },
+      "pass": true
+    },
+    "768x1024": {
+      "clicked": "Slide 2: Fine Jewellery & Bridal Vault",
+      "early": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none"
+      },
+      "settled": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none",
+        "counterText": "02 / 05",
+        "overflowX": -6
+      },
+      "pass": true
+    },
+    "390x844": {
+      "clicked": "Slide 2: Fine Jewellery & Bridal Vault",
+      "early": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none"
+      },
+      "settled": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none",
+        "counterText": "02 / 05",
+        "overflowX": 0
+      },
+      "pass": true
+    },
+    "375x812": {
+      "clicked": "Slide 2: Fine Jewellery & Bridal Vault",
+      "early": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none"
+      },
+      "settled": {
+        "text": "Uncut Polki, Emeralds & Temple Heirlooms",
+        "opacity": 1,
+        "clipPath": "none",
+        "counterText": "02 / 05",
+        "overflowX": 0
+      },
+      "pass": true
+    }
+  },
+  "categoryStrip": {
+    "heading": "Explore by Category",
+    "cardCount": 12,
+    "broken": 0
+  },
+  "sliders": {
+    "continuousMovement": {
+      "samples": [
+        64,
+        71,
+        78,
+        87
+      ],
+      "delta": 23,
+      "pass": true
+    },
+    "pauseOnHover": {
+      "before": 99,
+      "after": 99,
+      "pass": true
+    },
+    "pauseOnFocus": {
+      "before": 99,
+      "after": 99,
+      "pass": true
+    },
+    "mouseDragOnImage": {
+      "before": 104,
+      "after": 392,
+      "delta": 288,
+      "stayedOnHome": true,
+      "pass": true
+    },
+    "trackpadHorizontalWheel": {
+      "before": 392,
+      "after": 1032,
+      "delta": 640,
+      "pass": true
+    },
+    "verticalScrollUnblocked": {
+      "before": 1516,
+      "after": 1836,
+      "delta": 320,
+      "pass": true
+    },
+    "arrowsAndDots": {
+      "arrowNextDelta": 1034,
+      "arrowPrevDelta": -1034,
+      "dotCount": 10,
+      "selectedAfter": 0,
+      "passArrow": true,
+      "passDots": false
+    },
+    "seamlessLoopWrap": {
+      "loopW": 246,
+      "startAt": 232,
+      "samples": [
+        2
+      ],
+      "wrapped": true,
+      "pass": true
+    },
+    "touchSwipe": {
+      "touchAction": "manipulation",
+      "before": 10,
+      "after": 220,
+      "delta": 210,
+      "pass": true
+    },
+    "cardClickOpensPdp": {
+      "alt": "Gulabi Rose Petal Banarasi Organza Lehenga (Rose Quartz)",
+      "afterClickUrl": "/product/vyo-fash-02",
+      "pass": true
+    }
+  },
+  "editorialShowcase": {},
+  "counters": {
+    "milestoneNoRescrollReset": {
+      "found": true,
+      "editorialHeading": "Crafted Across India, Curated For Modern Connoisseurs",
+      "beforeVals": [
+        "02 / 05",
+        "12 Curated Pavilions · 100% Authentic180+ Craft Clusters & Design Studios48-Hour Metro Air Express Dispatch4.92 / 5.0 Verified Patron Score"
+      ],
+      "immediateReturnVals": [
+        "02 / 05",
+        "12 Curated Pavilions · 100% Authentic180+ Craft Clusters & Design Studios48-Hour Metro Air Express Dispatch4.92 / 5.0 Verified Patron Score"
+      ],
+      "pass": true
+    },
+    "liveHeaderUpdates": {
+      "beforeBadges": {
+        "wishlistLabel": "Saved wishlist (0 items)",
+        "wishlistText": "",
+        "bagLabel": "Shopping bag (0 items)",
+        "bagText": ""
+      },
+      "afterBadges": {
+        "wishlistLabel": "Saved wishlist (1 item)",
+        "wishlistText": "1",
+        "bagLabel": "Shopping bag (1 item)",
+        "bagText": "1"
+      }
+    },
+    "reducedMotion": {
+      "matches": true,
+      "vals": [
+        "01 / 05",
+        "12 Curated Pavilions · 100% Authentic180+ Craft Clusters & Design Studios48-Hour Metro Air Express Dispatch4.92 / 5.0 Verified Patron Score"
+      ],
+      "autoGlideDisabled": true,
+      "rm1": 0,
+      "rm2": 0,
+      "pass": true
+    }
+  },
+  "routes": {
+    "shop": {
+      "h1": "All Marketplace Collections",
+      "imgs": 911,
+      "broken": 560,
+      "overflowX": -6,
+      "stillLoading": false
+    },
+    "homeLiving": {
+      "clicked": "Home Decor",
+      "url": "/shop",
+      "h1": "Home Décor & Sanctuary Living",
+      "imgs": 94,
+      "broken": 42,
+      "overflowX": -6
+    }
+  },
+  "viewports": {},
+  "screenshots": [
+    "home-hero-slide2-1920x1080.png",
+    "home-hero-slide2-1440x900.png",
+    "home-hero-slide2-1366x768.png",
+    "home-hero-slide2-768x1024.png",
+    "home-hero-slide2-390x844.png",
+    "home-hero-slide2-375x812.png",
+    "home-footer-1440x900.png",
+    "home-editorial-1440x900.png",
+    "home-categories-1440x900.png",
+    "home-slider-1440x900.png",
+    "route-shop-1440x900.png",
+    "route-home-living-1440x900.png"
+  ]
+}

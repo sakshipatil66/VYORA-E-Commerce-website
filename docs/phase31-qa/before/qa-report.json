@@ -1,0 +1,995 @@
+{
+  "mode": "before",
+  "timestamp": "2027-01-02T04:14:12.957Z",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "ignoredViteWsErrors": 54,
+  "failedRequests": [],
+  "routes": [
+    {
+      "label": "home-1440",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 644,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "shop",
+      "path": "/shop",
+      "h1": "",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 0,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "pdp-fashion",
+      "path": "/product/vyo-fash-01",
+      "h1": "Varanasi Raw Silk Zari Embroidered Sherwani Set",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 69,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "pdp-jewel",
+      "path": "/product/vyo-jewel-01",
+      "h1": "Padmavati Royal Polki & Zambian Emerald Choker Set",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 41,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "search",
+      "path": "/search?q=silk",
+      "h1": "Results for “silk”",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 34,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "wishlist",
+      "path": "/wishlist",
+      "h1": "My Saved Curations (1)",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 54,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "offers",
+      "path": "/offers",
+      "h1": "Festive Privileges & Promo Vouchers",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 99,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Festive polki jewellery privileges",
+          "src": "http://127.0.0.1:3000/src/assets/images/hero_polki_jewels_1793694605573.webp",
+          "nat": "1376x768",
+          "ren": "260x278",
+          "dist": 1.92,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Royal couture festive edit",
+          "src": "http://127.0.0.1:3000/src/assets/images/hero_royal_couture_1793694603599.webp",
+          "nat": "1376x768",
+          "ren": "261x279",
+          "dist": 1.92,
+          "pos": "78% 10%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "about",
+      "path": "/about",
+      "h1": "Crafting Contemporary Indian Luxury from Ancient Loom Roots",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 57,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "contact",
+      "path": "/contact",
+      "h1": "We Are Here to Assist You",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 5,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "faq",
+      "path": "/faq",
+      "h1": "Frequently Asked Questions",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 7,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "women (clicked: Women)",
+      "path": "/shop",
+      "h1": "Women's Designer Fashion & Couture",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 134,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "men (clicked: Men)",
+      "path": "/shop",
+      "h1": "Men's Royal Ethnic & Tailoring",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 99,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "beauty (clicked: Beauty)",
+      "path": "/shop",
+      "h1": "Beauty, Skincare & Perfumery",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 94,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "home-living (clicked: Home)",
+      "path": "/shop",
+      "h1": "Kashmiri Saffron Elixirs & Kannauj Oudh",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "200x200",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "200x200",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "200x200",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "200x200",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "200x200",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "kids-baby (clicked: Kids & Baby)",
+      "path": "/shop",
+      "h1": "Kids & Baby Collection",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 94,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    }
+  ],
+  "viewports": [
+    {
+      "label": "home-1920x1080",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 1920,
+      "scrollW": 1914,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "home-1440x900",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 1440,
+      "scrollW": 1434,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "home-1366x768",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 1366,
+      "scrollW": 1360,
+      "overflowX": -6,
+      "headerH": 118,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "187x187",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "home-768x1024",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 768,
+      "scrollW": 762,
+      "overflowX": -6,
+      "headerH": 102,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "165x165",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "165x165",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "165x165",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "165x165",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "165x165",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "home-390x844",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "headerH": 94,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "170x170",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "170x170",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "170x170",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "170x170",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "170x170",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "home-375x812",
+      "path": "/",
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "innerW": 375,
+      "scrollW": 375,
+      "overflowX": 0,
+      "headerH": 94,
+      "totalVisible": 477,
+      "broken": [],
+      "cropped": [
+        {
+          "alt": "Designer Fashion & Couture",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_royal_couture_1793694603599.jpg",
+          "nat": "1376x768",
+          "ren": "163x163",
+          "dist": 1.79,
+          "pos": "78% 8%"
+        },
+        {
+          "alt": "Fine & Heritage Jewellery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_polki_jewels_1793694605573.jpg",
+          "nat": "1376x768",
+          "ren": "163x163",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Beauty, Skincare & Perfumery",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_ayurveda_atelier_1793696297589.jpg",
+          "nat": "1376x768",
+          "ren": "163x163",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Electronics, Audio & Wearables",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_acoustic_tech_1793696284624.jpg",
+          "nat": "1376x768",
+          "ren": "163x163",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        },
+        {
+          "alt": "Home Décor & Sanctuary Living",
+          "src": "http://127.0.0.1:3000/assets/hero/hero_brass_living_1793694607275.jpg",
+          "nat": "1376x768",
+          "ren": "163x163",
+          "dist": 1.79,
+          "pos": "50% 50%"
+        }
+      ],
+      "lowRes": []
+    },
+    {
+      "label": "shop-390x844",
+      "path": "/shop",
+      "h1": "All Marketplace Collections",
+      "innerW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "headerH": 94,
+      "totalVisible": 911,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "pdp-390x844",
+      "path": "/product/vyo-fash-01",
+      "h1": "Varanasi Raw Silk Zari Embroidered Sherwani Set",
+      "innerW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "headerH": 94,
+      "totalVisible": 69,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    },
+    {
+      "label": "shop-375x812",
+      "path": "/shop",
+      "h1": "All Marketplace Collections",
+      "innerW": 375,
+      "scrollW": 375,
+      "overflowX": 0,
+      "headerH": 94,
+      "totalVisible": 911,
+      "broken": [],
+      "cropped": [],
+      "lowRes": []
+    }
+  ],
+  "sliders": {
+    "detected": [
+      {
+        "idx": 0,
+        "label": "Trending Now",
+        "scrollW": 7366,
+        "clientW": 1216,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 1728
+      },
+      {
+        "idx": 1,
+        "label": "Best Sellers & Featured Picks",
+        "scrollW": 7366,
+        "clientW": 1166,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 2478
+      },
+      {
+        "idx": 2,
+        "label": "Featured Products",
+        "scrollW": 7366,
+        "clientW": 1166,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 6820
+      },
+      {
+        "idx": 3,
+        "label": "Premium Picks",
+        "scrollW": 6382,
+        "clientW": 1216,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 8707
+      },
+      {
+        "idx": 4,
+        "label": "Fine & Heritage Jewellery",
+        "scrollW": 4414,
+        "clientW": 1216,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 10119
+      },
+      {
+        "idx": 5,
+        "label": "Electronics and Gadgets",
+        "scrollW": 4414,
+        "clientW": 1216,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 12196
+      },
+      {
+        "idx": 6,
+        "label": "Home and Living",
+        "scrollW": 4414,
+        "clientW": 1166,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 12919
+      },
+      {
+        "idx": 7,
+        "label": "New Arrivals",
+        "scrollW": 7366,
+        "clientW": 1166,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 17109
+      },
+      {
+        "idx": 8,
+        "label": "You May Also Like",
+        "scrollW": 7858,
+        "clientW": 1166,
+        "overflows": true,
+        "hasClone": true,
+        "hasDots": false,
+        "y": 17864
+      }
+    ],
+    "continuousMovement": {
+      "samples": [
+        121,
+        130,
+        137,
+        146
+      ],
+      "delta": 25,
+      "pass": true
+    },
+    "pauseOnHover": {
+      "before": 155,
+      "after900ms": 155,
+      "pass": true
+    },
+    "pauseOnFocus": {
+      "before": 155,
+      "after900ms": 155,
+      "pass": true
+    },
+    "pauseOnTabHidden": {
+      "before": 199,
+      "after900ms": 199,
+      "pass": true
+    },
+    "mouseDrag": {
+      "before": 199,
+      "after": 231,
+      "delta": 32,
+      "stayedOnPage": true,
+      "pass": false
+    },
+    "trackpadHorizontalWheel": {
+      "before": 231,
+      "after": 671,
+      "delta": 440,
+      "pass": true
+    },
+    "verticalScrollUnblocked": {
+      "before": 1508,
+      "after": 1848,
+      "delta": 340,
+      "pass": true
+    },
+    "arrowNavigation": {
+      "a0": 671,
+      "a1": 1705,
+      "a2": 671,
+      "pass": true
+    },
+    "dotNavigation": {
+      "dotCount": 4,
+      "selectedAfter": 1,
+      "pass": true
+    },
+    "seamlessLoopWrap": {
+      "loopW": 3690,
+      "primaryScrollW": 3676,
+      "gapDiff": 14,
+      "nearEnd": 3660,
+      "afterWrap": 3688,
+      "pass": false
+    },
+    "cardClickOpensPdp": {
+      "afterClickUrl": "/",
+      "pass": false
+    },
+    "touchSwipe": {
+      "before": 24,
+      "after": 26,
+      "delta": 2,
+      "pass": false
+    }
+  },
+  "counters": {
+    "sampleValues": [
+      {
+        "aria": "12",
+        "text": "12"
+      },
+      {
+        "aria": "19",
+        "text": "19"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "8",
+        "text": "8"
+      },
+      {
+        "aria": "8",
+        "text": "8"
+      },
+      {
+        "aria": "8",
+        "text": "8"
+      },
+      {
+        "aria": "8",
+        "text": "8"
+      },
+      {
+        "aria": "8",
+        "text": "8"
+      },
+      {
+        "aria": "8",
+        "text": "8"
+      },
+      {
+        "aria": "15",
+        "text": "15"
+      },
+      {
+        "aria": "15",
+        "text": "15"
+      },
+      {
+        "aria": "15",
+        "text": "15"
+      },
+      {
+        "aria": "13",
+        "text": "13"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "9",
+        "text": "9"
+      },
+      {
+        "aria": "15",
+        "text": "15"
+      },
+      {
+        "aria": "16",
+        "text": "16"
+      }
+    ],
+    "milestoneNoRescrollReset": {
+      "found": false
+    },
+    "liveHeaderUpdates": {
+      "before": {
+        "wl": "Saved wishlist (0 items)",
+        "bag": "Shopping bag (0 items)"
+      },
+      "after": {
+        "wl": "Saved wishlist (1 item)",
+        "bag": "Shopping bag (0 items)"
+      },
+      "wishlistUpdated": true,
+      "cartUpdated": false
+    },
+    "reducedMotion": {
+      "matches": true,
+      "immediateExact": true,
+      "vals": [
+        {
+          "aria": "12",
+          "text": "12"
+        },
+        {
+          "aria": "180+",
+          "text": "180+"
+        },
+        {
+          "aria": "48,000+",
+          "text": "48,000+"
+        },
+        {
+          "aria": "100%",
+          "text": "100%"
+        }
+      ],
+      "autoGlideDisabled": true
+    }
+  },
+  "screenshots": [
+    "/app/applet/docs/phase31-qa/before/home-hero-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/home-categories-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/home-slider-1-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/home-slider-2-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/home-footer-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/home-1920x1080.png",
+    "/app/applet/docs/phase31-qa/before/home-1366x768.png",
+    "/app/applet/docs/phase31-qa/before/home-768x1024.png",
+    "/app/applet/docs/phase31-qa/before/home-390x844.png",
+    "/app/applet/docs/phase31-qa/before/home-375x812.png",
+    "/app/applet/docs/phase31-qa/before/route-shop-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-pdp-fashion-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-pdp-jewel-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-search-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-wishlist-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-offers-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-about-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-contact-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-faq-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-women-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-men-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-beauty-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-home-living-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-kids-baby-1440x900.png",
+    "/app/applet/docs/phase31-qa/before/route-shop-390x844.png",
+    "/app/applet/docs/phase31-qa/before/route-pdp-390x844.png",
+    "/app/applet/docs/phase31-qa/before/route-shop-375x812.png"
+  ]
+}
