@@ -402,6 +402,8 @@ BEGIN;
 DO $$
 DECLARE
   v_total_products integer;
+  v_active_products integer;
+  v_archived_products integer;
   v_hist_products integer;
   v_exp_products integer;
   v_missing_live integer;
@@ -615,8 +617,20 @@ ${productInsertsSql}
     RAISE EXCEPTION 'ABORT (POST-CHECK): Dependent customer/order table counts changed during product recovery!';
   END IF;
 
-  RAISE NOTICE 'PHASE 40 RECOVERY VERIFIED: total=%, preserved_live=%, rerun=%, unresolved_fbt=0, dup_skus=0.',
-    v_total_products, ${preservedExistingIds.length}, v_is_rerun;
+  SELECT
+    COUNT(*) FILTER (WHERE COALESCE(is_active, 1) <> 0),
+    COUNT(*) FILTER (WHERE COALESCE(is_active, 1) = 0)
+  INTO v_active_products, v_archived_products
+  FROM public.products;
+  IF v_active_products <> ${preservedExistingIds.length + activeTargetIds.length}
+     OR v_archived_products <> ${archivedTargetIds.length} THEN
+    RAISE EXCEPTION 'ABORT (POST-CHECK): Expected active=%, archived=%, found active=%, archived=%.',
+      ${preservedExistingIds.length + activeTargetIds.length}, ${archivedTargetIds.length},
+      v_active_products, v_archived_products;
+  END IF;
+
+  RAISE NOTICE 'PHASE 40 RECOVERY VERIFIED: total=%, active=%, archived=%, preserved_live=%, rerun=%, unresolved_fbt=0, dup_skus=0.',
+    v_total_products, v_active_products, v_archived_products, ${preservedExistingIds.length}, v_is_rerun;
 END $$;
 
 COMMIT;
@@ -672,37 +686,49 @@ BEGIN
     (SELECT COUNT(*) FROM public.inventory_logs WHERE product_id IN (${insertedSql})) +
     (SELECT COUNT(*) FROM public.return_items WHERE product_id IN (${insertedSql})) +
     (SELECT COUNT(*) FROM public.orders o WHERE EXISTS (
-      SELECT 1 FROM jsonb_array_elements(COALESCE(o.data_json::jsonb->'items', '[]'::jsonb)) item
+      SELECT 1 FROM jsonb_array_elements(
+        CASE WHEN jsonb_typeof(o.data_json::jsonb->'items') = 'array' THEN o.data_json::jsonb->'items' ELSE '[]'::jsonb END
+      ) item
       WHERE COALESCE(item->>'productId', item->>'product_id', item->'product'->>'id', item->>'id') IN (${insertedSql})
     )) +
     (SELECT COUNT(*) FROM public.payment_intents pi WHERE
       (pi.data_json::jsonb->>'productId') IN (${insertedSql})
       OR (pi.data_json::jsonb->>'product_id') IN (${insertedSql})
       OR EXISTS (
-        SELECT 1 FROM jsonb_array_elements(COALESCE(pi.data_json::jsonb->'items', '[]'::jsonb)) item
+        SELECT 1 FROM jsonb_array_elements(
+          CASE WHEN jsonb_typeof(pi.data_json::jsonb->'items') = 'array' THEN pi.data_json::jsonb->'items' ELSE '[]'::jsonb END
+        ) item
         WHERE COALESCE(item->>'productId', item->>'product_id', item->'product'->>'id', item->>'id') IN (${insertedSql})
       )
       OR EXISTS (
-        SELECT 1 FROM jsonb_array_elements_text(COALESCE(pi.data_json::jsonb->'productIds', '[]'::jsonb)) pid
+        SELECT 1 FROM jsonb_array_elements_text(
+          CASE WHEN jsonb_typeof(pi.data_json::jsonb->'productIds') = 'array' THEN pi.data_json::jsonb->'productIds' ELSE '[]'::jsonb END
+        ) pid
         WHERE pid IN (${insertedSql})
       )
     ) +
     (SELECT COUNT(*) FROM public.products p WHERE p.id NOT IN (${insertedSql}) AND EXISTS (
-      SELECT 1 FROM jsonb_array_elements_text(COALESCE(p.data_json::jsonb->'frequentlyBoughtTogetherIds', '[]'::jsonb)) ref_id
+      SELECT 1 FROM jsonb_array_elements_text(
+        CASE WHEN jsonb_typeof(p.data_json::jsonb->'frequentlyBoughtTogetherIds') = 'array' THEN p.data_json::jsonb->'frequentlyBoughtTogetherIds' ELSE '[]'::jsonb END
+      ) ref_id
       WHERE ref_id IN (${insertedSql})
     )) +
     (SELECT COUNT(*) FROM public.home_banners hb WHERE
       (hb.data_json::jsonb->>'productId') IN (${insertedSql})
       OR (hb.data_json::jsonb->>'product_id') IN (${insertedSql})
       OR EXISTS (
-        SELECT 1 FROM jsonb_array_elements_text(COALESCE(hb.data_json::jsonb->'productIds', '[]'::jsonb)) pid
+        SELECT 1 FROM jsonb_array_elements_text(
+          CASE WHEN jsonb_typeof(hb.data_json::jsonb->'productIds') = 'array' THEN hb.data_json::jsonb->'productIds' ELSE '[]'::jsonb END
+        ) pid
         WHERE pid IN (${insertedSql})
       )
     ) +
     (SELECT COUNT(*) FROM public.cms_settings cs WHERE
       (cs.content_json::jsonb->>'productId') IN (${insertedSql})
       OR EXISTS (
-        SELECT 1 FROM jsonb_array_elements_text(COALESCE(cs.content_json::jsonb->'featuredProductIds', '[]'::jsonb)) pid
+        SELECT 1 FROM jsonb_array_elements_text(
+          CASE WHEN jsonb_typeof(cs.content_json::jsonb->'featuredProductIds') = 'array' THEN cs.content_json::jsonb->'featuredProductIds' ELSE '[]'::jsonb END
+        ) pid
         WHERE pid IN (${insertedSql})
       )
     )

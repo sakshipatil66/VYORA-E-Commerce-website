@@ -123,6 +123,9 @@ test('Phase 40 SQL files pass strict static safety, schema, cascade, and secret 
   assert.match(recoverySql, /IDEMPOTENT RERUN/);
   assert.match(recoverySql, /v_pre_wishlist_count/);
   assert.match(recoverySql, /v_post_wishlist_count/);
+  assert.match(recoverySql, /v_active_products/);
+  assert.match(recoverySql, /v_archived_products/);
+  assert.match(recoverySql, /PHASE 40 RECOVERY VERIFIED: total=%, active=%, archived=%/);
 
   // Rollback SQL must check ALL relational + JSON dependency tables before DELETE
   for (const tableRef of [
@@ -140,6 +143,18 @@ test('Phase 40 SQL files pass strict static safety, schema, cascade, and secret 
     assert.equal(rollbackSql.includes(tableRef), true, `Rollback SQL missing guard for ${tableRef}`);
   }
   assert.match(rollbackSql, /AND id NOT IN \(/);
+  // All 6 JSON array traversals inside the rollback transaction block must guard with jsonb_typeof(...) = 'array'
+  const rollbackTxBlock = rollbackSql.split('COMMIT;')[0];
+  assert.equal(
+    (rollbackTxBlock.match(/jsonb_typeof\([^)]+\)\s*=\s*'array'/g) || []).length,
+    6,
+    'Rollback SQL must guard all 6 JSON array traversals with jsonb_typeof(...) = \'array\''
+  );
+  assert.equal(
+    /jsonb_array_elements(?:_text)?\(COALESCE\(/i.test(rollbackTxBlock),
+    false,
+    'Rollback SQL must not use unguarded COALESCE inside jsonb_array_elements*'
+  );
 
   // Secret hygiene check across all generated SQL & manifest files
   for (const content of [precheckSql, recoverySql, rollbackSql]) {

@@ -26,6 +26,8 @@ BEGIN;
 DO $$
 DECLARE
   v_total_products integer;
+  v_active_products integer;
+  v_archived_products integer;
   v_hist_products integer;
   v_exp_products integer;
   v_missing_live integer;
@@ -2474,8 +2476,20 @@ BEGIN
     RAISE EXCEPTION 'ABORT (POST-CHECK): Dependent customer/order table counts changed during product recovery!';
   END IF;
 
-  RAISE NOTICE 'PHASE 40 RECOVERY VERIFIED: total=%, preserved_live=%, rerun=%, unresolved_fbt=0, dup_skus=0.',
-    v_total_products, 35, v_is_rerun;
+  SELECT
+    COUNT(*) FILTER (WHERE COALESCE(is_active, 1) <> 0),
+    COUNT(*) FILTER (WHERE COALESCE(is_active, 1) = 0)
+  INTO v_active_products, v_archived_products
+  FROM public.products;
+  IF v_active_products <> 115
+     OR v_archived_products <> 32 THEN
+    RAISE EXCEPTION 'ABORT (POST-CHECK): Expected active=%, archived=%, found active=%, archived=%.',
+      115, 32,
+      v_active_products, v_archived_products;
+  END IF;
+
+  RAISE NOTICE 'PHASE 40 RECOVERY VERIFIED: total=%, active=%, archived=%, preserved_live=%, rerun=%, unresolved_fbt=0, dup_skus=0.',
+    v_total_products, v_active_products, v_archived_products, 35, v_is_rerun;
 END $$;
 
 COMMIT;

@@ -206,7 +206,7 @@ All **15** cross-sell references across **8** `INITIAL_PRODUCTS` point to the **
 - **Additional overlaps NOT yet in Stage 3's archive list** (require explicit owner keep-active vs. archive decision):
   - **9 self-image duplicates:** `vyo-hist-home-03`, `vyo-hist-bags-02`, `vyo-hist-toys-01`, `vyo-hist-toys-02`, `vyo-hist-stat-01`, `vyo-hist-beauty-01`, `vyo-hist-elec-01`, `vyo-hist-jewel-01`, `vyo-hist-gift-01`.
   - **8 remapped-image duplicates whose image owner is in `missing79`:** `vyo-fash-09`, `vyo-fash-12`, `vyo-fash-05`, `vyo-elec-04`, `vyo-foot-06`, `vyo-bags-08`, `vyo-stat-04`, `vyo-gift-03`.
-  - **7 swapped/remapped-image duplicates inside colliding 33:** `vyo-hist-jewel-02`, `vyo-hist-jewel-03`, `vyo-hist-beauty-02`, `vyo-hist-beauty-03`, `vyo-hist-foot-01`, `vyo-hist-foot-02`, `vyo-hist-fash-03`.
+  - **7 swapped/remapped-image duplicates inside colliding 33:** `vyo-hist-jewel-02`, `vyo-hist-jewel-03`, `vyo-hist-beauty-02`, `vyo-hist-beauty-03`, `vyo-hist-foot-01`, `vyo-hist-foot-03`, `vyo-hist-fash-02`. *(Corrected in Phase 41: earlier draft mistakenly listed `vyo-hist-foot-02` and `vyo-hist-fash-03`, which have unique primary images per `reconciliation-data.json` `sameImageAsInitId` and are kept active in Phase 40.)*
 - **6 `VERIFIED_EXPANSION_PRODUCTS` (`vyo-exp-*`):** deliberately excluded from Stage 3 and **must remain unseeded** unless explicitly approved.
 
 ---
