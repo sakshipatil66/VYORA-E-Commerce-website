@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicCurtainFrame,
@@ -121,6 +122,7 @@ export const CategoryStrip: React.FC = () => {
       name: category.label,
       subtitle: category.description || fallback?.subtitle || 'Explore the VYORA collection',
       count: `${productCount} ${productCount === 1 ? 'creation' : 'creations'}`,
+      productCount,
       image: category.image || fallback?.image || ''
     };
   });
@@ -140,7 +142,7 @@ export const CategoryStrip: React.FC = () => {
           shiftY={4}
           eyebrow={
             <p className="typo-eyebrow text-[#7A1438] pl-0.5">
-              {categories.length} Curated Pavilions
+              <AnimatedNumber value={categories.length} /> Curated Pavilions
             </p>
           }
           heading={
@@ -213,7 +215,7 @@ export const CategoryStrip: React.FC = () => {
                 loading="lazy"
                 decoding="async"
                 className={`w-full h-full object-cover ${
-                  cat.id === 'fashion' ? 'object-[78%_10%]' : 'object-center'
+                  cat.id === 'fashion' ? 'object-[78%_8%]' : 'object-center'
                 } transition-transform duration-700 ease-out group-hover:scale-[1.03]`}
               />
             </CinematicCurtainFrame>
@@ -227,7 +229,7 @@ export const CategoryStrip: React.FC = () => {
             {/* Category Title & Count */}
             <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 flex flex-col justify-end">
               <span className="text-[10px] font-mono uppercase tracking-wider text-[#D4AF37] tabular-nums">
-                {cat.count}
+                <AnimatedNumber value={cat.productCount} /> {cat.productCount === 1 ? 'creation' : 'creations'}
               </span>
               <h3 className="font-serif text-sm sm:text-base font-bold text-white leading-snug mt-0.5">
                 {cat.name}

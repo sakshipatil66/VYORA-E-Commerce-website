@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, Sparkles, Award } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicChapterParallax,
@@ -22,11 +23,11 @@ import editorialSilkLoomWebp from '../../assets/images/editorial_silk_loom_17936
 import aboutArtisanHands from '../../assets/images/about_artisan_hands_1793694632158.jpg';
 import aboutArtisanHandsWebp from '../../assets/images/about_artisan_hands_1793694632158.webp';
 
-const MILESTONES = [
-  { value: '12', label: 'Curated Lifestyle Pavilions' },
-  { value: '180+', label: 'Indian Craft & Design Guilds' },
-  { value: '48,000+', label: 'Verified Patrons Nationwide' },
-  { value: '100%', label: 'Direct-from-Maker Provenance' }
+const MILESTONES: Array<{ value: number; suffix?: string; label: string }> = [
+  { value: 12, label: 'Curated Lifestyle Pavilions' },
+  { value: 180, suffix: '+', label: 'Indian Craft & Design Guilds' },
+  { value: 48000, suffix: '+', label: 'Verified Patrons Nationwide' },
+  { value: 100, suffix: '%', label: 'Direct-from-Maker Provenance' }
 ];
 
 export const EditorialSection: React.FC = () => {
@@ -167,7 +168,7 @@ export const EditorialSection: React.FC = () => {
                   >
                     <div className="p-3 h-full bg-[#4D0F21]/65 rounded-xl border border-[#D4AF37]/25 hover:border-[#D4AF37]/55 transition-colors">
                       <span className="block font-serif text-xl sm:text-2xl font-bold text-[#D4AF37]">
-                        {item.value}
+                        <AnimatedNumber value={item.value} suffix={item.suffix} />
                       </span>
                       <span className="block text-[11px] text-rose-100/80 mt-0.5 leading-snug">
                         {item.label}

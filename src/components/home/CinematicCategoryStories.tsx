@@ -4,6 +4,7 @@ import { ArrowRight, Sparkles } from 'lucide-react';
 import { CategoryId, Product } from '../../types';
 import { useStore } from '../../context/StoreContext';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere, AtmospherePreset } from '../common/CinematicAtmosphere';
 import {
   CinematicKenBurnsFrame,
@@ -332,7 +333,7 @@ export const CinematicCategoryStories: React.FC = () => {
                     story.dark ? 'text-[#F3D77D]/85' : 'text-[#5B112B]/80'
                   }`}
                 >
-                  {story.count} items
+                  <AnimatedNumber value={story.count} /> items
                 </span>
               </div>
 

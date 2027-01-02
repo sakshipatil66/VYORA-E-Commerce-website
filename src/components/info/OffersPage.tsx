@@ -3,6 +3,7 @@ import { Tag, Sparkles, Copy, Check, ArrowDown } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
@@ -116,7 +117,7 @@ export const OffersPage: React.FC = () => {
                   href="#active-vouchers"
                   className="inline-flex items-center gap-2 py-2.5 px-6 rounded-full bg-[#FAF7F5] hover:bg-[#D4AF37] text-[#2A070F] text-xs font-semibold transition-colors shadow-sm"
                 >
-                  <span>View Active Codes ({coupons.length})</span>
+                  <span>View Active Codes (<AnimatedNumber value={coupons.length} mode="live" />)</span>
                   <ArrowDown className="w-3.5 h-3.5" />
                 </a>
                 <button
@@ -134,7 +135,7 @@ export const OffersPage: React.FC = () => {
           <div className="lg:col-span-5 grid grid-cols-2 gap-1 bg-[#1A0307] p-1 h-[175px] sm:h-[210px] lg:h-[235px] lg:self-center lg:rounded-l-xl lg:my-4 lg:mr-4 lg:rounded-xl overflow-hidden">
             <div className="relative h-full overflow-hidden rounded-l-lg">
               <div className="absolute inset-0">
-                <CinematicScrollAperture direction="left" zoomFrom={1.18} shiftY={28} shiftX={-12} className="w-full h-full">
+                <CinematicScrollAperture direction="left" zoomFrom={1.04} shiftY={8} shiftX={0} className="w-full h-full">
                   <CinematicKenBurnsFrame direction="drift-up" duration={14} maxScale={1.06} className="relative w-full h-full">
                     <picture className="block w-full h-full">
                       <source srcSet={heroPolkiJewelsWebp} type="image/webp" />
@@ -153,7 +154,7 @@ export const OffersPage: React.FC = () => {
             </div>
             <div className="relative h-full overflow-hidden rounded-r-lg">
               <div className="absolute inset-0">
-                <CinematicScrollAperture direction="right" zoomFrom={1.18} shiftY={-28} shiftX={12} className="w-full h-full">
+                <CinematicScrollAperture direction="right" zoomFrom={1.04} shiftY={8} shiftX={0} className="w-full h-full">
                   <CinematicKenBurnsFrame direction="pan-left" duration={17} maxScale={1.06} className="relative w-full h-full">
                     <picture className="block w-full h-full">
                       <source srcSet={heroRoyalCoutureWebp} type="image/webp" />
@@ -162,7 +163,7 @@ export const OffersPage: React.FC = () => {
                         alt="Royal couture festive edit"
                         decoding="async"
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover object-[78%_18%]"
+                        className="w-full h-full object-cover object-[78%_10%]"
                       />
                     </picture>
                     <CinematicVideoBackground

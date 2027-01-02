@@ -1,0 +1,167 @@
+{
+  "viewports": [
+    {
+      "label": "home-1920x1080",
+      "innerWidth": 1920,
+      "overflowX": 0,
+      "visibleImgs": 161,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "home-1440x900",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 161,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "home-1366x768",
+      "innerWidth": 1366,
+      "overflowX": 0,
+      "visibleImgs": 161,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "home-768x1024",
+      "innerWidth": 768,
+      "overflowX": 0,
+      "visibleImgs": 119,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "home-390x844",
+      "innerWidth": 390,
+      "overflowX": 0,
+      "visibleImgs": 161,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "home-375x812",
+      "innerWidth": 375,
+      "overflowX": 0,
+      "visibleImgs": 161,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Varanasi & Rajputana",
+      "waButtonCount": 1,
+      "waLinks": []
+    }
+  ],
+  "routes": [
+    {
+      "label": "route-about",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 21,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "Crafting Contemporary Indian Luxury from Ancient Loom Roots",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "route-contact",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 5,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "We Are Here to Assist You",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "route-faq",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 7,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "Frequently Asked Questions",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "route-my-orders",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 0,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "My Orders & Consignments",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "route-shipping",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 0,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "Insured Atelier Shipping Policy",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "route-returns",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 0,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "7-Day Returns & Inspection Policy",
+      "waButtonCount": 1,
+      "waLinks": []
+    },
+    {
+      "label": "route-login-selection",
+      "innerWidth": 1440,
+      "overflowX": 0,
+      "visibleImgs": 3,
+      "brokenCount": 0,
+      "broken": [],
+      "h1": "The Royal Opulence of Indian Craft, Curated for You",
+      "waButtonCount": 0,
+      "waLinks": []
+    }
+  ],
+  "checks": [
+    {
+      "check": "WhatsApp float button",
+      "passed": true,
+      "detail": "Rendered; unconfigured notice dialog count=1 (VITE_WHATSAPP_BUSINESS_NUMBER unset in sandbox)"
+    },
+    {
+      "check": "Search (\"silk\")",
+      "passed": true,
+      "detail": "visibleImgs=17, broken=0"
+    },
+    {
+      "check": "Load More",
+      "passed": true,
+      "detail": "Not shown on current filtered count"
+    }
+  ],
+  "consoleErrors": []
+}

@@ -16,6 +16,7 @@ import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { LocationSelector } from './LocationSelector';
 import { ProductImage, getProductImageFitClass, getProductImageSurfaceClass } from './ProductImage';
+import { AnimatedNumber } from './AnimatedNumber';
 import { CATEGORY_METADATA, resolveCategoryMeta, searchProducts } from '../../data/categories';
 import { VYORA_EASE } from './CinematicMotion';
 
@@ -465,7 +466,7 @@ export const Header: React.FC = () => {
                 transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 22 }}
                 className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#9F1239] text-white text-[10px] font-bold flex items-center justify-center font-mono tabular-nums"
               >
-                {wishlist.length}
+                <AnimatedNumber value={wishlist.length} mode="live" />
               </motion.span>
             )}
           </button>
@@ -485,7 +486,7 @@ export const Header: React.FC = () => {
                 transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 22 }}
                 className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#4A0E17] text-[#D4AF37] text-[10px] font-bold flex items-center justify-center font-mono tabular-nums"
               >
-                {cartCount}
+                <AnimatedNumber value={cartCount} mode="live" />
               </motion.span>
             )}
           </button>

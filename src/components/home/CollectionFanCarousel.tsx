@@ -4,6 +4,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicReveal, CinematicTextReveal, VYORA_EASE } from '../common/CinematicMotion';
 import {
   CinematicCounterTrackHeading,
@@ -278,7 +279,9 @@ export const CollectionFanCarousel: React.FC = () => {
                   category={item.id}
                   loading="lazy"
                   decoding="async"
-                  className={`w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105 ${
+                  className={`w-full h-full object-cover ${
+                    item.id === 'fashion' ? 'object-[70%_12%]' : 'object-center'
+                  } transition-transform duration-700 ease-out group-hover:scale-105 ${
                     isCenter
                       ? `vyora-editorial-pan ${!isInViewport || isPaused || !isTabActive ? 'vyora-drift-paused' : ''}`
                       : ''
@@ -297,7 +300,7 @@ export const CollectionFanCarousel: React.FC = () => {
                 )}
                 <div className="absolute inset-x-0 bottom-0 p-5 space-y-1.5">
                   <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#D4AF37] tabular-nums block">
-                    {item.count} {item.count === 1 ? 'Creation' : 'Creations'}
+                    <AnimatedNumber value={item.count} /> {item.count === 1 ? 'Creation' : 'Creations'}
                   </span>
                   <h3 className="font-serif text-lg sm:text-xl font-bold text-white leading-snug">
                     {item.title}

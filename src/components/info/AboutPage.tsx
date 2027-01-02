@@ -6,6 +6,7 @@ import { useCmsContentState } from '../../hooks/useCmsContent';
 import { getCuratedShowcaseTier } from '../../data/categories';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicAmbientDivider,
@@ -138,15 +139,21 @@ export const AboutPage: React.FC = () => {
           <CinematicReveal immediate delay={0.2}>
             <div className="pt-4 border-t border-[#E3D6C9] grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-8 sm:gap-y-3 text-xs">
               <div>
-                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{activeProducts.length}+</span>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">
+                  <AnimatedNumber value={activeProducts.length} suffix="+" />
+                </span>
                 <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Curated Creations</span>
               </div>
               <div>
-                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{categoryCount}</span>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">
+                  <AnimatedNumber value={categoryCount} />
+                </span>
                 <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Departments</span>
               </div>
               <div>
-                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">{brandCount}+</span>
+                <span className="block font-serif text-2xl font-bold text-[#4A0E17] tabular-nums">
+                  <AnimatedNumber value={brandCount} suffix="+" />
+                </span>
                 <span className="text-neutral-500 uppercase tracking-wider text-[10px]">Partner Ateliers</span>
               </div>
             </div>

@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import { Product } from '../../types';
 import { ProductCard } from '../common/ProductCard';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import {
   CinematicLightTrail,
@@ -216,7 +217,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
                 <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 typo-eyebrow ${styles.eyebrow}`}>
                   <span>{eyebrow}</span>
                   <span aria-hidden="true" className="opacity-45">·</span>
-                  <span className="font-mono tabular-nums">{filteredProducts.length} items</span>
+                  <span className="font-mono tabular-nums"><AnimatedNumber value={filteredProducts.length} mode="live" /> items</span>
                 </div>
               }
               heading={
@@ -322,7 +323,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
         {(remaining > 0 || filteredProducts.length > initialCount) && (
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
             <span className={`text-[11px] font-mono tabular-nums ${styles.count}`}>
-              Showing {shown.length} of {filteredProducts.length}
+              Showing <AnimatedNumber value={shown.length} mode="live" /> of <AnimatedNumber value={filteredProducts.length} mode="live" />
             </span>
             {remaining > 0 && (
               <button
@@ -330,7 +331,7 @@ export const DenseProductGridSection: React.FC<DenseProductGridSectionProps> = (
                 onClick={() => setVisibleCount((prev) => prev + loadStep)}
                 className={`vyora-btn-press py-2 px-5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${styles.loadMore}`}
               >
-                Load More ({remaining} remaining)
+                Load More (<AnimatedNumber value={remaining} mode="live" /> remaining)
               </button>
             )}
           </div>

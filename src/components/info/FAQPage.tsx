@@ -256,12 +256,12 @@ export const FAQPage: React.FC = () => {
                   onClick={() => openCategoryPage(dept.id, null)}
                   className="group text-left rounded-xl bg-[#FFFDFB] border border-[#E5D7C9] hover:border-[#D4AF37] overflow-hidden shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                 >
-                  <div className="aspect-square w-full overflow-hidden bg-[#F5EDE4]">
+                  <div className="aspect-square w-full overflow-hidden bg-[#FCFBF9]">
                     <ProductImage
                       src={dept.image}
                       alt={dept.title}
                       category={dept.id}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-contain object-center p-2 bg-[#FCFBF9] transition-opacity duration-300 group-hover:opacity-90"
                     />
                   </div>
                   <p className="px-2.5 py-2 text-[11px] font-semibold text-[#2D0A11] truncate group-hover:text-[#7A1438] transition-colors">

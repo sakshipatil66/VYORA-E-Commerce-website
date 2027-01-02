@@ -114,6 +114,9 @@ export const HorizontalEditorialShowcase: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const trackRef = useRef<HTMLDivElement>(null);
   const plateRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const dragStateRef = useRef({ active: false, startX: 0, startScrollLeft: 0, moved: false });
+  const suppressClickRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [activePlate, setActivePlate] = useState(0);
 
   const { scrollXProgress } = useScroll({ container: trackRef });
@@ -194,6 +197,59 @@ export const HorizontalEditorialShowcase: React.FC = () => {
     } else if (e.key === 'End') {
       e.preventDefault();
       scrollToPlate(PLATES.length - 1);
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const track = trackRef.current;
+    if (!track) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: track.scrollLeft,
+      moved: false
+    };
+    suppressClickRef.current = false;
+    setIsDragging(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state.active || !trackRef.current) return;
+    const dx = e.clientX - state.startX;
+    if (!state.moved && Math.abs(dx) > 6) {
+      state.moved = true;
+      suppressClickRef.current = true;
+    }
+    if (state.moved) {
+      trackRef.current.scrollLeft = state.startScrollLeft - dx;
+    }
+  };
+
+  const endPointerDrag = (e?: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state.active) return;
+    state.active = false;
+    setIsDragging(false);
+    if (e) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
+    if (state.moved) {
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 60);
     }
   };
 
@@ -284,7 +340,14 @@ export const HorizontalEditorialShowcase: React.FC = () => {
         aria-roledescription="carousel"
         aria-label="Six Worlds campaign gallery"
         onKeyDown={handleTrackKeyDown}
-        className="relative z-10 flex items-stretch gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scroll-smooth px-4 sm:px-6 lg:px-8 xl:px-[max(2rem,calc((100vw-80rem)/2+2rem))] pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endPointerDrag}
+        onPointerCancel={endPointerDrag}
+        onPointerLeave={endPointerDrag}
+        className={`relative z-10 flex items-stretch gap-4 sm:gap-6 overflow-x-auto px-4 sm:px-6 lg:px-8 xl:px-[max(2rem,calc((100vw-80rem)/2+2rem))] pb-2 touch-pan-y select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B]/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          isDragging ? 'cursor-grabbing' : 'snap-x snap-mandatory scroll-smooth cursor-grab'
+        }`}
       >
         {PLATES.map((plate, idx) => {
           const stat = categoryStats.get(plate.category);
@@ -297,7 +360,13 @@ export const HorizontalEditorialShowcase: React.FC = () => {
               }}
               data-plate-index={idx}
               type="button"
-              onClick={() => openCategoryPage(plate.category, null)}
+              onClick={() => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  return;
+                }
+                openCategoryPage(plate.category, null);
+              }}
               style={
                 prefersReducedMotion
                   ? undefined
@@ -319,7 +388,9 @@ export const HorizontalEditorialShowcase: React.FC = () => {
                   alt={plate.title}
                   loading={idx <= 1 ? 'eager' : 'lazy'}
                   decoding="async"
-                  className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                  className={`w-full h-full object-cover ${
+                    plate.id === 'plate-02' ? 'object-[78%_12%]' : 'object-center'
+                  } transition-transform duration-700 ease-out group-hover:scale-105`}
                 />
               </picture>
               {plate.videoSrc && (

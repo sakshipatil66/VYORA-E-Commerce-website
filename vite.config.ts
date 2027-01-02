@@ -54,16 +54,11 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
-      entries: [
-        'index.html',
-        'src/main.tsx',
-        'src/App.tsx',
-        'src/components/**/*.{ts,tsx}',
-        'src/context/**/*.{ts,tsx}',
-        'src/hooks/**/*.{ts,tsx}',
-        'src/lib/**/*.{ts,tsx}',
-        'src/data/**/*.{ts,tsx}',
-      ],
+      // Pre-bundle only the explicit client dependency list so Vite 8 computes a
+      // single deterministic browserHash instead of mutating ?v= during dev
+      // crawl discovery (which otherwise loads duplicate React copies across
+      // lazy routes like AdminLoginPage). Add any new client npm import here.
+      noDiscovery: true,
       include: [
         'react',
         'react/jsx-runtime',

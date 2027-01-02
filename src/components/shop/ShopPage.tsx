@@ -17,6 +17,7 @@ import { useStore, ShopSortOption, ShopCollectionPreset, ShopPricePreset } from 
 import { ProductCard } from '../common/ProductCard';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import {
   CinematicAmbientDivider,
   CinematicChapterParallax,
@@ -623,19 +624,19 @@ export const ShopPage: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 border-y border-white/15 py-3 text-xs">
                   <div>
                     <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Curations</span>
-                    <span className="font-mono tabular-nums font-bold text-white text-sm">{filteredProducts.length}</span>
+                    <span className="font-mono tabular-nums font-bold text-white text-sm"><AnimatedNumber value={filteredProducts.length} mode="live" /></span>
                   </div>
                   <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
                   <div>
                     <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Ateliers</span>
-                    <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.brands}</span>
+                    <span className="font-mono tabular-nums font-bold text-white text-sm"><AnimatedNumber value={departmentStats.brands} mode="live" /></span>
                   </div>
                   {departmentStats.avgRating !== null && (
                     <>
                       <div className="h-6 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
                       <div>
                         <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]/85">Avg Rating</span>
-                        <span className="font-mono tabular-nums font-bold text-white text-sm">{departmentStats.avgRating} ★</span>
+                        <span className="font-mono tabular-nums font-bold text-white text-sm"><AnimatedNumber value={Number(departmentStats.avgRating)} decimals={1} mode="live" /> ★</span>
                       </div>
                     </>
                   )}
@@ -1339,11 +1340,11 @@ export const ShopPage: React.FC = () => {
             <p className="text-xs text-neutral-600 font-medium">
               Complete Catalog:{' '}
               <strong className="text-neutral-900 font-mono tabular-nums">
-                {visibleSlice.length}
+                <AnimatedNumber value={visibleSlice.length} mode="live" />
               </strong>{' '}
               of{' '}
               <strong className="text-neutral-900 font-mono tabular-nums">
-                {filteredProducts.length}
+                <AnimatedNumber value={filteredProducts.length} mode="live" />
               </strong>{' '}
               {filteredProducts.length === 1 ? 'product' : 'products'} in{' '}
               <span className="text-[#7A1438] font-semibold">{pageTitle}</span>

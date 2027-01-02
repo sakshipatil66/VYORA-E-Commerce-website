@@ -233,7 +233,9 @@ export const FeaturedCollections: React.FC = () => {
                       decoding="async"
                       referrerPolicy="no-referrer"
                       loading="lazy"
-                      className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                      className={`w-full h-full object-cover ${
+                        world.id === 'world-couture-bridal' ? 'object-[76%_14%]' : 'object-center'
+                      } transition-transform duration-700 ease-out group-hover:scale-105`}
                     />
                   </picture>
                 </CinematicKenBurnsFrame>

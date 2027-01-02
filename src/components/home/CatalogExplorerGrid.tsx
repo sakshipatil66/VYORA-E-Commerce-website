@@ -5,6 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { resolveCategoryMeta, getCuratedShowcaseTier, isWomensProduct, isMensProduct, isKidsProduct, isFestivalProduct } from '../../data/categories';
 import { ProductCard } from '../common/ProductCard';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import {
   CinematicLightTrail,
   CinematicReveal,
@@ -132,14 +133,14 @@ export const CatalogExplorerGrid: React.FC = () => {
                 transition={{ duration: 0.18, ease: VYORA_EASE }}
                 className="font-mono tabular-nums inline-block"
               >
-                {activeProducts.length} Live Creations
+                <AnimatedNumber value={activeProducts.length} mode="live" /> Live Creations
               </motion.span>
             </div>
             <h2 className="typo-h1 text-neutral-900">
               <CinematicTextReveal text="Products For You" stagger={0.05} />
             </h2>
             <p className="typo-body-sm text-neutral-600">
-              Keep scrolling and discovering real creations across all {categories.length} departments — filter instantly by pavilion or sort by value, rating, and latest arrivals.
+              Keep scrolling and discovering real creations across all <AnimatedNumber value={categories.length} /> departments — filter instantly by pavilion or sort by value, rating, and latest arrivals.
             </p>
           </div>
 
@@ -367,7 +368,7 @@ export const CatalogExplorerGrid: React.FC = () => {
       {/* Pagination Footer */}
       <div className="mt-6 flex flex-col items-center gap-2.5">
         <p className="text-xs text-neutral-500 font-mono tabular-nums">
-          Showing {displayedProducts.length} of {activeProducts.length} creations
+          Showing <AnimatedNumber value={displayedProducts.length} mode="live" /> of <AnimatedNumber value={activeProducts.length} mode="live" /> creations
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           {remaining > 0 && (
@@ -376,7 +377,7 @@ export const CatalogExplorerGrid: React.FC = () => {
               onClick={() => setVisibleCount((prev) => prev + LOAD_STEP)}
               className="vyora-btn-press py-3 px-7 rounded-full bg-[#4A0E17] hover:bg-[#380811] text-white typo-btn shadow-sm cursor-pointer"
             >
-              Load More Creations ({remaining} remaining)
+              Load More Creations (<AnimatedNumber value={remaining} mode="live" /> remaining)
             </button>
           )}
           <button

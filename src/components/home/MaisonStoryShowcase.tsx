@@ -14,6 +14,7 @@ import { useStore } from '../../context/StoreContext';
 import { api, BrandStoryContent } from '../../lib/api';
 import { CategoryId } from '../../types';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { SilkShaderBackdrop } from '../immersive/SilkShaderBackdrop';
 import { CinematicVideoBackground, VYORA_VIDEO_ASSETS } from '../common/CinematicVideoBackground';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
@@ -247,7 +248,7 @@ export const MaisonStoryShowcase: React.FC<MaisonStoryShowcaseProps> = ({
                 <Compass className="w-3.5 h-3.5 shrink-0" />
                 <span>The Maison Experience</span>
                 <span aria-hidden="true" className="text-rose-200/40">·</span>
-                <span>{categories.length} Pavilions · {products.length} Curated Creations</span>
+                <span><AnimatedNumber value={categories.length} /> Pavilions · <AnimatedNumber value={products.length} /> Curated Creations</span>
               </div>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-white">
                 <CinematicTextReveal

@@ -5,6 +5,7 @@ import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../common/ProductCard';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { getCuratedShowcaseTier } from '../../data/categories';
 import {
   CinematicAmbientDivider,
@@ -91,9 +92,14 @@ export const WishlistPage: React.FC = () => {
               <CinematicMaskLine immediate delay={0.12} direction="up">
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#6A584E]">
                   <span>
-                    {wishlistedProducts.length === 0
-                      ? 'Bookmark your favorite creations across any department to build your private shortlist.'
-                      : `${wishlistedProducts.length} saved ${wishlistedProducts.length === 1 ? 'treasure' : 'treasures'} awaiting your collection.`}
+                    {wishlistedProducts.length === 0 ? (
+                      'Bookmark your favorite creations across any department to build your private shortlist.'
+                    ) : (
+                      <>
+                        <AnimatedNumber value={wishlistedProducts.length} mode="live" /> saved{' '}
+                        {wishlistedProducts.length === 1 ? 'treasure' : 'treasures'} awaiting your collection.
+                      </>
+                    )}
                   </span>
                   {wishlistedProducts.length > 0 && (
                     <motion.span
@@ -128,21 +134,21 @@ export const WishlistPage: React.FC = () => {
         </CinematicChapterParallax>
 
         <div className="md:col-span-4 p-4 sm:p-5">
-          <CinematicScrollAperture direction="center" zoomFrom={1.18} shiftY={26} shiftX={14} className="rounded-xl border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
+          <CinematicScrollAperture direction="center" zoomFrom={1} shiftY={0} shiftX={0} className="rounded-xl border border-[#DCCBB8] bg-[#FFFDFB] p-1.5 shadow-xs">
             <div className="grid grid-cols-2 gap-1.5">
               {mosaicProducts.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => openProductDetail(item.id)}
-                  className="group relative aspect-square rounded-lg overflow-hidden bg-[#F5EDE4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
+                  className="group relative aspect-square rounded-lg overflow-hidden bg-[#FCFBF9] border border-transparent hover:border-[#D4AF37]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A24B] cursor-pointer"
                   aria-label={`View ${item.name}`}
                 >
                   <ProductImage
                     src={item.images?.[0]}
                     alt={item.name}
                     category={item.category}
-                    className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-500 group-hover:scale-105"
+                    className="w-full h-full object-contain object-center p-2 bg-[#FCFBF9] transition-opacity duration-300 group-hover:opacity-95"
                   />
                 </button>
               ))}

@@ -21,6 +21,7 @@ import { useStore } from '../../context/StoreContext';
 import { api } from '../../lib/api';
 import { ProductCarousel } from '../common/ProductCarousel';
 import { ProductImage, getVariantProductImage } from '../common/ProductImage';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import { CinematicAtmosphere } from '../common/CinematicAtmosphere';
 import { ProductMedia3DViewer } from './ProductMedia3DViewer';
 import {
@@ -495,10 +496,14 @@ export const ProductDetailPage: React.FC = () => {
                   <span>{product.rating}</span>
                 </div>
                 <span className="text-neutral-500">
-                  {product.reviewCount} Verified {product.reviewCount === 1 ? 'Rating' : 'Ratings'}
-                  {reviewsList.length > 0
-                    ? ` · ${reviewsList.length} Written ${reviewsList.length === 1 ? 'Review' : 'Reviews'}`
-                    : ''}
+                  <AnimatedNumber value={product.reviewCount} /> Verified {product.reviewCount === 1 ? 'Rating' : 'Ratings'}
+                  {reviewsList.length > 0 && (
+                    <>
+                      {' · '}
+                      <AnimatedNumber value={reviewsList.length} mode="live" /> Written{' '}
+                      {reviewsList.length === 1 ? 'Review' : 'Reviews'}
+                    </>
+                  )}
                 </span>
               </div>
             )}

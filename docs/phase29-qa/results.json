@@ -1,0 +1,130 @@
+{
+  "phase": "Phase 29 — VYORA Complete Storefront Visual Consistency & Production Regression Audit",
+  "status": "completed_with_documented_environment_items",
+  "viewportsTested": [
+    "1920x1080",
+    "1440x900",
+    "1366x768",
+    "768x1024",
+    "390x844",
+    "375x812"
+  ],
+  "responsiveResults": {
+    "horizontalOverflowAcrossAll6Viewports": 0,
+    "brokenImagesOnHome": 0,
+    "brokenImagesAcrossAuditedRoutesAndCategories": 0,
+    "consoleErrors": 0
+  },
+  "catalogIntegrity": {
+    "initialProducts": {
+      "count": 112,
+      "uniqueIds": 112,
+      "duplicateIds": 0,
+      "invalidPrices": 0,
+      "missingPrimaryImages": 0,
+      "note": "SKUs are generated/populated during DB seeding rather than stored inline in src/data/products.ts."
+    },
+    "verifiedExpansionProducts": {
+      "count": 6,
+      "uniqueIds": 6,
+      "uniqueSkus": 6,
+      "invalidPrices": 0,
+      "localAssetsVerifiedOnDisk": 6,
+      "wiredIntoActiveSeedOrApi": false,
+      "note": "All 6 expansion products exist in src/data/verifiedExpansionProducts.ts with valid local /assets/products/exp_*.jpg files, but are not currently imported into products.ts, seed-catalog.ts, or server.ts."
+    },
+    "combinedPreviewCatalog": {
+      "count": 118,
+      "uniqueIds": 118,
+      "duplicateIds": 0,
+      "duplicatePrimaryImages": 0
+    },
+    "livePreviewApi": {
+      "endpoint": "GET /api/products",
+      "count": 112,
+      "uniqueIds": 112,
+      "skusPresent": 112,
+      "invalidPrices": 0,
+      "expansionProductsPresent": 0,
+      "databaseProvider": "sqlite",
+      "tableCount": 33,
+      "note": "Preview SQLite count (112) must not be assumed equal to production PostgreSQL count."
+    }
+  },
+  "fixesApplied": [
+    {
+      "file": "src/components/shop/WishlistPage.tsx",
+      "issue": "CinematicScrollAperture applied zoomFrom={1.18} shiftY={26} shiftX={14} around the 2x2 product mosaic, severely cropping vyo-fash-01's head and raised hand.",
+      "fix": "Changed to zoomFrom={1} shiftY={0} shiftX={0}, removed scale-105 hover zoom, and added object-contain p-2 framing.",
+      "beforeScreenshot": "docs/phase29-qa/before/route-wishlist-1440x900.png",
+      "afterScreenshots": [
+        "docs/phase29-qa/after/route-wishlist-1440x900.png",
+        "docs/phase29-qa/after/route-wishlist-375x812.png"
+      ]
+    },
+    {
+      "file": "src/components/home/DiscoveryMosaicSection.tsx",
+      "issue": "CinematicScrollAperture applied zoomFrom={1.08} shiftY={12} and group-hover:scale-104 around real product photography collages.",
+      "fix": "Changed to zoomFrom={1} shiftY={0} and replaced hover scale with subtle opacity transition inside object-contain p-2.",
+      "beforeScreenshot": "docs/phase29-qa/before/home-full-1440x900.png",
+      "afterScreenshot": "docs/phase29-qa/after/home-discovery-mosaic-1440x900.png"
+    },
+    {
+      "file": "src/components/info/FAQPage.tsx",
+      "issue": "Department preview product thumbnails rendered ProductImage with object-cover and group-hover:scale-105, cropping portrait and product edges.",
+      "fix": "Updated to object-contain object-center p-2 bg-[#FCFBF9] with subtle hover opacity.",
+      "beforeScreenshot": "docs/phase29-qa/before/home-full-1440x900.png",
+      "afterScreenshot": "docs/phase29-qa/after/route-faq-previews-1440x900.png"
+    }
+  ],
+  "sourceImageObservationsNoFabrication": {
+    "mensBaselineFromPriorAudit": "See docs/mens-head-crop-audit/results.json (vyo-men-01, vyo-men-02, vyo-fash-01 Royal Ivory[3], vyo-fash-05 Terracotta[2], vyo-fash-13 images[3], vyo-foot-01 feet-only shots are cropped at source).",
+    "embeddedSourceTextRecommendedForCleanReplacement": [
+      "Mitti First Rain & Baked Earth Artisanal Kannauj Attar (Beauty) — 'Monsoon's First Rain on Indian Soil' baked into source photo.",
+      "Botanical Meadow, Minimalist Bare, and Lotus Sacred Geometry cork yoga mats (Fitness) — rotated Shopify infographic text baked into source photo.",
+      "Solitaire Rose Gold Moissanite Cocktail Ring (Jewellery) — 'Free Engraving' banner baked into bottom of source photo."
+    ]
+  },
+  "integrationsAndSecurity": {
+    "razorpay": {
+      "status": "code_verified_env_unset_in_preview",
+      "modeEnv": "RAZORPAY_MODE (unset; server enforces 'test' or 'live', blocks live with demo/test mode)",
+      "keysConfiguredInSandbox": false,
+      "webhookSignatureVerification": "timingSafeEqual HMAC check in server.ts"
+    },
+    "whatsapp": {
+      "status": "click_to_chat_preserved_env_unset_in_preview",
+      "helper": "src/lib/whatsapp.ts builds https://wa.me/<digits>?text=<encoded> without Cloud API",
+      "expectedBusinessNumber": "+91 7507559161",
+      "envVar": "VITE_WHATSAPP_BUSINESS_NUMBER (unset in preview sandbox — UI cleanly shows unconfigured concierge notice instead of inventing a number)"
+    },
+    "brevo": {
+      "status": "https_api_verified_env_unset_in_preview",
+      "envVars": "BREVO_API_KEY, BREVO_FROM, EMAIL_PROVIDER (unset in preview sandbox)",
+      "unitTests": "passed"
+    },
+    "security": {
+      "protectedRoutesReturn401Unauth": [
+        "/api/payments/config -> 401",
+        "/api/admin/orders -> 401",
+        "/api/admin/notification-settings -> 401",
+        "/api/orders -> 401",
+        "/api/cart -> 401"
+      ],
+      "secretsInDistBundle": 0,
+      "sessionCookies": "HttpOnly + SameSite=None; Secure; Partitioned in HTTPS",
+      "innerHtmlMatchesInSrc": "Only safe empty-string resets (host.innerHTML = '' and container.innerHTML = '')"
+    }
+  },
+  "automatedChecks": {
+    "typecheck": "passed (tsc --noEmit)",
+    "build": "passed (vite build)",
+    "unitAndIntegrationSuites": {
+      "standaloneRun_6_suites_36_tests": "passed (36/36: historical-catalog-sync, stage3-historical-sync, model3d-persistence, brevo-provider, resend-provider, whatsapp-integration)",
+      "stage3PreflightDiagnostic": "passed (4/4)",
+      "securityAndRbacSubsetRun": "passed (0 failures across security-hardening, dashboard-visibility-rbac, login-selection-gate, phase53-startup-safety, notification-worker-safety, returns-refunds, admin-auth-setup, genuine-demo-financial-separation)",
+      "combinedBatchNote": "One transient failure occurred in the initial 67-test combined run (66 pass / 1 fail); subsequent targeted re-runs of both subsets passed with 0 failures.",
+      "skippedPostgresAndE2e": "Not run — require live PostgreSQL 16 / external staging credentials (demo-postgres-setup, postgres16-runtime, postgres-readonly-validator, consolidated-e2e-responsive, e2e-full-simulation, notifications-orders-inquiries, phase1-regression)."
+    }
+  }
+}

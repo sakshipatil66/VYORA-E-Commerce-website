@@ -15,6 +15,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { CategoryId } from '../../types';
 import { ProductCard } from '../common/ProductCard';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import {
   CinematicAmbientDivider,
   CinematicChapterParallax,
@@ -309,7 +310,7 @@ export const SearchResultsPage: React.FC = () => {
               eyebrow={
                 <p className="typo-eyebrow text-[#7A1438] flex items-start gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#B8922E] mt-0.5" />
-                  <span>VYORA Archive Search · {activeCatalogCount} Indexed Creations</span>
+                  <span>VYORA Archive Search · <AnimatedNumber value={activeCatalogCount} /> Indexed Creations</span>
                 </p>
               }
               heading={
@@ -326,7 +327,7 @@ export const SearchResultsPage: React.FC = () => {
                 <CinematicMaskLine immediate delay={0.12} direction="up">
                   <div className="text-xs sm:text-sm text-[#6B584E] flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-mono tabular-nums font-semibold text-[#5B112B]">
-                      {displayedProducts.length}{' '}
+                      <AnimatedNumber value={displayedProducts.length} mode="live" />{' '}
                       {displayedProducts.length === 1 ? 'creation' : 'creations'} shown
                       {hasSubFilters ? ` (of ${rawMatchedProducts.length} matched)` : ''}
                     </span>

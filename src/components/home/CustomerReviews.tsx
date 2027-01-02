@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Star, ShieldCheck, Quote, ArrowUpRight } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { AnimatedNumber } from '../common/AnimatedNumber';
 import {
   CinematicDepthReveal,
   CinematicLightTrail,
@@ -105,7 +106,7 @@ export const CustomerReviews: React.FC = () => {
           shiftY={4}
           eyebrow={
             <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#7A1438]">
-              Patron Voices · 4.92 / 5.0 Average Rating
+              Patron Voices · <AnimatedNumber value={4.92} decimals={2} /> / 5.0 Average Rating
             </p>
           }
           heading={
@@ -116,7 +117,7 @@ export const CustomerReviews: React.FC = () => {
           subtitle={
             <CinematicMaskLine delay={0.08} direction="up">
               <p className="text-xs sm:text-sm text-neutral-600 mt-1.5">
-                Verified reflections from over 48,000 patrons across 180 Indian cities experiencing VYORA’s multi-category marketplace.
+                Verified reflections from over <AnimatedNumber value={48000} locale="en-IN" /> patrons across <AnimatedNumber value={180} /> Indian cities experiencing VYORA’s multi-category marketplace.
               </p>
             </CinematicMaskLine>
           }

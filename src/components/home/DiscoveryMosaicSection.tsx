@@ -160,7 +160,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                   className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-[#C9A24B] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"
                 />
                 {/* Dual-Frame Real Product Photography Collage */}
-                <CinematicScrollAperture direction={idx % 2 === 0 ? 'left' : 'right'} zoomFrom={1.08} shiftY={12} className="w-full">
+                <CinematicScrollAperture direction={idx % 2 === 0 ? 'left' : 'right'} zoomFrom={1} shiftY={0} className="w-full">
                 <div className="grid grid-cols-12 gap-0.5 bg-[#EAE0D6] aspect-[16/9] w-full overflow-hidden">
                   <CinematicCurtainFrame
                     direction="left"
@@ -174,7 +174,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                       category={card.targetCategory}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-700 ease-out group-hover:scale-104"
+                      className="w-full h-full object-contain object-center p-2 bg-[#FCFBF9] transition-opacity duration-300 group-hover:opacity-95"
                     />
                   </CinematicCurtainFrame>
                   {card.secondaryImage && (
@@ -190,7 +190,7 @@ export const DiscoveryMosaicSection: React.FC = () => {
                         category={card.targetCategory}
                         loading="lazy"
                         decoding="async"
-                        className="w-full h-full object-contain object-center p-1.5 bg-[#FCFBF9] transition-transform duration-700 ease-out group-hover:scale-104"
+                        className="w-full h-full object-contain object-center p-2 bg-[#FCFBF9] transition-opacity duration-300 group-hover:opacity-95"
                       />
                     </CinematicCurtainFrame>
                   )}
